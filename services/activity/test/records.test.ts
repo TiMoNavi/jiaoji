@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { crc32, deflateSync } from "node:zlib";
+import { png } from "./records-fixture";
+import { commitScope } from "../src/records/scope";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import {
@@ -43,10 +44,15 @@ async function opened(kind: RecordKind, config: RecordConfig) {
   const draft = await room.service.create(owner, room.id, { kind, open: true, config });
   expect(draft.open).toBe(false);
   const card = await room.service.update(owner, room.id, draft.id, { version: 0, open: true });
+  const proof = (by: string) => ({
+    version: card.version,
+    expected_user_id: by,
+    commit_scope: commitScope(card.id, by, room.admissions.get(by)!),
+  });
   const submit = (by: string, values: unknown, request?: string) =>
-    room.act(by, card.id, "submit", { version: card.version, values }, request);
+    room.act(by, card.id, "submit", { ...proof(by), values }, request);
   const remove = (by: string, id: string, request?: string) =>
-    room.act(by, card.id, "withdraw", { version: card.version, id }, request);
+    room.act(by, card.id, "withdraw", { ...proof(by), id }, request);
   const data = async (by: string) => (await room.view(by, card.id)) as RecordData;
   const report = async () => (await room.service.report(owner, room.id)).tables[0];
   const summary = async () => {
@@ -54,7 +60,7 @@ async function opened(kind: RecordKind, config: RecordConfig) {
     const fields = assistantData(items, "activity." + kind, new Date(room.time.millis));
     return ActivitySummaryOutput.parse({ items: fields.get("items") ?? [] });
   };
-  return { ...room, card, submit, remove, data, report, summary };
+  return { ...room, card, proof, submit, remove, data, report, summary };
 }
 
 const questions: RecordConfig["questions"] = [
@@ -253,31 +259,6 @@ it("首页使用实例图标与个人进度，摘要不带内容和编号", asyn
   expect(JSON.stringify(await home())).not.toContain("秘密地点");
 });
 
-function chunk(type: string, value: Buffer) {
-  const length = Buffer.alloc(4),
-    sum = Buffer.alloc(4);
-  length.writeUInt32BE(value.length);
-  const body = Buffer.concat([Buffer.from(type), value]);
-  sum.writeUInt32BE(crc32(body));
-  return Buffer.concat([length, body, sum]);
-}
-
-function png(width = 1, data = Buffer.from([0, 10, 20, 30, 255])) {
-  const signature = Buffer.from("89504e470d0a1a0a", "hex");
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(width);
-  header.writeUInt32BE(1, 4);
-  header[8] = 8;
-  header[9] = 6;
-  const bytes = Buffer.concat([
-    signature,
-    chunk("IHDR", header),
-    chunk("IDAT", deflateSync(data)),
-    chunk("IEND", Buffer.alloc(0)),
-  ]);
-  return "data:image/png;base64," + bytes.toString("base64");
-}
-
 it("图文拒绝外链、SVG、伪装、尺寸越界、损坏或过大的图片", () => {
   expect(() => validateImage(png())).not.toThrow();
   for (const input of [
@@ -363,4 +344,42 @@ it("在核对名单时刚关闭图文，返回前不能继续交付旧图或错�
     return original(input);
   });
   await expect(service.query(guest, id, card.id, "image", card.version)).rejects.toThrow();
+});
+
+it("另一标签切号、重入或改用同名实例后，旧草稿和回执均不能再次提交或撤回", async () => {
+  const room = await opened("survey", { questions });
+  const proof = room.proof(guest);
+  const input = { ...proof, values: { reply: "私人安排" } };
+  const send = (who: string, packet: unknown, request?: string) =>
+    room.act(who, room.card.id, "submit", packet, request);
+  const key = randomUUID();
+  expect((await room.data(guest)).commit_scope).toBe(proof.commit_scope);
+  await expect(send(peer, input)).rejects.toMatchObject({ code: "forbidden" });
+  await expect(send(peer, { ...input, expected_user_id: peer })).rejects.toMatchObject({
+    code: "forbidden",
+  });
+  await expect(send(guest, { ...input, expected_user_id: undefined })).rejects.toMatchObject({
+    code: "validation_failed",
+  });
+  await expect(send(guest, { ...input, commit_scope: undefined })).rejects.toMatchObject({
+    code: "validation_failed",
+  });
+  await send(guest, input, key);
+  const id = (await room.data(guest)).mine[0]!.id;
+  const undo = (user: string) => room.act(user, room.card.id, "withdraw", { ...proof, id });
+  await expect(undo(peer)).rejects.toMatchObject({ code: "forbidden" });
+  const other = await room.service.create(owner, room.id, {
+    kind: "survey",
+    config: { questions },
+  });
+  await room.service.update(owner, room.id, other.id, { version: 0, open: true });
+  await expect(room.act(guest, other.id, "submit", input)).rejects.toMatchObject({
+    code: "forbidden",
+  });
+  room.admissions.set(guest, randomUUID());
+  await expect(undo(guest)).rejects.toMatchObject({ code: "forbidden" });
+  await expect(send(guest, input, key)).rejects.toMatchObject({ code: "forbidden" });
+  await expect(send(guest, input)).rejects.toMatchObject({ code: "forbidden" });
+  expect((await room.data(guest)).mine).toEqual([]);
+  expect((await room.data(peer)).mine).toEqual([]);
 });
