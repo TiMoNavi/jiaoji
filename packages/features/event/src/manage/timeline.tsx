@@ -59,20 +59,20 @@ export function useTimeline(event: OwnedEvent) {
   const state = useResource<PhaseSchedule>("/events/" + event.id + "/phases");
   const [editing, edit] = useState(false);
   const [notice, announce] = useState("");
-  const { data: plan, load, replace } = state;
+  const { data: plan, refresh, replace } = state;
   const next = plan?.next_at;
   const manual = useRef(!!event.info.untimed);
   useEffect(() => {
     if (manual.current === !!event.info.untimed) return;
     manual.current = !!event.info.untimed;
-    void load();
-  }, [event.info.untimed, load]);
+    void refresh();
+  }, [event.info.untimed, refresh]);
   useEffect(() => {
     if (!next || editing) return;
     const delay = Math.min(2_147_000_000, Math.max(1000, Date.parse(next) - Date.now() + 300));
-    const timer = window.setTimeout(() => void load(), delay);
+    const timer = window.setTimeout(() => void refresh(), delay);
     return () => clearTimeout(timer);
-  }, [next, load, editing, plan]);
+  }, [next, refresh, editing, plan]);
   const saved = (result: PhaseSchedule) => {
     edit(false);
     replace(result);
@@ -86,15 +86,16 @@ export function useTimeline(event: OwnedEvent) {
   return { ...state, editing, edit, notice, announce, saved };
 }
 
-type NowProps = { event: OwnedEvent; state: ReturnType<typeof useTimeline> };
+type NowProps = { event: OwnedEvent; state: ReturnType<typeof useTimeline>; compact?: boolean };
 type ToolProps = NowProps & { ended: boolean; setup?: Setup; hideNow?: boolean };
 
-export function TimelineNow({ event, state }: NowProps) {
+export function TimelineNow({ event, state, compact }: NowProps) {
   const plan = state.data;
   if (!plan || event.status !== "published" || plan.legacy || plan.ended) return null;
   return (
     <SwitchPhase
       key={plan.revision}
+      compact={compact}
       plan={plan}
       count={event.member_count}
       disabled={state.editing || !!state.loading}
@@ -112,7 +113,7 @@ function TimelineTools({ state, event, ended, setup }: ToolProps) {
   if (ended) return <Preview plan={plan} />;
   const { info } = event;
   const timed = info.starts_at && info.ends_at;
-  if (!editable(plan) || (!info.untimed && !timed))
+  if (!editing && (!editable(plan) || (!info.untimed && !timed)))
     return (
       <>
         <Preview plan={plan} />
@@ -150,7 +151,7 @@ export function Timeline(props: ToolProps) {
   return (
     <section id="event-timeline" className="ap-card org-stack" tabIndex={-1}>
       <div className="org-heading">
-        <h2>活动时段{plan && <small> · {plan.phases.length} 步</small>}</h2>
+        <h2>活动步骤{plan && <small> · {plan.phases.length} 步</small>}</h2>
         <button
           type="button"
           className="ap-link"

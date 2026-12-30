@@ -4,6 +4,7 @@ import { useCommand } from "./resources";
 import { captions } from "./timeline-options";
 
 type SwitchProps = {
+  compact?: boolean;
   plan: PhaseSchedule;
   count: number;
   disabled: boolean;
@@ -109,11 +110,15 @@ export function SwitchPhase(props: SwitchProps) {
   const { busy, current, issue, target } = state;
   return (
     <div className="org-stack timeline-now" inert={busy || props.disabled} aria-busy={busy}>
-      <div className="org-row">
-        <span className="timeline-number">现在</span>
-        <strong>{current?.caption ?? "等待开始"}</strong>
-      </div>
-      {current && <p>{current.guide?.headline || current.goal}</p>}
+      {!props.compact && (
+        <>
+          <div className="org-row">
+            <span className="timeline-number">现在</span>
+            <strong>{current?.caption ?? "等待开始"}</strong>
+          </div>
+          {current && <p>{current.guide?.headline || current.goal}</p>}
+        </>
+      )}
       {(!current || props.plan.phases.length > 1 || props.plan.manual_phase) &&
         (target === undefined ? (
           <Buttons props={props} state={state} />

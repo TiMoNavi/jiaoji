@@ -9,6 +9,7 @@ import {
 import { useState } from "react";
 import { api, errorText } from "@jiaoji/api-client";
 import { fromInputTime, toInputTime } from "@jiaoji/web-kit/event/format";
+import { useLiveField } from "./live";
 import { Input } from "../controls";
 
 export type EventEditorProps = {
@@ -51,7 +52,9 @@ type RegistrationProps = EventEditorProps & Pick<EnrollmentSource, "roster">;
 function useRegistrationSettings({ event, onChange, roster }: RegistrationProps) {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [capacity, setCapacity] = useState(event.info.capacity ? String(event.info.capacity) : "");
+  const [capacity, setCapacity] = useLiveField(
+    event.info.capacity ? String(event.info.capacity) : "",
+  );
 
   const blocked = rosterProblem({ event, roster }, true);
   async function save(change: Record<string, unknown>) {
@@ -100,7 +103,7 @@ function Capacity({ event, saving, save, capacity, setCapacity }: RegistrationSt
 
 function Deadline({ event, save, saving }: RegistrationState) {
   const current = toInputTime(event.join_deadline);
-  const [value, change] = useState(current);
+  const [value, change] = useLiveField(current);
   const clear = !!current && value === current;
   return (
     <label className="ap-field-row">
@@ -166,7 +169,7 @@ export function Registration(props: RegistrationProps) {
         </p>
       )}
       <Capacity {...state} />
-      <Deadline key={props.event.join_deadline} {...state} />
+      <Deadline {...state} />
       {error && (
         <p role="alert" className="ev-error">
           {error}

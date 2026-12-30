@@ -1,4 +1,5 @@
 import type { PeopleVisibility, OwnedEvent } from "@jiaoji/schema";
+import { useLiveField } from "./live";
 import { useState } from "react";
 
 import { api, errorText } from "@jiaoji/api-client";
@@ -151,7 +152,7 @@ export function Visibility(props: EventEditorProps) {
 }
 
 function useAnnouncement({ event, onChange }: EventEditorProps) {
-  const [text, setText] = useState(event.announcement);
+  const [text, setText] = useLiveField(event.announcement);
   const [state, setState] = useState<"" | "saving" | "saved">("");
   const [error, setError] = useState("");
 
