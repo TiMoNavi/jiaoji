@@ -97,6 +97,11 @@ export function phaseFocus(context?: MatchContext) {
   if (layout === "recruiting" || layout === "workshop" || layout === "showcase") return layout;
 }
 
+/** 模板可选择屏蔽采购线索，引用、提示词与展示使用同一声明。 */
+export function omitCommercialIntent(context?: MatchContext) {
+  return !!context && !!eventTemplate(context.template).omitCommercialIntent;
+}
+
 export interface ModelAccess {
   /** 线上基于实时活动传入。无时段的旧评测可以不传。 */
   context?: MatchContext;
