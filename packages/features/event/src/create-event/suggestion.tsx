@@ -17,7 +17,8 @@ const choices = Object.fromEntries(EventKind.options.map((key) => [key, template
 /** 保留旧的请求与返回格式。只有文案和类型建议，手填的事实不会被替换。 */
 async function legacy(idea: string, signal: AbortSignal): Promise<CreationDraft> {
   const draft = await proposal(idea, signal);
-  const copy = { ...draft, keywords: draft.keywords.join("、") };
+  const { title, subtitle, description, audience, kind, keywords } = draft;
+  const copy = { title, subtitle, description, audience, kind, keywords: keywords.join("、") };
   return {
     id: "event",
     fields: Object.entries(copy)
