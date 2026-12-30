@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Workspace } from "../manage";
 import { AssistantPanel } from "./assistant";
 import { Entries } from "./entries";
@@ -6,7 +6,7 @@ import { Timeline, TimelineNow } from "./timeline";
 import { timeField } from "./timeline-model";
 import { captions } from "./timeline-options";
 import { spanText } from "./timeline-rows";
-import type { PanelSummary } from "./live";
+import { recentChanges, type Change, type Summary } from "./recent";
 import "./desk.css";
 
 const connection = { connecting: "正在连接", live: "即时更新", degraded: "更新可能慢一点" };
@@ -39,26 +39,65 @@ function NowStep({ timeline, event, ended }: Workspace) {
   );
 }
 
-function useRecent(boards: PanelSummary[]) {
-  const previous = useRef<PanelSummary[]>([]);
-  const [recent, show] = useState<string[]>([]);
+function useRecent({ event, live }: Workspace) {
+  const { member_count, pending_count } = event;
+  const previous = useRef<Summary[]>([]);
+  const [entries, show] = useState<Change[]>([]);
+  const boards = useMemo(
+    () => captions(live.boards, (item) => item.title).filter((item) => item.open),
+    [live.boards],
+  );
+  const rows = useMemo(
+    () => [
+      ...boards,
+      { id: "members", caption: "已入场", detail: member_count + " 人" },
+      { id: "pending", caption: "待审申请", detail: pending_count + " 份" },
+    ],
+    [boards, member_count, pending_count],
+  );
   useEffect(() => {
-    const old = new Map(previous.current.map((item) => [item.id, item]));
-    previous.current = boards;
-    const changes = boards.filter(
-      (item) => old.has(item.id) && old.get(item.id)?.detail !== item.detail,
-    );
-    if (changes.length)
-      show((current) => [...new Set([...changes.map((item) => item.id), ...current])].slice(0, 4));
-  }, [boards]);
-  return recent;
+    const before = previous.current;
+    previous.current = rows;
+    const time = new Date().toLocaleTimeString("zh-CN", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    });
+    show((current) => recentChanges(before, rows, current, time));
+  }, [rows]);
+  const visible = entries.flatMap((entry) => {
+    const item = rows.find((row) => row.id === entry.id);
+    return item ? [{ ...entry, caption: item.caption, detail: item.detail }] : [];
+  });
+  return { boards, recent: visible.map((item) => item.id), visible };
 }
 
-function Totals({ event, live }: Workspace) {
-  const recent = useRecent(live.boards);
-  const boards = captions(live.boards, (item) => item.title).filter((item) => item.open);
+function Feed({ visible }: ReturnType<typeof useRecent>) {
+  if (!visible.length) return null;
+  return (
+    <ul className="desk-feed" aria-label="最近更新">
+      {visible.map(({ id, caption, detail, time }) => (
+        <li key={id}>
+          <time>{time}</time>
+          <span>
+            {caption} · {detail}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Totals({
+  event,
+  history,
+}: {
+  event: Workspace["event"];
+  history: ReturnType<typeof useRecent>;
+}) {
+  const { recent, boards } = history;
   const rank = (id: string) => (recent.indexOf(id) < 0 ? Infinity : recent.indexOf(id));
-  const visible = boards.sort((a, b) => rank(a.id) - rank(b.id)).slice(0, 2);
+  const visible = [...boards].sort((a, b) => rank(a.id) - rank(b.id)).slice(0, 2);
   return (
     <dl className="desk-totals">
       <div>
@@ -78,6 +117,7 @@ function Totals({ event, live }: Workspace) {
 function Now(workspace: Workspace) {
   const { event, live, timeline, ended, setup } = workspace;
   const issueCount = setup.data?.issues.length ?? 0;
+  const history = useRecent(workspace);
   return (
     <section className="ap-card org-stack desk-now" id="event-now" aria-label="现在">
       <div className="org-heading">
@@ -87,7 +127,12 @@ function Now(workspace: Workspace) {
         </span>
       </div>
       <NowStep {...workspace} />
-      <Totals {...workspace} />
+      <Totals event={event} history={history} />
+      {event.status === "draft" && (
+        <a href="#event-overview" className="ev-primary">
+          查看发布前检查
+        </a>
+      )}
       {!ended && <TimelineNow event={event} state={timeline} compact />}
       {event.pending_count > 0 && (
         <a className="desk-task" href="#event-members">
@@ -99,6 +144,7 @@ function Now(workspace: Workspace) {
           有 {issueCount} 项现场设置待完善
         </a>
       )}
+      <Feed {...history} />
       {live.status === "degraded" && <small>正在自动重连，期间会定时读取最新数据。</small>}
     </section>
   );

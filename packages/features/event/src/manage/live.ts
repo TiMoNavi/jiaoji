@@ -24,6 +24,15 @@ export function useOrganizerUpdates(eventId: string) {
   return { versions, status, boards, summary };
 }
 
+/** 未编辑时跟随远端值，手填后保留输入。服务端回传同值才解除本地草稿。 */
+export function useLiveField(saved: string) {
+  const [draft, setDraft] = useState<string>();
+  useEffect(() => {
+    if (saved === draft) setDraft(undefined);
+  }, [saved, draft]);
+  return [draft ?? saved, setDraft] as const;
+}
+
 export function useSetupChanges(boards: PanelSummary[], refresh: () => unknown) {
   const last = useRef<string | undefined>(undefined);
   const key = JSON.stringify(boards.map(({ id, version }) => [id, version]));

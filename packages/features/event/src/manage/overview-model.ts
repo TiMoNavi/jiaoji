@@ -7,6 +7,7 @@ import {
   type EventTemplateId,
   type OwnedEvent,
 } from "@jiaoji/schema";
+import { gridChoices } from "./entries-model";
 import type { RosterState } from "../roster-data";
 import { rosterProblem } from "../enrollment-rules";
 
@@ -25,13 +26,25 @@ export function activityList(setup: Setup, event: OwnedEvent) {
     const opened = matching.filter((item) => item.open);
     const destination = opened[0] ?? matching[0];
     const link = destination ? "#event-activity-" + destination.id : "#event-activities";
-    const label = labels[kind] + (opened.length > 1 ? " × " + opened.length : "");
-    return { label, link, active: opened.length > 0 };
+    return { label: labels[kind], link, count: opened.length };
   });
-  return [
-    ...items,
-    { label: "广场", link: "#event-content", active: event.settings.plaza.enabled },
-  ];
+  const widgets = gridChoices(event.settings, []).map((item) => ({
+    label: item.title,
+    link: "#event-entries",
+    count: Number(item.open),
+  }));
+  // 这里只给出入口提示。重名项使用一个链接，排序编辑仍按原实例分别保存。
+  const groups = new Map<string, { count: number; link: string }>();
+  for (const { label, link, count } of [...items, ...widgets]) {
+    const prior = groups.get(label);
+    const selected = prior && (prior.count || !count) ? prior.link : link;
+    groups.set(label, { link: selected, count: (prior?.count ?? 0) + count });
+  }
+  return Array.from(groups, ([label, { count, link }]) => ({
+    label: label + (count > 1 ? " × " + count : ""),
+    link,
+    active: count > 0,
+  }));
 }
 
 export type Stage = "草稿" | "未开始" | "进行中" | "已结束";
