@@ -66,7 +66,7 @@ function usePage(home: MemberHome, expanded: boolean) {
   return { page, load, turn, cursors, ...request };
 }
 
-export function useNews({ home, open, refresh }: NewsProps, expanded: boolean) {
+export function useNews({ home, open, refresh, reconcile }: NewsProps, expanded: boolean) {
   const { page, load, turn, cursors, busy, error, run } = usePage(home, expanded);
   const [notice, setNotice] = useState<{ id: string; message: string }>();
   function act(action: NewsAction) {
@@ -74,7 +74,8 @@ export function useNews({ home, open, refresh }: NewsProps, expanded: boolean) {
     void run(async (signal) => {
       const result = await actOnNotification(home.event_id, action, signal);
       signal.throwIfAborted();
-      if (result.mark) refresh();
+      if (result.confirmed && reconcile) reconcile(result.confirmed);
+      else if (result.mark) refresh();
       if (result.destination) return open(result.destination, result.grantId, result.notice);
       if (result.message && action !== "all")
         setNotice({ id: action.item.id, message: result.message });

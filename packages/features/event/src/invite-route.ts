@@ -5,7 +5,11 @@ const validToken = (value: string | null) =>
   value && /^[a-zA-Z0-9_-]{1,80}$/.test(value) ? value : "";
 
 export function clearRosterLink(code: string) {
-  sessionStorage.removeItem(storageKey(code));
+  try {
+    sessionStorage.removeItem(storageKey(code));
+  } catch {
+    // 浏览器禁止临时存储时不影响从海报进入活动。
+  }
 }
 
 /** 保留本站登录回跳所需的名单令牌，立即从地址栏移除。 */
@@ -22,12 +26,21 @@ export function rememberRosterLink(code: string) {
   }
   if (url.searchParams.has("roster")) {
     const token = validToken(url.searchParams.get("roster"));
-    if (token) sessionStorage.setItem(storageKey(code), token);
-    else clearRosterLink(code);
-    url.searchParams.delete("roster");
-    window.history.replaceState(window.history.state, "", url);
+    try {
+      if (token) sessionStorage.setItem(storageKey(code), token);
+      else clearRosterLink(code);
+    } catch {
+      return token;
+    } finally {
+      url.searchParams.delete("roster");
+      window.history.replaceState(window.history.state, "", url);
+    }
   }
-  return validToken(sessionStorage.getItem(storageKey(code)));
+  try {
+    return validToken(sessionStorage.getItem(storageKey(code)));
+  } catch {
+    return "";
+  }
 }
 
 export function startFromInvite(code: string) {

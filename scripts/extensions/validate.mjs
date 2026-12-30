@@ -185,6 +185,10 @@ function inspectAccess(block) {
     assert(values.length === new Set(values).size, kind + "." + field + " 重复");
     for (const value of values) text(value, kind + "." + field, 40);
   }
+  assert(
+    !block.notifications.includes("activity_update") || block.notifications.length === 1,
+    kind + " 的开放提醒不能和专属通知共用入口",
+  );
   plain(block.needs, kind + ".needs");
   for (const resource of [...block.provides, ...Object.values(block.needs)])
     assert(resources.includes(resource), kind + " 未知资源 " + resource);

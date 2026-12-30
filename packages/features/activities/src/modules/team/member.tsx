@@ -140,7 +140,8 @@ function TeamCard({ state, team }: CardProps) {
     own,
   } = state;
   const mine = team.id === own?.id;
-  const find = teammateLink(eventId, activity, team, ended);
+  const find =
+    state.props.peopleEnabled === false ? null : teammateLink(eventId, activity, team, ended);
   if (team.hidden) return mine ? <Hidden team={team} state={state} /> : null;
   return (
     <article className="ac-card" data-mine={mine} data-ac-target={team.id} tabIndex={-1}>

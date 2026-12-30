@@ -10,7 +10,7 @@ import {
   type NotificationKind,
   type NotificationTarget,
 } from "@jiaoji/schema";
-import type { HomeDestination } from "../types";
+import type { HomeDestination, SlotUpdate } from "../types";
 import { noticeFor, publicMessage, reportTitle, visibleSlot } from "../entries";
 
 export type NewsAction = "all" | { item: NotificationItem; mode: "read" | "open" };
@@ -19,6 +19,7 @@ type Result = {
   grantId?: string;
   notice?: NotificationTarget;
   message?: string;
+  confirmed?: SlotUpdate;
 };
 
 const root = (eventId: string) => `/events/${eventId}/notifications`;
@@ -74,7 +75,7 @@ async function opening(target: NotificationTarget, signal: AbortSignal): Promise
     !findBlock(slot.kind)?.notifications.includes(target.kind)
   )
     return { message: "内容已失效，请回活动查看最新信息。" };
-  return { destination: slot.kind, notice: target };
+  return { destination: slot.kind, notice: target, confirmed: home };
 }
 
 async function resolve(
