@@ -215,6 +215,25 @@ it("保留本人带标签的完整原话和末尾句号，不能错用其他字�
   expect((await project.run({ id: "project", idea: privateInput })).fields).toHaveLength(1);
 });
 
+it("有本人标签时否定原句优先，截断后不能作为新邀请通过", async () => {
+  const run = model({ title: "星灯工坊", description: "欢迎大家参与", subtitle: "一起交流" }).run;
+  const idea = "活动简介：暂不欢迎大家参与。一句话介绍：等场地确认后再交流。";
+  const result = await run({ id: "event", idea });
+  expect(result.fields.slice(1)).toEqual([
+    { key: "subtitle", origin: "said", value: "等场地确认后再交流", quote: "等场地确认后再交流" },
+    {
+      key: "description",
+      origin: "said",
+      value: "暂不欢迎大家参与。",
+      quote: "暂不欢迎大家参与。",
+    },
+  ]);
+  const uncertain = await run({ id: "event", idea: "暂不欢迎大家参与。" });
+  expect(uncertain.fields.some((f) => f.key === "description")).toBe(false);
+  const ambiguous = await run({ id: "event", idea: "活动简介：暂不开放。活动简介：下月再说。" });
+  expect(ambiguous.fields.some((f) => f.key === "description")).toBe(false);
+});
+
 it("同一宿主新增说明可仅采用新声明的字段，手填字段和旁支字段不写入", () => {
   const spec: DraftDescription = {
     id: "sample_intro",

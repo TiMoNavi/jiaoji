@@ -57,14 +57,19 @@ function literal(field: DraftFieldSpec, source: string, value: string) {
     const original = labelled[0]!;
     if (matches(original)) return value;
     if (terminal(original) === terminal(value)) return terminal(original);
+    // 明确填过的文案不允许模型替换；包括看似无害但截去了否定词的邀请。
+    if (field.policy === "suggest" && value)
+      return field.control === "text" ? original : terminal(original);
     // 已识别到截取的成分时宁可略过，不能从条件或否定句中挑出一截。
-    if (value && terminal(original).includes(terminal(value))) return;
+    if (value && terminal(original).includes(terminal(value))) return false;
     if (field.control === "text" && (value || field.policy === "verbatim")) return original;
   }
-  if (!value || labelled.length) return;
+  if (labelled.length) return false;
+  if (!value) return;
   const plain = [source, ...lines].filter((s) => !/[\p{Script=Han}]{1,24}\s*[:：]/u.test(s));
   if (plain.some(matches)) return value;
   if (plain.some((s) => terminal(s) === terminal(value))) return terminal(value);
+  if (!field.required && field.control !== "tags" && source.includes(terminal(value))) return false;
 }
 
 function rawText(value: unknown, field: DraftFieldSpec) {
@@ -87,7 +92,8 @@ function checked(
   const value = rawText(raw, field);
   if (control === "choice" && !EventKind.safeParse(value).success) return;
   const original = literal(field, source, value);
-  if (original) {
+  if (original === false || original === "") return;
+  if (original !== undefined) {
     if (
       original.length <= length &&
       draftReference(original) &&
