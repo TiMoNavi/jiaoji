@@ -166,3 +166,26 @@ it("作品只保留指定对象，未开放和撤回后只有失效提示", () =
     expect(invalid).not.toMatch(/手工船|全部作品|已交件|纸艺灯/);
   }
 });
+
+it("主办方关闭找人后保留队伍和缺口，隐藏推荐入口", () => {
+  const leader = { ...team, gaps: ["搭灯棚"] };
+  snapshot.items = [{ ...teams, data: { ...teams.data, teams: [leader] } }];
+  visit("/e/" + code + "?activity=" + teams.id + "#team");
+  function view(peopleEnabled?: boolean) {
+    return renderToStaticMarkup(
+      createElement(ActivityPanel, {
+        eventId,
+        code,
+        kind: "team",
+        preferredId: teams.id,
+        peopleEnabled,
+      }),
+    );
+  }
+  expect(view()).toContain("按缺口找队友");
+  expect(view(true)).toContain("按缺口找队友");
+  const closed = view(false);
+  expect(closed).toContain(leader.name);
+  expect(closed).toContain("搭灯棚");
+  expect(closed).not.toContain("按缺口找队友");
+});

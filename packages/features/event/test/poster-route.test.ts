@@ -133,3 +133,16 @@ it("登录后可直接入场，回跳只使用本标签暂存的本站定位，�
   startFromInvite(code);
   expect(location.assign).toHaveBeenLastCalledWith("/start?code=" + code + "&roster=sample");
 });
+
+it("不允许临时存储的浏览器仍可打开海报，不保留混入的名单参数", () => {
+  const { location, history } = browser(path.replace("?", "?roster=guest&"));
+  const blocked = () => {
+    throw new Error("临时存储不可用");
+  };
+  vi.stubGlobal("sessionStorage", { getItem: blocked, setItem: blocked, removeItem: blocked });
+  expect(rememberRosterLink(code)).toBe("");
+  expect(history.replaceState).toHaveBeenCalled();
+  location.href = url(path).href;
+  expect(rememberRosterLink(code)).toBe("");
+  expect(posterReturn(code, url(path))).toBe(path);
+});

@@ -3,7 +3,7 @@ import { destination } from "./destination";
 import { RegistrationPanel } from "../enrollment/details";
 import { About } from "../event-home";
 import { PeopleProvider, PeopleSection } from "../people-orb";
-import { memberAccess } from "./access";
+import { memberAccess, peopleOpen } from "./access";
 import { NotificationCenter } from "./news";
 import { type Panel, panelTitle } from "./navigation";
 import type { HomeActions, MemberPageProps } from "./types";
@@ -60,7 +60,7 @@ function Attendees({ event }: MemberPageProps) {
 }
 
 function Content(props: PanelProps) {
-  const { home, event, open, refresh, eventId, panel, renderActivities, back } = props;
+  const { home, event, refresh, eventId, panel, renderActivities, back } = props;
   const target = destination(home, panel, props.search ?? "");
   if (target.status === "expired")
     return <p role="status">这张海报已失效，请返回活动主页查看其他安排。</p>;
@@ -68,7 +68,14 @@ function Content(props: PanelProps) {
     return <p role="status">这个板块暂未开放，请返回主页查看其他安排。</p>;
   if (target.status === "retry") return <RetryActivity refresh={refresh} />;
   if (target.status === "activity")
-    return renderActivities(target.kind, target.id, home.time_zone, home.ended, target.exit);
+    return renderActivities(
+      target.kind,
+      target.id,
+      home.time_zone,
+      home.ended,
+      target.exit,
+      peopleOpen(home),
+    );
   if (target.status === "widget")
     return (
       <ComponentPage
@@ -81,15 +88,29 @@ function Content(props: PanelProps) {
         onClose={back}
       />
     );
+  return <OtherContent {...props} />;
+}
+
+function OtherContent(props: PanelProps) {
+  const { home, open, refresh, eventId, panel, renderActivities, back } = props;
   switch (panel) {
     case "news":
-      return <NotificationCenter home={home} open={open} refresh={refresh} />;
+      return (
+        <NotificationCenter home={home} open={open} refresh={refresh} reconcile={props.reconcile} />
+      );
     case "registration":
       return <RegistrationPanel eventId={eventId} ended={home.ended} back={back} />;
     case "announcement":
       return <p className="mh-copy">{home.announcement || "暂无公告"}</p>;
     case "live":
-      return renderActivities(undefined, undefined, home.time_zone, home.ended);
+      return renderActivities(
+        undefined,
+        undefined,
+        home.time_zone,
+        home.ended,
+        undefined,
+        peopleOpen(home),
+      );
     case "members":
       return <Attendees {...props} />;
     default:

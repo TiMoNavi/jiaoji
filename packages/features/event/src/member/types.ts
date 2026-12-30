@@ -12,10 +12,15 @@ export type MemberPageProps = EntranceProps & {
     timeZone?: string,
     ended?: boolean,
     exitOnly?: boolean,
+    peopleEnabled?: boolean,
   ) => ReactNode;
 };
 export type HomeProps = {
   home: MemberHome;
   open: (target: HomeDestination, itemId?: string, notice?: NotificationTarget) => void;
 };
-export type HomeActions = HomeProps & { refresh: () => void };
+export type SlotUpdate = Pick<MemberHome, "event_id" | "slots">;
+export type HomeActions = HomeProps & {
+  refresh: () => void;
+  reconcile?: (current: SlotUpdate) => void;
+};
