@@ -6,6 +6,16 @@
 - **我的画像**。活动里最主要的板块。可先交资料，再快填、聊几轮、交照片，或全程手填。发布时选择卡片里的经历短句，说明书保留原文。下一场能直接沿用。本人选择公开后，可分享链接和同版的 1080 像素宽长图。
 - **活动助手和推荐**。本场开了活动问答，没发布画像也能问日程。发布后，在同时开放问答和找人的活动里，可以在同一段对话里问日程、找人、看能力图，点开核对原话。全场图还需本场名单查看权。也能从“找人”刷卡，按阶段找队友、找人帮忙或认识作品作者。点卡片看同场说明书，私密需要不写进理由。
 
+## 停点 3B · 2026-12-30
+
+[本次评审](docs/phase-3b/README.md) · [手机和电脑图册](docs/phase-3b/gallery.md) · [三次试加](docs/phase-3b/trials.md) · [助手接线和真实起草](docs/phase-3b/ai.md) · [服务合并前后](docs/phase-3b/services.md)
+
+主办方在“现在”查看报名、签到和作品进度，点“活动步骤”设置本场怎么走。可以只办一场没有时间表的小聚，也能给不同比赛分别选作品、队伍、报名者或手录名单。到“现场”添加图文、问卷、投票和接龙，再排入口、按需要关闭画像或找人。在“活动助手”里逐项决定助手能读什么。
+
+活动、团队、项目共用起草和海报流程。本人核对后再提交，海报上的署名另行同意。能聊天或调用工具的 AI 都经 LibreChat。实际测试中使用模拟响应的场景和上线前待补项见[验证边界](docs/phase-3b/ai.md)。
+
+新增板块、小组件、活动类型、海报或起草，先读[开发手册](docs/extending/README.md)。说明和专属代码放进新目录，运行 `pnpm extensions:check` 核对生成结果与授权范围。
+
 ## 停点 3 · 2026-12-29 第四轮修订
 
 [两段手机录屏与双端图册](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-4/README.md) · [第 8 节逐项核对](docs/phase-3/revision-4.md) · [八对人的申请原文](docs/phase-3/revision-4-drafts.md) · [十二问和模型费用](docs/phase-3/revision-4-assistant.md) · [产品方批复](docs/reviews/stop-3-round-4.md)
@@ -61,11 +71,11 @@
 
 ## 接手开工
 
-这个仓库由 Codex 连续运行推进，分四个阶段，前三个阶段做完各停一次，等仓库主人确认。任务写在 [KICKOFF.md](KICKOFF.md)，规则写在 [AGENTS.md](AGENTS.md)。
+仓库分四个阶段推进。停点 1、2、3 和 3B 逐次等产品方确认。任务写在 [KICKOFF.md](KICKOFF.md)，规则写在 [AGENTS.md](AGENTS.md)。
 
 1. 克隆仓库，参与开发时使用获准的协作账号。Windows 建议首次用 `git -c core.autocrlf=input clone <仓库地址>` 保留仓库换行，克隆后按 [AGENTS.md](AGENTS.md) 装好防误推钩子。
-2. 从 [docs/progress.md](docs/progress.md) 看是否在等确认，按 [AGENTS.md](AGENTS.md) 的顺序阅读。阶段分支用 `codex/phase-N`。主分支只由产品方合并。停点没有明确通过时不要开始下一阶段。
-3. 按需要准备 Node 24、仓库锁定的 pnpm 和 GitHub CLI。Docker 及系统设置由电脑主人决定。离线检查无需模型。真实测试只用经授权的 DeepSeek 和虚构人物，预算总计最多 20 元人民币，实际调用前另经 Codex 提问确认。密钥只放 `infra/.env`。
+2. 从 [docs/progress.md](docs/progress.md) 看是否在等确认，按 [AGENTS.md](AGENTS.md) 的顺序阅读。阶段分支用 `codex/phase-N`，阶段 3B 用 `codex/phase-3b`。主分支只由产品方合并。停点没有明确通过时不要开始下一阶段。
+3. 按需要准备 Node 24、仓库锁定的 pnpm 和 GitHub CLI。Docker 及系统设置由电脑主人决定。离线检查无需模型。真实测试只用经授权的 DeepSeek 和虚构人物，累计上限 100 元人民币，每轮调用前另经 Codex 确认范围和金额。密钥只放 `infra/.env`。
 
 ## 在本机跑起来
 
@@ -165,6 +175,7 @@ flowchart TB
 | 做到哪、还差什么 | [全局与交接](docs/handoff.md) |
 | 为什么做这个 | [项目意图](docs/vision.md) |
 | 产品往哪走 | [产品规划](docs/design/20-product-plan.md) |
+| 已有机制能加什么，怎么试做 | [扩展开发手册](docs/extending/README.md) |
 | 怎么加表、接口、AI 工具和服务 | [扩展指南](docs/design/15-extending.md) |
 | 已经定了什么、为什么 | [决定记录](docs/design/10-decisions.md) |
 | 其余设计文档 | [设计文档目录](docs/design/README.md) |

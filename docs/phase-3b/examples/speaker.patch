@@ -1,0 +1,148 @@
+diff --git a/packages/schema/extensions/speaker_intro/draft.json b/packages/schema/extensions/speaker_intro/draft.json
+new file mode 100644
+index 00000000..3d6d5d3e
+--- /dev/null
++++ b/packages/schema/extensions/speaker_intro/draft.json
+@@ -0,0 +1,50 @@
++{
++  "id": "speaker_intro",
++  "host": "project",
++  "title": "讲者介绍",
++  "target": "submit_project",
++  "sources": ["idea"],
++  "fields": [
++    {
++      "key": "title",
++      "label": "分享题目",
++      "control": "line",
++      "length": 40,
++      "required": true,
++      "policy": "verbatim",
++      "hint": "只用本人明确给出的完整题目，不添加讲者姓名、头衔或机构。只说了分享意向、没给题目时留空，由本人手填。"
++    },
++    {
++      "key": "tagline",
++      "label": "这场分享要回答的问题",
++      "control": "line",
++      "length": 80,
++      "policy": "verbatim",
++      "hint": "只用本人明确给出的完整问题，不添加讲者姓名、头衔或机构，不承诺效果。没给问题就留空，由本人手填。"
++    },
++    {
++      "key": "summary",
++      "label": "讲者自述与分享简介",
++      "control": "text",
++      "length": 500,
++      "policy": "verbatim",
++      "hint": "只用本人介绍自己和讲题的原话。没有自我介绍就只写讲题，不补写经历、资历或成果，不写联系方式。"
++    },
++    {
++      "key": "progress",
++      "label": "目前的进展",
++      "control": "text",
++      "length": 200,
++      "policy": "verbatim",
++      "hint": "只保留本人描述进展的完整原话，保留否定词，没有就留空。"
++    }
++  ],
++  "questions": [
++    {
++      "key": "focus",
++      "label": "希望听众先了解什么？",
++      "options": ["为什么选择这个话题", "尝试过哪些方法", "还有什么问题想和大家讨论"]
++    }
++  ],
++  "next": "在自己的作品里选择是否署名，预览「讲者介绍」海报"
++}
+diff --git a/packages/schema/extensions/speaker_intro/poster.json b/packages/schema/extensions/speaker_intro/poster.json
+new file mode 100644
+index 00000000..3ffda2ce
+--- /dev/null
++++ b/packages/schema/extensions/speaker_intro/poster.json
+@@ -0,0 +1,86 @@
++{
++  "id": "speaker_intro",
++  "host": "project",
++  "name": "讲者介绍",
++  "badge": "讲者登台",
++  "fields": {
++    "organizer": "event_title",
++    "title": "title",
++    "subtitle": "tagline",
++    "tags": "gaps",
++    "body": ["summary", "progress"]
++  },
++  "info": { "layout": "people", "heading": "headcount" },
++  "ticket": {
++    "destination": "target",
++    "scan": "扫码看分享详情",
++    "meta": "location",
++    "large": "exhibit",
++    "size": 20,
++    "spacing": 1
++  },
++  "art": [
++    { "shape": "circle", "cx": 262, "cy": 124, "r": 58, "fill": "#FFDBB8" },
++    {
++      "shape": "ellipse",
++      "cx": 259,
++      "cy": 166,
++      "rx": 31,
++      "ry": 4,
++      "fill": "#D27857",
++      "fillOpacity": 0.28
++    },
++    {
++      "shape": "path",
++      "d": "M250 94Q250 82 262 82H297Q309 82 309 94V100Q309 112 297 112H271L259 119L261 112Q250 111 250 100Z",
++      "fill": "#FFFFFF"
++    },
++    {
++      "shape": "path",
++      "d": "M262 96V98M269 92V102M276 88V106M283 93V101M290 90V104M297 95V99",
++      "fill": "none",
++      "stroke": "#19726F",
++      "strokeWidth": 3,
++      "strokeLinecap": "round"
++    },
++    {
++      "shape": "path",
++      "d": "M224 96L222 90M218 101L213 99M231 91L232 86",
++      "fill": "none",
++      "stroke": "#C85537",
++      "strokeWidth": 3,
++      "strokeLinecap": "round"
++    },
++    { "shape": "circle", "cx": 236, "cy": 112, "r": 12, "fill": "#243854" },
++    {
++      "shape": "path",
++      "d": "M219 143Q219 126 236 126Q253 126 253 143V151H226Q219 151 219 143Z",
++      "fill": "#19726F"
++    },
++    {
++      "shape": "path",
++      "d": "M273 138Q273 126 263 125",
++      "fill": "none",
++      "stroke": "#243854",
++      "strokeWidth": 3,
++      "strokeLinecap": "round"
++    },
++    {
++      "shape": "rect",
++      "x": 254,
++      "y": 121,
++      "width": 12,
++      "height": 7,
++      "rx": 3.5,
++      "fill": "#243854",
++      "transform": "rotate(12 260 124)"
++    },
++    { "shape": "path", "d": "M236 140H279L274 165H241Z", "fill": "#C85537" },
++    { "shape": "rect", "x": 232, "y": 136, "width": 51, "height": 7, "rx": 3, "fill": "#243854" },
++    {
++      "shape": "path",
++      "d": "M258 146L260 151L265 153L260 155L258 160L256 155L251 153L256 151Z",
++      "fill": "#FFFFFF"
++    }
++  ]
++}
