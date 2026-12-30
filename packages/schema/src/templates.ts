@@ -69,6 +69,13 @@ const shape = z.strictObject({
   matchGoals: z.array(line.max(40)).max(10),
   facets: z.array(line).max(10),
   phases: z.array(step).min(PhaseLimits.min).max(PhaseLimits.max),
+  /** 仅显式选择参赛方式的新场使用。旧场和已有引导不跟着重排。 */
+  competitionPlan: z
+    .strictObject({
+      phases: z.array(step).min(PhaseLimits.min).max(PhaseLimits.max),
+      matchGoals: z.array(line.max(40)).min(1).max(10),
+    })
+    .optional(),
   legacyNotes: z.record(key, line).optional(),
   sessionsRequired: z.boolean().optional(),
   evidenceByLayout: z.boolean().optional(),
@@ -121,8 +128,13 @@ export function initialBoards(
   return template.initial.flatMap(({ kind, links, by_entry }) => {
     const change = entry && by_entry?.[entry];
     if (change?.omit) return [];
-    return [{ kind, links: change?.links ?? links, config: change?.config }];
+    return [structuredClone({ kind, links: change?.links ?? links, config: change?.config })];
   });
+}
+
+export function initialProgram(template: StartingTemplate, entry?: CompetitionEntry) {
+  const { phases, matchGoals } = (entry && template.competitionPlan) || template;
+  return { phases, matchGoals };
 }
 
 export function templateMap<T>(map: (item: StartingTemplate) => T) {

@@ -1,4 +1,4 @@
-import { EventStatus, JoinPolicy, type RosterEvent } from "@jiaoji/schema";
+import { EventStatus, JoinPolicy, type InitialSetup, type RosterEvent } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { lockedRow } from "./access";
 import { countsOf } from "./members";
@@ -41,11 +41,34 @@ async function current(tx: Transaction, eventId: string, code?: string) {
 export async function lockedGate(tx: Transaction, eventId: string, code?: string) {
   return gateOf(await current(tx, eventId, code));
 }
-export async function lockedBrief(tx: Transaction, eventId: string, code?: string) {
-  return rosterEvent(await current(tx, eventId, code));
+export function checkInitialDraft(row: EventRow, userId: string, setup: InitialSetup) {
+  if (
+    userId.toLowerCase() !== setup.expected_user_id.toLowerCase() ||
+    row.createdBy !== userId.toLowerCase()
+  )
+    throw new AppError("forbidden", "请使用创建活动时的账号再试");
+  if (
+    row.status !== "draft" ||
+    row.setupPending ||
+    row.setupSourceId ||
+    row.setupRequest !== setup.request_id.toLowerCase() ||
+    !row.templateId
+  )
+    throw new AppError("conflict", "原活动已变更，请回到我的活动核对");
 }
 
-// 入场方式的修改与名单写入串行，在同一事务中读取当前名单和待审批人数。
+export async function lockedBrief(
+  tx: Transaction,
+  eventId: string,
+  code?: string,
+  initial?: InitialSetup & { user_id: string },
+) {
+  const row = await current(tx, eventId, code);
+  if (initial) checkInitialDraft(row, initial.user_id, initial);
+  return rosterEvent(row);
+}
+
+// 修改谁能来时，与名单写入串行，在同一事务中读取当前名单和待审批人数。
 export async function verifyEnrollment(
   runtime: EventRuntime,
   tx: Transaction,
