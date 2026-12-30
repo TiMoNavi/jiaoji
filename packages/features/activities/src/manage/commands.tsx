@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Run } from "../activity-types";
 import { actionSender, request } from "./network";
 
-export function useRead<T>(path: string | null, refresh?: number) {
+export function useRead<T>(path: string | null, refresh?: number, revision?: number) {
   const [round, setRound] = useState(0);
   const [snapshot, setSnapshot] = useState<{ path: string; value?: T; error?: string }>();
   useEffect(() => {
@@ -27,7 +27,7 @@ export function useRead<T>(path: string | null, refresh?: number) {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [path, round, refresh]);
+  }, [path, round, refresh, revision]);
   const current = snapshot?.path === path ? snapshot : null;
   return { value: current?.value, error: current?.error, retry: () => setRound((n) => n + 1) };
 }
