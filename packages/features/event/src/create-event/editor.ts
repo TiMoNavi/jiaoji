@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { errorText } from "@jiaoji/api-client";
+import { draftOwner } from "@jiaoji/web-kit/creation-draft";
 import {
   defaultTemplateId,
   missingForPublish,
@@ -27,6 +28,7 @@ export type EventFormProps = EnrollmentSource & {
 const clean = { text: "", failed: false };
 
 function useFields(event: OwnedEvent | null) {
+  const [owner, bind] = useState<string>();
   // 只保留本人改过的字段，避免管理页变更报名方式后被旧值覆盖。
   const [changes, setChanges] = useState<Partial<FormState>>({});
   const [template, setTemplate] = useState<EventTemplateId>(defaultTemplateId);
@@ -45,7 +47,8 @@ function useFields(event: OwnedEvent | null) {
     setTemplate(next);
     setMessage(clean);
   }
-  function adopt(draft: EventSuggestion, withTemplate: boolean) {
+  function adopt(draft: EventSuggestion, withTemplate: boolean, account: string) {
+    bind(account);
     if (!event && withTemplate) choose(draft.kind);
     change(suggestCopy(draft));
     setMessage({ text: "已填入建议，可以继续修改。", failed: false });
@@ -53,7 +56,7 @@ function useFields(event: OwnedEvent | null) {
   function clear() {
     setChanges((current) => (current === changes ? {} : current));
   }
-  return { form, template, choose, adopt, clear, set, message, setMessage };
+  return { owner, form, template, choose, adopt, clear, set, message, setMessage };
 }
 
 function enrollment(source: EnrollmentSource, policy: FormState["join_policy"]) {
@@ -75,16 +78,17 @@ function enrollment(source: EnrollmentSource, policy: FormState["join_policy"]) 
 function useDraftWriter(event: OwnedEvent | null, template: EventTemplateId) {
   const draft = useRef<ReturnType<typeof startDraft> | null>(null);
   const [locked, setLocked] = useState(false);
-  async function write(edit: EventEdit) {
+  async function write(edit: EventEdit, owner?: string) {
+    if (owner) await draftOwner(AbortSignal.timeout(10000), owner);
     if (event) {
       const changes = changedFields(toEdit(toFormState(event)), edit);
-      return Object.keys(changes).length ? updateEvent(event.id, changes) : event;
+      return Object.keys(changes).length ? updateEvent(event.id, changes, owner) : event;
     }
     if (!draft.current || draft.current.template_id !== template)
       draft.current = startDraft(template);
     const attempt = draft.current;
     try {
-      return await submitDraft(attempt, edit);
+      return await submitDraft(attempt, edit, owner);
     } finally {
       setLocked(Boolean(attempt.stored || attempt.uncertain));
     }
@@ -117,7 +121,7 @@ export function useEventEditor(props: EventFormProps) {
     setBusy(true);
     fields.setMessage(clean);
     try {
-      const stored = await write(edit);
+      const stored = await write(edit, fields.owner);
       const saved = await background.save(stored);
       props.onSaved(saved);
       if (props.event) fields.clear();

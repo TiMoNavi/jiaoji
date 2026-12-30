@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from "react";
-import { CreationPanel, type DraftValues } from "@jiaoji/web-kit/creation-draft";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { errorText } from "@jiaoji/api-client";
+import { CreationPanel, draftOwner, type DraftValues } from "@jiaoji/web-kit/creation-draft";
 import type { TeamView, EntryView } from "@jiaoji/schema";
 import { GapInput } from "../activity-controls";
 import { parseGaps } from "../activity-state";
@@ -8,6 +9,7 @@ import type { Action } from "./actions";
 
 type FormProps<T> = { initial?: T; busy: boolean; act: Action; close: () => void };
 type Editor<T> = FormProps<T> & { eventId: string; activityId: string };
+type ProjectProps = Editor<EntryView> & { teamId: string | null };
 function Controls({
   busy,
   disabled,
@@ -31,15 +33,53 @@ function Controls({
   );
 }
 
-function useMemberDraft(initial: DraftValues) {
+function useSubmission(act: Action, owner?: string) {
+  const pending = useRef<AbortController | null>(null);
+  const [checking, wait] = useState(false);
+  const [failure, report] = useState("");
+  useEffect(() => () => pending.current?.abort(), []);
+  async function send(action: string, input: object, notice: string) {
+    if (pending.current) return false;
+    const controller = new AbortController();
+    pending.current = controller;
+    wait(true);
+    report("");
+    try {
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]);
+      if (owner) await draftOwner(signal, owner);
+      return await act(action, { ...input, expected_user_id: owner }, notice);
+    } catch (error) {
+      if (!controller.signal.aborted) report(errorText(error));
+      return false;
+    } finally {
+      pending.current = null;
+      if (!controller.signal.aborted) wait(false);
+    }
+  }
+  return { send, checking, failure };
+}
+
+function useMemberDraft(act: Action, initial: DraftValues) {
   const [values, set] = useState(initial);
-  const apply = (next: DraftValues) => set((before) => ({ ...before, ...next }));
+  const [owner, bind] = useState<string>();
+  const update = (next: DraftValues) => set((before) => ({ ...before, ...next }));
+  const apply = (next: DraftValues, _withTemplate: boolean, account: string) => {
+    bind(account);
+    update(next);
+  };
   const field = (key: string) => ({
     value: values[key] ?? "",
-    onChange: (text: string) => apply({ [key]: text }),
+    onChange: (text: string) => update({ [key]: text }),
   });
   const gaps = field("gaps");
-  return { field, apply, gaps, ...parseGapsResult(gaps.value) };
+  const submission = useSubmission(act, owner);
+  return {
+    field,
+    panel: { apply, current: values, expectedOwner: owner },
+    gaps,
+    ...parseGapsResult(gaps.value),
+    ...submission,
+  };
 }
 
 function parseGapsResult(text: string) {
@@ -64,7 +104,7 @@ function Extra({ label, field, max }: { label: string; field: Field; max: number
 }
 
 function useRecruitment({ initial, act, close }: Editor<TeamView>) {
-  const draft = useMemberDraft({
+  const draft = useMemberDraft(act, {
     name: initial?.name ?? "",
     recruiting: initial?.recruiting ?? "",
     idea: initial?.idea ?? "",
@@ -87,7 +127,7 @@ function useRecruitment({ initial, act, close }: Editor<TeamView>) {
       team_id: initial?.id,
     };
     if (
-      await act(
+      await draft.send(
         initial ? "update" : "create",
         input,
         initial ? "招募信息已保存" : "已建队，队伍出现在本场组队列表里",
@@ -114,9 +154,9 @@ export function TeamForm(props: Editor<TeamView>) {
         <CreationPanel
           host="team"
           scope={{ eventId, activityId }}
-          busy={busy}
+          busy={busy || draft.checking}
           placeholder="想做什么，进展如何，还需要谁一起做？"
-          apply={draft.apply}
+          {...draft.panel}
         />
       )}
       <TitleFields
@@ -130,8 +170,13 @@ export function TeamForm(props: Editor<TeamView>) {
       <Extra label="做到哪了" field={draft.progress} max={200} />
       <GapInput {...draft.gaps} hint="例如，室内导览设计、路线试走" />
       <p className="ac-muted">本场成员能看到招募信息，请勿填写联系方式。</p>
+      {draft.failure && (
+        <p role="alert" className="ac-error">
+          {draft.failure}
+        </p>
+      )}
       <Controls
-        busy={busy}
+        busy={busy || draft.checking}
         disabled={draft.disabled}
         close={close}
         label={initial ? "保存招募" : "确认建队"}
@@ -140,8 +185,8 @@ export function TeamForm(props: Editor<TeamView>) {
   );
 }
 
-function useProject({ initial, act, close }: Editor<EntryView>) {
-  const draft = useMemberDraft({
+function useProject({ initial, act, close, teamId }: ProjectProps) {
+  const draft = useMemberDraft(act, {
     title: initial?.title ?? "",
     summary: initial?.summary ?? "",
     tagline: initial?.tagline ?? "",
@@ -161,17 +206,22 @@ function useProject({ initial, act, close }: Editor<EntryView>) {
       title: title.value.trim(),
       summary: summary.value.trim(),
       url: url.trim(),
+      expected_team_id: teamId,
+      expected_entry_id: initial?.id ?? null,
+      expected_updated_at: initial?.updated_at,
       tagline: tagline.value.trim(),
       progress: progress.value.trim(),
       gaps: draft.items,
     };
-    if (await act("submit", fields, initial ? "作品已更新" : "作品已提交，可以在下方添加附件"))
+    if (
+      await draft.send("submit", fields, initial ? "作品已更新" : "作品已提交，可以在下方添加附件")
+    )
       close();
   }
   return { ...draft, title, summary, tagline, progress, save, disabled, url, link, valid };
 }
 
-export function EntryForm(props: Editor<EntryView>) {
+export function EntryForm(props: ProjectProps) {
   const { initial, busy, close, eventId, activityId } = props;
   const draft = useProject(props);
   return (
@@ -179,9 +229,9 @@ export function EntryForm(props: Editor<EntryView>) {
       <CreationPanel
         host="project"
         scope={{ eventId, activityId }}
-        busy={busy}
+        busy={busy || draft.checking}
         placeholder="介绍做出的东西、试过的方法和结果。"
-        apply={draft.apply}
+        {...draft.panel}
       />
       <TitleFields
         title={draft.title.value}
@@ -194,8 +244,13 @@ export function EntryForm(props: Editor<EntryView>) {
       <GapInput {...draft.gaps} hint="例如，希望找到两位试走者" />
       <ProjectLink url={draft.url} link={draft.link} valid={draft.valid} />
       <p className="ac-muted">提交后可加附件。本场成员能看到作品和附件，请勿填写联系方式。</p>
+      {draft.failure && (
+        <p role="alert" className="ac-error">
+          {draft.failure}
+        </p>
+      )}
       <Controls
-        busy={busy}
+        busy={busy || draft.checking}
         disabled={draft.disabled}
         close={close}
         label={initial ? "保存修改" : "提交作品"}

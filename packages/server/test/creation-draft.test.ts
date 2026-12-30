@@ -180,6 +180,70 @@ it("一句话、简介与进展都不能从否定、条件和时间里截出肯�
   ]);
 });
 
+it("保留本人带标签的完整原话和末尾句号，不能错用其他字段或转述私密备注", async () => {
+  const idea =
+    "想办一场纸艺交流夜。活动名：星灯工坊。一句话介绍：把夜空折进纸灯。活动简介：带一张彩纸来，和大家一起折一盏星星灯。关键词：纸艺、星灯、交流。";
+  const copy = model({
+    title: "星灯工坊",
+    description: "擅自承诺免费食宿",
+    subtitle: "把夜空折进纸灯。",
+    keywords: "纸艺、星灯、交流",
+  });
+  const fields = (await copy.run({ id: "event", idea })).fields;
+  expect(fields.map((f) => f.value)).toEqual([
+    "星灯工坊",
+    "把夜空折进纸灯。",
+    "带一张彩纸来，和大家一起折一盏星星灯。",
+    "纸艺、星灯、交流",
+  ]);
+  expect(
+    fields.every((f) => f.origin === "said" && f.value === f.quote && idea.includes(f.value)),
+  ).toBe(true);
+  const project = model({
+    title: "雨滴",
+    summary: "推广到全国",
+    progress: "目前只有纸面原型，尚未上线。",
+  });
+  const input =
+    "项目简介：在纸上画出雨滴，用疏密表达心情。进展和效果：目前只有纸面原型，尚未上线。";
+  const result = await project.run({ id: "project", idea: input });
+  expect(result.fields.slice(1).map((f) => f.value)).toEqual([
+    "在纸上画出雨滴，用疏密表达心情。",
+    "目前只有纸面原型，尚未上线。",
+  ]);
+  const privateInput = "项目简介：私密备注不外传。进展和效果：微信 bridge_example。";
+  expect((await project.run({ id: "project", idea: privateInput })).fields).toHaveLength(1);
+});
+
+it("有本人标签时否定原句优先，截断后不能作为新邀请通过", async () => {
+  const run = model({ title: "星灯工坊", description: "欢迎大家参与", subtitle: "一起交流" }).run;
+  const idea = "活动简介：暂不欢迎大家参与。一句话介绍：等场地确认后再交流。";
+  const result = await run({ id: "event", idea });
+  expect(result.fields.slice(1)).toEqual([
+    { key: "subtitle", origin: "said", value: "等场地确认后再交流", quote: "等场地确认后再交流" },
+    {
+      key: "description",
+      origin: "said",
+      value: "暂不欢迎大家参与。",
+      quote: "暂不欢迎大家参与。",
+    },
+  ]);
+  const uncertain = await run({ id: "event", idea: "暂不欢迎大家参与。" });
+  expect(uncertain.fields.some((f) => f.key === "description")).toBe(false);
+  const ambiguous = await run({ id: "event", idea: "活动简介：暂不开放。活动简介：下月再说。" });
+  expect(ambiguous.fields.some((f) => f.key === "description")).toBe(false);
+});
+
+it.each(["欢迎大家参与！", "欢迎大家参与!", "欢迎大家参与。", "欢迎大家参与", "欢迎 大家参与！"])(
+  "普通口述中的否定不能通过改标点或空格变成邀请 %s",
+  async (description) => {
+    const { run } = model({ title: "星灯工坊", description, subtitle: description });
+    const idea = "暂 不 欢迎 大家 参与。";
+    const draft = await run({ id: "event", idea });
+    expect(draft.fields).toEqual([{ key: "title", value: "星灯工坊", origin: "ai" }]);
+  },
+);
+
 it("同一宿主新增说明可仅采用新声明的字段，手填字段和旁支字段不写入", () => {
   const spec: DraftDescription = {
     id: "sample_intro",

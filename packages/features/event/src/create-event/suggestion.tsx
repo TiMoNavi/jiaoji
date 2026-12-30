@@ -1,5 +1,6 @@
 import {
   EventKind,
+  findDraft,
   defaultEventKind,
   eventTemplate,
   type CreationDraft,
@@ -17,17 +18,31 @@ const choices = Object.fromEntries(EventKind.options.map((key) => [key, template
 async function legacy(idea: string, signal: AbortSignal): Promise<CreationDraft> {
   const draft = await proposal(idea, signal);
   const copy = { ...draft, keywords: draft.keywords.join("、") };
-  const original = new Set([idea, ...idea.split(/[，,。；;！!\r\n]/u).map((s) => s.trim())]);
   return {
     id: "event",
     fields: Object.entries(copy)
       .filter(([, value]) => !!value.trim())
       .map(([key, value]) =>
-        original.has(value)
+        originalCopy(idea, key, value)
           ? { key, value, origin: "said", quote: value }
           : { key, value, origin: "ai" },
       ),
   };
+}
+
+export function originalCopy(idea: string, key: string, value: string) {
+  const label = findDraft("event")?.fields.find((f) => f.key === key)?.label;
+  if (idea === value) return true;
+  const sentences = idea.match(/[^。！？!?]+[。！？!?]?/gu) ?? [];
+  const original = sentences.some((line) => {
+    const text = line.trim();
+    const content =
+      label && text.startsWith(label)
+        ? text.slice(label.length).replace(/^\s*[:：]\s*/u, "")
+        : text;
+    return value === content || content.replace(/。$/u, "") === value;
+  });
+  return original || (key === "description" && idea.split(/[，,]/u)[0] === value);
 }
 
 export function reviewedCopy(current: FormState, values: DraftValues): EventSuggestion {
@@ -50,11 +65,14 @@ function templateChoice(values: DraftValues, template?: EventTemplateId) {
 
 export function Suggestion({ editor, creating }: { editor: EventEditor; creating: boolean }) {
   const selected = creating && !editor.locked ? editor.template : undefined;
+  const { title, subtitle, description, audience, keywords } = editor.form;
   return (
     <CreationPanel
       host="event"
       legacy={legacy}
       copyOnly
+      expectedOwner={editor.owner}
+      current={{ title, subtitle, description, audience, keywords, kind: editor.template }}
       busy={editor.busy}
       choices={choices}
       reviewClass="host-proposal"
@@ -62,8 +80,8 @@ export function Suggestion({ editor, creating }: { editor: EventEditor; creating
       placeholder="想在杭州办一场智能硬件黑客松"
       hint="仅采用文案。时间、地点、名额和费用请在下方核对填写。"
       template={(values) => templateChoice(values, selected)}
-      apply={(values, withTemplate) =>
-        editor.adopt(reviewedCopy(editor.form, values), withTemplate)
+      apply={(values, withTemplate, owner) =>
+        editor.adopt(reviewedCopy(editor.form, values), withTemplate, owner)
       }
     />
   );

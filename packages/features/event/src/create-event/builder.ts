@@ -48,8 +48,13 @@ export function changedFields(previous: EventEdit, next: EventEdit): EventEdit {
   return Object.fromEntries(changes);
 }
 
-export async function updateEvent(id: string, changes: EventEdit) {
-  const response = await api(`/events/${id}`, "PATCH", changes, AbortSignal.timeout(15000));
+export async function updateEvent(id: string, changes: EventEdit, expected_user_id?: string) {
+  const response = await api(
+    `/events/${id}`,
+    "PATCH",
+    { ...changes, expected_user_id },
+    AbortSignal.timeout(15000),
+  );
   return readOwnedEvent(response, id);
 }
 
@@ -57,22 +62,27 @@ async function continueDraft(
   operation: DraftOperation,
   stored: { event: OwnedEvent; source: EventEdit },
   edit: EventEdit,
+  owner?: string,
 ) {
   const changes = changedFields(stored.source, edit);
   if (!Object.keys(changes).length) return stored.event;
-  const event = await updateEvent(stored.event.id, changes);
+  const event = await updateEvent(stored.event.id, changes, owner);
   operation.stored = { event, source: edit };
   return event;
 }
 
-export async function submitDraft(operation: DraftOperation, edit: EventEdit) {
-  if (operation.stored) return continueDraft(operation, operation.stored, edit);
+export async function submitDraft(
+  operation: DraftOperation,
+  edit: EventEdit,
+  expected_user_id?: string,
+) {
+  if (operation.stored) return continueDraft(operation, operation.stored, edit, expected_user_id);
   const { template_id, request_id } = operation;
   try {
     const response = await api(
       "/events",
       "POST",
-      { ...edit, template_id, request_id },
+      { ...edit, template_id, request_id, expected_user_id },
       AbortSignal.timeout(15000),
     );
     const saved = readOwnedEvent(response);
@@ -80,7 +90,7 @@ export async function submitDraft(operation: DraftOperation, edit: EventEdit) {
       throw new ApiFailure("conflict", "这场活动已发布，请回到管理页核对。");
     // 原操作可能已落库。重试同一编号会返回原草稿，只补上本人等待期间修改的字段。
     operation.stored = { event: saved, source: operation.uncertain ?? edit };
-    return continueDraft(operation, operation.stored, edit);
+    return continueDraft(operation, operation.stored, edit, expected_user_id);
   } catch (error) {
     if (error instanceof ApiFailure && ["network", "unavailable", "internal"].includes(error.code))
       operation.uncertain ??= edit;

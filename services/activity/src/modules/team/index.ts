@@ -42,6 +42,7 @@ const gaps = z
   .max(8)
   .transform((items) => [...new Set(items)]);
 const create = z.strictObject({
+  expected_user_id: Uuid.optional(),
   name,
   recruiting,
   gaps: gaps.optional(),
@@ -52,7 +53,8 @@ const update = create
   .partial()
   .extend({ team_id: Uuid })
   .refine(
-    ({ team_id: _id, ...fields }) => Object.values(fields).some((value) => value !== undefined),
+    ({ team_id: _id, expected_user_id: _owner, ...fields }) =>
+      Object.values(fields).some((value) => value !== undefined),
     { message: "请填写队名、想法、进展、招募说明或缺口" },
   );
 const apply = z.object({ team_id: Uuid, note: z.string().trim().max(100) });
@@ -63,7 +65,12 @@ const memberAction = {
   roles: ["organizer", "member"] as EventRole[],
   afterEnd: false,
   whenClosed: "nobody" as const,
-  checkAvailability(context: Context) {
+  checkAvailability(context: Context, input: { expected_user_id?: string }) {
+    if (
+      input?.expected_user_id &&
+      input.expected_user_id.toLowerCase() !== context.actor.userId.toLowerCase()
+    )
+      throw new AppError("conflict", "登录账号已变化，请重新打开组队表单");
     if (ended(context)) throw new AppError("conflict", "组队已经截止");
   },
 };
@@ -129,7 +136,7 @@ const team: ActivityModule<TeamConfig, State> = {
     create: {
       input: create,
       ...memberAction,
-      async apply(context, input: z.infer<typeof create>) {
+      async apply(context, { expected_user_id: _owner, ...input }: z.infer<typeof create>) {
         const state = await current(context);
         const { userId } = context.actor;
         rejectContacts(
@@ -147,7 +154,10 @@ const team: ActivityModule<TeamConfig, State> = {
     update: {
       input: update,
       ...memberAction,
-      async apply(context, { team_id, ...fields }: z.infer<typeof update>) {
+      async apply(
+        context,
+        { team_id, expected_user_id: _owner, ...fields }: z.infer<typeof update>,
+      ) {
         const state = await current(context);
         const target = get(state, team_id);
         assertLeader(target, context.actor);

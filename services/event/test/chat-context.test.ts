@@ -215,6 +215,20 @@ it("断行的手机号和邮箱不写进草稿，旧草稿只遮蔽断开的联�
   expect((await chat.chat(identity)).info.description).toBe(description);
 });
 
+it("确认草稿时即使另一账号也有管理权，仍须原账号创建和修改；旧请求照常", async () => {
+  const { call, service } = phaseServer(db, clock);
+  const input = { title: "纸桥交流", expected_user_id: owner.toUpperCase() };
+  expect((await call(admin, "POST", "", input)).status).toBe(409);
+  const created = await call(owner, "POST", "", input);
+  expect(created.status).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  expect((await call(admin, "PATCH", id, { ...input, title: "不能覆盖" })).status).toBe(409);
+  expect((await service.get(owner, id)).info.title).toBe("纸桥交流");
+  expect((await call(owner, "PATCH", id, { ...input, title: "新的标题" })).status).toBe(200);
+  expect((await call(owner, "PATCH", id, { title: "普通手填" })).status).toBe(200);
+  expect((await service.get(owner, id)).info.title).toBe("普通手填");
+});
+
 it("待确认的类别只能由原会话本人确认，同一决定不重复执行", async () => {
   const { identity, delegated, propose, chat } = await scene();
   await propose(delegated(), [{ field: "kind", origin: "ai", value: "academic" }]);
