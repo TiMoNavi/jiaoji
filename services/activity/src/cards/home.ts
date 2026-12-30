@@ -1,199 +1,24 @@
-import type {
-  ActivityHome,
-  ActivityHomeModule,
-  ActivityHomeAction,
-  ActivityView,
+import {
+  ACTIVITY_KINDS,
+  ActivityKind,
+  type ActivityHome,
+  type ActivityHomeModule,
+  type ActivityView,
 } from "@jiaoji/schema";
-import { ACTIVITY_KINDS, ActivityKind } from "@jiaoji/schema";
 import type { CardSnapshot } from "./snapshot";
-import { agenda } from "./sessions";
-import { endedAt, publicText } from "./source";
-import { canFindTeammates, taskAction } from "./entities";
-import { isUpcoming } from "../opening";
-import { base, availability } from "./progress";
+import { cards } from "./entry";
+import { publicText } from "./source";
+import { base } from "./progress";
 import { moduleOf } from "../service/states";
 
-type Of<Kind extends ActivityKind> = Extract<ActivityView, { kind: Kind }>;
-
-function schedule(view: Of<"schedule">, snapshot: CardSnapshot): ActivityHomeModule {
-  const { items } = view.config;
-  // 环节开始前就能查阅和收藏。具体开场时间由当前和下一个环节提供。
-  const status = snapshot.ended ? "readonly" : items.length ? "available" : "blocked";
-  return {
-    ...base(view, status, items.length ? ["view", "favorite"] : ["view"]),
-    kind: view.kind,
-    total: items.length,
-    favorites: view.data.favorites.length,
-    conflicts: view.data.conflicts?.length ?? 0,
-  };
-}
-
-function checkin(view: Of<"checkin">, snapshot: CardSnapshot): ActivityHomeModule {
-  const session = view.links.sessions ? snapshot.views.get(view.links.sessions) : undefined;
-  const linked = view.config.item_id !== null || Boolean(view.links.sessions);
-  const item =
-    session?.kind === "schedule"
-      ? session.config.items.find((item) => item.id === view.config.item_id)
-      : undefined;
-  if (linked && (!item || (snapshot.track && item.track && snapshot.track !== item.track))) {
-    return { ...base(view, "blocked", []), kind: view.kind };
-  }
-  const checked = Boolean(view.data.checked_in_at);
-  const { status, opens_at } = availability(view, snapshot, {
-    completed: checked,
-    readonly: !snapshot.actor.participant,
-  });
-  return {
-    ...base(view, status, status === "available" ? ["scan"] : []),
-    kind: view.kind,
-    opens_at,
-    checked_in: checked,
-    ...(item ? { schedule_id: view.links.sessions } : {}),
-    item_id: view.config.item_id,
-  };
-}
-
-function team(view: Of<"team">, snapshot: CardSnapshot): ActivityHomeModule {
-  const mine = view.data.teams.find((item) => item.id === view.data.my_team_id);
-  const closed = endedAt(view.config.closes_at, snapshot);
-  const actions: ActivityHomeAction[] = ["view"];
-  if (mine && (mine.hidden || !closed)) actions.push("leave");
-  if (!mine && !closed) {
-    actions.push("create");
-    if (
-      view.data.teams.some((item) => item.recruitment_open && !view.data.applied.includes(item.id))
-    )
-      actions.push("apply");
-  }
-  const status = mine ? "completed" : closed ? "readonly" : "available";
-  return {
-    ...base(view, status, actions),
-    kind: view.kind,
-    joined: Boolean(mine),
-    can_find_teammates: canFindTeammates(mine, view.data.my_team_id, snapshot),
-    applied: view.data.applied.length,
-    closes_at: view.config.closes_at,
-    remaining: mine?.remaining ?? 0,
-  };
-}
-
-function projects(view: Of<"board">, snapshot: CardSnapshot): ActivityHomeModule {
-  const teams = view.links.teams ? snapshot.views.get(view.links.teams) : undefined;
-  const member =
-    teams?.kind === "team" &&
-    teams.data.teams.some((item) => !item.hidden && item.id === teams.data.my_team_id);
-  const blocked = Boolean(view.links.teams) && !member;
-  const submitted = view.data.entries.some(
-    (entry) =>
-      entry.mine || entry.members.some((person) => person.user_id === snapshot.actor.userId),
-  );
-  const { status, allowed, opens_at } = availability(view, snapshot, {
-    completed: submitted,
-    blocked,
-  });
-  return {
-    ...base(view, status, allowed ? ["view", "submit"] : ["view"]),
-    kind: view.kind,
-    opens_at,
-    submitted,
-    by_team: view.data.by_team,
-    closes_at: view.config.closes_at,
-  };
-}
-
-function contestWindow(view: Of<"contest">, snapshot: CardSnapshot) {
-  const board = view.links.entries ? snapshot.views.get(view.links.entries) : undefined;
-  const own = view.config.opens_at ?? null;
-  const source = board?.kind === "board" ? board.config.opens_at : null;
-  const opens_at = source && (!own || Date.parse(source) > Date.parse(own)) ? source : own;
-  const { closes_at } = view.config;
-  const closed = Boolean(closes_at && Date.parse(closes_at) <= snapshot.now.getTime());
-  const upcoming = !closed && board?.kind === "board" && isUpcoming({ opens_at }, snapshot.now);
-  return { board, opens_at, closed, upcoming };
-}
-
-function contest(view: Of<"contest">, snapshot: CardSnapshot): ActivityHomeModule {
-  const { data, config } = view;
-  const { board, opens_at, closed, upcoming } = contestWindow(view, snapshot);
-  const published = Boolean(data.published_at);
-  const blocked = board?.kind !== "board" || !data.entries.length;
-  const remaining = Math.max(0, config.audience_votes - data.my_votes.length);
-  const others = data.entries.filter((entry) => !entry.mine);
-  const fresh = others.some((entry) => !data.my_votes.includes(entry.id));
-  const actions: ActivityHomeAction[] = ["view"];
-  if (published && board) actions.push("results");
-  if (!published && !blocked && !upcoming && !closed) {
-    if (!snapshot.ended && fresh && remaining) actions.push("vote");
-    if (!snapshot.ended && data.my_votes.length) actions.push("unvote");
-    if (data.is_judge && others.length) actions.push("score");
-  }
-  const status = published
-    ? "completed"
-    : upcoming
-      ? "upcoming"
-      : blocked
-        ? "blocked"
-        : actions.length > 1
-          ? "available"
-          : "readonly";
-  return {
-    ...base(view, status, actions),
-    kind: view.kind,
-    voted: data.my_votes.length,
-    remaining,
-    judged: Object.keys(data.my_scores).length,
-    is_judge: data.is_judge,
-    published,
-    opens_at,
-    closes_at: config.closes_at,
-  };
-}
-
-function tasks(view: Of<"tasks">, snapshot: CardSnapshot): ActivityHomeModule {
-  const { tasks, closes_at } = view.config;
-  const missing = tasks.filter((task) => !view.data.done[task.id]);
-  const { status, allowed, opens_at } = availability(view, snapshot, {
-    completed: tasks.length > 0 && !missing.length,
-    readonly: !snapshot.actor.participant,
-    blocked: !tasks.length,
-  });
-  const actions = new Set<ActivityHomeAction>(["view"]);
-  if (allowed) for (const task of missing) actions.add(taskAction[task.verify]);
-  return {
-    ...base(view, status, [...actions]),
-    kind: view.kind,
-    opens_at,
-    done: tasks.length - missing.length,
-    total: tasks.length,
-    closes_at,
-  };
-}
-
 function progress(view: ActivityView, snapshot: CardSnapshot): ActivityHomeModule {
-  const render = moduleOf(view.kind).progress;
+  const render = moduleOf(view.kind).progress ?? cards[view.kind]?.progress;
   if (render) return render(view, snapshot);
-  switch (view.kind) {
-    case "schedule":
-      return schedule(view, snapshot);
-    case "checkin":
-      return checkin(view, snapshot);
-    case "team":
-      return team(view, snapshot);
-    case "board":
-      return projects(view, snapshot);
-    case "contest":
-      return contest(view, snapshot);
-    case "tasks":
-      return tasks(view, snapshot);
-    default:
-      return {
-        ...base(view, snapshot.ended ? "readonly" : "available", ["view"]),
-        kind: view.kind,
-      };
-  }
+  return { ...base(view, snapshot.ended ? "readonly" : "available", ["view"]), kind: view.kind };
 }
 
 export function activityHome(snapshot: CardSnapshot): ActivityHome {
+  const agenda = Object.values(cards).find((item) => item?.agenda)?.agenda;
   const modules = snapshot.rows.map((row): ActivityHomeModule => {
     const view = snapshot.views.get(row.id);
     if (view) return progress(view, snapshot);
@@ -212,6 +37,6 @@ export function activityHome(snapshot: CardSnapshot): ActivityHome {
     modules: modules.sort(
       (a, b) => ACTIVITY_KINDS.indexOf(a.kind) - ACTIVITY_KINDS.indexOf(b.kind),
     ),
-    schedule: agenda(snapshot),
+    schedule: agenda?.(snapshot) ?? { current: null, next: null, upcoming: [], previous: null },
   };
 }

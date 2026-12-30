@@ -20,7 +20,8 @@ import {
 } from "./snapshot";
 import { availableToAssistant } from "../opening";
 import { currentCards } from "./source";
-import { currentTeam } from "./entities";
+import { cards } from "./entry";
+import { AppError } from "@jiaoji/server";
 import { activityHome } from "./home";
 
 function items(snapshot: CardSnapshot) {
@@ -65,7 +66,10 @@ export function createActivityCards(
       };
     },
     async teamContext(input: ActivityTeamRequest): Promise<ActivityTeamContext> {
-      const state = await snapshot(reader, input, "team");
+      const state = await snapshot(reader, input, "context");
+      const row = state.rows.find((item) => item.id === input.activity_id.toLowerCase());
+      const currentTeam = row && cards[row.kind]?.currentTeam;
+      if (!currentTeam) throw new AppError("not_found", "没有这支队伍，请返回活动查看");
       return {
         event_id: state.event.id,
         as_of: state.now.toISOString(),

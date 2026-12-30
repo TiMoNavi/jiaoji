@@ -1,5 +1,6 @@
 import {
   ASSISTANT_BASE_TOOLS,
+  blockDefinition,
   Uuid,
   type AssistantBinding,
   type Capability,
@@ -14,12 +15,14 @@ import { bound, presetRef, type Loaded } from "./settings";
 type Access = {
   assistant: ResolvedAssistant;
   providers: AgentTool[];
+  grants: Capability[];
 };
 
 function unavailable(binding: AssistantBinding, denied: string, revision?: string): Access {
   const { ref, event_id, purpose } = binding;
   return {
     providers: [],
+    grants: [],
     assistant: {
       ref,
       event_id,
@@ -58,7 +61,9 @@ function entry(config: Loaded, binding: AssistantBinding, allowed: Capability[],
       config.instructions,
     ),
     skill: general ? null : skill,
-    tools: [...allowed.flatMap((capability) => capability.tools), ...ASSISTANT_BASE_TOOLS],
+    tools: [
+      ...new Set([...allowed.flatMap((capability) => capability.tools), ...ASSISTANT_BASE_TOOLS]),
+    ].sort(),
   };
 }
 
@@ -110,17 +115,27 @@ async function inspect(runtime: AssistantRuntime, binding: EventBinding, userId:
 type Snapshot = Awaited<ReturnType<typeof inspect>>;
 
 function allowedCapabilities(
-  { registry, available }: Snapshot,
+  { registry, available, kinds }: Snapshot,
   config: Loaded,
   purpose: AssistantBinding["purpose"],
 ) {
-  return registry.filter(
+  const selected = registry.filter(
     (capability) =>
       capability.audience === config.audience &&
       config.capabilities.includes(capability.name) &&
       available.has(capability.name) &&
       (purpose !== "activity" || activityQuery(capability)),
   );
+  // 第一项是该板块的主权限。进度、个人轨迹等共用工具也要逐个核对来源。
+  const enabled = new Set(selected.map((item) => item.name));
+  return selected.flatMap((capability): Capability[] => {
+    if (!capability.sources) return [capability];
+    const sources = capability.sources.filter((kind) => {
+      const primary = blockDefinition(kind).ai[0];
+      return kinds.includes(kind) && primary && enabled.has(primary.capability);
+    });
+    return sources.length ? [{ ...capability, sources }] : [];
+  });
 }
 
 function peopleEnabled(snapshot: Snapshot) {
@@ -154,7 +169,7 @@ function decide(snapshot: Snapshot, binding: AssistantBinding): Access {
     ...allowed.map((item) => item.name),
   ].join(":");
   if (status.ended) return unavailable(binding, "这场活动已结束，只能回顾已有对话", revision);
-  return { assistant: entry(config, binding, allowed, revision), providers };
+  return { assistant: entry(config, binding, allowed, revision), providers, grants: allowed };
 }
 
 export async function access(

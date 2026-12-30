@@ -147,9 +147,8 @@ function grantTools(
             ref: assistant.ref,
             event_id: assistant.event_id,
             purpose: assistant.purpose,
-            ...(assistant.selected_event
-              ? { selected_event: true, revision: assistant.revision }
-              : {}),
+            revision: assistant.revision,
+            ...(assistant.selected_event ? { selected_event: true } : {}),
           },
         }
       : {}),

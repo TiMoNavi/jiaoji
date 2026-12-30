@@ -4,7 +4,7 @@ import { delegationKey, retiredKey, turnLock, type Redis } from "./replay";
 /** 委派要活得比一轮对话久（turn.ts 的 TURN_TIMEOUT_MS），否则这一轮后半段的工具全会被拒 */
 const DELEGATION_SECONDS = 270;
 /** 本轮代表谁；用助手的对话还带上是哪个助手 */
-const delegationRecord = ToolOwner.omit({ conversation: true })
+const delegationRecord = ToolOwner.omit({ conversation: true, activitySources: true })
   .extend({
     assistant: AssistantBinding.optional(),
     interviewAdmission: Uuid.optional(),

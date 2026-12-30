@@ -1,13 +1,11 @@
 import type { Db } from "@jiaoji/db";
-import { and, eq, or, sql } from "drizzle-orm";
+import { and, eq, or, sql, inArray } from "drizzle-orm";
 import { isUpcoming } from "../opening";
 import { activities } from "../db";
 import type { ActivityCardsRequest, ActivityView, EventGate } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
-import type { BoardState } from "../board";
-import type { CheckinState } from "../checkin";
-import type { TaskState } from "../tasks";
-import { confirmed } from "../attendance/ledger";
+import { ACTIVITY_KINDS } from "@jiaoji/schema";
+import { cards } from "./entry";
 import { publishedEvent, viewer } from "../service/permissions";
 import { createActivityRuntime, type ActivityRuntime } from "../service/runtime";
 import { membersOf, present } from "../service/states";
@@ -56,35 +54,36 @@ async function confirm(
 
 export const openingTime = sql<string | null>`${activities.config}->>'opens_at'`;
 
-async function openBoards(db: Db, eventId: string, now: Date) {
+async function openSources(db: Db, eventId: string, now: Date) {
+  const types = ACTIVITY_KINDS.filter((kind) => cards[kind]?.authors);
+  if (!types.length) return [];
   const visible = and(
     eq(activities.eventId, eventId),
-    eq(activities.kind, "board"),
+    inArray(activities.kind, types),
     eq(activities.open, true),
   );
   const rows = await db
     .select({ id: activities.id, version: activities.version, opens_at: openingTime })
     .from(activities)
     .where(visible);
-  // 先按开放时刻过滤，二次查询仍要求同一版，避免取到刚关闭或推迟的看板内容。
+  // 先按开放时刻过滤，二次查询仍要求同一版，避免取到刚关闭或推迟的来源内容。
   const current = rows
     .filter((row) => !isUpcoming(row, now))
     .map((row) => and(eq(activities.id, row.id), eq(activities.version, row.version)));
   if (!current.length) return [];
   return db
-    .select({ state: activities.state })
+    .select({ kind: activities.kind, state: activities.state })
     .from(activities)
     .where(and(visible, or(...current)));
 }
 
-async function projectAuthors(db: Db, access: Confirmed, now: Date) {
+async function visibleAuthors(db: Db, access: Confirmed, now: Date) {
   const ids = new Set([access.actor.userId]);
   if (!["members", "public"].includes(access.event.people_visibility)) return ids;
   if (access.event.ends_at && Date.parse(access.event.ends_at) <= now.getTime()) return ids;
-  for (const row of await openBoards(db, access.event.id, now)) {
-    for (const entry of Object.values((row.state as BoardState).entries)) {
-      if (entry.members.includes(entry.owner) && access.members.admissions.has(entry.owner))
-        ids.add(entry.owner);
+  for (const row of await openSources(db, access.event.id, now)) {
+    for (const id of cards[row.kind]?.authors?.(row.state, access.members.admissions) ?? []) {
+      if (access.members.admissions.has(id)) ids.add(id);
     }
   }
   return ids;
@@ -92,7 +91,7 @@ async function projectAuthors(db: Db, access: Confirmed, now: Date) {
 
 export async function publicationTargets(runtime: ActivityRuntime, input: ActivityCardsRequest) {
   const access = await confirm(runtime, input.event_id.toLowerCase(), input.user_id.toLowerCase());
-  const authors = await projectAuthors(runtime.db, access, runtime.clock());
+  const authors = await visibleAuthors(runtime.db, access, runtime.clock());
   const targets = Array.from(authors, (user_id) => ({
     user_id,
     admission_id: access.members.admissions.get(user_id)!,
@@ -116,20 +115,7 @@ function publications(access: Confirmed, input: ActivityCardsRequest, includeAut
 function thisAdmission(row: Row, access: Confirmed): Row {
   const { userId } = access.actor;
   const admission = access.members.admissions.get(userId);
-  if (row.kind === "checkin") {
-    const state = row.state as CheckinState;
-    const own = state.present[userId];
-    const present = own && confirmed(own, admission) ? { [userId]: own } : {};
-    return { ...row, state: { ...state, present } };
-  }
-  if (row.kind === "tasks") {
-    const state = row.state as TaskState;
-    const own = Object.entries(state.done[userId] ?? {}).filter(
-      ([, entry]) => typeof entry !== "string" && confirmed(entry, admission),
-    );
-    return { ...row, state: { ...state, done: { [userId]: Object.fromEntries(own) } } };
-  }
-  return row;
+  return cards[row.kind]?.forAdmission?.(row, userId, admission) ?? row;
 }
 
 async function readViews(runtime: ActivityRuntime, access: Confirmed, rows: Row[], now: Date) {
@@ -149,7 +135,7 @@ async function readViews(runtime: ActivityRuntime, access: Confirmed, rows: Row[
 export async function snapshot(
   runtime: ActivityRuntime,
   input: ActivityCardsRequest,
-  purpose: "home" | "cards" | "team",
+  purpose: "home" | "cards" | "context",
 ) {
   const eventId = input.event_id.toLowerCase();
   const userId = input.user_id.toLowerCase();
