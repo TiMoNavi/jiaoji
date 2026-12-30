@@ -31,7 +31,7 @@ function LocalTime({ at, zone, page }: { at: string; zone?: string; page?: boole
       <Label className="jr-origin">
         {zone ? "首次签到 · 活动当地时间" : "首次签到 · 当地时间"}
       </Label>
-      <div role="status">
+      <div>
         <time dateTime={at}>{time}</time>
         <span>{day}</span>
       </div>

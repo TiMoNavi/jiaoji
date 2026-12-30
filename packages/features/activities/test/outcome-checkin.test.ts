@@ -1,3 +1,4 @@
+import { ScanResponse } from "../src/modules/checkin/scan-response";
 import { createElement } from "react";
 import { expect, it } from "vitest";
 import { checkinSource, scanReceipt } from "../src/modules/checkin/receipt";
@@ -100,4 +101,28 @@ it("只从关联且开放的日程取详情，关闭后不透露标题地点和�
   expect(page(true)).toContain("西楼小室");
   expect(page(true)).not.toContain("隐藏嘉宾");
   expect(page(false)).not.toMatch(/书房演示|西楼小室|隐藏嘉宾/);
+});
+
+it("核对、故障重试和完成共享唯一状态区，完整播报签到结果且不读出核对号", () => {
+  const ok = scanReceipt({ ...gate, data: { ...gate.data, source: "staff" } }, gate.id);
+  if (!ok.done) throw Error("缺少回执");
+  const failed = { done: false as const, message: "网络中断", retry: true };
+  const states = [undefined, failed, ok].map((receipt) => {
+    const page = ScanResponse({ receipt, code: member.code, retry: () => {} });
+    const html = render(page);
+    expect(html.match(/role="status"/gu)).toHaveLength(1);
+    expect(html).toContain('aria-atomic="true"');
+    const message = html.match(/<p [^>]*role="status"[^>]*>(.*?)<\/p>/u)?.[1];
+    const region = page.props.children[1];
+    return { html, message, tag: page.type, node: region.type, key: region.key };
+  });
+  for (const view of states)
+    expect(view).toMatchObject({ tag: "section", node: "p", key: "scan-status" });
+  expect(states[0].message).toContain("正在核对");
+  expect(states[1].message).toBe("网络中断");
+  expect(states[1].html).toContain("重试签到");
+  expect(states[2].message).toBe(ok.message + " · " + ok.title);
+  expect(states[2].message).toMatch(/签到成功（\d\d:\d\d） · 工作人员补签 · 东厅 · 科创分享会/u);
+  expect(states[2].message).not.toContain("B3DD-6AB1");
+  expect(states[2].html).not.toContain("重试签到");
 });
