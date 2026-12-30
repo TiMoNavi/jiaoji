@@ -1,4 +1,4 @@
-import { InviteCode, posterData } from "@jiaoji/schema";
+import { Handle, InviteCode, posterData } from "@jiaoji/schema";
 import { truncate } from "./text-layout";
 
 export type PosterArt = {
@@ -33,7 +33,26 @@ export interface PosterDescription {
   art: readonly PosterArt[];
 }
 
-export type Credit = { name: string; work?: string };
+export type Credit = { name: string; work?: string; avatar?: string };
+
+export function posterHandle(path?: string | null) {
+  if (typeof path !== "string") return;
+  const account = /^\/api\/avatars\/([a-z0-9-]+)(?:\?v=[1-9]\d{0,15})?$/.exec(path);
+  return account && Handle.safeParse(account[1]).data;
+}
+
+export function posterAvatar(path?: string | null) {
+  return path && posterHandle(path) ? path : undefined;
+}
+
+export function posterBackgroundPath(path?: string | null) {
+  if (!path) return null;
+  if (/^\/api\/(?:invites|events)\/[\w-]+\/poster\/[\w-]+$/.test(path)) return path;
+  if (typeof window !== "undefined" && path.startsWith("blob:" + window.location.origin + "/"))
+    return path;
+  return null;
+}
+
 export interface PosterSource {
   host: string;
   values: Readonly<Record<string, string | undefined>>;
@@ -88,9 +107,9 @@ export function posterModel(source: PosterSource, description: PosterDescription
           sub: text(column.sub),
         }))
       : [];
-  const credits = (source.credits ?? []).flatMap(({ name, work }) => {
+  const credits = (source.credits ?? []).flatMap(({ name, work, avatar }) => {
     const safe = posterText(name);
-    return safe ? [{ name: safe, work: posterText(work) }] : [];
+    return safe ? [{ name: safe, work: posterText(work), avatar: posterAvatar(avatar) }] : [];
   });
   return {
     description,
@@ -105,7 +124,7 @@ export function posterModel(source: PosterSource, description: PosterDescription
     hidden: Math.max(0, (source.total ?? credits.length) - credits.length),
     vacancies: (source.vacancies ?? []).map(posterText).filter(Boolean),
     url: source.links[ticket.destination] ?? null,
-    background: source.background ?? null,
+    background: posterBackgroundPath(source.background),
     meta: truncate(text(ticket.meta), 10.4, 188),
     large:
       ticket.large === "code" && ticket.destination === "invite"
@@ -114,3 +133,7 @@ export function posterModel(source: PosterSource, description: PosterDescription
   };
 }
 export type PosterModel = ReturnType<typeof posterModel>;
+
+export function visibleCredits({ credits, hidden }: PosterModel) {
+  return credits.slice(0, hidden || credits.length > 5 ? 4 : 5);
+}

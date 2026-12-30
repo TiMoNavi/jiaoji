@@ -5,6 +5,7 @@ import type { Row, Snapshot, Transaction } from "./types";
 import type { AnyModule, ModuleContext, Resources } from "../framework";
 import {
   blockDefinition,
+  Handle,
   type ActivityKind,
   type ActivityView,
   type EventGate,
@@ -13,7 +14,7 @@ import { MODULES } from "../registry";
 import { currentAppointments } from "./judges";
 import { notFound, readGate, viewer } from "./permissions";
 import { isUpcoming } from "../opening";
-import { AppError } from "@jiaoji/server";
+import { AppError, type UserCard } from "@jiaoji/server";
 
 /** 本场已入场的人 */
 export async function membersOf(
@@ -71,8 +72,19 @@ async function verifyReader(
   return (actor.role === "organizer" && !actor.purpose) || canViewMembers(runtime, eventId);
 }
 
+function posterIdentity(card?: UserCard) {
+  if (card?.status !== "active") return;
+  const handle = Handle.safeParse(card.handle).data;
+  const version = card.avatarUpdatedAt?.getTime();
+  // 没有账号图时仍可能有独立的公开画像头像。仅给可制作对应海报的成员提供查找入口。
+  const suffix = version && version > 0 ? "?v=" + version : "";
+  const avatarUrl = handle ? "/api/avatars/" + handle + suffix : null;
+  return { avatarUrl };
+}
+
 function participantContext(runtime: ActivityRuntime, snapshot: Snapshot) {
   const { clock, cards } = runtime;
+  let identities: ReadonlyMap<string, UserCard> = new Map();
 
   return {
     actor: snapshot.actor,
@@ -80,8 +92,11 @@ function participantContext(runtime: ActivityRuntime, snapshot: Snapshot) {
     members: async () => snapshot.members.roles,
     admissions: snapshot.members.admissions,
     // 昵称归账号服务：只在事务结束后算视图时用
-    names: async (ids: string[]) =>
-      new Map([...(await cards(ids))].map(([id, card]) => [id, card.displayName])),
+    names: async (ids: string[]) => {
+      identities = await cards(ids);
+      return new Map([...identities].map(([id, card]) => [id, card.displayName]));
+    },
+    posterIdentity: (id: string) => posterIdentity(identities.get(id)),
   };
 }
 

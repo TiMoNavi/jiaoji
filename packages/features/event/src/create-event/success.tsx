@@ -1,6 +1,11 @@
 import { joinOptions, waitlistEnabled, type OwnedEvent } from "@jiaoji/schema";
 import { CopyButton } from "@jiaoji/web-kit/event/copy-button";
-import { Poster, PosterDialog, invitationSource } from "@jiaoji/web-kit/poster";
+import {
+  Poster,
+  PosterDialog,
+  invitationSource,
+  useInvitationDownload,
+} from "@jiaoji/web-kit/poster";
 import { timeText } from "./model";
 
 export function invitation(event: OwnedEvent, link: string) {
@@ -16,7 +21,23 @@ export function invitation(event: OwnedEvent, link: string) {
 }
 
 type InvitationProps = { event: OwnedEvent; url: string };
+function DownloadStatus({ error, started }: ReturnType<typeof useInvitationDownload>) {
+  if (error)
+    return (
+      <p role="alert" className="ce-download">
+        {error} 请点“保存海报”重试。
+      </p>
+    );
+  if (!started) return null;
+  return (
+    <p role="status" className="ce-download">
+      已请求下载。也可以打开“二维码海报”，长按图片保存。
+    </p>
+  );
+}
+
 function InviteActions({ event, url }: InvitationProps) {
+  const save = useInvitationDownload(event.info.title);
   const poster = {
     id: "issued",
     eventId: event.id,
@@ -27,7 +48,7 @@ function InviteActions({ event, url }: InvitationProps) {
   };
   return (
     <div className="ce-mini">
-      <div className="ce-poster">
+      <div className="ce-poster" ref={save.preview}>
         <Poster {...poster} />
       </div>
       <div className="ce-actions">
@@ -37,11 +58,20 @@ function InviteActions({ event, url }: InvitationProps) {
           title={event.info.title}
           source={invitationSource(poster)}
         />
+        <button
+          type="button"
+          className="ce-secondary"
+          disabled={save.saving}
+          onClick={save.download}
+        >
+          {save.saving ? "正在生成…" : "保存海报"}
+        </button>
         <CopyButton label="复制链接" value={url} className="ce-secondary" />
-        <a href={"/e/" + event.code} className="ce-secondary">
+        <a href={"/e/" + event.code} className="ce-view-invitation">
           看邀请页
         </a>
       </div>
+      <DownloadStatus {...save} />
     </div>
   );
 }

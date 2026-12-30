@@ -47,6 +47,8 @@ export interface ModuleContext<Config, State> {
   canViewMembers?: () => Promise<boolean>;
   /** 昵称；查不到的人（已注销）不在结果里 */
   names: (ids: string[]) => Promise<Map<string, string>>;
+  /** 仅供海报在同一批昵称中核对有效账号。地址仍需由匿名读者复核公开权限。 */
+  posterIdentity?: (userId: string) => { avatarUrl: string | null } | undefined;
   /** 接入的上游提供的东西，按接口名；没接就没有 */
   upstream: Partial<Resources>;
 }

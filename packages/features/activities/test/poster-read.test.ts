@@ -168,6 +168,30 @@ it("撤回或更换同名授权人都会改变签名，离队和含联系方式�
   expect(render([{ ...self, display_name: "VX:paper456" }, fake]).credits).toEqual([]);
 });
 
+it("团队和项目都只允许当前署名上的账号头像入口，其他成员和外部地址不入图", () => {
+  const avatar = "/api/avatars/maple-art?v=1700000000123";
+  const unrelated = { ...fake, avatar_url: "/api/avatars/not-here?v=123" };
+  const sources = (avatar_url: string) => {
+    const poster_members = [{ ...approved, avatar_url }, unrelated];
+    const group = { ...teams, data: { ...teams.data, teams: [{ ...team, poster_members }] } };
+    const work = { ...board, data: { ...board.data, entries: [{ ...project, poster_members }] } };
+    const latest = { ...list, items: [group, work] };
+    return [posterContent(teamInput, event, latest), posterContent(projectInput, event, latest)];
+  };
+  for (const source of sources(avatar)) {
+    expect(source.credits).toMatchObject([{ name: "林禾", avatar }]);
+    expect(JSON.stringify(source)).not.toContain("not-here");
+  }
+  for (const path of [
+    "https://outside.invalid/a.png",
+    "/api/avatars/maple-art?foo=bar",
+    "/api/events/a",
+    "data:image/png;base64,a",
+  ]) {
+    for (const source of sources(path)) expect(source.credits?.[0]?.avatar).toBeUndefined();
+  }
+});
+
 it("被撤下、已满员、已截止、切到同类另一实例、丢失本人身份均拒绝招募海报", () => {
   const invalid = [
     { ...teams, open: false },
@@ -189,6 +213,9 @@ it("被撤下、已满员、已截止、切到同类另一实例、丢失本人�
 it("同一个项目编号也要复核活动和登录身份、邀请码、本人交件和开放情况", () => {
   for (const change of [
     { code: "MAP235" },
+    { status: "cancelled" as const },
+    { status: "draft" as const },
+    { cancellation: { at: "2030-01-01T00:00:00Z", reason: "场地关闭" } },
     { viewer: null },
     { viewer: { ...event.viewer!, event_id: randomUUID() } },
     { viewer: { ...event.viewer!, state: "pending" as const } },

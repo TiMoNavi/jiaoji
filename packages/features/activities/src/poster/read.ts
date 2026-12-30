@@ -1,8 +1,9 @@
-import type { ActivityList, ActivityView, Person, PublicEvent } from "@jiaoji/schema";
+import type { ActivityList, ActivityView, Person, PosterPerson, PublicEvent } from "@jiaoji/schema";
 import { InviteCode, Uuid } from "@jiaoji/schema";
 import { api } from "@jiaoji/api-client";
 import { matchesPageAccount } from "@jiaoji/web-kit/lib/session";
 import {
+  posterAvatar,
   posterPath,
   posterText,
   type PosterSource,
@@ -13,7 +14,7 @@ import { exactActivity } from "./target";
 export type Subject = {
   id: string;
   members: Person[];
-  poster_members?: Person[];
+  poster_members?: PosterPerson[];
   contributions?: { user_id: string; description: string }[];
 };
 
@@ -57,6 +58,7 @@ function signatures(subject: Subject) {
     revision: JSON.stringify(approved.map((p) => p.user_id)),
     credits: approved.map((person) => ({
       name: person.display_name,
+      avatar: posterAvatar(person.avatar_url),
       work: posterText(
         subject.contributions?.find((item) => item.user_id === person.user_id)?.description,
       ),
@@ -85,6 +87,8 @@ export function posterContent(
   const { code, eventId, timeZone, userId, target, adapter } = input;
   if (
     event.code !== code ||
+    (event.status !== undefined && event.status !== "published") ||
+    event.cancellation ||
     event.viewer?.event_id !== eventId ||
     event.viewer.state !== "active" ||
     !list.participant

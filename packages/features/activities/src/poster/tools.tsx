@@ -118,7 +118,10 @@ function MemberOptions(props: Member) {
     return <p className="ac-muted">{adapter.help}</p>;
   return (
     <>
-      <p className="ac-muted">只印本人同意的署名和分工，其他成员只计人数。已保存的图片无法收回。</p>
+      <p className="ac-muted">
+        同意署名后会印上你的昵称、公开头像和已确认的分工。没有可用的公开头像时用默认卡通图。
+        其他成员只计人数。已保存的图片无法收回。
+      </p>
       <Authorization {...props} />
       <ShareImage {...props} />
     </>

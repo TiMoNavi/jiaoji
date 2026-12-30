@@ -125,6 +125,7 @@
   overflow: hidden;
 }
 .ce-poster svg {
+  display: block;
   width: 100%;
   height: auto;
 }
@@ -144,9 +145,23 @@
   font-weight: 700;
   text-align: center;
   border-radius: 32px;
-  min-height: 56px;
-  padding: 12px 8px;
+  min-height: 48px;
+  padding: 10px 8px;
   width: 100%;
+}
+.ce-actions .ce-view-invitation {
+  color: var(--host-vd);
+  text-align: center;
+  font-size: 15px;
+  padding: 8px;
+}
+.ce-download {
+  grid-column: 1 / -1;
+  font-size: 14px;
+  color: var(--host-mute);
+}
+.ce-download[role="alert"] {
+  color: #9e3030;
 }
 .ce-message h2 {
   font-size: 16px;
