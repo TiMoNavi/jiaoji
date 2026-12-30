@@ -1,15 +1,35 @@
 import { z } from "zod";
 import { Uuid } from "./common";
-import { widgetIds } from "./generated/extensions/catalog";
+import { blockData, widgetIds } from "./generated/extensions/catalog";
 export const PhaseLayout = z.enum(["welcome", "recruiting", "workshop", "showcase", "review"]);
 export type PhaseLayout = z.infer<typeof PhaseLayout>;
 
-export const WidgetInstance = z.strictObject({
-  id: Uuid,
-  kind: z.enum(widgetIds),
-  title: z.string().trim().min(1).max(30),
-  open: z.boolean(),
-});
+export const WidgetInstance = z
+  .strictObject({
+    id: Uuid,
+    kind: z.enum(widgetIds),
+    source_id: Uuid.optional(),
+    posting: z.enum(["members", "organizer"]).optional(),
+    title: z.string().trim().min(1).max(30),
+    open: z.boolean(),
+  })
+  .superRefine((instance, ctx) => {
+    const definition: { integration?: { dependsOn?: string; posting?: boolean } } =
+      blockData[instance.kind];
+    if (instance.posting && !definition.integration?.posting)
+      ctx.addIssue({ code: "custom", message: "该入口不接受发帖权限" });
+    if (
+      instance.source_id &&
+      (!definition.integration?.dependsOn ||
+        instance.id.toLowerCase() === instance.source_id.toLowerCase())
+    )
+      ctx.addIssue({ code: "custom", message: "请重新选择所属入口" });
+    for (const kind of widgetIds) {
+      const block: { integration?: { legacyId?: string } } = blockData[kind];
+      if (kind !== instance.kind && instance.id.toLowerCase() === block.integration?.legacyId)
+        ctx.addIssue({ code: "custom", message: "请勿使用其他入口的编号" });
+    }
+  });
 export type WidgetInstance = z.infer<typeof WidgetInstance>;
 
 /** period 只决定语义，id 是不透明的稳定标识。旧活动由原模板补语义。 */
@@ -38,9 +58,11 @@ export const EventEntrances = z.strictObject({
   widgets: z
     .array(WidgetInstance)
     .max(20)
-    .refine((ws) => new Set(ws.map((w) => w.id)).size === ws.length)
+    .refine((ws) => new Set(ws.map((w) => w.id.toLowerCase())).size === ws.length)
     .optional(),
   hidden: z.array(z.enum(widgetIds)).max(20).optional(),
+  /** 最后一份已删除时，不再自动补原入口。关闭的入口仍可重新开放。 */
+  removed: z.array(z.enum(widgetIds)).max(20).optional(),
   order: z
     .array(z.string().min(1).max(64))
     .max(64)

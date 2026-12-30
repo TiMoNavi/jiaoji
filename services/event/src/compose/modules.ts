@@ -35,6 +35,7 @@ function participants(options: EventServiceOptions, clients: Clients) {
     events: {
       gates: access.gates,
       lockedGate: access.lockedGate,
+      widgetEntries: access.widgetEntries,
       hosts: eventHosts(db, cards, signups),
     },
     files,

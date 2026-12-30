@@ -1,4 +1,5 @@
 import { outbox } from "@jiaoji/db";
+import { retiredWidgets } from "./widget-instances";
 import { outboxMessage } from "@jiaoji/schema";
 import { createFromTemplate, setup } from "../setup/service";
 import type { EventCreate } from "@jiaoji/schema";
@@ -74,6 +75,7 @@ function eventChanges(current: EventRow, edit: EventEdit, now: Date) {
     throw new AppError("conflict", "更换模板请另建活动，现有板块会保留");
   const info = EventInfo.parse({ ...current.info, ...changes });
   checkInfo(current, info, now);
+  const nextSettings = changedSettings(current, settings);
   return {
     info,
     kind,
@@ -84,7 +86,8 @@ function eventChanges(current: EventRow, edit: EventEdit, now: Date) {
     // null 表示清掉截止时间，undefined 表示不改
     joinDeadline: toDate(joinDeadline),
     announcement,
-    settings: changedSettings(current, settings),
+    settings: nextSettings,
+    retiredWidgetIds: retiredWidgets(current, nextSettings),
   };
 }
 

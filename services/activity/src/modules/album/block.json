@@ -29,6 +29,7 @@
   "ai": [],
   "integration": {
     "initial": "linked",
-    "dependsOn": "plaza"
+    "dependsOn": "plaza",
+    "legacyId": "30b6a508-83ae-4342-bde5-ace1ebd9ba2e"
   }
 }

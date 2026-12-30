@@ -30,6 +30,7 @@
   },
   "ai": [],
   "integration": {
-    "initial": "guide"
+    "initial": "guide",
+    "legacyId": "2aade5bf-57e9-4a8f-9cab-f04c4fb654d6"
   }
 }

@@ -113,6 +113,39 @@ export function validateToolSources(blocks) {
     }
 }
 
+export function validateWidgetLinks(blocks) {
+  const widgets = blocks.filter((b) => b.engine === "widget");
+  const byKey = new Map(widgets.map((w) => [w.kind, w]));
+  const ids = new Set();
+  for (const item of widgets) {
+    const setup = item.integration;
+    if (
+      !setup ||
+      typeof setup.legacyId !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
+        setup.legacyId,
+      ) ||
+      ids.has(setup.legacyId)
+    )
+      throw new Error(item.kind + " 缺少独立的原入口编号");
+    ids.add(setup.legacyId);
+    if (
+      !["always", "linked", "guide"].includes(setup.initial) ||
+      (setup.posting !== undefined && typeof setup.posting !== "boolean") ||
+      Object.keys(setup).some((k) => !["initial", "legacyId", "posting", "dependsOn"].includes(k))
+    )
+      throw new Error(item.kind + " 小组件入口设置有误");
+    const seen = new Set([item.kind]);
+    let source = setup.dependsOn;
+    while (source !== undefined) {
+      if (!byKey.has(source) || seen.has(source))
+        throw new Error(item.kind + " 小组件来源缺失或循环");
+      seen.add(source);
+      source = byKey.get(source).integration?.dependsOn;
+    }
+  }
+}
+
 export function readBlocks(base = root) {
   const blocks = join(base, blocksRoot);
   const result = sources(blocks).map((kind) => {
@@ -124,6 +157,7 @@ export function readBlocks(base = root) {
       throw new Error(kind + " 缺少活动服务的 index.ts");
     return block;
   });
+  validateWidgetLinks(result);
   validateReports(result);
   validateToolSources(result);
   return result.sort((a, b) => a.order - b.order || a.kind.localeCompare(b.kind, "en"));

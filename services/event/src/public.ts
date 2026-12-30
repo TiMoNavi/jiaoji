@@ -16,7 +16,8 @@ import {
 } from "./db";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { outbox, type Db } from "@jiaoji/db";
-import { outboxMessage } from "@jiaoji/schema";
+import { outboxMessage, resolveEventSettings, widgetEntries } from "@jiaoji/schema";
+import type { Transaction } from "./service/types";
 
 /**
  * 删掉一个人在活动里留下的内容：帖子（连带其下的评论和图片）、评论、点赞、上传的图片。
@@ -69,6 +70,13 @@ export function eventAccess(db: Db, cardsOf: CardReader) {
     brief: async (input: Parameters<typeof brief>[1]) => ({
       event: await brief({ db, cardsOf }, input),
     }),
+    async widgetEntries(eventId: string, tx?: Transaction) {
+      const [row] = await (tx ?? db)
+        .select({ settings: events.settings })
+        .from(events)
+        .where(and(eq(events.id, eventId), eq(events.status, "published")));
+      return row ? widgetEntries(resolveEventSettings(row.settings)) : [];
+    },
     lockedGate,
     lockedBrief,
   };

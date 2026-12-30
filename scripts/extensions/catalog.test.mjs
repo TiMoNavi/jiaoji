@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readBlocks, validateReports } from "./catalog.mjs";
+import { readBlocks, validateReports, validateWidgetLinks } from "./catalog.mjs";
 import { inspectBlock, inspectKey } from "./validate.mjs";
 
 const blocks = readBlocks();
@@ -62,4 +62,19 @@ test("导出名称不会覆盖原表、带编号的明细或汇总，不能追�
       /列名/,
     );
   }
+});
+
+test("小组件不能共享原编号，也不能形成依赖环", () => {
+  const items = blocks.filter((b) => b.engine === "widget");
+  const [a, b] = items;
+  assert.doesNotThrow(() => validateWidgetLinks(items));
+  for (const integration of [
+    { ...a.integration, legacyId: b.integration.legacyId },
+    { ...a.integration, dependsOn: a.kind },
+    { ...a.integration, dependsOn: "unknown" },
+    { ...a.integration, unrestricted: true },
+  ])
+    assert.throws(() =>
+      validateWidgetLinks(items.map((row) => (row === a ? { ...a, integration } : row))),
+    );
 });

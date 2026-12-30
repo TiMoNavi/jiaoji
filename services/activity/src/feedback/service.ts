@@ -62,7 +62,7 @@ export async function saveFeedback(
       .insert(forms)
       .values({ eventId, userId, ...fields })
       .onConflictDoUpdate({
-        target: [forms.eventId, forms.userId],
+        target: [forms.eventId, forms.userId, forms.instanceId],
         set: fields,
       });
     await replaceCounts(tx, eventId, previous, next);
