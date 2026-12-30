@@ -335,9 +335,10 @@ export function dialogCalls(issue) {
     if (symbol(node.expression) === "sendTurn") turns.add(action(node));
     const path = node.arguments[0];
     if (
-      path &&
-      (symbol(path) === "creationDraftPath" ||
-        /^(?:\/api)?\/conversations\/drafts\//u.test(literal(path, constants)))
+      ["draftStories", "draftApplication"].includes(symbol(node.expression)) ||
+      (path &&
+        (["creationDraftPath", "applicationDraftPath", "storyDraftPath"].includes(symbol(path)) ||
+          /^(?:\/api)?\/conversations\/drafts\//u.test(literal(path, constants))))
     )
       drafts.push(node);
   }

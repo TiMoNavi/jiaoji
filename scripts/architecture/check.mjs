@@ -1,5 +1,6 @@
 import { scan } from "./scan.mjs";
 import { serviceReport } from "./services.mjs";
+import { libreChatGuard } from "./librechat-guard.mjs";
 import { extensionGuard } from "./extension-guard.mjs";
 const serviceChecks = serviceReport();
 console.info("业务进程及调用", serviceChecks.stats);
@@ -15,7 +16,12 @@ const labels = {
   vendor: "请保留 AffectUI 原件",
 };
 const extensions = extensionGuard();
-const rows = scan(extensions.observe);
+const conversations = libreChatGuard();
+const rows = scan((file, tree) => {
+  extensions.observe(file, tree);
+  conversations.observe(file, tree);
+});
+if (!conversations.report()) process.exitCode = 1;
 if (!extensions.report()) process.exitCode = 1;
 const issues = rows.flatMap((row) => row.issues);
 const errors = issues.filter((issue) => !issue.pinned);

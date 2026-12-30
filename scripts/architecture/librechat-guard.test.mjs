@@ -275,7 +275,7 @@ test("运行时不能把另一套配置改名为 LibreChat 配置", () => {
 });
 
 test("不能把已核对的起草输入拆开、附加工具、再重新打包", () => {
-  const builder = "body(options, spec, input, references)";
+  const builder = "body(options, spec, input, references, checks.requireText)";
   changed(creation, builder, "JSON.stringify({...JSON.parse(" + builder + "), tools})", /起草/u);
   changed(creation, builder, "wrap(" + builder + ")", /起草/u);
   changed(
@@ -299,4 +299,35 @@ test("其他函数的同名参数或局部演示变量不应被追踪到当前�
     "function demo(){ const payload = {messages}; show(payload) }" +
     "function post(){ const payload = {text}; send(JSON.stringify(payload)) }";
   assert.deepEqual(inspect("packages/web-kit/src/form.ts", source), []);
+});
+
+test("原有经历和申请起草也不能接管对话，独立表单照常使用", () => {
+  const file = "packages/web-kit/src/composer.ts";
+  for (const symbol of [
+    "draftStories",
+    "draftApplication",
+    "storyDraftPath",
+    "applicationDraftPath",
+  ]) {
+    const request = symbol.endsWith("Path") ? "api(single,'POST',data)" : "single(data)";
+    const source = "import {" + symbol + " as single} from 'form';";
+    rejected(
+      file,
+      source + "function ask(){return sendTurn(data).catch(()=>" + request + ")}",
+      /起草/u,
+    );
+    assert.deepEqual(
+      inspect(
+        file,
+        source + "function ask(){return sendTurn(data)} function submit(){return " + request + "}",
+      ),
+      [],
+    );
+  }
+});
+test("匹配评估构造与发送之间不得重写已核对的请求", () => {
+  const start = "const request = AbortSignal.timeout";
+  changed(matcher, start, "body = another; " + start, /匹配评估/u);
+  const send = "const response = await doFetch";
+  changed(matcher, send, "init.body = another; " + send, /匹配评估/u);
 });

@@ -215,7 +215,8 @@ function checkedCreation(node, constants) {
     ts.isVariableDeclaration(value.parent) &&
     !!(value.parent.parent.flags & ts.NodeFlags.Const) &&
     name(value.expression) === "body" &&
-    value.arguments.length === 4 &&
+    value.arguments.length === 5 &&
+    name(value.arguments[4]) === "checks.requireText" &&
     ["options", "spec", "input", "references"].every((key, i) => name(value.arguments[i]) === key)
   );
 }
@@ -258,6 +259,18 @@ function inspectCall(file, node, constants, issue, counts) {
 }
 
 function inspectProperty(file, node, constants, issue) {
+  if (
+    file === matcher &&
+    ts.isBinaryExpression(node) &&
+    node.operatorToken.kind === ts.SyntaxKind.EqualsToken
+  ) {
+    const target = name(node.left, constants);
+    if (
+      (inside(node, "requestOptions") && target === "body") ||
+      (inside(node, "createDeepseekClient") && ["init", "init.body", "body"].includes(target))
+    )
+      issue(node, "匹配评估发送前不能重写请求体");
+  }
   if (
     file === creation &&
     ts.isBinaryExpression(node) &&
