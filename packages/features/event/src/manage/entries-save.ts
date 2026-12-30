@@ -1,8 +1,18 @@
 import { api } from "@jiaoji/api-client";
-import { EventEntrances, OwnedEvent } from "@jiaoji/schema";
+import { EntranceBaseline, EventEntrances, OwnedEvent } from "@jiaoji/schema";
 import { conflictingEntries, entryKey, gridChoices, type EntryActivity } from "./entries-model";
 
 export type EntryEdit = EventEntrances;
+export type OrderDraft = { baseline: EntranceBaseline; order: string[] };
+
+export function reorder(
+  settings: OwnedEvent["settings"],
+  order: string[],
+  draft?: OrderDraft,
+): OrderDraft {
+  return { order, baseline: draft?.baseline ?? EntranceBaseline.parse(settings) };
+}
+
 export const collision = "有两个入口的编号重复，请先检查现场板块和小组件，再重新保存。";
 
 function validate(event: OwnedEvent, activities: readonly EntryActivity[], change: EntryEdit) {
@@ -38,10 +48,13 @@ export async function saveEntries(
   activities: readonly EntryActivity[],
   change: EntryEdit,
   signal: AbortSignal,
+  baseline = EntranceBaseline.parse(event.settings),
 ) {
+  if (JSON.stringify(EntranceBaseline.parse(event.settings)) !== JSON.stringify(baseline))
+    throw new Error("活动入口已经变更，请刷新后核对再保存。");
   const patch = validate(event, activities, change);
   const path = "/events/" + event.id;
-  const data = await api(path, "PATCH", { settings: { entrances: patch } }, signal);
+  const data = await api(path, "PATCH", { settings: { entrances: patch, baseline } }, signal);
   const result = OwnedEvent.safeParse(data);
   const saved = result.data?.settings.entrances;
   if (
