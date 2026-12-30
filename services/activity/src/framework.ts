@@ -17,6 +17,8 @@ import type { CardInput } from "./cards/snapshot";
 
 export interface ModuleContext<Config, State> {
   activityId: string;
+  /** 主办方改设置时递增，旧版测试和仅供上游投影的上下文可缺省。 */
+  readonly version?: number;
   open: boolean;
   /** 已连接但手动关闭或未到开放时间的上游仍用于查询历史。 */
   closedSources?: ReadonlySet<string>;
