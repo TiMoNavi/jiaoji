@@ -100,3 +100,27 @@ test("新说明不能借用平台入口、其他资料、已开放工具或已�
   for (const read of ["self", "contacts", "published", "public"])
     assert.throws(() => inspect({ ai: [{ ...feature, read }] }));
 });
+
+test("内置来源也不能借用平台的能力或工具名", () => {
+  const sample = readBlocks().find((b) => b.ai.some((f) => f.defaultEnabled));
+  const fresh = {
+    ...sample.ai[0],
+    capability: "activity.talks",
+    tool: "activity.talks",
+    defaultEnabled: false,
+  };
+  for (const capability of [
+    "people.find",
+    "people.view",
+    "people.introduce",
+    "people.activity",
+    "activity.organizer",
+    "activity.mine",
+  ]) {
+    assert.throws(() => validateToolSources([{ ...sample, ai: [{ ...fresh, capability }] }]));
+  }
+  for (const tool of ["activity.organizer", "activity.person", "activity.mine"]) {
+    assert.throws(() => validateToolSources([{ ...sample, ai: [{ ...fresh, tool }] }]));
+  }
+  assert.doesNotThrow(() => validateToolSources([{ ...sample, ai: [fresh] }]));
+});

@@ -1,4 +1,5 @@
 import { sessionLabel } from "../attendance/boards";
+import { publicSettings } from "./block-policy";
 import type { ActivityRuntime } from "./runtime";
 import type { Row, Snapshot } from "./types";
 import type { AnyModule, ModuleContext, Resources } from "../framework";
@@ -119,7 +120,9 @@ export async function context(
 function settingsForReader(kind: string, context: ModuleContext<unknown, unknown>) {
   const { actor, config } = context;
   if (actor.role === "organizer" && !actor.purpose) return config;
-  const rules = blockDefinition(moduleOf(kind).kind).settings.filter((field) => field.private);
+  const definition = blockDefinition(moduleOf(kind).kind);
+  if (definition.engine !== "native") return publicSettings(config);
+  const rules = definition.settings.filter((field) => field.private);
   if (!rules.length || !config || typeof config !== "object") return config;
   const result: Record<string, unknown> = { ...config };
   for (const field of rules) {

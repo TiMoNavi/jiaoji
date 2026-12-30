@@ -63,6 +63,19 @@ export function validateReports(blocks) {
   }
 }
 
+function checkPlatformAccess(block, access) {
+  const { capability, tool } = access;
+  if (tool === "activity.organizer" || capability === "activity.organizer")
+    throw new Error(block.kind + " 不能覆盖主办方工具");
+  if (capability.startsWith("people.") && !matchesGrant(block, access))
+    throw new Error(block.kind + " 不能借用找人能力");
+  if (
+    !matchesGrant(block, access) &&
+    grants.some((g) => g.capability === capability || g.tool === tool)
+  )
+    throw new Error(block.kind + " 不能借用已开放的工具");
+}
+
 /** 多个板块可共同提供一个查询，但声明不得互相放宽权限或借用其他工具。 */
 export function validateToolSources(blocks) {
   const declarations = new Map();
@@ -74,7 +87,7 @@ export function validateToolSources(blocks) {
         throw new Error(block.kind + " 新增能力必须默认关闭");
       if (block.engine === "external" || block.engine === "widget")
         throw new Error(block.kind + " 不能向助手提供工具");
-      if (block.engine !== "native" && (tool === "activity.organizer" || block.ai.length > 1))
+      if (block.engine !== "native" && block.ai.length > 1)
         throw new Error(block.kind + " 不能覆盖已有工具");
       const signature = JSON.stringify([
         read,
@@ -94,6 +107,7 @@ export function validateToolSources(blocks) {
         throw new Error(block.kind + " 不能借用其他能力");
       if (access.defaultEnabled && !matchesGrant(block, access))
         throw new Error(block.kind + " 新增的助手授权必须默认关闭");
+      checkPlatformAccess(block, access);
       declarations.set(capability, signature);
       providers.set(tool, capability);
     }

@@ -37,7 +37,10 @@ function fieldValid(f) {
 function fieldList(collection, where) {
   const { fields, exportFields } = collection;
   if (fields === "questions" || fields === "options") {
-    assert(!exportFields && collection.cardinality === "one", where + " 动态题目只接受每人一份");
+    assert(
+      exportFields === undefined && collection.cardinality === "one",
+      where + " 动态题目只接受每人一份",
+    );
     assert(
       collection.visibility === (fields === "questions" ? "self" : "totals"),
       where + " 不得公开答卷或投票人",
