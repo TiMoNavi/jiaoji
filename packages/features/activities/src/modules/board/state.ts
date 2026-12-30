@@ -6,12 +6,3 @@ export function linkedTeams(activity: Board, items: ActivityView[]) {
     (item): item is Team => item.id === activity.links.teams && "teams" in item.data,
   );
 }
-export function validProjectLink(text: string) {
-  if (!text.trim()) return true;
-  try {
-    const url = new URL(text.trim());
-    return ["https:", "http:"].includes(url.protocol) && !url.username && !url.password;
-  } catch {
-    return false;
-  }
-}

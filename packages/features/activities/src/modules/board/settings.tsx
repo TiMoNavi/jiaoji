@@ -57,9 +57,10 @@ function SubmitBy({ activity, eventId, run, busy, teams }: BoardProps) {
           onChange={(event) => void by(event.target.value)}
         >
           <option value="">个人</option>
-          {teams.map((team) => (
+          {teams.map((team, index) => (
             <option key={team.id} value={team.id}>
-              队伍（{team.title}）{!team.open && " · 已关闭"}
+              队伍（{team.title}
+              {teams.length > 1 && " " + (index + 1)}）{!team.open && " · 已关闭"}
             </option>
           ))}
         </select>

@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { TeamView, EntryView } from "@jiaoji/schema";
 import { GapInput } from "../activity-controls";
 import { parseGaps } from "../activity-state";
-import { validProjectLink } from "../modules/board/state";
+import { validProjectLink } from "./project-details";
 import type { Action } from "./actions";
 
 type FormProps<T> = { initial?: T; busy: boolean; act: Action; close: () => void };

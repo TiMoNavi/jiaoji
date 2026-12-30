@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Contributions } from "./contributions";
-import { linkedTeams, validProjectLink } from "./state";
-import { myTeam } from "../team/state";
+import { linkedTeams } from "./state";
+import { ProjectDetails } from "../../teams/project-details";
 import { nextLinks } from "../../resource-links";
 import type { EntryView } from "@jiaoji/schema";
 import { ReportContent } from "@jiaoji/web-kit/event/report-content";
 import { EntryFiles, FilesNotice, useEntryFiles } from "../../activity-files";
-import { Confirm, Gaps, Heading } from "../../activity-controls";
+import { Confirm, Heading } from "../../activity-controls";
 import { stageOf, displayTime, activityHref } from "../../activity-state";
 import type { BlockProps, Board } from "../../activity-types";
 import { EntryForm } from "../../teams/forms";
@@ -17,7 +17,7 @@ function useBoard(props: BlockProps<Board>) {
   const { entries, by_team } = activity.data;
   const mine = entries.find((entry) => entry.mine);
   const teams = linkedTeams(activity, items);
-  const team = myTeam(teams);
+  const team = teams?.data.teams.find((item) => item.id === teams.data.my_team_id);
   const missing = by_team && (!team || team.hidden);
   const phase = stageOf(activity, ended);
   const canSubmit = phase === "active" && !missing;
@@ -123,21 +123,6 @@ function Compose({ state }: { state: State }) {
       busy={state.busy}
       close={close}
     />
-  );
-}
-export function ProjectDetails({ entry }: { entry: EntryView }) {
-  return (
-    <>
-      {entry.tagline && <strong>{entry.tagline}</strong>}
-      {entry.progress && <p className="ac-muted">进展 · {entry.progress}</p>}
-      {entry.summary && <p className="ac-copy">{entry.summary}</p>}
-      <Gaps gaps={entry.gaps} />
-      {entry.url && validProjectLink(entry.url) && (
-        <a className="ac-link" href={entry.url} target="_blank" rel="noopener noreferrer">
-          打开演示链接 ↗
-        </a>
-      )}
-    </>
   );
 }
 function Project({ entry, state }: { entry: EntryView; state: State }) {

@@ -8,7 +8,7 @@ import { Standings } from "./contest/standings";
 import { Heading, Management } from "./activity-controls";
 import { useAct } from "./teams/actions";
 import { EntryFiles, FilesNotice, useEntryFiles } from "./activity-files";
-import { ProjectDetails } from "./modules/board/member";
+import { ProjectDetails } from "./teams/project-details";
 
 export { ContestSettings } from "./contest/settings";
 
