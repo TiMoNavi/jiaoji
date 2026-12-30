@@ -10,6 +10,7 @@ import {
   type ConsumerOptions,
 } from "@jiaoji/service-kit";
 import { Redis } from "ioredis";
+import { startUpdateReader } from "../updates/reader";
 import { eraseEventContent } from "../public";
 import { advanceDuePhases } from "../phases/advance";
 import { sendRetentionReminders } from "../retention";
@@ -63,6 +64,7 @@ export async function startJobs(options: EventServiceOptions, modules: Modules, 
     ),
   );
   if (!redisUrl) return;
+  onShutdown(startUpdateReader(modules.updates, redisUrl));
   const notify = createNotifyConsumer(db, new Redis(redisUrl), modules.sources);
   onShutdown(runLoop("接收通知", notificationPoll(notify), 2_000));
   onShutdown(runLoop("补发通知", modules.notifications.flush, 1_000));
