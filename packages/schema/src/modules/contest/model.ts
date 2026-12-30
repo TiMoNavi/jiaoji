@@ -75,6 +75,8 @@ export interface ContestResult {
 export interface ContestData {
   manual?: { entry_id: string; score?: number; rank?: number; scoreline?: string }[];
   entries: ContestEntry[];
+  /** 助手拿不到参赛清单，获准时只提供已核实数量。 */
+  entry_count?: number;
   is_judge: boolean;
   /** 本人打过的分：项目 → 评分项 → 分数 */
   my_scores: Record<string, Record<string, number>>;

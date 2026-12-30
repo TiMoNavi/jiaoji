@@ -49,6 +49,7 @@ const shape = z.strictObject({
   legacyNotes: z.record(key, line).optional(),
   sessionsRequired: z.boolean().optional(),
   evidenceByLayout: z.boolean().optional(),
+  omitCommercialIntent: z.boolean().optional(),
 });
 export type StartingTemplate = z.infer<typeof shape>;
 const entries = z.record(EventTemplateId, shape).parse(templateData);

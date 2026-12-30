@@ -50,7 +50,7 @@ Windows 上用 Git Bash 运行 `sh infra/gen-env.sh`。SeaweedFS 在启动时创
 
 - **已有的 `infra/.env`**：再跑一次 `sh infra/gen-env.sh`，保留原密钥，补齐缺项并刷新调用方摘要。其他新变量对照 `.env.example`。
 - **本机用 HTTP 地址登录**要设 `NODE_ENV=development`，镜像默认是 `production`，只接受 HTTPS。
-- **对话服务有先后顺序**：它要 LibreChat 的密钥和 Agent ID，而 LibreChat 要连上它的 MCP 地址。先起 LibreChat，跑 `infra/librechat/seed-runtime.mjs`，把得到的 ID 写进配置，起对话服务，再重启一次 LibreChat。生成运行配置时设 `JIAOJI_MCP_AUTHORITY=agent:4006`。
+- **对话服务有先后顺序**：它要 LibreChat 的密钥和 Agent ID，而 LibreChat 要连上它的 MCP 地址。先起 LibreChat，在宿主机的项目根目录运行 `pnpm extensions:sync` 生成本版完整工具清单，再按[助手配置](librechat/README.md)运行 `infra/librechat/seed-runtime.mjs`，把得到的 ID 写进配置，起对话服务，再重启一次 LibreChat。生成运行配置时设 `JIAOJI_MCP_AUTHORITY=agent:4006`。
 
 ## 本机直接跑代码
 
