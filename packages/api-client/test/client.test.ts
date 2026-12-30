@@ -65,10 +65,11 @@ it("项目附件原样直传给签发地址，失败可由原错误类捕获", a
   expect((form.get("file") as File).name).toBe(file.name);
 });
 it("海报背景读出原二进制，失败不继续导出", async () => {
-  intercept()
+  const request = intercept()
     .mockResolvedValueOnce(new Response(new Blob(["demo"])))
     .mockResolvedValueOnce(new Response(null, { status: 404 }));
   expect(await (await posterBackground("/poster")).text()).toBe("demo");
+  expect(request.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal);
   await expect(posterBackground("/poster")).rejects.toThrow("无法读取背景图");
 });
 it("实验台不缓存，附超时信号并返回失败状态", async () => {

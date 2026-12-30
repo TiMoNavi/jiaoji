@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { asc, eq } from "drizzle-orm";
-import { CheckinConfig } from "@jiaoji/schema";
+import { initialOpening } from "../service/block-policy";
+import { blockDefinition, CheckinConfig } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { activities } from "../db";
 import { moduleOf, parse } from "../service/states";
@@ -57,7 +58,7 @@ export async function copyRows(tx: Transaction, sourceId: string, eventId: strin
       kind: module.kind,
       kindVersion: module.version,
       title: copyLabel(row.title, module.title),
-      open: row.open,
+      open: initialOpening(blockDefinition(module.kind).engine, row.open),
       links: redirect(row, replacements),
       config: parse(module.config, copySettings(module.kind, row.config)),
       state: module.initialState(),

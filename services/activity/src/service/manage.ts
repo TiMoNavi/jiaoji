@@ -1,7 +1,9 @@
 import { outbox } from "@jiaoji/db";
+import { initialOpening } from "./block-policy";
 import type { Row, Snapshot, Transaction } from "./types";
 import {
   ACTIVITY_LIMIT,
+  blockDefinition,
   outboxMessage,
   type CreateActivity,
   type UpdateActivity,
@@ -67,7 +69,7 @@ export async function create(
         kind: module.kind,
         kindVersion: module.version,
         title: input.title ?? module.title,
-        open: input.open ?? true,
+        open: initialOpening(blockDefinition(module.kind).engine, input.open),
         config,
         links,
         state: appointedState(initial, members.admissions),

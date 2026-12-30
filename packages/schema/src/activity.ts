@@ -22,6 +22,7 @@ export const ACTIVITY_RESOURCES = [
 export type ActivityResource = (typeof ACTIVITY_RESOURCES)[number];
 
 export const ACTIVITY_LIMIT = 20;
+import type { RecordView } from "./records";
 import type { NativeView } from "./generated/extensions/forms";
 export * from "./generated/extensions/forms";
 
@@ -76,7 +77,7 @@ interface ActivityBase {
   links: Record<string, string>;
 }
 
-export type ActivityView = ActivityBase & NativeView;
+export type ActivityView = ActivityBase & (NativeView | RecordView);
 export interface ActivityList {
   role: "organizer" | "member";
   /** 作为成员参加（管理员同时也参加） */
