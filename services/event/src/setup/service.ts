@@ -20,7 +20,13 @@ async function rowOf(runtime: EventRuntime, eventId: string) {
 }
 
 function inputFor(row: EventRow, userId: string) {
-  return { event_id: row.id, user_id: userId, template_id: templateOf(row) };
+  const { competition_entry } = row.info;
+  return {
+    event_id: row.id,
+    user_id: userId,
+    template_id: templateOf(row),
+    ...(competition_entry && { competition_entry }),
+  };
 }
 
 async function inspect(runtime: EventRuntime, row: EventRow, userId: string) {

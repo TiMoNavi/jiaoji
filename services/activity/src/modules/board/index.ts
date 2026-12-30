@@ -1,13 +1,15 @@
 /**
- * 项目看板：提交和展示项目。接了组队板块时按队伍提交（队里任何人都能改），没接就按个人。
+ * 项目看板：提交和展示项目。按个人、按队伍或允许两者分别交件。
  * 每次提交记下当时的队员，之后队伍变动不影响已经提交的项目。
  */
-import { blockDefinition, BoardConfig, Uuid, IsoDateTime, type BoardData } from "@jiaoji/schema";
+import { blockDefinition, BoardConfig, type BoardData } from "@jiaoji/schema";
 import type { Row } from "../../service/types";
 import type { RecordRow } from "../../moderation/records";
 import { AppError } from "@jiaoji/server";
 import { randomUUID } from "node:crypto";
-import { z } from "zod";
+import type { z } from "zod";
+import { previous } from "../../copy/labels";
+import { belongs, owns, submission, submit, remove, withdraw } from "./submission";
 import { authorship, poster, contribution, retained } from "./authorship";
 import { projectCards } from "../../cards/modules/board";
 import type { ActivityModule, ModuleContext } from "../../framework";
@@ -37,47 +39,6 @@ export interface BoardState {
   entries: Record<string, Entry>;
 }
 
-const submit = z.strictObject({
-  expected_user_id: Uuid.optional(),
-  expected_entry_id: Uuid.nullable().optional(),
-  expected_team_id: Uuid.nullable().optional(),
-  expected_updated_at: IsoDateTime.optional(),
-  tagline: z.string().trim().max(80).optional(),
-  progress: z.string().trim().max(200).optional(),
-  title: z.string().trim().min(1).max(40),
-  summary: z.string().trim().max(500),
-  gaps: z.array(z.string().trim().min(1).max(30)).max(8).optional(),
-  /** 只收网页链接 */
-  url: z.union([z.literal(""), z.url({ protocol: /^https?$/ }).max(300)]),
-});
-const remove = z.object({ entry_id: Uuid });
-
-function different(expected: string | null | undefined, actual?: string) {
-  if (expected === undefined) return false;
-  return (expected?.toLowerCase() ?? null) !== (actual?.toLowerCase() ?? null);
-}
-
-/** 本人刚确认的草稿只应覆盖这一份作品。核对号不写进公开作品。 */
-function submission(context: Context, raw: z.infer<typeof submit>) {
-  const { state, actor, upstream, admissions } = context;
-  const { expected_user_id, expected_team_id, expected_entry_id, expected_updated_at, ...input } =
-    raw;
-  if (different(expected_user_id, actor.userId))
-    throw new AppError("conflict", "登录账号已变化，请重新核对作品");
-  const team = upstream.teams?.find((t) => t.members.includes(actor.userId));
-  if (upstream.teams && !team) throw new AppError("conflict", "按队伍提交：先建队或加入一支队伍");
-  const existing = Object.entries(state.entries).find(([, entry]) =>
-    owns(entry, actor.userId, team?.id, admissions),
-  );
-  if (
-    different(expected_team_id, team?.id) ||
-    different(expected_entry_id, existing?.[0]) ||
-    (expected_updated_at !== undefined && existing?.[1].updated_at !== expected_updated_at)
-  )
-    throw new AppError("conflict", "队伍或作品已更新，请重新打开后核对");
-  return { team, existing, input };
-}
-
 function openForSubmission(config: BoardConfig, now: Date) {
   return !config.closes_at || now.getTime() < Date.parse(config.closes_at);
 }
@@ -86,11 +47,6 @@ function requireOpen({ config, now }: Context) {
   assertOpened({ config, now }, "项目提交");
   if (!openForSubmission(config, now))
     throw new AppError("conflict", "项目提交已经截止，请联系主办方");
-}
-
-function belongs(entry: Entry, id: string, admissions: ReadonlyMap<string, string>) {
-  const admission = entry.admissions?.[id];
-  return !admission || admission === admissions.get(id);
 }
 
 /** 旧作品没有入场号，沿用名单检查。新作品不能因重新入场而恢复旧署名和编辑权。 */
@@ -114,17 +70,6 @@ export function shown(
     return [[id, { ...entry, owner, members: staying }] as const];
   });
 }
-
-/** 项目保留交件时的成员快照。之后只有当前队员能继续编辑团队作品 */
-const owns = (
-  entry: Entry,
-  userId: string,
-  teamId: string | undefined,
-  admissions: Context["admissions"],
-) =>
-  entry.team_id
-    ? entry.team_id === teamId
-    : entry.owner === userId && belongs(entry, userId, admissions);
 
 async function visibleEntries(context: Context, teamId?: string) {
   const { actor, open, config, now, state, members, admissions } = context;
@@ -185,6 +130,14 @@ function removeFromBoard(row: Row, report: RecordRow) {
   return changed;
 }
 
+// 同一毫秒内的两次保存也要能识别已经过期的表单。
+function nextRevision(now: Date, existing?: Entry) {
+  const last = existing && Date.parse(existing.updated_at);
+  return last !== undefined && now.getTime() <= last
+    ? new Date(last + 1).toISOString()
+    : now.toISOString();
+}
+
 const details = blockDefinition("board");
 const board: ActivityModule<BoardConfig, BoardState> = {
   kind: "board",
@@ -193,7 +146,26 @@ const board: ActivityModule<BoardConfig, BoardState> = {
   title: details.title,
   provides: [...details.provides],
   needs: { ...details.needs },
-  copySettings: () => ({ closes_at: null }),
+  copySettings(value) {
+    const { allow_solo } = previous(BoardConfig, value);
+    return { closes_at: null, ...(allow_solo && { allow_solo }) };
+  },
+  mergeSettings(before, input) {
+    if (!before.allow_solo || !input || typeof input !== "object" || Array.isArray(input))
+      return input;
+    return { allow_solo: true, ...input };
+  },
+  checkChange(state, before, after) {
+    if (
+      Object.keys(state.entries).length &&
+      Boolean(before.allow_solo) !== Boolean(after.allow_solo)
+    )
+      throw new AppError("conflict", "已有作品，不能再更改提交方式");
+  },
+  validate(config, sources) {
+    if (config.allow_solo && !sources.teams)
+      throw new AppError("validation_failed", "允许个人或队伍交件时，请先选择组队板块");
+  },
   reportable(row, kind, id, members) {
     return (
       kind === "project" &&
@@ -256,7 +228,7 @@ const board: ActivityModule<BoardConfig, BoardState> = {
             members.flatMap((id) => (admissions.has(id) ? [[id, admissions.get(id)!]] : [])),
           ),
           formerAuthors: formerAuthors(existing?.[1], members),
-          updated_at: now.toISOString(),
+          updated_at: nextRevision(now, existing?.[1]),
         };
         return { entries: { ...state.entries, [existing?.[0] ?? randomUUID()]: entry } };
       },
@@ -269,18 +241,7 @@ const board: ActivityModule<BoardConfig, BoardState> = {
       mayModerate: (context, { entry_id }: z.infer<typeof remove>, replaying) =>
         mayModerate(context, entry_id, replaying),
       checkAvailability: requireOpen,
-      apply({ state, actor, upstream, admissions }, { entry_id }: z.infer<typeof remove>) {
-        const entry = Object.hasOwn(state.entries, entry_id) ? state.entries[entry_id] : undefined;
-        if (!entry) return state;
-        if (actor.role !== "organizer") {
-          const team = upstream.teams?.find((t) => t.members.includes(actor.userId));
-          if (!owns(entry, actor.userId, team?.id, admissions)) {
-            throw new AppError("forbidden", "只能撤回自己的项目");
-          }
-        }
-        const { [entry_id]: _removed, ...entries } = state.entries;
-        return { entries };
-      },
+      apply: withdraw,
     },
   },
   async report({ state, names }) {
@@ -306,10 +267,14 @@ const board: ActivityModule<BoardConfig, BoardState> = {
     const { actor, names, upstream, admissions } = context;
     const mine = upstream.teams?.find((t) => t.members.includes(actor.userId));
     const entries = await visibleEntries(context, mine?.id);
-    if (!entries.length) return { entries: [], by_team: Boolean(upstream.teams) };
+    const mode = {
+      by_team: Boolean(upstream.teams),
+      ...(upstream.teams && context.config.allow_solo && { allow_solo: true }),
+    };
+    if (!entries.length) return { entries: [], ...mode };
     const cards = await names([...new Set(entries.flatMap(([, entry]) => entry.members))]);
     return {
-      by_team: Boolean(upstream.teams),
+      ...mode,
       entries: entries
         .map(([id, entry]) => {
           const people = entry.members.map((user_id) => ({

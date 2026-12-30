@@ -3,6 +3,7 @@ import { useCommand } from "../../manage/commands";
 import { patchActivity } from "../../manage/network";
 
 import type { ActivityView } from "@jiaoji/schema";
+import { boardMode, changeBoardMode } from "./state";
 type BoardProps = {
   eventId: string;
   activity: Board;
@@ -30,42 +31,57 @@ export function BoardSettings(props: BoardProps) {
               disabled={busy}
               onClick={() => {
                 if (window.confirm(`删除“${entry.title}”？`))
-                  void act("remove", { entry_id: entry.id });
+                  void act("remove", { entry_id: entry.id, expected_updated_at: entry.updated_at });
               }}
             >
               删除
             </button>
           </li>
         ))}
-        {!entries.length && <li>还没有项目。</li>}
+        {!entries.length && <li>目前没有可见作品。</li>}
       </ul>
     </>
   );
 }
 
+function TeamOptions({ teams }: Pick<BoardProps, "teams">) {
+  return teams.map((team, index) => {
+    const name =
+      team.title + (teams.length > 1 ? " " + (index + 1) : "") + (team.open ? "" : " · 已关闭");
+    return (
+      <optgroup label={name} key={team.id}>
+        <option value={"team:" + team.id}>仅队伍（{name}）</option>
+        <option value={"either:" + team.id}>个人或组队都行（{name}）</option>
+      </optgroup>
+    );
+  });
+}
+
 function SubmitBy({ activity, eventId, run, busy, teams }: BoardProps) {
-  const by = (id: string) =>
-    run(() => patchActivity(eventId, activity, { links: id ? { teams: id } : {} }));
+  const by = (value: string) =>
+    run(() => patchActivity(eventId, activity, changeBoardMode(activity, value)));
   const entries = activity.data.entries;
   return (
     <>
       <label>
-        提交单位
+        提交方式
         <select
-          value={activity.links.teams ?? ""}
+          value={boardMode(activity)}
           disabled={busy || entries.length > 0}
           onChange={(event) => void by(event.target.value)}
         >
-          <option value="">个人</option>
-          {teams.map((team, index) => (
-            <option key={team.id} value={team.id}>
-              队伍（{team.title}
-              {teams.length > 1 && " " + (index + 1)}）{!team.open && " · 已关闭"}
-            </option>
-          ))}
+          <option value="">仅个人</option>
+          <TeamOptions teams={teams} />
         </select>
       </label>
-      {entries.length > 0 && <p className="act-hint">已有项目，不能再更换提交单位。</p>}
+      {activity.config.allow_solo && (
+        <p className="act-hint">未组队时可交个人作品，入队后可另交团队作品。个人作品仍归本人。</p>
+      )}
+      <p className="act-hint">
+        {entries.length
+          ? "已有作品，不能再更改提交方式。"
+          : "没有交件记录时可更改，选择后立即生效。已离场成员的作品也算交件记录。"}
+      </p>
     </>
   );
 }

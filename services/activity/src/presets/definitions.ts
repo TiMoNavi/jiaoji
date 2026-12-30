@@ -3,7 +3,9 @@ import { initialOpening } from "../service/block-policy";
 import {
   blockDefinition,
   eventTemplate,
+  initialBoards,
   type ActivityKind,
+  type CompetitionEntry,
   type EventTemplateId,
 } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
@@ -26,8 +28,12 @@ function connect(step: Step, earlier: Row[]) {
   return links;
 }
 
-export function presetRows(eventId: string, template: EventTemplateId): Row[] {
-  const steps = eventTemplate(template).initial;
+export function presetRows(
+  eventId: string,
+  template: EventTemplateId,
+  entry?: CompetitionEntry,
+): Row[] {
+  const steps = initialBoards(eventTemplate(template), entry);
   // 同一批的创建时间相同，列表第二排序键为编号，保留模板里的展示顺序。
   const ids = steps.map(() => randomUUID()).sort();
   const now = new Date();
@@ -35,7 +41,7 @@ export function presetRows(eventId: string, template: EventTemplateId): Row[] {
   for (const [index, step] of steps.entries()) {
     const module = moduleOf(step.kind);
     const links = connect(step, rows);
-    const config = parse(module.config, module.defaultConfig());
+    const config = parse(module.config, { ...module.defaultConfig(), ...step.config });
     wire(module, config, links, rows);
     rows.push({
       id: ids[index]!,

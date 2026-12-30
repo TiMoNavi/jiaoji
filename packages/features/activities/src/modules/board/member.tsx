@@ -3,10 +3,18 @@ import { ExpiredPoster, usePosterObject } from "../../poster/target";
 import { PosterTools } from "../../poster/tools";
 import { projectPoster } from "./poster";
 import { Contributions } from "./contributions";
-import { linkedTeams } from "./state";
+import {
+  submissionTargets,
+  entrySelection,
+  selectionChanged,
+  withdrawal,
+  type Selection,
+} from "./state";
+import { useRead } from "../../manage/commands";
+import { matchesPageAccount } from "@jiaoji/web-kit/lib/session";
 import { ProjectDetails } from "../../teams/project-details";
 import { nextLinks } from "../../resource-links";
-import type { EntryView } from "@jiaoji/schema";
+import { Uuid, type EntryView } from "@jiaoji/schema";
 import { ReportContent } from "@jiaoji/web-kit/event/report-content";
 import { EntryFiles, FilesNotice, useEntryFiles } from "../../activity-files";
 import { Confirm, Heading } from "../../activity-controls";
@@ -17,37 +25,36 @@ import { useAct } from "../../teams/actions";
 
 function useBoard(props: BlockProps<Board>) {
   const { activity, eventId, items, ended, onChange } = props;
-  const { entries, by_team } = activity.data;
-  const mine = entries.find((entry) => entry.mine);
-  const teams = linkedTeams(activity, items);
-  const team = teams?.data.teams.find((item) => item.id === teams.data.my_team_id);
-  const missing = by_team && (!team || team.hidden);
+  const { entries } = activity.data;
+  const targets = submissionTargets(activity, items);
+  const { team, mine, personal } = targets;
   const phase = stageOf(activity, ended);
-  const canSubmit = phase === "active" && !missing;
+  const canSubmit = phase === "active" && !targets.missing;
+  const account = useRead<{ id: string }>(canSubmit ? "/account/me" : null);
+  const id = Uuid.safeParse(account.value?.id).data?.toLowerCase();
+  const userId = id && matchesPageAccount(id) ? id : undefined;
   const changes = useAct(eventId, activity.id, onChange);
   const list = useEntryFiles(eventId, activity.id, entries);
-  const [opened, show] = useState<{ version?: string; team?: string } | null>(null);
-  const edit = () => show({ version: mine?.updated_at, team: team?.id });
-  const close = () => show(null);
-  const outdated = opened && (opened.version !== mine?.updated_at || opened.team !== team?.id);
-  const sorted = entries.toSorted((a, b) => Number(b.mine) - Number(a.mine));
-  const contests = nextLinks(items, activity.id);
+  const [opened, show] = useState<Selection | null>(null);
+  const edit = (entry?: EntryView) => show(entrySelection(activity, team?.id, entry));
+  const selected = opened?.id && opened.id === personal?.id ? personal : mine;
+  const outdated = opened && selectionChanged(opened, entrySelection(activity, team?.id, selected));
   return {
+    ...targets,
+    ...changes,
     props,
-    mine,
-    sorted,
-    teams,
-    team,
-    missing,
     phase,
     canSubmit,
-    ...changes,
+    account,
+    userId,
     list,
     opened,
+    selected,
     edit,
-    close,
+    close: () => show(null),
     outdated,
-    contests,
+    sorted: entries.toSorted((a, b) => Number(b.mine) - Number(a.mine)),
+    contests: nextLinks(items, activity.id),
   };
 }
 type State = ReturnType<typeof useBoard>;
@@ -55,6 +62,7 @@ function boardHint(state: State) {
   if (state.phase === "upcoming") return "还没到提交时间，请在开放后回来。";
   if (state.phase !== "active") return "提交已截止，可以继续查看作品和附件。";
   if (!state.props.activity.data.by_team) return "每人一份作品。提交后可继续修改并添加附件。";
+  if (state.mixed && !state.team) return "可先交个人作品，组队后还能另交一份团队作品。";
   if (state.missing) return "按队伍交件，请先建队或加入一支队伍。";
   return `${state.team?.name} · 全队共用一份作品，任一队员可修改。`;
 }
@@ -107,8 +115,32 @@ function ProjectList(props: BlockProps<Board>) {
     </>
   );
 }
+function StartSubmission({ state }: { state: State }) {
+  const { mine, team, mixed, personal, edit, teams, props } = state;
+  const label = mixed ? (team ? "团队作品" : "个人作品") : "作品";
+  return (
+    <div className="ac-actions">
+      <button className="ac-primary" type="button" onClick={() => edit(mine)}>
+        {mine ? "修改" : "提交"}
+        {label}
+      </button>
+      {personal && (
+        <button className="ac-link" type="button" onClick={() => edit(personal)}>
+          修改个人作品
+        </button>
+      )}
+      {mixed && !team && teams?.open && (
+        <a className="ac-link" href={activityHref(props.code, teams)}>
+          去组队
+        </a>
+      )}
+      {mine && <span className="ac-muted">已交件 · 在下方管理附件</span>}
+    </div>
+  );
+}
+
 function Compose({ state }: { state: State }) {
-  const { canSubmit, phase, teams, props, mine, opened, edit, close, outdated } = state;
+  const { canSubmit, phase, teams, props, userId, account, opened, close, outdated } = state;
   if (!canSubmit) {
     if (phase !== "active" || !teams?.open) return null;
     return (
@@ -117,15 +149,18 @@ function Compose({ state }: { state: State }) {
       </a>
     );
   }
-  if (!opened)
+  if (account.error)
     return (
-      <div className="ac-actions">
-        <button className="ac-primary" type="button" onClick={edit}>
-          {mine ? "修改作品" : "提交作品"}
+      <p role="alert">
+        暂时无法确认登录账号。
+        <button type="button" className="ac-link" onClick={account.retry}>
+          重新核对
         </button>
-        {mine && <span className="ac-muted">已交件 · 在下方管理附件</span>}
-      </div>
+      </p>
     );
+  if (!account.value) return <p role="status">正在确认登录账号…</p>;
+  if (!userId) return <p role="alert">登录账号已变化，请刷新后再提交。</p>;
+  if (!opened) return <StartSubmission state={state} />;
   if (outdated)
     return (
       <div className="ac-warning" role="alert">
@@ -135,18 +170,29 @@ function Compose({ state }: { state: State }) {
         </button>
       </div>
     );
+  return <ProjectEditor state={state} userId={userId} />;
+}
+
+function ProjectEditor({ state, userId }: { state: State; userId: string }) {
+  const { team, selected, props, mixed, act, busy, close } = state;
+  const personal = selected ? !selected.team_id : !team;
   return (
-    <EntryForm
-      teamId={state.team?.id ?? null}
-      eventId={props.eventId}
-      activityId={props.activity.id}
-      initial={mine}
-      act={state.act}
-      busy={state.busy}
-      close={close}
-    />
+    <>
+      {mixed && <h3>{personal ? "个人作品" : team?.name + " · 团队作品"}</h3>}
+      <EntryForm
+        userId={userId}
+        teamId={team?.id ?? null}
+        eventId={props.eventId}
+        activityId={props.activity.id}
+        initial={selected}
+        act={act}
+        busy={busy}
+        close={close}
+      />
+    </>
   );
 }
+
 function Project({ entry, state }: { entry: EntryView; state: State }) {
   const {
     list,
@@ -189,16 +235,18 @@ function ProjectActions({ entry, state }: { entry: EntryView; state: State }) {
     act,
     props: { eventId, activity },
   } = state;
+  const { userId, team } = state;
   const write = entry.mine && state.canSubmit;
   return (
     <>
       {" "}
-      {write && (
+      {write && userId && (
         <Confirm
+          key={[userId, team?.id, entry.updated_at].join("/")}
           label="撤回作品"
           disabled={busy}
           question={`撤回后本场成员将看不到“${entry.title}”和相关附件，确定撤回？`}
-          onConfirm={() => void act("remove", { entry_id: entry.id }, "作品已撤回")}
+          onConfirm={() => void act("remove", withdrawal(team?.id, userId, entry), "作品已撤回")}
         />
       )}
       {!entry.mine && (
