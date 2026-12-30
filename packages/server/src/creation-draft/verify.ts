@@ -5,7 +5,7 @@ import {
   type DraftDescription,
   type DraftFieldSpec,
 } from "@jiaoji/schema";
-import { hasDraftContact } from "./privacy";
+import { draftReference, hasDraftContact } from "./privacy";
 
 // 可能改变事实或归属的片段只能逐句照录；不能从“还没有上线”截出“上线”。
 const quantity =
@@ -15,7 +15,25 @@ const arrangement =
 const achievement =
   /(?:上线|发布|商用|落地|投产|完成|实现了|已|正式|成功|获[得奖]|提升|提高|降低|减少|增长|翻倍|盈利|营收|注册|用户量|准确率|实测|测试通过|独立|个人成果|我(?!们)|本人|launched|released|deployed|production|achieved|percent|users?)/iu;
 const credit =
-  /(?:负责|分工|主导|牵头|包办|独自|独立完成|贡献者|作者|归功|个人成果|我的成果|我做的|我完成|我开发|我设计|written by|authored|i built)/iu;
+  /(?:负责|分工|主导|牵头|包办|独自|独立完成|贡献者|作者|归功|个人成果|我的成果|我做的|我完成|我开发|我设计|编写|担任|带领|执笔|操刀|撰写|设计者|制作人|[小老阿]\p{Script=Han}{1,2}(?:做|写|管|调|开发|设计|制作)|written by|authored|i built)/iu;
+const commitment =
+  /(?:提供|赠送|安排|补贴|配备|配有|食宿|住宿|餐食|包餐|餐饮|用餐|午餐|晚餐|报销|保证|承诺|颁发|证书|设有|设立|奖品|福利|门票|交通费|礼物|礼品|物料|赞助|包车|接送|includes?|provided|sponsor)/iu;
+
+// 简介一类长句只允许核对得到的内容和意向、邀请文案，其他陈述留给本人填写。
+const invitation =
+  /^(?:一起|让|想|希望|欢迎|邀请|探索|分享|交流|聊聊|招募|寻找|期待|尝试|计划|准备|试着|学习|讨论|体验|围绕|来|用|把|携手|通过|为)/u;
+
+function supportedCopy(field: DraftFieldSpec, value: string, source: string) {
+  const compact = value.normalize("NFKC").replace(/[\s\p{Cf}]+/gu, "");
+  if ([credit, quantity, arrangement, achievement, commitment].some((test) => test.test(compact)))
+    return false;
+  if (field.control !== "text") return true;
+  return value
+    .split(/[，,。；;！!\r\n]/u)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .every((line) => invitation.test(line) || source.includes(line));
+}
 
 function verbatim(value: string, source: string, field: DraftFieldSpec) {
   if (!source.includes(value) || value.length > 500 || credit.test(value)) return false;
@@ -48,22 +66,33 @@ function checked(
   const { key, policy, length, control } = field;
   if (policy === "manual") return;
   const value = rawText(raw, field);
-  if (!value || hasDraftContact(value) || credit.test(value)) return;
+  if (!value || !draftReference(value) || credit.test(value)) return;
   if (control === "choice" && !EventKind.safeParse(value).success) return;
   if (verbatim(value, source, field)) {
     if (value.length <= length) return { key, value, origin: "said", quote: value };
     return;
   }
-  const compact = value.normalize("NFKC").replace(/[\s\p{Cf}]+/gu, "");
   if (policy === "verbatim" || value.length > length) return;
-  if ([credit, quantity, arrangement, achievement].some((test) => test.test(compact))) return;
+  if (!supportedCopy(field, value, source)) return;
   return { key, value, origin: "ai" };
 }
 
 /** 不接受模型声明的来源、原话或未注册字段。只有完整保留本人原话才标为本人说的。 */
-export function verifyCreation(spec: DraftDescription, source: string, candidate: unknown) {
+export function verifyCreation(
+  spec: DraftDescription,
+  source: string,
+  candidate: unknown,
+  requireText: readonly string[] = [],
+) {
   if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return;
   const values = candidate as Record<string, unknown>;
+  if (
+    requireText.some((key) => {
+      const text = values[key];
+      return typeof text !== "string" || !text.trim();
+    })
+  )
+    return;
   const fields: CreationDraftField[] = [];
   for (const field of spec.fields) {
     const result = checked(field, values[field.key], source);

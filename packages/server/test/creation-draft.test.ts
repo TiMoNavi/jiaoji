@@ -133,6 +133,31 @@ it("未经核对的返回只重写一次，逐次记录用量，网络异常、�
   expect(onUsage).toHaveBeenCalledTimes(2);
 });
 
+it("文案中不能夹带承诺、他人分工或把团队原型升格为个人成果", async () => {
+  const idea = "我们做了个纸桥原型。还没上线。";
+  for (const text of [
+    "提供食宿",
+    "欢迎参与，提供餐饮",
+    "小王编写代码",
+    "小王写代码",
+    "个人独立完成",
+    "产品正式上线",
+    "期待参加，老师到场指导",
+  ]) {
+    const { run } = model({ title: "纸桥交流", description: text });
+    const result = await run({ id: "event", idea });
+    expect(result.fields).toEqual([{ key: "title", origin: "ai", value: "纸桥交流" }]);
+  }
+  const literal = model({ title: "纸桥交流", description: "提供食宿" });
+  const result = await literal.run({ id: "event", idea: "纸桥交流会。提供食宿。" });
+  expect(result.fields.at(-1)).toEqual({
+    key: "description",
+    origin: "said",
+    value: "提供食宿",
+    quote: "提供食宿",
+  });
+});
+
 it("同一宿主新增说明可仅采用新声明的字段，手填字段和旁支字段不写入", () => {
   const spec: DraftDescription = {
     id: "sample_intro",

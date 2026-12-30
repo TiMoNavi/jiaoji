@@ -28,6 +28,30 @@ const limit = bodyLimit({
   },
 });
 
+async function allowance(
+  options: CreationRoutesOptions,
+  user: string,
+  verify: () => Promise<void>,
+  signal: AbortSignal,
+) {
+  const release = await reserve(options.redis, user, {
+    kind: "creation",
+    dailyLimit: options.env.CREATION_DRAFT_DAILY_LIMIT,
+    defaultLimit: 20,
+    fallback,
+  });
+  try {
+    // 等待 Redis 时也可能切换账号、关闭板块或撤回发布。
+    signal.throwIfAborted();
+    await verify();
+    signal.throwIfAborted();
+    return release;
+  } catch (error) {
+    await release();
+    throw error;
+  }
+}
+
 async function generate(c: Context, options: CreationRoutesOptions, user: string) {
   const { env } = options;
   const input = await jsonBody(c, CreationDraftInput);
@@ -54,16 +78,7 @@ async function generate(c: Context, options: CreationRoutesOptions, user: string
   });
   return write(input, references, {
     signal,
-    async beforeAttempt() {
-      await verify();
-      signal.throwIfAborted();
-      return reserve(options.redis, user, {
-        kind: "creation",
-        dailyLimit: env.CREATION_DRAFT_DAILY_LIMIT,
-        defaultLimit: 20,
-        fallback,
-      });
-    },
+    beforeAttempt: () => allowance(options, user, verify, signal),
     afterAttempt: verify,
   });
 }

@@ -163,6 +163,27 @@ it("跨站、换号、替人选画像、伪造材料和未登记的补问都不�
   expect(api.ownDraftExcerpt).not.toHaveBeenCalled();
 });
 
+it("等待额度预扣时撤权不能发送，等待释放时换人不能交付，也不能重试", async () => {
+  const before = setup();
+  before.redis.eval.mockImplementationOnce(async () => {
+    before.creationSource.mockResolvedValue({ revision: "失效" });
+    return 1;
+  });
+  expect((await before.post(team)).status).toBe(409);
+  expect(before.send).not.toHaveBeenCalled();
+  expect(before.redis.eval).toHaveBeenCalledTimes(2);
+  const after = setup();
+  after.redis.eval.mockResolvedValueOnce(1).mockImplementationOnce(async () => {
+    after.authenticate.mockResolvedValue(randomUUID());
+    return 1;
+  });
+  const result = await after.post(work);
+  expect(result.status).toBe(409);
+  expect(await result.text()).not.toContain("纸桥展");
+  expect(after.send).toHaveBeenCalledTimes(1);
+  expect(after.onUsage).toHaveBeenCalledTimes(1);
+});
+
 it("未配置时引导手写，限额和失败重写都按次检查", async () => {
   const offline = setup({ env: {} });
   const failure = await offline.post(team);

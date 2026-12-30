@@ -14,6 +14,8 @@ export type CreationOptions = {
 };
 
 export type CreationChecks = {
+  /** 兼容要求必含某项文案的原有表单。未核实的内容仍不能返回。 */
+  requireText?: readonly string[];
   signal?: AbortSignal;
   beforeAttempt?: () => Promise<() => Promise<void>>;
   afterAttempt?: () => Promise<void>;
@@ -94,16 +96,17 @@ export function createCreationDrafter(options: CreationOptions) {
     for (let attempt = 0; attempt < 2; attempt++) {
       if (signal.aborted) throw failed();
       const release = await checks.beforeAttempt?.();
+      let candidate: unknown;
       try {
         if (signal.aborted) throw failed();
-        const candidate = await complete(options, spec.id, payload, signal);
-        await checks.afterAttempt?.();
-        if (signal.aborted) throw failed();
-        const result = verifyCreation(spec, input.idea, candidate);
-        if (result) return result;
+        candidate = await complete(options, spec.id, payload, signal);
       } finally {
         await release?.();
       }
+      await checks.afterAttempt?.();
+      if (signal.aborted) throw failed();
+      const result = verifyCreation(spec, input.idea, candidate, checks.requireText);
+      if (result) return result;
     }
     throw failed();
   };
