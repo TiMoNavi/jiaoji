@@ -1,43 +1,49 @@
 import type { Db } from "@jiaoji/db";
 import type { ACTIVITY_INTERNAL, InternalApi } from "@jiaoji/schema";
-import { and, eq, exists, inArray, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, or, sql } from "drizzle-orm";
 import { activities, activityActions } from "../db";
 import { publishedEvent } from "../service/permissions";
 import { membersOf } from "../service/states";
 import type { ActivityEvents, ActivitySignups, Snapshot } from "../service/types";
-import { currentAttendees } from "./ledger";
+import { attendanceReaders } from "./boards";
 
-type Checkins = Record<string, { admissionId?: string }>;
-type Board = { open: boolean; present: Checkins; used: boolean };
 type Reader = Pick<Db, "select">;
+type Sources = ReturnType<typeof attendanceReaders>;
 
-function checkinBoards(db: Reader, eventId: string) {
+/** 用同一条查询读取各自声明的记录字段，不取模块口令和其他状态。 */
+function boards(db: Reader, eventId: string, readers: Sources) {
+  const sources = [...readers];
+  const fields = sources.map(
+    ([kind, reader]) => sql`when ${kind} then ${activities.state} -> ${reader.field}::text`,
+  );
   // 撤销最后一次补签后，已用过的签到仍按零人计算。模板里直接关闭的板块则不算启用。
+  const actions = sources.map(([kind, reader]) =>
+    and(eq(activities.kind, kind), inArray(activityActions.action, [...reader.actions])),
+  );
   const receipts = db
     .select({ id: activityActions.id })
     .from(activityActions)
-    .where(
-      and(
-        eq(activityActions.activityId, activities.id),
-        inArray(activityActions.action, ["scan", "mark"]),
-      ),
-    );
+    .where(and(eq(activityActions.activityId, activities.id), or(...actions)));
   return db
     .select({
+      kind: activities.kind,
       open: activities.open,
-      present: sql<Checkins>`${activities.state}->'present'`,
+      records: sql<unknown>`case ${activities.kind} ${sql.join(fields, sql` `)} end`,
       used: exists(receipts).mapWith(Boolean),
     })
     .from(activities)
-    .where(and(eq(activities.eventId, eventId), eq(activities.kind, "checkin")));
+    .where(and(eq(activities.eventId, eventId), inArray(activities.kind, [...readers.keys()])));
 }
 
-function countAttendance(all: Board[], members: Snapshot["members"]) {
+async function countAttendance(db: Reader, eventId: string, members: Snapshot["members"]) {
+  const readers = attendanceReaders();
   const attended = new Set<string>();
   let enabled = false;
-  for (const row of all) {
-    if (row.open || row.used || Object.keys(row.present).length) enabled = true;
-    for (const id of currentAttendees(row.present, members)) attended.add(id);
+  if (!readers.size) return { enabled, user_ids: [] };
+  for (const row of await boards(db, eventId, readers)) {
+    const { recorded, userIds } = readers.get(row.kind)!.read(row.records, members);
+    if (row.open || row.used || recorded) enabled = true;
+    for (const id of userIds) attended.add(id);
   }
   return { enabled, user_ids: [...attended].sort() };
 }
@@ -56,7 +62,7 @@ export function createAttendance(
         publishedEvent({ events }, eventId),
       ]);
       // 名单核验期间工作人员仍可撤销补签，最后一步才按同一快照读取签到和操作历史。
-      return countAttendance(await checkinBoards(db, eventId), members);
+      return countAttendance(db, eventId, members);
     },
   };
 }

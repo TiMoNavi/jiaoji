@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { ScheduleHandouts, type ScheduleConfig, type ScheduleData } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
-import type { ActivityModule, ModuleAction, ModuleContext } from "./framework";
-import type { ScheduleState } from "./schedule-changes";
+import type { ActivityModule, ModuleAction, ModuleContext } from "../../framework";
+import type { ScheduleState } from "./changes";
 
 type Context = ModuleContext<ScheduleConfig, ScheduleState>;
 

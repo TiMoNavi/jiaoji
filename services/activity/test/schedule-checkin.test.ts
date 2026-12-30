@@ -5,7 +5,7 @@ import type { UpdateActivity } from "@jiaoji/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { activities, activityActions } from "../src/db";
-import { CODE_WINDOW_MS } from "../src/checkin";
+import { CODE_WINDOW_MS } from "../src/modules/checkin";
 import { eraseActivityData } from "../src/service";
 import { createActivityReader } from "../src/read";
 import {

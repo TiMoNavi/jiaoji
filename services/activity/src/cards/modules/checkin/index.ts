@@ -1,5 +1,5 @@
 import type { ActivityHomeModule, ActivityView } from "@jiaoji/schema";
-import type { CheckinState } from "../../../checkin";
+import type { CheckinState } from "../../../modules/checkin";
 import type { Row } from "../../../service/types";
 import { confirmed } from "../../../attendance/ledger";
 import type { CardSnapshot } from "../../snapshot";

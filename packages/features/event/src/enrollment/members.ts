@@ -1,35 +1,18 @@
-import type { EventDuty, EventMember, MemberAction, OwnedEvent } from "@jiaoji/schema";
-import { useCallback, useEffect, useRef, useState } from "react";
+import type { EventDuty, MemberAction, OwnedEvent } from "@jiaoji/schema";
+import { useCallback, useState } from "react";
 import { api, ApiFailure, errorText } from "@jiaoji/api-client";
 import { loadMembers } from "./data";
+import { useResource } from "../manage/resources";
 
 type Filter = "all" | "pending" | "removed";
 
 function useMemberData(event: OwnedEvent) {
-  const [items, setItems] = useState<EventMember[] | null>(null);
-  const [error, setError] = useState("");
-  const revision = useRef(0);
-  const deny = useCallback((reason: string) => {
-    revision.current++;
-    setItems(null);
-    setError(reason);
-  }, []);
-  const load = useCallback(async () => {
-    const turn = ++revision.current;
-    try {
-      const data = await loadMembers(event.id);
-      if (turn === revision.current) setItems(data.items.filter((item) => item.role === "member"));
-    } catch (failure) {
-      if (turn === revision.current) deny(errorText(failure));
-    }
-  }, [event.id, deny]);
-  useEffect(() => {
-    void load();
-    return () => {
-      revision.current++;
-    };
-  }, [load]);
-  return { items, error, setError, load, deny };
+  const read = useCallback(() => loadMembers(event.id), [event.id]);
+  const { data, error: readError, load, refresh, deny } = useResource(read);
+  const [issue, setError] = useState("");
+  const error = [readError, issue].filter(Boolean).join(" ");
+  const items = data?.items.filter((item) => item.role === "member") ?? null;
+  return { items, error, readError, setError, load, refresh, deny };
 }
 
 export function useMemberList(event: OwnedEvent) {

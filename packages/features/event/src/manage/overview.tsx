@@ -234,7 +234,7 @@ export function OrganizerOverview(props: OverviewProps) {
   const { loading, load, error, data } = setup;
   return (
     <>
-      <div className="org-overview">
+      <div id="event-overview" className="org-overview">
         <section className="ap-card org-stack org-next">
           <span className="org-eyebrow">
             {templateNames[data?.template_id ?? event.kind]} · {stage}

@@ -4,6 +4,7 @@ import { outbox } from "@jiaoji/db";
 import { recordActivityChange } from "./updates";
 import { type ActivityAction, findBlock, outboxMessage, Uuid } from "@jiaoji/schema";
 import type { ActionNotice } from "../framework";
+import { attendanceSources } from "../attendance/ledger";
 import { activities, activityActions } from "../db";
 import { and, eq } from "drizzle-orm";
 import type { ActivityRuntime } from "./runtime";
@@ -78,10 +79,17 @@ function receipt(input: unknown, exitAdmission?: string): Record<string, string>
   return target.success ? { user_id: target.data.toLowerCase() } : {};
 }
 
-function previouslyRecorded(done: Receipt, action: string, input: unknown, personal?: string) {
+function previouslyRecorded(
+  row: Row,
+  done: Receipt,
+  action: string,
+  input: unknown,
+  personal?: string,
+) {
   if (done?.action !== action) return false;
   if (personal) return done.input.personal === personal;
-  if (action !== "mark") return true;
+  const queries = Object.values(moduleOf(row.kind).queries ?? {});
+  if (!queries.some((query) => "targetsOf" in query && query.targetsOf === action)) return true;
   const target = receipt(input).user_id;
   return Boolean(target && done.input.user_id === target);
 }
@@ -109,7 +117,7 @@ async function queueUpdates(
   now: Date,
 ) {
   const { eventId } = row;
-  if (row.kind === "checkin") {
+  if (attendanceSources.some((source) => source.kind === row.kind)) {
     const update = outboxMessage("activity.checkin.changed", eventId, { event_id: eventId });
     await tx.insert(outbox).values(update);
   }
@@ -197,6 +205,13 @@ function personalKey(input: unknown, admission?: string) {
   return createHash("sha256").update(admission).update(JSON.stringify(input)).digest("hex");
 }
 
+// 版本只随主办方修改配置而变，成员操作不打断正在编辑的主办方。
+async function saveState(tx: Transaction, row: Row, state: Row["state"], updatedAt: Date) {
+  await tx.update(activities).set({ state, updatedAt }).where(eq(activities.id, row.id));
+  await recordActivityChange(tx, row);
+  return { ...row, state };
+}
+
 export async function act(
   runtime: ActivityRuntime,
   userId: string,
@@ -204,10 +219,9 @@ export async function act(
   id: string,
   request: ActivityAction,
 ) {
-  const { db, clock } = runtime;
   const actor = await viewer(runtime, eventId, userId);
   const members = await membersOf(runtime, eventId);
-  const before = await find(db, eventId, id);
+  const before = await find(runtime.db, eventId, id);
   const admission = members.admissions.get(userId);
   const scope = await authorizeAction(runtime, before, actor, request, admission);
   const { action, exitOnly } = scope;
@@ -219,7 +233,7 @@ export async function act(
     const current = await context(runtime, row, snapshot);
     const personal =
       action.mayWithdraw || action.bindReceipt ? personalKey(input, admission) : undefined;
-    const replaying = previouslyRecorded(done, request.action, input, personal);
+    const replaying = previouslyRecorded(row, done, request.action, input, personal);
     checkWindow(row, scope, current, input, replaying);
     if (replaying && (!exitOnly || sameExit(done, request, admission))) return row;
     if (done) throw new AppError("conflict", "请求编号已使用，请刷新后重试");
@@ -232,9 +246,6 @@ export async function act(
     if (state === row.state) return row;
     const notice = action.notification?.(current, state, input as never);
     await queueUpdates(tx, row, notice, current.now);
-    // version 只随主办方改配置而变：成员操作不应让主办方的编辑撞版本
-    await tx.update(activities).set({ state, updatedAt: clock() }).where(eq(activities.id, id));
-    await recordActivityChange(tx, row);
-    return { ...row, state };
+    return saveState(tx, row, state, runtime.clock());
   });
 }

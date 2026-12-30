@@ -18,8 +18,7 @@ export async function fileList(
   if (!shown.length) return { files: [] };
   const names = await found.names([...new Set(shown.map((file) => file.uploader_id))]);
   // 读取文件和昵称期间，主办方可能已收回授权或更换讲者。
-  const current =
-    found.row.kind === "schedule" ? await attachable(runtime, userId, eventId, id) : found;
+  const current = found.policy.recheck ? await attachable(runtime, userId, eventId, id) : found;
   const visible = current === found ? shown : shown.filter((file) => current.slot(file.slot));
   return {
     files: visible.map((file) => ({
@@ -134,9 +133,9 @@ export async function fileDownload(
   fileId: string,
   signal: AbortSignal,
 ) {
-  const { files, row, file } = await attached(runtime, userId, eventId, id, fileId);
+  const { files, row, file, policy } = await attached(runtime, userId, eventId, id, fileId);
   const { url } = await files.link({ scope: row.id, id: file.id });
-  if (row.kind !== "schedule") return download(url, file, signal);
+  if (!policy.recheck) return download(url, file, signal);
   // 取回对象存储的响应头后再复验。若已撤下，先中止私有下载，不把响应流传给浏览器。
   const stop = new AbortController();
   const response = await download(url, file, AbortSignal.any([signal, stop.signal]));
@@ -158,9 +157,6 @@ export async function fileRemove(
 ) {
   const found = await attached(runtime, userId, eventId, id, fileId);
   if (!canRemove(found, found.file.slot))
-    throw new AppError(
-      "forbidden",
-      found.row.kind === "schedule" ? "只有主办方能撤下讲者资料" : "只能在截止前撤下自己的附件",
-    );
+    throw new AppError("forbidden", found.policy.removeForbidden);
   await found.files.remove({ scope: found.row.id, id: found.file.id });
 }

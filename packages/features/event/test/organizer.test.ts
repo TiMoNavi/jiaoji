@@ -103,6 +103,33 @@ it("总览按八类入口列出开启和关闭，同类优先定位开启的场�
   expect(rows[5].link).toBe("#event-activities");
 });
 
+it("总览按本场入口合并重名的提示，关闭的同名项不抢占开启项的链接", () => {
+  const widgets = [
+    {
+      kind: "plaza" as const,
+      title: "签到",
+      id: "6987134d-5ec2-49d9-8382-cd5fb06f4744",
+      open: true,
+    },
+    {
+      kind: "plaza" as const,
+      title: "签到",
+      id: "d66688a7-2215-488d-8c64-7faf8bdac9f8",
+      open: false,
+    },
+  ];
+  const settings = { ...event.settings, entrances: { widgets } };
+  const rows = activityList(setup, { ...event, settings });
+  expect(rows.filter((item) => item.label.startsWith("签到"))).toEqual([
+    { label: "签到 × 2", link: "#event-activity-active", active: true },
+  ]);
+  expect(
+    activityList({ ...setup, activities: [] }, { ...event, settings }).find(
+      (item) => item.label === "签到",
+    ),
+  ).toMatchObject({ active: true, link: "#event-entries" });
+});
+
 it("切换会场时区保留已编辑的主线与实际时刻", () => {
   const fields = initialFields(editable(schedule)!, schedule.time_zone);
   fields[1].until = "2027-01-16T09:42";

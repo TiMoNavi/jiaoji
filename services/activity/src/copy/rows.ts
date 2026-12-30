@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { asc, eq } from "drizzle-orm";
 import { initialOpening } from "../service/block-policy";
-import { blockDefinition, CheckinConfig } from "@jiaoji/schema";
+import { blockDefinition } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { activities } from "../db";
 import { moduleOf, parse } from "../service/states";
@@ -19,17 +19,7 @@ function sourceSettings(tx: Transaction, eventId: string) {
     .orderBy(asc(activities.createdAt), asc(id));
 }
 
-function redirect(
-  row: Pick<Row, "kind" | "links" | "config">,
-  replacements: Map<string, string>,
-): Row["links"] {
-  const { links } = row;
-  if (row.kind === "checkin" && !links.sessions) {
-    const old = CheckinConfig.safeParse(row.config);
-    if (!old.success || old.data.item_id) {
-      throw new AppError("validation_failed", "原活动的分场签到未连接日程，请重新连接后再复制");
-    }
-  }
+function redirect(links: Row["links"], replacements: Map<string, string>): Row["links"] {
   return Object.fromEntries(
     Object.entries(links).map(([slot, previous]) => {
       const id = replacements.get(previous.toLowerCase());
@@ -59,7 +49,7 @@ export async function copyRows(tx: Transaction, sourceId: string, eventId: strin
       kindVersion: module.version,
       title: copyLabel(row.title, module.title),
       open: initialOpening(blockDefinition(module.kind).engine, row.open),
-      links: redirect(row, replacements),
+      links: redirect(row.links, replacements),
       config: parse(module.config, copySettings(module.kind, row.config, row.links)),
       state: module.initialState(),
       version: 0,

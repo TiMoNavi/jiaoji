@@ -6,8 +6,9 @@ import {
   type RosterOverview,
   type RosterSettings,
 } from "@jiaoji/schema";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api, ApiFailure, errorText } from "@jiaoji/api-client";
+import { useResource } from "./manage/resources";
 
 export const METHOD_NAMES: Record<RosterMethod, string> = {
   phone: "手机号",
@@ -48,28 +49,58 @@ function download(filename: string, rows: string[][]) {
   URL.revokeObjectURL(link.href);
 }
 
-function useRosterState() {
-  const [overview, setOverview] = useState<RosterOverview | null>(null);
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [methods, setMethods] = useState<RosterMethod[]>(["phone"]);
+export function rosterMethods(
+  overview: Pick<RosterOverview, "methods"> | null,
+  chosen?: RosterMethod[],
+): RosterMethod[] {
+  return chosen ?? (overview?.methods.length ? overview.methods : ["phone"]);
+}
+
+function useImportDraft(denied: boolean) {
+  const [draft, recordDraft] = useState<Draft | null>(null);
+  const [chosen, setMethods] = useState<RosterMethod[]>();
   const [informed, setInformed] = useState(false);
   const [issues, setIssues] = useState<RosterIssue[]>([]);
   const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const setDraft = useCallback((next: Draft | null) => {
+    if (!next) setMethods(undefined);
+    recordDraft(next);
+  }, []);
+  useEffect(() => {
+    if (!denied) return;
+    setDraft(null);
+    setInformed(false);
+    setIssues([]);
+    setMessage("");
+  }, [denied, setDraft]);
   return {
-    overview,
-    setOverview,
-    draft,
+    draft: denied ? null : draft,
     setDraft,
-    methods,
+    chosen,
     setMethods,
     informed,
     setInformed,
-    issues,
+    issues: denied ? [] : issues,
     setIssues,
     message,
     setMessage,
+  };
+}
+
+function useRosterState(base: string) {
+  const { data, load, refresh, error: readError } = useResource<RosterOverview>(base);
+  const overview = data ?? null;
+  const { chosen, ...form } = useImportDraft(!overview && !!readError);
+  const [busy, setBusy] = useState(false);
+  const [issue, setError] = useState("");
+  const error = [readError, issue].filter(Boolean).join(" ");
+  return {
+    ...form,
+    overview,
+    load,
+    refresh,
+    readError,
+    methods: rosterMethods(overview, chosen),
     busy,
     setBusy,
     error,
@@ -77,64 +108,25 @@ function useRosterState() {
   };
 }
 
-function useOverview(base: string, state: ReturnType<typeof useRosterState>) {
-  const { setOverview, setMethods, setError } = state;
-  const version = useRef(0);
-  const load = useCallback(
-    (syncMethods = true) => {
-      const revision = ++version.current;
-      return api<RosterOverview>(base, "GET", undefined, AbortSignal.timeout(15000)).then(
-        (value) => {
-          if (version.current !== revision) return;
-          setOverview(value);
-          if (syncMethods) setMethods(value.methods.length ? value.methods : ["phone"]);
-        },
-        (failure) => {
-          if (version.current !== revision) return;
-          setOverview(null);
-          setError(errorText(failure));
-        },
-      );
-    },
-    [base, setError, setMethods, setOverview],
-  );
-  useEffect(() => {
-    void load();
-    return () => {
-      version.current++;
-    };
-  }, [load]);
-
-  return load;
-}
-
 export function useRoster(eventId: string) {
   const base = `/events/${eventId}/roster`;
-  const state = useRosterState();
-  const load = useOverview(base, state);
-  const { setError, setBusy, setMessage } = state;
+  const state = useRosterState(base);
+  const { load, setError, setBusy, setMessage } = state;
   async function run(work: () => Promise<unknown>) {
     if (state.busy) return;
     setBusy(true);
     setError("");
     setMessage("");
-    let completed = false;
     try {
       await work();
-      completed = true;
     } catch (failure) {
       setError(errorText(failure));
     } finally {
-      // 重试导入时保留已选的核验方式，不用重新勾选。
-      await load(completed || !state.draft);
+      await load();
       setBusy(false);
     }
   }
-  const retry = () => {
-    setError("");
-    return load();
-  };
-  return { ...state, base, run, retry };
+  return { ...state, base, run, retry: load };
 }
 
 export type RosterState = ReturnType<typeof useRoster>;

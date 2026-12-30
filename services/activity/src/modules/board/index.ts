@@ -297,6 +297,15 @@ const board: ActivityModule<BoardConfig, BoardState> = {
         .sort((a, b) => b.updated_at.localeCompare(a.updated_at)),
     };
   },
+  attachmentPolicy: {
+    closeForManagers: false,
+    recheck: false,
+    label: "项目提交",
+    missing: "项目已撤下，请刷新看板",
+    ended: "活动或项目提交已截止，请联系主办方",
+    forbidden: "只有本人或当前队员可上传，请确认项目和组队状态",
+    removeForbidden: "只能在截止前撤下自己的附件",
+  },
   attachments(context, entryId, present, writing) {
     const { state, config, actor, now, upstream, admissions } = context;
     const entry = Object.hasOwn(state.entries, entryId) ? state.entries[entryId] : undefined;

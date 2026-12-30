@@ -1,4 +1,3 @@
-import { sessionLabel } from "../attendance/boards";
 import { publicSettings } from "./block-policy";
 import type { ActivityRuntime } from "./runtime";
 import type { Row, Snapshot } from "./types";
@@ -143,12 +142,14 @@ export async function present(
 ): Promise<ActivityView> {
   const visible = await context(runtime, row, snapshot);
   visible.canViewMembers = () => verifyReader(runtime, row.eventId, snapshot, readerRole);
-  const data = await moduleOf(row.kind).view(visible);
-  if (
-    row.kind === "checkin" &&
-    (visible.actor.role === "organizer" || !visible.closedSources?.has("sessions"))
-  ) {
-    Object.assign(data as object, { session_label: sessionLabel(row, snapshot.rows) });
+  const module = moduleOf(row.kind);
+  const data = await module.view(visible);
+  if (module.displayFields) {
+    const manager = visible.actor.role === "organizer" && !visible.actor.purpose;
+    Object.assign(
+      data as object,
+      module.displayFields(row, snapshot.rows, manager, visible.closedSources),
+    );
   }
   return {
     id: row.id,
