@@ -51,9 +51,13 @@ export function findWidgetEntry(settings: EventSettings, kind: WidgetKind, id?: 
   return widgetByInstance(widgetEntries(settings), kind, id);
 }
 
+export function widgetsOfKind(entries: readonly WidgetEntry[], kind: WidgetKind) {
+  return entries.filter((entry) => entry.kind === kind);
+}
+
 export function widgetByInstance(entries: readonly WidgetEntry[], kind: WidgetKind, id?: string) {
   const target = id === undefined ? originalWidgetId(kind) : id.toLowerCase();
-  const found = entries.filter((row) => row.kind === kind && widgetId(row) === target);
+  const found = widgetsOfKind(entries, kind).filter((row) => widgetId(row) === target);
   return found.length === 1 ? found[0] : undefined;
 }
 
