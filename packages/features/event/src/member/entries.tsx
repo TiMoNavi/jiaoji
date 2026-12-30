@@ -42,6 +42,7 @@ export function moduleFor(key: string) {
 }
 
 export function noticeFor(kind: NotificationKind) {
+  if (kind === "activity_update") return;
   const block = BLOCKS.find((item) => item.notifications.includes(kind));
   if (!block) return;
   const notice = moduleFor(block.kind)?.notice;
