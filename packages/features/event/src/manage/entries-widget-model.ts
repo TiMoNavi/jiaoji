@@ -1,5 +1,6 @@
 import {
   blockDefinition,
+  EntranceBaseline,
   originalWidgetId,
   sourceWidgetId,
   widgetEntries,
@@ -12,6 +13,18 @@ import {
   type EventEntrances,
 } from "@jiaoji/schema";
 import { entryKey, gridChoices, type EntryActivity } from "./entries-model";
+
+/** 名称、序号和整份配置都以点击设置时所见为准。 */
+export function startWidgetEdit(settings: EventSettings, value: WidgetInstance) {
+  const baseline = EntranceBaseline.parse(settings);
+  const entries = widgetEntries(baseline);
+  const index = entries.findIndex((entry) => widgetId(entry) === widgetId(value));
+  const existing = entries[index];
+  const original = existing ? { number: index + 1, title: existing.title } : undefined;
+  return { baseline, original, value: { ...value } };
+}
+
+export type WidgetDraft = ReturnType<typeof startWidgetEdit>;
 
 export function editableWidget(settings: EventSettings, entry: WidgetEntry): WidgetInstance {
   const configured = settings.entrances?.widgets?.find(

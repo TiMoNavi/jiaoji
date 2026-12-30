@@ -3,6 +3,7 @@ import { expect, it, vi } from "vitest";
 import { api } from "@jiaoji/api-client";
 import {
   findWidgetEntry,
+  EntranceBaseline,
   originalWidgetId,
   widgetIds,
   widgetEntries,
@@ -11,8 +12,13 @@ import {
   OwnedEvent,
   resolveEventSettings,
 } from "@jiaoji/schema";
-import { changeWidget, editableWidget, newWidget } from "../src/manage/entries-widget-model";
-import { saveEntries } from "../src/manage/entries-save";
+import {
+  changeWidget,
+  editableWidget,
+  newWidget,
+  startWidgetEdit,
+} from "../src/manage/entries-widget-model";
+import { saveEntries, reorder } from "../src/manage/entries-save";
 import { gridChoices, entryKey, moveEntry, type EntryActivity } from "../src/manage/entries-model";
 
 vi.mock("@jiaoji/api-client", () => ({ api: vi.fn() }));
@@ -60,7 +66,7 @@ it("箭头排序只提交入口顺序，等服务端确认同一场保存结果"
   expect(request).toHaveBeenCalledWith(
     "/events/" + event.id,
     "PATCH",
-    { settings: { entrances: { order } } },
+    { settings: { entrances: { order }, baseline: event.settings } },
     signal,
   );
   expect(gridChoices(updated.settings, activities).map(entryKey)).toEqual(order);
@@ -75,7 +81,7 @@ it.each(["people", "profile"] as const)("只修改 %s，不把旧板块设置一
   expect(request).toHaveBeenCalledWith(
     "/events/" + event.id,
     "PATCH",
-    { settings: { entrances: { [key]: false } } },
+    { settings: { entrances: { [key]: false }, baseline: event.settings } },
     signal,
   );
 });
@@ -180,4 +186,103 @@ it("新增入口只信任完整回执，标题、开放状态或编号变动都�
     request.mockResolvedValueOnce(wrong);
     await expect(save()).rejects.toThrow("刷新确认");
   }
+});
+
+function channels() {
+  const room = venue();
+  const settings = room.event.settings;
+  const first = {
+    kind: "plaza" as const,
+    id: originalWidgetId("plaza"),
+    title: "讨论区",
+    open: true,
+  };
+  const second = { ...first, id: randomUUID() };
+  settings.poster_id = randomUUID();
+  settings.entrances = { ...settings.entrances, widgets: [first, second] };
+  const draft = startWidgetEdit(settings, second);
+  return { ...room, settings, first, second, draft };
+}
+
+it("编辑时固定原名称、序号和配置，确认删除不能使用未保存的标题", () => {
+  const { settings, second, draft, activities, first } = channels();
+  draft.value.title = "未保存的新名称";
+  settings.entrances!.widgets!.reverse();
+  second.title = "对方刚改的名称";
+  expect(draft.original).toStrictEqual({ number: 2, title: "讨论区" });
+  expect(draft.baseline.entrances?.widgets?.[1]).toStrictEqual({ ...second, title: "讨论区" });
+  expect(draft.baseline).not.toHaveProperty("poster_id");
+  expect(changeWidget(draft.baseline, activities, draft.value, true).widgets).toEqual([first]);
+});
+
+it.each(["改名", "开关", "删除", "发帖权限", "新增"] as const)(
+  "编辑期间他人关闭或新增入口，不能用旧表%s",
+  async (action) => {
+    const { event, settings, second, first, draft, activities, request, signal } = channels();
+    const adding = startWidgetEdit(settings, newWidget(settings, "plaza", randomUUID()));
+    const edit = action === "新增" ? adding : draft;
+    const value = { ...edit.value };
+    if (action === "改名") value.title = "新名称";
+    if (action === "开关") value.open = false;
+    if (action === "发帖权限") value.posting = "organizer";
+    const patch = changeWidget(edit.baseline, activities, value, action === "删除");
+    const save = () => saveEntries(event, activities, patch, signal, edit.baseline);
+    first.open = false;
+    await expect(save()).rejects.toThrow("刷新后核对");
+    first.open = true;
+    const extra = { ...second, id: randomUUID(), title: "乙新增的入口" };
+    settings.entrances!.widgets!.push(extra);
+    expect(edit.baseline.entrances?.widgets).toHaveLength(2);
+    await expect(save()).rejects.toThrow("刷新后核对");
+    expect(request).not.toHaveBeenCalled();
+  },
+);
+
+it("连续调整入口顺序始终使用第一次移动前的设置，拒绝覆盖别人修改的总开关", async () => {
+  const { event, settings, activities, request, signal } = channels();
+  const before = EntranceBaseline.parse(settings);
+  const rows = gridChoices(settings, activities);
+  const first = reorder(settings, moveEntry(rows, 0, 1));
+  settings.plaza.enabled = false;
+  const current = gridChoices(first.baseline, activities, first.order);
+  const next = reorder(settings, moveEntry(current, 1, 2), first);
+  expect(next.baseline).toStrictEqual(before);
+  expect(next.order).not.toEqual(first.order);
+  await expect(
+    saveEntries(event, activities, { order: next.order }, signal, next.baseline),
+  ).rejects.toThrow("刷新后核对");
+  expect(request).not.toHaveBeenCalled();
+});
+
+it("只更新海报不影响编辑，服务端锁内发现过时则保留冲突提示且不自动再发", async () => {
+  const { event, settings, draft, activities, request, signal } = channels();
+  settings.poster_id = randomUUID();
+  const change = changeWidget(draft.baseline, activities, { ...draft.value, posting: "organizer" });
+  const baseline = structuredClone(draft.baseline);
+  const message = "活动入口已由其他人改过，请刷新后核对再保存。";
+  request.mockRejectedValueOnce(new Error(message));
+  await expect(saveEntries(event, activities, change, signal, draft.baseline)).rejects.toThrow(
+    message,
+  );
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledWith(
+    "/events/" + event.id,
+    "PATCH",
+    { settings: { entrances: change, baseline } },
+    signal,
+  );
+  expect(baseline).not.toHaveProperty("poster_id");
+});
+
+it("相册正在改来源时，不能覆盖刚被删除的来源", async () => {
+  const { settings, first, second, request, event, activities, signal } = channels();
+  const value = editableWidget(settings, findWidgetEntry(settings, "album")!);
+  const draft = startWidgetEdit(settings, value);
+  draft.value.source_id = second.id;
+  const patch = changeWidget(draft.baseline, activities, draft.value);
+  settings.entrances!.widgets = [first];
+  await expect(saveEntries(event, activities, patch, signal, draft.baseline)).rejects.toThrow(
+    "刷新后核对",
+  );
+  expect(request).not.toHaveBeenCalled();
 });

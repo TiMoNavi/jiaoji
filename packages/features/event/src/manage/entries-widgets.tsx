@@ -5,20 +5,28 @@ import {
   widgetIds,
   widgetId,
   type EventSettings,
+  type EntranceBaseline,
   type EventEntrances,
   type WidgetEntry,
   type WidgetKind,
   type WidgetInstance,
 } from "@jiaoji/schema";
 import { reportRequestId as newEntryId } from "@jiaoji/web-kit/event/report-content";
-import { editableWidget, newWidget, availableSources, changeWidget } from "./entries-widget-model";
+import {
+  editableWidget,
+  newWidget,
+  availableSources,
+  changeWidget,
+  startWidgetEdit,
+  type WidgetDraft,
+} from "./entries-widget-model";
 import type { EntryActivity } from "./entries-model";
 
 type Props = {
   settings: EventSettings;
   activities: readonly EntryActivity[];
   disabled: boolean;
-  save: (change: EventEntrances) => Promise<boolean>;
+  save: (change: EventEntrances, baseline: EntranceBaseline) => Promise<boolean>;
 };
 type Editor = {
   value: WidgetInstance;
@@ -27,7 +35,7 @@ type Editor = {
 };
 type Draft = Editor & {
   disabled: boolean;
-  adding: boolean;
+  original: WidgetDraft["original"];
   cancel: () => void;
   save: (deleting?: boolean) => void;
 };
@@ -83,8 +91,9 @@ function Source({ value, edit, sources }: Editor) {
   );
 }
 
-function Delete({ value, save }: Draft) {
+function Delete({ original, save }: Draft) {
   const [confirming, confirm] = useState(false);
+  if (!original) return null;
   if (!confirming)
     return (
       <button className="entry-remove" type="button" onClick={() => confirm(true)}>
@@ -93,7 +102,10 @@ function Delete({ value, save }: Draft) {
     );
   return (
     <div className="entry-confirm">
-      <p>删除「{value.title}」会一并清除这个入口的记录，无法恢复。只想暂时停用，可以关闭入口。</p>
+      <p>
+        删除第 {original.number} 个小组件「{original.title}
+        」会一并清除这个入口的记录，无法恢复。只想暂时停用，可以关闭入口。
+      </p>
       <div className="org-row">
         <button type="button" className="entry-remove" onClick={() => save(true)}>
           确认删除
@@ -120,9 +132,9 @@ function OpenField({ value, edit }: Editor) {
 }
 
 function WidgetFields(props: Draft) {
-  const { value, edit, sources, disabled, adding, cancel, save } = props;
+  const { value, edit, sources, disabled, original, cancel, save } = props;
   const missing = sources && !sources.some((item) => widgetId(item) === value.source_id);
-  const label = (adding ? "添加" : "设置") + blockDefinition(value.kind).title;
+  const label = (original ? "设置" : "添加") + blockDefinition(value.kind).title;
   return (
     <fieldset className="entry-widget-fields" disabled={disabled}>
       <legend>{label}</legend>
@@ -144,12 +156,12 @@ function WidgetFields(props: Draft) {
           disabled={!value.title.trim() || missing}
           onClick={() => save()}
         >
-          {adding ? "确认添加" : "保存设置"}
+          {original ? "保存设置" : "确认添加"}
         </button>
         <button type="button" className="ev-ghost" onClick={cancel}>
           取消
         </button>
-        {!adding && <Delete {...props} />}
+        <Delete {...props} />
       </div>
     </fieldset>
   );
@@ -226,36 +238,39 @@ function Current({ entry, edit, settings, disabled, index }: CurrentProps) {
 }
 
 function useWidgetEditor({ settings, activities, disabled, save }: Props) {
-  const [value, edit] = useState<WidgetInstance>();
-  const entries = widgetEntries(settings);
-  const adding = value && !entries.some((entry) => widgetId(entry) === value.id);
+  const [draft, setDraft] = useState<WidgetDraft>();
+  const value = draft?.value;
+  const displayed = draft?.baseline ?? settings;
+  const entries = widgetEntries(displayed);
+  const edit = (value: WidgetInstance) => setDraft(startWidgetEdit(settings, value));
   async function submit(deleting = false) {
-    if (!value || disabled) return;
+    if (!draft || disabled || (deleting && !draft.original)) return;
+    const { value, baseline } = draft;
     const change = changeWidget(
-      settings,
+      baseline,
       activities,
       { ...value, title: value.title.trim() },
       deleting,
     );
-    if (await save(change)) edit(undefined);
+    if (await save(change, baseline)) setDraft(undefined);
   }
-  const fields = value && (
+  const fields = draft && (
     <WidgetFields
-      adding={!!adding}
+      original={draft.original}
       disabled={disabled}
-      sources={availableSources(settings, value.kind)}
-      value={value}
-      edit={edit}
+      sources={availableSources(displayed, draft.value.kind)}
+      value={draft.value}
+      edit={(next) => setDraft({ ...draft, value: next })}
       save={submit}
-      cancel={() => edit(undefined)}
+      cancel={() => setDraft(undefined)}
     />
   );
-  return { value, edit, entries, adding, fields };
+  return { value, edit, entries, adding: draft && !draft.original, fields, displayed };
 }
 
 export function Widgets(props: Props) {
   const { settings, disabled } = props;
-  const { value, edit, entries, adding, fields } = useWidgetEditor(props);
+  const { value, edit, entries, adding, fields, displayed } = useWidgetEditor(props);
   return (
     <div className="entry-widgets">
       <h3>小组件</h3>
@@ -268,7 +283,7 @@ export function Widgets(props: Props) {
             fields
           ) : (
             <Current
-              settings={settings}
+              settings={displayed}
               entry={entry}
               index={index}
               edit={edit}

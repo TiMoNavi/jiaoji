@@ -85,6 +85,7 @@ test("仅指定的图片来源可用于原相册，不能把任意下游当相�
   assert(item);
   const change = (props) =>
     items.map((b) => (b === item ? { ...b, integration: { ...item.integration, ...props } } : b));
+  assert.throws(() => validateWidgetLinks(items.filter((b) => b !== item)));
   assert.throws(() => validateWidgetLinks(change({ dependsOn: undefined })));
   assert.throws(() => validateWidgetLinks(change({ posting: true })));
   assert.throws(() => validateWidgetLinks(change({ photos: "any" })));
