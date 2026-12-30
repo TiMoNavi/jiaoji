@@ -5,7 +5,7 @@ import { About } from "../event-home";
 import { PeopleProvider, PeopleSection } from "../people-orb";
 import { memberAccess } from "./access";
 import { NotificationCenter } from "./news";
-import { type Panel, titleFor } from "./navigation";
+import { type Panel, panelTitle } from "./navigation";
 import type { HomeActions, MemberPageProps } from "./types";
 import { localTime } from "./time";
 import { Icon } from "./visuals";
@@ -98,7 +98,6 @@ function Content(props: PanelProps) {
 }
 
 export function Subpage(props: PanelProps) {
-  const id = new URLSearchParams(props.search).get("activity") ?? undefined;
   return (
     <div className="mh-subpage">
       <header>
@@ -107,7 +106,7 @@ export function Subpage(props: PanelProps) {
           活动主页
         </button>
         <h1 tabIndex={-1} id="mh-view-title">
-          {titleFor(props.home, props.panel, id)}
+          {panelTitle(props.home, props.panel, props.search)}
         </h1>
       </header>
       <section className="mh-card" aria-labelledby="mh-view-title">

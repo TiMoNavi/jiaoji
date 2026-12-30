@@ -78,13 +78,21 @@ it("画像入口关闭时只允许已经核实可用的找人，不把未知状�
   home.entrances = { profile: false, people: true };
   home.profile.state = "unavailable";
   expect(availability(home, "people")).toBe("open");
+  expect(availability(home, "people", true)).toBe("recommendations");
+  home.recommend.state = "history";
+  expect(availability(home, "people", true)).toBe("recommendations");
+  home.entrances.profile = true;
+  expect(availability(home, "people", true)).toBe("closed");
+  home.entrances.profile = false;
   home.recommend.state = "locked";
   expect(availability(home, "people")).toBe("closed");
+  expect(availability(home, "people", true)).toBe("closed");
   home.recommend.state = "unavailable";
   expect(availability(home, "people")).toBe("unknown");
   home.entrances.people = false;
   home.recommend.state = "available";
   expect(availability(home, "people")).toBe("closed");
+  expect(availability(home, "people", true)).toBe("closed");
 });
 
 it("八项全显，九项开始只展开前七个且更多入口准确计数和提示重点", () => {

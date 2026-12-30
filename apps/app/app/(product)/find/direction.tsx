@@ -1,5 +1,5 @@
 import { Compass, UsersRound } from "lucide-react";
-import { findBlock, Uuid, type MemberHome } from "@jiaoji/schema";
+import { canUsePublishedProfile, findBlock, Uuid, type MemberHome } from "@jiaoji/schema";
 import type { Purpose } from "@/lib/assistant-session";
 
 export type Home = Pick<
@@ -115,30 +115,23 @@ export function availability(home: Gates | null | undefined, purpose: Purpose, e
   if (!home || typeof home.ended !== "boolean") return "unknown";
   if (purpose === "people" && home.entrances?.people === false) return "closed";
   if (home.ended || ended) {
-    if (
-      purpose === "people" &&
-      (home.profile?.state !== "published" ||
-        !["available", "history"].includes(home.recommend?.state))
-    )
+    if (purpose === "people" && (!home.profile || !home.recommend || !canUsePublishedProfile(home)))
       return "closed";
     return purpose === "people" ? "recommendations" : "history";
   }
   const enabled = home.assistants?.[purpose];
   if (typeof enabled !== "boolean") return "unknown";
   if (purpose === "activity") return enabled ? "open" : "closed";
-  const recommendation = home.recommend?.state;
-  const ownHidden = home.entrances?.profile === false;
-  if (ownHidden && recommendation === "locked") return "closed";
-  const state =
-    ownHidden && home.profile?.state === "unavailable" && recommendation === "available" && enabled
-      ? "published"
-      : home.profile?.state;
+  if (!home.profile || !home.recommend) return "unknown";
+  const recommendation = home.recommend.state;
+  if (home.entrances?.profile === false && recommendation === "locked") return "closed";
+  const state = home.profile.state;
   if (state === "empty" || state === "draft") {
     if (recommendation !== "locked") return "unknown";
     // 旧首页未区分对话开关与未发布。只给本人补画像的入口，发布后仍须重新验权。
     return home.assistants?.people_enabled === false ? "closed" : "locked";
   }
-  if (state !== "published" || recommendation === "unavailable") return "unknown";
+  if (!canUsePublishedProfile(home)) return "unknown";
   if (!enabled) return "closed";
   if (!Array.isArray(home.slots) || !Array.isArray(home.phases)) return "unknown";
   if (recommendation === "history") return "recommendations";

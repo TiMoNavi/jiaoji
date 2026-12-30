@@ -8,7 +8,7 @@ import {
 import { useEffect, useState } from "react";
 import type { HomeDestination } from "./types";
 import { assistantOpen, earlyReview, peopleOpen, profileOpen } from "./access";
-import { moduleFor, noticeFor, slotFor, widgetOpen } from "./entries";
+import { moduleFor, noticeFor, slotFor, visibleSlot, widgetOpen } from "./entries";
 
 const panels = {
   news: "全部通知",
@@ -38,7 +38,18 @@ function here(): Location {
   return { panel: isPanel(key) ? key : null, search: location.search };
 }
 export function titleFor(home: MemberHome, key: Panel, id?: string) {
+  if (!id && home.slots.filter((slot) => slot.kind === key && visibleSlot(slot)).length > 1)
+    return panels[key];
   return slotFor(home, key, id)?.label ?? panels[key];
+}
+
+export function panelTitle(home: MemberHome, key: Panel, search = "") {
+  const params = new URLSearchParams(search);
+  // 板块内可以切换实例，外层标题不能沿用最初点击的名称。
+  const id = params.get("activity") ?? undefined;
+  const fixed = params.get("poster") === "1" || findBlock(key)?.engine === "widget";
+  if (!fixed && id && !slotFor(home, key, id)) return panels[key];
+  return titleFor(home, key, fixed ? id : undefined);
 }
 
 export function external(home: MemberHome, target: HomeDestination, grantId?: string) {

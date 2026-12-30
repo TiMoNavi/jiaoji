@@ -1,5 +1,5 @@
 "use client";
-import { BLOCKS, Uuid, type MemberHome } from "@jiaoji/schema";
+import { BLOCKS, canUsePublishedProfile, Uuid, type MemberHome } from "@jiaoji/schema";
 import { api } from "@jiaoji/api-client";
 import { eventPhase, landingFor } from "@jiaoji/web-kit/lib/session";
 import { inspectAssistant, type AssistantScope } from "./assistant-session";
@@ -59,7 +59,7 @@ function readTarget(userId: string | undefined) {
 }
 
 function stillAvailable(home: MemberHome, target: string) {
-  if (home.entrances?.people === false || home.profile.state !== "published") return false;
+  if (!home.profile || !home.recommend || !canUsePublishedProfile(home)) return false;
   const url = new URL(target, "https://local.invalid");
   if (url.pathname === "/discover" && url.searchParams.get("via") === "history")
     return home.recommend.state === "history";
@@ -72,7 +72,15 @@ function stillAvailable(home: MemberHome, target: string) {
   const requested = url.searchParams.get("activity")?.toLowerCase();
   return home.slots.some(({ kind, status, activity, instance_id }) => {
     const id = instance_id ?? activity?.activity_id;
-    if (requested && id && requested !== id.toLowerCase()) return false;
+    if (requested && (id || home.entrances || home.secondary) && requested !== id?.toLowerCase())
+      return false;
+    if (
+      activity &&
+      (activity.kind !== kind ||
+        activity.status !== status ||
+        id?.toLowerCase() !== activity.activity_id.toLowerCase())
+    )
+      return false;
     return (
       providers.some((block) => block.kind === kind) && ["available", "completed"].includes(status)
     );

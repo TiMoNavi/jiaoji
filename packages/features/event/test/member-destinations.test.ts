@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { type MemberHome, type MemberHomeSlot, resolveEventSettings } from "@jiaoji/schema";
 import { splitSlots } from "../src/member/tools";
 import { destination } from "../src/member/destination";
-import { panelPath, external, titleFor } from "../src/member/navigation";
+import { panelPath, external, panelTitle, titleFor } from "../src/member/navigation";
 import { moduleFor, secondaryEntries } from "../src/member/entries";
 import { invitationSections } from "../src/event-tabs";
 import { refreshDelay } from "../src/member/time";
@@ -62,6 +62,12 @@ it("同类入口分别打开指定实例，切换与返回清除旧海报、申�
   const next = new URL(panelPath(old, "team", undefined, second.instance_id), address);
   expect(next.search).toBe("?from=invitation&activity=" + second.instance_id);
   expect(titleFor(page, "team", second.instance_id)).toBe("手绘");
+  const generic = titleFor(home(), "team");
+  expect(panelTitle(page, "team", "?target=" + randomUUID())).toBe(generic);
+  expect(panelTitle(page, "team", next.search)).toBe(generic);
+  expect(panelTitle(page, "team", next.search + "&poster=1")).toBe("手绘");
+  expect(panelTitle(home(second), "team", next.search)).toBe("手绘");
+  expect(panelTitle(home(first), "team", next.search)).toBe(generic);
   expect(destination(page, "team", next.search)).toEqual({
     status: "activity",
     kind: "team",
