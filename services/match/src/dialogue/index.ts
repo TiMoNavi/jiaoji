@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { AppError } from "@jiaoji/server";
 import {
-  confirmPeople,
+  confirmDelivery,
   contactFrame,
   participant,
   readFrame,
@@ -21,6 +21,7 @@ import type { Reader } from "../service/types";
 import { measured } from "../measured";
 import {
   confirmDialogue,
+  confirmSession,
   detailAccess,
   expired,
   openDialogue,
@@ -63,7 +64,7 @@ async function scoped<T>(
   const result = await run(active);
   await confirmDialogue(scope);
   await options.sessions.set(sessionKey(owner), state);
-  await confirmPeople(scope.policy.sources, frame.event.id);
+  await confirmSession(scope);
   return result;
 }
 
@@ -99,7 +100,7 @@ async function readDetail(
   const latest = await detailAccess(policy, current, reader, id);
   if (!isDeepStrictEqual(prior, latest)) expired();
   if (reader.grantId) await verifyLetter(reader.grantId);
-  else await confirmPeople(policy.sources, eventId);
+  else await confirmDelivery(policy.sources, frame, [id]);
   return latest ? { ...detail, brief: { ...detail.brief, ...latest } } : detail;
 }
 

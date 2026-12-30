@@ -5,7 +5,7 @@ import {
   allowedHistory,
   assertCurrent,
   consentRevision,
-  confirmPeople,
+  confirmDelivery,
   readFrame,
   requireOpen,
   type Frame,
@@ -149,6 +149,14 @@ async function validate(scope: Dialogue, required: boolean, expected: string[]) 
   }
 }
 
+function sessionPeople({ state, touched }: Dialogue) {
+  return [...new Set([...state.seen, ...Object.keys(state.briefs), ...touched])];
+}
+
+export async function confirmSession(scope: Dialogue) {
+  await confirmDelivery(scope.policy.sources, scope.frame, sessionPeople(scope));
+}
+
 export async function openDialogue(
   policy: DiscoveryOptions,
   options: Pick<MatchServiceOptions, "sessions" | "resolveEvent">,
@@ -163,14 +171,14 @@ export async function openDialogue(
   const state = await options.sessions.get(sessionKey(owner));
   const scope = { policy, frame, owner, state, touched: new Set(expected) };
   await validate(scope, required, expected);
-  await confirmPeople(policy.sources, frame.event.id);
+  await confirmSession(scope);
   return scope;
 }
 
 /** 模型调用和交付之间可能发生转场、重新入场、撤回或用途收紧。 */
 export async function confirmDialogue(scope: Dialogue) {
-  const { frame, policy, touched } = scope;
-  const ids = [...new Set([...scope.state.seen, ...Object.keys(scope.state.briefs), ...touched])];
+  const { frame, policy } = scope;
+  const ids = sessionPeople(scope);
   const latest = await readFrame(policy.sources, policy.clock, frame.actor, frame.event.id, ids);
   assertCurrent(frame, latest);
   if (!isDeepStrictEqual(frame.viewer, latest.viewer)) expired();
@@ -183,7 +191,7 @@ export async function confirmDialogue(scope: Dialogue) {
       expired();
   }
   await validate({ ...scope, frame: latest }, true, []);
-  await confirmPeople(policy.sources, frame.event.id);
+  await confirmDelivery(policy.sources, frame, ids);
 }
 
 export function visibility(policy: DiscoveryOptions, options: MatchServiceOptions) {

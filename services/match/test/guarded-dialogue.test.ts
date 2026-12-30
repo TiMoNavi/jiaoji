@@ -266,3 +266,24 @@ it("保存工具会话期间关闭找人，不回传卡片或名单，旧记录�
   expect(emitUi).not.toHaveBeenCalled();
   expect(await visible()).toBe(false);
 });
+
+it.each([0, 1])("读取旧会话证据时第 %i 位成员重新入场，不交付历史记录", async (index) => {
+  const { s, browse, visible, evidence } = guarded(db);
+  await browse();
+  evidence.mockImplementationOnce(async () => {
+    s.members[index]!.admission_id = randomUUID();
+    return s.needs;
+  });
+  expect(await visible()).toBe(false);
+});
+
+it.each([0, 1])("保存找人会话期间第 %i 位成员重新入场，不交付旧卡", async (index) => {
+  const { s, sessions, browse, visible } = guarded(db);
+  const save = sessions.set.bind(sessions);
+  vi.spyOn(sessions, "set").mockImplementationOnce(async (key, state) => {
+    await save(key, state);
+    s.members[index]!.admission_id = randomUUID();
+  });
+  await expect(browse()).rejects.toBeInstanceOf(MatchError);
+  expect(await visible()).toBe(false);
+});

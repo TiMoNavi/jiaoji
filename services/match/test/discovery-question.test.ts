@@ -191,3 +191,19 @@ it("云朵只用本场允许公开的称呼，原账号改名不影响提问，�
   expect((await post()).status).toBe(409);
   expect(chat).not.toHaveBeenCalled();
 });
+
+it.each([0, 1])("单卡提问最后取证时第 %i 位成员重新入场，不交付过期答案", async (index) => {
+  const { s, post, chat, policy } = await setup();
+  const page = policy.sources.profiles.matchPage;
+  policy.sources.profiles.matchPage = async (input) => {
+    const result = await page(input);
+    if (chat.mock.calls.at(-1)?.[0].label === "文案核对") {
+      s.members[index]!.admission_id = randomUUID();
+    }
+    return result;
+  };
+  const response = await post();
+  expect(chat).toHaveBeenCalledTimes(2);
+  expect(response.status).toBe(409);
+  expect(await response.text()).not.toContain(answer);
+});
