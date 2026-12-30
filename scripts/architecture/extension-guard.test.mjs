@@ -7,7 +7,11 @@ import { counts, definitions } from "./extension-scope.mjs";
 
 const settings = {
   template: {
-    trek: { id: "trek", kind: "trek", phases: [{ id: "summit" }, { id: "after" }] },
+    trek: {
+      id: "trek",
+      kind: "trek",
+      phases: [{ id: "summit" }, { id: "after" }, { id: "signup" }, { id: "demo" }],
+    },
     casual: { id: "casual", kind: "casual", phases: [{ id: "team" }] },
   },
 };
@@ -129,6 +133,37 @@ test("步骤按声明和编号识别，可用首项、期间、活动长度及�
         'if (phase.period === "after" && phases.length <= 12) show(phases[0], phases.at(-1));',
       [feature]: "const step = form.current; if (step === 1) showNext();",
       [app]: "const phases = template.phases.map((item) => items[item.id]);",
+    }),
+    [],
+  );
+});
+
+test("时间线、计划与 EventPhase 类型都不能固定步骤名单、顺序或数量", () => {
+  expect(home, 'const timeline=["signup","demo"]', "demo");
+  expect(service, 'const plan=[{id:"signup",label:"报名"},{id:"demo",label:"展示"}]', "signup");
+  const list = '[{id:"signup",label:"报名",goal:"逛展"},{id:"demo",label:"演示",goal:"回顾"}]';
+  expect(app, "const flow: EventPhase[] = " + list, "demo");
+  expect(feature, "const renamed = " + list, "signup");
+  expect(feature, "const flow = " + list + " satisfies readonly EventPhase[]", "signup");
+  expect(service, "const plan={phases:z.tuple([phase,phase,phase,phase,phase])}", "5");
+  expect(home, "type EventPlan = {phases: [EventPhase, EventPhase, EventPhase]}", "3");
+  expect(site, "if (step.index === 3) open()", "3");
+  expect(service, 'const item = event.phases.find(p => p.id === "signup")', "signup");
+  expect(home, 'const item = timeline.find(({ id: key }) => key === "demo")', "demo");
+});
+
+test("普通用户编号、非活动元组和表单导航继续可用", () => {
+  assert.deepEqual(
+    violations({
+      [home]:
+        'if (customer.id === "signup") show(); const data = customers.some(p => p.id === "demo")',
+      [service]: 'const point=z.tuple([x,y,z]); const customers=[{id:"signup"},{id:"demo"}]',
+      [site]: 'function ok(x: EventPhase) { return x.period === "after" }',
+      [app]: "function back({ interview: { step } }: Props) { return step.index > 1 }",
+      [feature]:
+        "function move(step: RegistrationStep) { return step.index === 3 || form.step === 2 }",
+      "packages/features/event/src/walk.ts":
+        "function move({step}: View) { const {index, advance} = step; return index === 1 && advance() }",
     }),
     [],
   );

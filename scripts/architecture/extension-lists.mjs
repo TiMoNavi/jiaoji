@@ -54,6 +54,10 @@ function dispatchTable(node) {
 function objectList(scope, node, category) {
   const items = fields(scope.values, node);
   const dispatch = dispatchTable(node);
+  // 不依赖变量名。EventPhase 的三个必有字段可区别于普通客户资料的 id 和 label。
+  const id = items.find((entry) => entry.key === "id")?.value;
+  if (id && ["label", "goal"].every((key) => items.some((entry) => entry.key === key)))
+    scope.add(node, "step", id);
   const mapping = items.filter(({ source, item }) => {
     if (dispatch || category !== "kind" || ts.isMethodDeclaration(item)) return true;
     if (ts.isShorthandPropertyAssignment(item) || !source) return false;
@@ -122,5 +126,10 @@ export function inspectLists(scope, node) {
   const names = ts.isUnionTypeNode(node)
     ? node.types.filter(ts.isLiteralTypeNode).map((item) => values.string(item.literal))
     : members(values, node);
+  if (
+    ts.isArrayLiteralExpression(node) &&
+    /(?:^|\.)(?:event|activity)?plan$/i.test(surrounding(node))
+  )
+    scope.group(node, "stepId", names, 2);
   scope.group(node, category, names, category === "kind" && !dispatchTable(node) ? 2 : 1);
 }

@@ -3,6 +3,11 @@ import ts from "typescript";
 const step =
   /(?:^|\.)(?:(?:current|active|manual|selected|next|initial|event)?(?:phase|step)(?:id|index|number|no)?|(?:phases|steps)\.length)$/;
 const stepPath = /(?:phase|step)(?:s?\.\[\])?\.(?:id|index|number|no)$/;
+const phaseType =
+  /\b(?:EventPhase|EventStep|ActivityPhase|ActivityStep|PhaseId|StepId|EventPhaseId)\b/;
+const timeline = /(?:^|\.)(?:event|activity)?(?:phases?|timeline)(?:ids?|keys?|names?)?$/i;
+const navigation =
+  /(?:form|registration|enrollment|interview|onboarding|wizard|navigation)(?:steps?)?(?:\.|\b)/;
 const block =
   /(?:^|\.)(?:(?:activity|module|block|widget|slot|section|panel)(?:kind|key|id|name|type)?|key|requested|destination|target|homedestination|activitykind|activitytype)$/;
 const template =
@@ -17,14 +22,19 @@ function typedDomain(description) {
   if (/\b(?:LensKind|LabLens)\b/.test(description)) return "lens";
 }
 
+function stepSelector(name, description) {
+  if (navigation.test(name) && /(?:^|\.)step(?:\.(?:id|index|number|no))?$/.test(name)) return;
+  if (phaseType.test(description) && /\.(?:id|index|number|no)$/.test(name)) return "step";
+  if (/^(?:event)?(?:phase|step)id\.\w+$/.test(name)) return "step";
+  if (/(?:^|\.)steps?$/.test(name) && !/eventstep|activitystep|phase/.test(name)) return "stepId";
+  if (step.test(name) || stepPath.test(name)) return "step";
+  if (/(?:^|\.)(?:phases|timeline)\.(?:find|at)\(\)\.id$/.test(name)) return "step";
+}
+
 export function selector(description, loose = false) {
   const name = normalize(description);
-  if (
-    /(?:^|\.)steps?(\.(?:index|number|length))?$/.test(name) &&
-    !/eventstep|activitystep|phase/i.test(name)
-  )
-    return "stepId";
-  if (step.test(name) || stepPath.test(name)) return "step";
+  const phase = stepSelector(name, description);
+  if (phase) return phase;
   if (template.test(name)) return "template";
   if (/(?:^|\.)(?:poster|draft)(?:\.)?(?:template)?(?:id|key|kind|type)$/.test(name))
     return "description";
@@ -32,7 +42,7 @@ export function selector(description, loose = false) {
   if (/\.kind$/.test(name) && typedDomain(description)) return typedDomain(description);
   if (block.test(name)) return "block";
   if (/(?:^|\.)kind$/.test(name)) return "kind";
-  if (/(?:^|\.)id$/.test(name)) return "stepId";
+  if (/(?:^|\.)id$/.test(name)) return;
   if (typed.test(description)) return "typed";
   if (
     loose &&
@@ -65,6 +75,11 @@ export function supports(catalog, category, value, owner) {
 
 export function surrounding(node) {
   for (let item = node.parent; item; item = item.parent) {
+    if (
+      (ts.isAsExpression(item) || ts.isSatisfiesExpression(item)) &&
+      phaseType.test(item.type.getText())
+    )
+      return item.type.getText();
     if (ts.isTypeAliasDeclaration(item)) return item.name.text;
     if (ts.isVariableDeclaration(item) || ts.isParameter(item))
       return [item.type?.getText(), item.name.getText()].join(".");
@@ -78,7 +93,7 @@ export function surrounding(node) {
 export function listDomain(node) {
   const context = surrounding(node);
   if (typedDomain(context)) return typedDomain(context);
-  if (/(?:^|\.)(?:event|activity)?phases?(?:ids?|keys?|names?)?$/i.test(context)) return "step";
+  if (timeline.test(context) || phaseType.test(context)) return "step";
   if (/(?:^|\.)steps?(?:ids?|keys?|names?)?$/i.test(context)) return "stepId";
   return typed.test(context) ? "typed" : "kind";
 }

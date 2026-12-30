@@ -1,5 +1,5 @@
 import ts from "typescript";
-import { selector, notificationSwitch, surrounding } from "./extension-domain.mjs";
+import { selector, notificationSwitch, surrounding, listDomain } from "./extension-domain.mjs";
 import { inspectLists } from "./extension-lists.mjs";
 import { constantId, Values } from "./extension-values.mjs";
 
@@ -60,7 +60,15 @@ function access(scope, node) {
 
 function phaseLength(call) {
   const name = surrounding(call);
-  return /^(?:phases|steps)$/.test(name) || /(?:phase|step)s?(?:Schema|List)?$/i.test(name);
+  return listDomain(call) === "step" || /(?:phase|step)s?(?:Schema|List)?$/i.test(name);
+}
+
+function tuple(scope, node) {
+  if (!phaseLength(node)) return;
+  const item = ts.isTupleTypeNode(node) ? node : scope.values.resolve(node.arguments[0]);
+  if (!item || !(ts.isArrayLiteralExpression(item) || ts.isTupleTypeNode(item))) return;
+  if (item.elements.some((entry) => ts.isSpreadElement(entry) || ts.isRestTypeNode(entry))) return;
+  scope.add(node, "count", String(item.elements.length));
 }
 
 function callCategory(description, node) {
@@ -91,6 +99,7 @@ function call(scope, node) {
   const [first, second] = node.arguments;
   if (!first) return;
   const description = values.describe(node.expression);
+  if (/(?:^|\.)tuple$/.test(description)) tuple(scope, node);
   if (/(?:^|\.)goBack$/.test(description) && second)
     scope.add(node, "block", values.string(second));
   if (/(?:^|\.)(?:eq|ne|is|equals)$/.test(description) && second) {
@@ -145,6 +154,7 @@ export function inspectNames(file, tree, symbols, record) {
   function visit(node) {
     if (ts.isBinaryExpression(node)) binary(scope, node);
     if (ts.isCaseClause(node)) branch(scope, node);
+    if (ts.isTupleTypeNode(node)) tuple(scope, node);
     if (ts.isElementAccessExpression(node)) access(scope, node);
     if (ts.isCallExpression(node)) call(scope, node);
     if (ts.isPropertyAssignment(node)) property(scope, node);

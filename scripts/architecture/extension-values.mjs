@@ -43,19 +43,41 @@ function memberType(type, name) {
   return type.members.find((entry) => entry.name?.text === name)?.type?.getText() ?? "";
 }
 
+function pattern(bindings, parent, node, prefix = "") {
+  const names = node.elements.map((item) => item.propertyName?.text ?? item.name?.text);
+  const navigation = names.includes("index") && names.includes("advance");
+  for (const item of node.elements) {
+    if (!ts.isBindingElement(item)) continue;
+    const key = item.propertyName ?? item.name;
+    if (!ts.isIdentifier(item.name)) {
+      pattern(bindings, parent, item.name, prefix + key.text + ".");
+      continue;
+    }
+    const member = memberType(parent.type, key.text);
+    const type = (navigation ? "navigation." : "") + prefix + member;
+    bind(bindings, item.name, { init: parent.initializer, type, key });
+  }
+}
+
+function callbackType(node) {
+  if (!ts.isParameter(node) || node.parent.parameters[0] !== node) return "";
+  const call = node.parent.parent;
+  if (!ts.isCallExpression(call) || !ts.isPropertyAccessExpression(call.expression)) return "";
+  if (!/^(?:map|find|filter|some|every|forEach|findIndex)$/.test(call.expression.name.text))
+    return "";
+  const list = call.expression.expression;
+  const key = ts.isIdentifier(list) ? list.text : list.name?.text;
+  return /^(?:phases|timeline)$/i.test(key) ? "EventPhase" : "";
+}
+
 function collect(tree) {
   const bindings = new WeakMap();
   function visit(node) {
     if (ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isEnumDeclaration(node)) {
       const init = ts.isEnumDeclaration(node) ? node : node.initializer;
-      const type = node.type?.getText() ?? "";
+      const type = node.type?.getText() ?? callbackType(node);
       if (ts.isIdentifier(node.name)) bind(bindings, node.name, { init, type });
-      else
-        for (const item of node.name.elements) {
-          if (!ts.isBindingElement(item) || !ts.isIdentifier(item.name)) continue;
-          const key = item.propertyName ?? item.name;
-          bind(bindings, item.name, { init, type: memberType(node.type, key.text), key });
-        }
+      else pattern(bindings, node, node.name, type && !node.type ? type + "." : "");
     }
     if (ts.isImportSpecifier(node)) {
       const path = node.parent.parent.parent.moduleSpecifier.text;
