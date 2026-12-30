@@ -211,7 +211,8 @@ export const MatchEventInfoOutput = z.object({
   /** 已入场成员数，不含待审批申请 */
   registered_count: z.int().nonnegative(),
   /** 已发布且允许向当前用户推荐的画像数 */
-  discoverable_count: z.int().nonnegative(),
+  /** 本场关闭找人时不查画像，也不把未查询写成零。 */
+  discoverable_count: z.int().nonnegative().optional(),
 });
 
 export const MatchBrowseArgs = z.object({

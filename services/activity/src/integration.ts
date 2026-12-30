@@ -26,6 +26,13 @@ export type AssistantProjection = (
 export interface ActivityIntegration {
   assistantData?: AssistantProjection;
   progress?: (view: ActivityView, snapshot: CardSnapshot) => ActivityHomeModule;
-  copySettings?: (value: unknown) => unknown;
+  copySettings?: (value: unknown, links: Readonly<Row["links"]>) => unknown;
+  /** 板块在原始视图之外所需的已授权标题等字段。 */
+  displayFields?: (
+    row: Row,
+    rows: Row[],
+    isManager: boolean,
+    closedSources?: ReadonlySet<string>,
+  ) => Record<string, unknown>;
   setupIssues?: (input: InspectSettings) => SetupIssue[];
 }
