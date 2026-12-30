@@ -262,3 +262,15 @@ it("预留被拒绝或等待中换了入场记录时，不派发新请求或交�
   expect(await response.text()).not.toContain(after.input.idea);
   expect(after.send).toHaveBeenCalledTimes(1);
 });
+
+it.each([
+  ["今天没有讨论电影，只做纸桥。", "讨论电影。"],
+  ["大家一起折了纸桥。", "欢迎大家参加！"],
+])("总结仅摘录笔记原句，不能反转否定或添加邀请（%s）", async (idea, extra) => {
+  const api = summary();
+  api.send.mockImplementation(async () => completion({ summary: extra }));
+  const result = await api.post({ ...api.input, idea });
+  expect(result.ok).toBe(false);
+  expect(await result.text()).not.toContain(extra);
+  expect(api.send).toHaveBeenCalledTimes(2);
+});
