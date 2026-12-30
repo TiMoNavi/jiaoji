@@ -1,5 +1,6 @@
 /** 统计和导出（18 第 6 节）：只有主办方能看，连接数字太小不给准数，表格不执行公式。 */
 import { MODULES } from "@jiaoji/activity/registry";
+import { ACTIVITY_BLOCKS, blockDefinition } from "@jiaoji/schema";
 import { createApp } from "@jiaoji/server";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
@@ -101,27 +102,40 @@ describe("活动统计", () => {
 });
 
 describe("各板块自己报数", () => {
-  it("空板块也报得出，有导出表的列和行对得上", async () => {
-    const reporting = Object.values(MODULES).filter((module) => module.report);
-    expect(reporting.map((module) => module.kind).sort()).toEqual(
-      ["board", "checkin", "contest", "lottery", "tasks", "team"].sort(),
-    );
-    const admissionId = randomUUID();
-    for (const module of reporting) {
-      const { metrics, table } = await module.report!({
-        activityId: randomUUID(),
-        open: true,
-        admissions: new Map([[ming, admissionId]]),
-        config: module.defaultConfig(),
-        state: module.initialState(),
-        actor: { userId: host, role: "organizer", participant: false, onsite: true },
-        now: new Date(),
-        members: async () => new Map([[ming, "member"]]),
-        names: async () => new Map(),
-        upstream: {},
-      });
-      expect(metrics.length, module.kind).toBeGreaterThan(0);
-      for (const row of table?.rows ?? []) expect(row.length).toBe(table!.columns.length);
+  const reporting = Object.values(MODULES).filter((module) => module.report);
+
+  it("原有六种板块、可填写的登记表和声明导出列的板块都报数", () => {
+    const expected = new Set(["board", "checkin", "contest", "lottery", "tasks", "team"]);
+    for (const block of ACTIVITY_BLOCKS) {
+      const writable = block.engine === "records" && block.collection?.cardinality !== "none";
+      if (writable || block.columns.length) expected.add(block.kind);
     }
+    expect(reporting.map((module) => module.kind).sort()).toEqual([...expected].sort());
+  });
+
+  it.each(reporting)("$kind 空板块也报得出，有导出表的列和行对得上", async (module) => {
+    const { metrics, table } = await module.report!({
+      activityId: randomUUID(),
+      open: true,
+      admissions: new Map([[ming, randomUUID()]]),
+      config: module.defaultConfig(),
+      state: module.initialState(),
+      actor: { userId: host, role: "organizer", participant: false, onsite: true },
+      now: new Date(),
+      members: async () => new Map([[ming, "member"]]),
+      names: async () => new Map(),
+      upstream: {},
+    });
+    const { engine, columns } = blockDefinition(module.kind);
+    expect(metrics.length).toBeGreaterThan(0);
+    if (engine === "records") expect(metrics).toContainEqual({ label: "有效提交", value: "0" });
+    expect(Boolean(table)).toBe(columns.length > 0);
+    if (!table) return;
+    // 内置比赛按计分方式选列，登记表则逐列遵循说明。
+    const selected =
+      engine === "native" ? columns.filter((key) => table.columns.includes(key)) : columns;
+    expect(table.columns.length).toBeGreaterThan(0);
+    expect(table.columns).toEqual(selected);
+    for (const row of table.rows) expect(row).toHaveLength(table.columns.length);
   });
 });
