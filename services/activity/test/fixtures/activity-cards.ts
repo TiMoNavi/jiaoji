@@ -8,8 +8,11 @@ import type {
   TaskItem,
 } from "@jiaoji/schema";
 import { vi } from "vitest";
+import { contest } from "../../src/contest";
 import { createActivityCards } from "../../src/cards";
 import { decision, makeTeam, moderationRoom, project, report } from "./moderation";
+
+export const audienceContest = { ...contest.defaultConfig(), scoring: "audience" };
 
 export function cardRoom(db: Db) {
   const room = moderationRoom(db);

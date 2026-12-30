@@ -8,6 +8,11 @@ import { memberOf } from "./members";
 
 export const notFound = () => new AppError("not_found", "活动不存在");
 
+export function requireEditable(row: { status: string }) {
+  if (row.status === "cancelled")
+    throw new AppError("conflict", "活动已取消，不能再修改。你可以导出名单或复制成新活动");
+}
+
 /**
  * 只有能管理的人拿得到活动本身，对其他人一律当作不存在；own 类操作对管理员说明原因。
  * 敏感写入传入场次事务，避免在权限变化后使用锁外身份。

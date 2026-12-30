@@ -4,7 +4,7 @@
 import { httpGuards, jsonBody, uuidParam } from "@jiaoji/server";
 import type { Db } from "@jiaoji/db";
 
-import { EventCreate, EventEdit, POST_IMAGE_BYTES, Uuid } from "@jiaoji/schema";
+import { CancelEvent, EventCreate, EventEdit, POST_IMAGE_BYTES, Uuid } from "@jiaoji/schema";
 
 import { memoryRateLimiter, type RateLimiter } from "@jiaoji/service-kit";
 import type { Hono } from "hono";
@@ -120,6 +120,11 @@ function registerEvent(api: Hono, { service, signedIn, writer }: EventRoutes) {
     const { expected_user_id, ...edit } = await jsonBody(c, EventEdit.and(writingAccount));
     confirmAccount(userId, expected_user_id);
     return c.json(await service.update(userId, uuidParam(c, "id", "活动不存在"), edit));
+  });
+  api.post("/events/:id/cancel", async (c) => {
+    const userId = await writer(c);
+    const id = uuidParam(c, "id", "活动不存在");
+    return c.json(await service.cancel(userId, id, await jsonBody(c, CancelEvent)));
   });
   api.post("/events/:id/end", async (c) => {
     const userId = await writer(c);

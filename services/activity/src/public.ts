@@ -24,7 +24,7 @@ export function createActivityApi(
   events: ActivityEvents,
   clock?: () => Date,
 ): InternalApi<typeof ACTIVITY_INTERNAL & typeof ACTIVITY_PUBLICATION> {
-  const reader = createActivityReader(db, signups, clock);
+  const reader = createActivityReader(db, signups, clock, events);
   return {
     automationAccess: automationAccess(db, signups, events, clock),
     creationSource: creationSource(db, signups, events, clock),

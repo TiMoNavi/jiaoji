@@ -1,5 +1,6 @@
 import { and, eq, isNull, ne } from "drizzle-orm";
 import { outbox } from "@jiaoji/db";
+import { changeAvailable } from "../service/changes";
 import { reminderAvailable } from "../retention/available";
 import {
   originalWidgetId,
@@ -108,6 +109,8 @@ async function canOpenAnnouncement(runtime: PlazaRuntime, target: Query) {
 /** B18 只需要知道此时本人能否打开这一版目标，无需读取正文或处理理由。 */
 export async function notificationTarget(runtime: PlazaRuntime, target: Query): Promise<Target> {
   try {
+    if (target.kind === "event_change" || target.kind === "event_cancelled")
+      return { available: await changeAvailable(runtime, target) };
     if (isExportReminder(target.kind))
       return { available: await reminderAvailable(runtime, target) };
     if (target.kind === "report_result") return await canOpenReport(runtime, target);

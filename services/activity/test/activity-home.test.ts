@@ -3,7 +3,15 @@ import { createTestDb } from "@jiaoji/db/testing";
 import type { Db } from "@jiaoji/db";
 import { ACTIVITY_CARD_QUERIES } from "@jiaoji/schema";
 import { afterAll, beforeAll, it, expect } from "vitest";
-import { at, cardRoom, session, submitted, task, type CardRoom } from "./fixtures/activity-cards";
+import {
+  at,
+  audienceContest,
+  cardRoom,
+  session,
+  submitted,
+  task,
+  type CardRoom,
+} from "./fixtures/activity-cards";
 
 let memory: Awaited<ReturnType<typeof createTestDb>>;
 let db: Db;
@@ -212,8 +220,8 @@ it("提交资格跟本人组队和板块状态一致，不会替人签到或交�
 it("助手仅查询开启种类并去重，不依赖名单、个人资料或其他场次", async () => {
   const room = cardRoom(db);
   const { reader } = room;
-  const one = await room.add("schedule");
-  const two = await room.add("schedule");
+  const one = await room.add("schedule", { items: [session(room, "甲", 10, 20)] });
+  const two = await room.add("schedule", { items: [session(room, "乙", 10, 20)] });
   await room.add("team");
   await room.add("board");
   const current = () => reader.enabledKinds({ event_id: room.id });
@@ -261,12 +269,15 @@ it("任务说明不带链接或明写口令，无参与身份不出现完成操�
 
 it("七个普通入口不依赖主办方新建的顺序，关闭保留位置且不输出旧进度", async () => {
   const room = cardRoom(db);
-  await room.add("lottery");
+  await room.add("lottery", {
+    prizes: [{ id: randomUUID(), name: "拼贴画", count: 1 }],
+    min_tasks: 1,
+  });
   await room.add("team");
   const scan = await room.add("checkin");
-  await room.add("schedule");
-  await room.add("tasks");
-  await room.add("contest");
+  await room.add("schedule", { items: [session(room, "会场", 10, 20)] });
+  await room.add("tasks", { tasks: [task("self")], closes_at: null });
+  await room.add("contest", { ...audienceContest, source: "members" });
   await room.add("board");
   await room.act(room.host, scan.id, "mark", { user_id: room.reporter, present: true });
   await room.setOpen(scan.id, 0, false);

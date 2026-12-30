@@ -270,7 +270,7 @@ it("助手查询比赛只读实际开关和时间边界，管理者也拿不到�
   expect(await ask()).toMatchObject({ contests: [{ open: false, results: null }] });
   await configure({ opens_at: null, closes_at: null });
   await update({ links: {} });
-  expect(await ask()).toMatchObject({ contests: [{ open: false, results: null }] });
+  expect(await ask()).toMatchObject({ contests: [] });
 });
 it("旧票缺少本轮入场标记时不恢复，注销同时清掉服务端持有的投票标记", async () => {
   const { visitor, one, host, id, view, vote, admissions } = await contestRoom(db);

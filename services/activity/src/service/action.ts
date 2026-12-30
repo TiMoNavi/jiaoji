@@ -5,6 +5,7 @@ import { outbox } from "@jiaoji/db";
 import { recordActivityChange } from "./updates";
 import { type ActivityAction, findBlock, outboxMessage, Uuid } from "@jiaoji/schema";
 import type { ActionNotice } from "../framework";
+import { assertConfigured } from "../presets/status";
 import { attendanceSources } from "../attendance/ledger";
 import { activities, activityActions } from "../db";
 import { and, eq } from "drizzle-orm";
@@ -227,6 +228,7 @@ export async function act(
     const input = parse(action.input, request.input ?? {});
     checkTarget(input, prior, members);
     const snapshot = { actor, rows: await listRows(tx, eventId), members };
+    assertConfigured(row, snapshot.rows, access.event, members.admissions);
     const current = await context(runtime, row, snapshot);
     const personal =
       action.mayWithdraw || action.bindReceipt ? personalKey(input, admission) : undefined;

@@ -2,7 +2,7 @@ import { verifyEnrollment } from "./enrollment";
 import type { EventRuntime } from "./runtime";
 import { outboxMessage, posterKey } from "@jiaoji/schema";
 import { checkSetup } from "../setup/service";
-import { lockedRow, requireManager } from "./access";
+import { lockedRow, requireEditable, requireManager } from "./access";
 import { checkComplete, checkTimes } from "./validation";
 import { eventChatEdits, eventProfiles, events } from "../db";
 import { freeCode } from "./invitation";
@@ -23,23 +23,15 @@ async function dropPoster(runtime: EventRuntime, eventId: string, id?: string) {
   if (id) await objects?.delete([posterKey(eventId, id)]).catch(() => undefined);
 }
 
-/** 改成直接加入后放行待审批的人。没放成不影响这次修改，主办方还能手动通过 */
-export async function admitPending(runtime: EventRuntime, eventId: string) {
-  const { signups } = runtime;
-
-  await signups.admitPending({ event_id: eventId }).catch((error: unknown) => {
-    console.warn("待审批的人没有自动放行", error);
-  });
-}
-
 export async function publish(runtime: EventRuntime, userId: string, eventId: string) {
   const { signups, db, clock } = runtime;
 
-  await requireManager(signups, userId, eventId, "own");
-  await checkSetup(runtime, userId, eventId);
   const changed = await db.transaction(async (tx) => {
     const current = await lockedRow(tx, eventId);
+    await requireManager(signups, userId, eventId, "own", tx);
+    requireEditable(current);
     if (current.status === "published") return current;
+    checkSetup(current);
     checkTimes(current.info);
     checkComplete(current.info);
     if (current.joinPolicy === "roster") await verifyEnrollment(runtime, tx, current, true);
@@ -58,9 +50,10 @@ export async function publish(runtime: EventRuntime, userId: string, eventId: st
 export async function resetCode(runtime: EventRuntime, userId: string, eventId: string) {
   const { signups, db, clock } = runtime;
 
-  await requireManager(signups, userId, eventId);
   const changed = await db.transaction(async (tx) => {
     const current = await lockedRow(tx, eventId);
+    await requireManager(signups, userId, eventId, "manage", tx);
+    requireEditable(current);
     if (current.status !== "published") {
       throw new AppError("conflict", "发布后才有邀请码");
     }
@@ -80,12 +73,12 @@ export async function remove(runtime: EventRuntime, userId: string, eventId: str
 
   const draft = async (tx: Transaction) => {
     const row = await lockedRow(tx, eventId);
+    await requireManager(signups, userId, eventId, "own", tx);
     if (row.status !== "draft") {
-      throw new AppError("conflict", "已发布的活动不能删除，可以提前结束它");
+      throw new AppError("conflict", "只有草稿能删除，已发布的活动会保留原记录");
     }
     return row;
   };
-  await requireManager(signups, userId, eventId, "own");
   // 删除事件与草稿一起提交。对话服务按已有消费组解绑，任一写入失败都不会留下半份删除。
   const poster = await db.transaction(async (tx) => {
     const row = await draft(tx);
@@ -103,15 +96,16 @@ export async function remove(runtime: EventRuntime, userId: string, eventId: str
 export async function endNow(runtime: EventRuntime, userId: string, eventId: string) {
   const { signups, db, clock } = runtime;
 
-  await requireManager(signups, userId, eventId, "own");
   const ended = await db.transaction(async (tx) => {
     const current = await lockedRow(tx, eventId);
+    await requireManager(signups, userId, eventId, "own", tx);
     const now = clock();
+    requireEditable(current);
     if (current.status !== "published") throw new AppError("conflict", "发布之后才能结束");
     const { starts_at: start, ends_at: end } = current.info;
     if (end && Date.parse(end) <= now.getTime()) throw new AppError("conflict", "活动已经结束了");
     if (!current.info.untimed && (!start || Date.parse(start) > now.getTime())) {
-      throw new AppError("conflict", "活动还没开始，改开始时间或者直接删掉更合适");
+      throw new AppError("conflict", "活动还没开始，可以改时间或取消活动");
     }
     const info = { ...current.info, ends_at: now.toISOString() };
     const [row] = await tx

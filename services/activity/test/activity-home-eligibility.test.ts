@@ -168,7 +168,7 @@ it("报名时组队交件和比赛未到时间，整点再核对入队和作品�
   const contest = await room.add("contest", undefined, { entries: board.id });
   if (contest.kind !== "contest") throw Error("未创建比赛");
   const later = at(room, 20);
-  await room.configure(contest.id, 0, { ...contest.config, opens_at: later });
+  await room.configure(contest.id, 0, { ...contest.config, scoring: "audience", opens_at: later });
   const progress = async () => (await modules(room)).slice(1);
   expect(await progress()).toMatchObject([
     { status: "upcoming", opens_at, actions: ["view"] },

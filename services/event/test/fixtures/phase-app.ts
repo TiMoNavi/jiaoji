@@ -42,6 +42,9 @@ type EnrollmentOptions = {
   found?: EventSignups["found"];
   rosters?: Parameters<typeof createEventModule>[3]["rosters"];
   counts?: EventSignups["counts"];
+  fillWaitlist?: EventSignups["fillWaitlist"];
+  noticeMembers?: EventSignups["noticeMembers"];
+  memberships?: EventSignups["memberships"];
 };
 
 export function phaseServer(db: Db, clock: () => Date, options: EnrollmentOptions = {}) {
@@ -54,6 +57,9 @@ export function phaseServer(db: Db, clock: () => Date, options: EnrollmentOption
       membership: options.membership ?? signups.membership,
       found: options.found ?? signups.found,
       counts: options.counts ?? signups.counts,
+      fillWaitlist: options.fillWaitlist ?? (async () => {}),
+      noticeMembers: options.noticeMembers ?? (async () => []),
+      memberships: options.memberships ?? signups.memberships,
     },
     rosters: options.rosters ?? { enrollment: unexpected },
     cards: options.cards ?? (async () => new Map()),

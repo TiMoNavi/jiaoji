@@ -1,12 +1,12 @@
 import { and, eq } from "drizzle-orm";
 import type { ResolveContentReport } from "@jiaoji/schema";
 import { contentReports as reports } from "../db";
-import { lockEvent } from "../service/store";
 import type { Transaction } from "../service/types";
 import { hideContent } from "./withdraw";
 import { notify } from "./notifications";
 import {
   conflict,
+  lockPublished,
   denied,
   present,
   record,
@@ -71,7 +71,7 @@ export async function decide(
   if (!access.manager) throw denied();
   const { eventId, userId } = access;
   return runtime.db.transaction(async (tx) => {
-    await lockEvent(tx, eventId);
+    await lockPublished(runtime, tx, eventId);
     const selected = await record(tx, access, id);
     if (sameDecision(selected, access, input)) return present(selected);
     if (selected.version !== input.version || selected.status !== "pending") throw conflict();

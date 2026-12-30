@@ -1,8 +1,9 @@
-import { rosterEvent } from "./enrollment";
+import { rosterEvent, checkOwner } from "./enrollment";
 import type { EventRuntime } from "./runtime";
 import type { EventRow } from "./types";
 import {
   EventContext,
+  InviteCode,
   PublicEventSettings,
   resolveEventSettings,
   findWidgetEntry,
@@ -18,11 +19,11 @@ import { countsOf, memberOf, roleOf } from "./members";
 import { events } from "../db";
 import { currentSchedule } from "../phases/advance";
 import { gapAt } from "../phases/read";
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { publishedByCode } from "./invitation";
 import { AppError } from "@jiaoji/server";
 import { memberCan, registrationState } from "@jiaoji/policy";
-import { gateOf } from "./presentation";
+import { gateOf, publication } from "./presentation";
 import { notFound } from "./access";
 
 async function membershipsFor(runtime: EventRuntime, userId: string) {
@@ -31,7 +32,7 @@ async function membershipsFor(runtime: EventRuntime, userId: string) {
   const { items } = await signups.memberships({ user_id: userId });
   const members = new Map(
     items
-      .filter((item) => item.state === "active" || item.state === "pending")
+      .filter((item) => ["active", "pending", "waitlisted"].includes(item.state))
       .map((item) => [item.event_id, item]),
   );
   return members;
@@ -49,6 +50,8 @@ function eventSummary(
     // 待审批的人本来就是凭码进来的，保留链接让他能回到活动主页
     code: event.inviteCode,
     title: event.info.title,
+    time_pending: Boolean(event.info.time_pending),
+    untimed: Boolean(event.info.untimed),
     starts_at: event.info.starts_at,
     ends_at: event.info.ends_at,
     location: event.info.location,
@@ -101,19 +104,26 @@ function invitationSettings(row: EventRow) {
 export async function invite(runtime: EventRuntime, code: string) {
   const { db, clock } = runtime;
 
-  const row = await publishedByCode(db, code).catch((error: unknown) => {
-    if (error instanceof AppError && error.code === "not_found") return undefined;
-    throw error;
-  });
+  const invite = InviteCode.safeParse(code.toUpperCase());
+  if (!invite.success) return null;
+  // 旧链接显示取消原因。报名和名单核验仍只使用 publishedByCode。
+  const [row] = await db
+    .select()
+    .from(events)
+    .where(
+      and(eq(events.inviteCode, invite.data), inArray(events.status, ["published", "cancelled"])),
+    );
   if (!row) return null;
   return {
     id: row.id,
+    ...publication(row),
     code: row.inviteCode!,
     join_policy: row.joinPolicy as JoinPolicy,
     people_visibility: row.peopleVisibility as PeopleVisibility,
     announcement: row.announcement,
     settings: invitationSettings(row),
-    registration: registrationState(gateOf(row), clock()),
+    registration:
+      row.status === "cancelled" ? ("closed" as const) : registrationState(gateOf(row), clock()),
     join_deadline: row.joinDeadline?.toISOString() ?? null,
     info: row.info,
   };
@@ -148,19 +158,6 @@ export async function hosts(
       .map((card) => ({ id: card.id, name: card.displayName })),
     ...(visible ? {} : { note: "这场活动的名单不对参与者公开，只能告诉用户主办方名称" }),
   };
-}
-
-// 旧版注销只记录普通暂停，新的注销消息也可能还在路上。
-async function checkOwner(runtime: Pick<EventRuntime, "cardsOf">, row: EventRow) {
-  const unavailable = () => new AppError("unavailable", "暂时无法核实主办方状态，请稍后重试");
-  const cards = await runtime.cardsOf([row.createdBy]).catch(() => {
-    throw unavailable();
-  });
-  const owner = cards.get(row.createdBy);
-  if (owner?.id !== row.createdBy) throw unavailable();
-  if (owner.status === "deleting") return { ...rosterEvent(row), admissions_closed: true };
-  if (owner.status !== "active") throw unavailable();
-  return rosterEvent(row);
 }
 
 export async function brief(

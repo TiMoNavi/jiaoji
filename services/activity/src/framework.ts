@@ -161,6 +161,8 @@ export interface ActivityModule<Config, State> extends ActivityIntegration {
   /** 可以接入的上游：名字到资源类型。都是选接 */
   needs: Record<string, ActivityResource>;
   config: z.ZodType<Config>;
+  /** 保存时还要核对动态授权。读已有设置时仅检查持久配置，授权仍由板块实时复核。 */
+  setupConfig?: z.ZodType<Config>;
   defaultConfig: () => Config;
   initialState: () => State;
   /** 入场、退出和配置修改后，以当前入场重新核对人员身份。 */

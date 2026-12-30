@@ -12,8 +12,23 @@ export const rosterEvent = (row: EventRow): RosterEvent => ({
   ends_at: row.info.ends_at ?? null,
   status: EventStatus.parse(row.status),
   join_policy: JoinPolicy.parse(row.joinPolicy),
-  ...(row.settings.admissions_closed ? { admissions_closed: true } : {}),
+  ...(row.settings.admissions_closed || row.status === "cancelled"
+    ? { admissions_closed: true }
+    : {}),
 });
+
+// 旧版注销只记录普通暂停，新的注销消息也可能还在路上。在事务外核实创建者。
+export async function checkOwner(runtime: Pick<EventRuntime, "cardsOf">, row: EventRow) {
+  const unavailable = () => new AppError("unavailable", "暂时无法核实主办方状态，请稍后重试");
+  const cards = await runtime.cardsOf([row.createdBy]).catch(() => {
+    throw unavailable();
+  });
+  const owner = cards.get(row.createdBy);
+  if (owner?.id !== row.createdBy) throw unavailable();
+  if (owner.status === "deleting") return { ...rosterEvent(row), admissions_closed: true };
+  if (owner.status !== "active") throw unavailable();
+  return rosterEvent(row);
+}
 
 async function current(tx: Transaction, eventId: string, code?: string) {
   const row = await lockedRow(tx, eventId);
@@ -41,9 +56,12 @@ export async function verifyEnrollment(
     throw new AppError("unavailable", "暂时无法核对名单，请稍后重试。其他设置仍可单独保存");
   });
   if (status.configured && !status.admits)
-    throw new AppError("conflict", "名单目前只填资料。先将用途改为直通，再选择仅名单");
-  if (row.status === "published" && (await countsOf(runtime.signups, row.id, tx)).pending > 0)
-    throw new AppError("conflict", "请先处理待审批的报名，再改为仅名单");
+    throw new AppError("conflict", "名单目前只填资料。先将用途改为直通，再选择只限名单");
+  if (row.status === "published") {
+    const { pending, waitlisted } = await countsOf(runtime.signups, row.id, tx);
+    if (pending || waitlisted)
+      throw new AppError("conflict", "请先处理待审核和候补的人，再改为只限名单");
+  }
   if (live && !(status.configured && status.admits && status.ready))
-    throw new AppError("conflict", "仅名单活动请先导入有效名单，并设置可用的核验方式");
+    throw new AppError("conflict", "只限名单的活动请先导入有效名单，并设置可用的核验方式");
 }

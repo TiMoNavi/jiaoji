@@ -107,8 +107,19 @@ it("到截止时停止自行打卡和工作人员确认，管理者仍可补录�
 });
 
 it("删除任务或改为人工确认后，不再沿用原来的自行打卡记录", async () => {
-  const { host, designer, complete, mark, checkIn, pool, taskView, configure, board } =
-    await paperBridge(db, 1);
+  const {
+    host,
+    designer,
+    complete,
+    mark,
+    checkIn,
+    pool,
+    taskView,
+    configure,
+    board,
+    service,
+    eventId,
+  } = await paperBridge(db, 1);
   await checkIn(designer);
   await complete(designer, self);
   expect((await pool(designer)).eligible).toBe(true);
@@ -119,9 +130,11 @@ it("删除任务或改为人工确认后，不再沿用原来的自行打卡记�
   await mark(host, designer, self);
   expect((await pool(designer)).eligible).toBe(true);
   await configure(board, { config: { ...tasks, tasks: [] } });
-  expect((await taskView(designer)).done).toEqual({});
+  expect((await taskView(host)).done).toEqual({});
   expect((await taskView(host)).progress).toEqual([]);
-  expect((await pool(designer)).eligible).toBe(false);
+  expect((await service.list(designer, eventId)).items.map((item) => item.kind)).toEqual([
+    "checkin",
+  ]);
 });
 
 it("退出或移出本场后不在奖池，重新入场必须重新完成任务", async () => {
@@ -299,7 +312,9 @@ it("默认无奖项，设置后还没有人进场也说明原因", async () => {
   expect(draft.config).toEqual({ prizes: [], min_tasks: 1 });
   expect(draft.data).toMatchObject({ eligible: false, remaining: 0, winners: [] });
   await configure(lottery, { config: draft.config, links: {} });
-  expect((await pool(designer)).eligibility_reasons.join(" ")).toMatch(/没有设置奖项/);
+  expect(
+    (await service.list(designer, eventId)).items.some((item) => item.kind === "lottery"),
+  ).toBe(false);
   for (const user of admissions.keys()) if (user !== host) admissions.delete(user);
   await configure(lottery, { config: { prizes, min_tasks: 1 } });
   expect((await pool(host)).empty_reason).toMatch(/入场/);

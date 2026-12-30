@@ -32,6 +32,7 @@ export default function makeExternal(
     version: block.version,
     needs: {},
     provides: [],
+    setupConfig: windowConfig,
     config: windowConfig.refine((config) =>
       config.window_approval
         ? windowApproved(kind, config, block.version)

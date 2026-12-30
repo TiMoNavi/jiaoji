@@ -5,7 +5,8 @@ import { and, desc, eq, lt, or } from "drizzle-orm";
 import { contentReports as reports } from "../db";
 import type { ActivityRuntime } from "../service/runtime";
 import type { Transaction } from "../service/types";
-import { publishedEvent } from "../service/permissions";
+import { lockEvent } from "../service/store";
+import { publishedEvent, requirePublished } from "../service/permissions";
 
 export type Moderation = Pick<ActivityRuntime, "db" | "clock" | "events" | "signups">;
 export type RecordRow = typeof reports.$inferSelect;
@@ -15,6 +16,11 @@ export type Access = { eventId: string; userId: string; manager: boolean };
 export const missing = () => new AppError("not_found", "没有这条举报或对应内容");
 export const denied = () => new AppError("forbidden", "只有本场管理者可以处理举报");
 export const conflict = () => new AppError("conflict", "这条举报的状态已变化，请刷新后再查看");
+
+export async function lockPublished(runtime: Moderation, tx: Transaction, eventId: string) {
+  await lockEvent(tx, eventId);
+  if (runtime.events.lockedGate) requirePublished(await runtime.events.lockedGate(tx, eventId));
+}
 
 export async function authorize(runtime: Moderation, event: string, user: string): Promise<Access> {
   const eventId = event.toLowerCase();

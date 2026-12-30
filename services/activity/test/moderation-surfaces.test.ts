@@ -185,6 +185,11 @@ it("尚未公布的比赛剔除项目，旧请求和投票不能恢复内容", a
   const room = moderationRoom(db);
   const { input } = await makeProject(room);
   const contest = await room.create("contest", { entries: input.activity_id });
+  if (contest.kind !== "contest") throw Error("缺少比赛配置");
+  await room.service.update(room.host, room.id, contest.id, {
+    version: contest.version,
+    config: { ...contest.config, scoring: "audience" },
+  });
   const vote = { entry_id: input.target_id, on: true };
   await room.act(room.other, contest.id, "vote", vote);
   await hide(room, input);

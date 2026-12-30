@@ -8,11 +8,13 @@ import type { CardSnapshot } from "./cards/snapshot";
 import type { Row, Snapshot } from "./service/types";
 
 export type SetupIssue = { field: ActivityPresetIssue["field"]; action: string };
+export type SetupRow = Pick<Row, "id" | "kind" | "open" | "config" | "links"> & { state?: unknown };
 export type InspectSettings = {
-  row: Row;
-  rows: Row[];
+  row: SetupRow;
+  rows: SetupRow[];
   template: EventTemplateId;
   selected: Set<string>;
+  admissions?: ReadonlyMap<string, string>;
 };
 
 /** 定制能力均跟随板块，不让装配层反查板块名。未声明复制方式时回到空白设置。 */
@@ -55,5 +57,7 @@ export interface ActivityIntegration {
     isManager: boolean,
     closedSources?: ReadonlySet<string>,
   ) => Record<string, unknown>;
+  /** 仅需核查任命依据时读入场编号和是否已有快照，不取评分、选票等记录。 */
+  setupMembership?: { assignments: string; snapshot: string };
   setupIssues?: (input: InspectSettings) => SetupIssue[];
 }

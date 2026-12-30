@@ -44,13 +44,9 @@ export async function setup(runtime: EventRuntime, userId: string, eventId: stri
   };
 }
 
-export async function checkSetup(runtime: EventRuntime, userId: string, eventId: string) {
-  const row = await rowOf(runtime, eventId);
-  if (row.status === "published" || !row.templateId) return;
+/** 初始化中断的草稿需要先恢复。可选板块的配置仅决定它是否展示。 */
+export function checkSetup(row: EventRow) {
   if (row.setupPending) throw pending();
-  const { issues } = await inspect(runtime, row, userId);
-  if (issues.length)
-    throw new AppError("conflict", issues[0]!.message + "，也可以先关闭对应板块", { issues });
 }
 
 async function initialize(runtime: EventRuntime, row: EventRow, retry: boolean) {

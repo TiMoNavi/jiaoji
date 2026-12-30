@@ -1,10 +1,12 @@
 import type { Db } from "@jiaoji/db";
-import type { ACTIVITY_INTERNAL, InternalApi } from "@jiaoji/schema";
+import type { ACTIVITY_INTERNAL, InternalApi, EventGate } from "@jiaoji/schema";
 import { and, eq, exists, inArray, or, sql } from "drizzle-orm";
 import { activities, activityActions } from "../db";
 import { publishedEvent } from "../service/permissions";
 import { membersOf } from "../service/states";
 import type { ActivityEvents, ActivitySignups, Snapshot } from "../service/types";
+import { listSettings } from "../service/store";
+import { configuredRows } from "../presets/status";
 import { attendanceReaders } from "./boards";
 
 type Reader = Pick<Db, "select">;
@@ -26,6 +28,8 @@ function boards(db: Reader, eventId: string, readers: Sources) {
     .where(and(eq(activityActions.activityId, activities.id), or(...actions)));
   return db
     .select({
+      id: activities.id,
+      version: activities.version,
       kind: activities.kind,
       open: activities.open,
       records: sql<unknown>`case ${activities.kind} ${sql.join(fields, sql` `)} end`,
@@ -35,15 +39,23 @@ function boards(db: Reader, eventId: string, readers: Sources) {
     .where(and(eq(activities.eventId, eventId), inArray(activities.kind, [...readers.keys()])));
 }
 
-async function countAttendance(db: Reader, eventId: string, members: Snapshot["members"]) {
+async function countAttendance(db: Reader, event: EventGate, members: Snapshot["members"]) {
+  const eventId = event.id;
+  const open = new Map<string, number>();
   const readers = attendanceReaders();
   const attended = new Set<string>();
   let enabled = false;
   if (!readers.size) return { enabled, user_ids: [] };
   for (const row of await boards(db, eventId, readers)) {
     const { recorded, userIds } = readers.get(row.kind)!.read(row.records, members);
-    if (row.open || row.used || recorded) enabled = true;
+    if (row.used || recorded) enabled = true;
+    if (row.open) open.set(row.id, row.version);
     for (const id of userIds) attended.add(id);
+  }
+  // 预设中空着的分场签到不算启用。已有历史签到时仍按原签到口径复盘。
+  if (!enabled && open.size) {
+    const ready = configuredRows(await listSettings(db, eventId), event);
+    enabled = ready.some((row) => row.open && open.get(row.id) === row.version);
   }
   return { enabled, user_ids: [...attended].sort() };
 }
@@ -57,12 +69,12 @@ export function createAttendance(
   return {
     async attendance({ event_id }) {
       const eventId = event_id.toLowerCase();
-      const [members] = await Promise.all([
+      const [members, event] = await Promise.all([
         membersOf({ signups }, eventId),
         publishedEvent({ events }, eventId),
       ]);
       // 名单核验期间工作人员仍可撤销补签，最后一步才按同一快照读取签到和操作历史。
-      return countAttendance(db, eventId, members);
+      return countAttendance(db, event, members);
     },
   };
 }

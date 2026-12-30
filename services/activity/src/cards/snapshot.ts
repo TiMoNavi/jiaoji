@@ -1,6 +1,7 @@
 import type { Db } from "@jiaoji/db";
-import { and, eq, or, sql, inArray } from "drizzle-orm";
-import { hasMemberPage, isUpcoming } from "../opening";
+import { sourceFilter } from "../service/sources";
+import { configuredRows } from "../presets/status";
+import { hasMemberPage } from "../opening";
 import { activities } from "../db";
 import type { ActivityCardsRequest, ActivityView, EventGate } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
@@ -52,36 +53,21 @@ async function confirm(
   return { event, actor, members };
 }
 
-export const openingTime = sql<string | null>`${activities.config}->>'opens_at'`;
-
-async function openSources(db: Db, eventId: string, now: Date) {
-  const types = ACTIVITY_KINDS.filter((kind) => cards[kind]?.authors);
-  if (!types.length) return [];
-  const visible = and(
-    eq(activities.eventId, eventId),
-    inArray(activities.kind, types),
-    eq(activities.open, true),
-  );
-  const rows = await db
-    .select({ id: activities.id, version: activities.version, opens_at: openingTime })
-    .from(activities)
-    .where(visible);
-  // 先按开放时刻过滤，二次查询仍要求同一版，避免取到刚关闭或推迟的来源内容。
-  const current = rows
-    .filter((row) => !isUpcoming(row, now))
-    .map((row) => and(eq(activities.id, row.id), eq(activities.version, row.version)));
-  if (!current.length) return [];
+async function openSources(db: Db, event: EventGate, now: Date) {
+  const types = new Set<string>(ACTIVITY_KINDS.filter((kind) => cards[kind]?.authors));
+  const filter = await sourceFilter(db, event.id, event, (row) => types.has(row.kind), now);
+  if (!filter) return [];
   return db
     .select({ kind: activities.kind, state: activities.state })
     .from(activities)
-    .where(and(visible, or(...current)));
+    .where(filter);
 }
 
 async function visibleAuthors(db: Db, access: Confirmed, now: Date) {
   const ids = new Set([access.actor.userId]);
   if (!["members", "public"].includes(access.event.people_visibility)) return ids;
   if (access.event.ends_at && Date.parse(access.event.ends_at) <= now.getTime()) return ids;
-  for (const row of await openSources(db, access.event.id, now)) {
+  for (const row of await openSources(db, access.event, now)) {
     for (const id of cards[row.kind]?.authors?.(row.state, access.members.admissions) ?? []) {
       if (access.members.admissions.has(id)) ids.add(id);
     }
@@ -152,7 +138,10 @@ export async function snapshot(
   if (purpose !== "home") requirePeople(access.event);
   const published =
     purpose === "home" ? new Set<string>() : publications(access, input, purpose === "cards");
-  const rows = (await listRows(runtime.db, eventId)).filter((row) => hasMemberPage(row.kind));
+  const all = await listRows(runtime.db, eventId);
+  const rows = configuredRows(all, access.event, access.members.admissions).filter((row) =>
+    hasMemberPage(row.kind),
+  );
   const now = runtime.clock();
   const views = await readViews(runtime, access, rows, now);
   if (purpose !== "home") requirePeople(await publishedEvent(runtime, eventId));

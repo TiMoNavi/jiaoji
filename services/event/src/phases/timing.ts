@@ -1,6 +1,6 @@
 import type { EventPhase } from "@jiaoji/schema";
 
-/** 只给起始配置分配时间。主办方的步骤增删、重排不经过这里。 */
+/** 首次确定活动时间时，按已有顺序分配现场时段。额外的会前、会后步骤仍由主办方切换。 */
 export function placePhases(phases: EventPhase[], start?: string | null, end?: string | null) {
   if (!start || !end) return phases;
   const opens = Date.parse(start);
@@ -9,9 +9,11 @@ export function placePhases(phases: EventPhase[], start?: string | null, end?: s
   const instant = (index: number) =>
     new Date(opens + Math.floor((duration * index) / count)).toISOString();
   let index = 0;
-  return phases.map((phase) => {
-    if (phase.period === "before") return { ...phase, until: new Date(start).toISOString() };
-    if (phase.period === "after") return { ...phase, starts_at: new Date(end).toISOString() };
+  return phases.map((phase, position) => {
+    if (phase.period === "before" && position === 0)
+      return { ...phase, until: new Date(start).toISOString() };
+    if (phase.period === "after" && position === phases.length - 1)
+      return { ...phase, starts_at: new Date(end).toISOString() };
     if (phase.period !== "live") return phase;
     const starts_at = instant(index++);
     return { ...phase, starts_at, until: instant(index) };

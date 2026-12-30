@@ -85,7 +85,7 @@ it.each(drafts)(
   },
 );
 
-it("补齐或关闭缺配置的板块前，不能发布或偷偷改类别", async () => {
+it("可选板块未设置仍能发布，准备提示留在管理页，不能偷偷改类别", async () => {
   const draft = await start({ ...riverStudio, template_id: "hackathon", request_id: randomUUID() });
   const { id } = draft;
   activities.presetStatus.mockResolvedValueOnce({
@@ -94,10 +94,9 @@ it("补齐或关闭缺配置的板块前，不能发布或偷偷改类别", asyn
       { activity_id: randomUUID(), kind: "schedule", field: "items", message: "请先填写日程" },
     ],
   });
-  await expect(server.service.publish(owner, id)).rejects.toMatchObject({
-    code: "conflict",
-    message: expect.stringContaining("请先填写日程"),
-  });
+  expect(await server.service.publish(owner, id)).toMatchObject({ status: "published" });
+  expect(activities.presetStatus).not.toHaveBeenCalled();
+  expect((await server.service.setup(owner, id)).issues).toMatchObject([{ field: "items" }]);
   await expect(server.service.update(owner, id, { kind: "forum" })).rejects.toMatchObject({
     code: "conflict",
   });

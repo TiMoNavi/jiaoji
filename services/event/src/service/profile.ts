@@ -60,6 +60,7 @@ export function checkSchedule(row: EventRow, profile: EventProfile) {
     row.info.starts_at ? new Date(row.info.starts_at) : null,
     row.info.ends_at ? new Date(row.info.ends_at) : null,
     row.info.untimed,
+    row.info.time_pending,
   );
 }
 
@@ -117,7 +118,18 @@ export async function reviseArchive(tx: Transaction, row: EventRow) {
   return record(tx, row, revise(row, previous, false));
 }
 
-export async function saveProfile(tx: Transaction, row: EventRow, retime = false) {
+export async function saveProfile(
+  tx: Transaction,
+  row: EventRow,
+  retime?: "confirmed" | "changed",
+) {
   const previous = await latestProfile(tx, row.id);
-  return appendProfile(tx, row, revise(row, previous, retime));
+  const profile = revise(row, previous, !!retime);
+  // 待定时不允许填写步骤时间。第一次定时可沿用主办方排好的顺序，之后改期仍须校验自定义边界。
+  if (retime === "confirmed" && profile.phase_source === "organizer") {
+    const template = profile.template_id ?? profile.kind;
+    const steps = profile.phases.map((step) => ({ ...step, ...phaseAttributes(template, step) }));
+    profile.phases = placePhases(steps, row.info.starts_at, row.info.ends_at);
+  }
+  return appendProfile(tx, row, profile);
 }

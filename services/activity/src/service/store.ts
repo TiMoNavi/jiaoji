@@ -1,10 +1,11 @@
 import type { Row, Snapshot, Transaction, Viewer } from "./types";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import type { ActivityRuntime } from "./runtime";
 import { membersOf, moduleOf, present } from "./states";
 import { authority, confirmViewer, type Authority, type Participants } from "./authority";
 import { lockEvent, type Db } from "@jiaoji/db";
 import { activities } from "../db";
+import { MODULES } from "../registry";
 import { notFound } from "./permissions";
 import type { AnyModule } from "../framework";
 import { AppError } from "@jiaoji/server";
@@ -21,6 +22,8 @@ export async function withEventLock<T>(
   return runtime.db.transaction(async (tx) => {
     await lockEvent(tx, eventId);
     const current = legacy ?? (await authority(runtime, eventId, before, tx));
+    if (current.event?.status === "cancelled")
+      throw new AppError("conflict", "活动已取消，不能再操作现场板块");
     return work(tx, current);
   });
 }
@@ -44,7 +47,42 @@ export async function change(
   return result;
 }
 
-export const listRows = (tx: Db | Transaction, eventId: string) =>
+function appointments() {
+  const { kind, state } = activities;
+  const cases = Object.values(MODULES).flatMap((module) => {
+    if (!module.setupMembership) return [];
+    const { assignments, snapshot } = module.setupMembership;
+    return [
+      sql`when ${module.kind} then jsonb_build_object(
+      ${assignments}::text, ${state}->${assignments}::text,
+      ${snapshot}::text, (${state}->>${snapshot}::text) is not null
+    )`,
+    ];
+  });
+  return cases.length
+    ? sql<unknown>`case ${kind} ${sql.join(cases, sql` `)} end`
+    : sql<unknown>`null`;
+}
+
+/** 只为入口和授权核对配置。需要复核任命时也不读取口令、评分、选票等参与记录。 */
+export function listSettings(db: Pick<Db, "select">, eventId: string, verifyAppointments = false) {
+  const { id, kind, version, config, open, links } = activities;
+  return db
+    .select({
+      id,
+      kind,
+      version,
+      config,
+      open,
+      links,
+      state: verifyAppointments ? appointments() : sql<unknown>`null`,
+    })
+    .from(activities)
+    .where(eq(activities.eventId, eventId))
+    .orderBy(asc(activities.createdAt), asc(activities.id));
+}
+
+export const listRows = (tx: Pick<Db, "select"> | Transaction, eventId: string) =>
   tx
     .select()
     .from(activities)
@@ -66,7 +104,7 @@ export function wire(
   module: AnyModule,
   config: unknown,
   links: Record<string, string>,
-  others: Row[],
+  others: Pick<Row, "id" | "kind" | "config">[],
 ) {
   const upstream: Record<string, { kind: string; config: unknown }> = {};
   for (const [slot, id] of Object.entries(links)) {
