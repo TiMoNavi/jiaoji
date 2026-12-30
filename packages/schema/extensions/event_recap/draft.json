@@ -1,0 +1,20 @@
+{
+  "id": "event_recap",
+  "host": "recap",
+  "title": "活动回顾",
+  "target": "prepare_recap",
+  "sources": ["verified_facts"],
+  "fields": [
+    {
+      "key": "text",
+      "label": "回顾内容",
+      "length": 400,
+      "control": "text",
+      "policy": "select",
+      "required": true,
+      "hint": "用简短的活动回顾向参加者致谢。先说本场最值得回顾的事，再按自然的顺序回顾其他事实。"
+    }
+  ],
+  "questions": [],
+  "next": "核对后发送回顾"
+}

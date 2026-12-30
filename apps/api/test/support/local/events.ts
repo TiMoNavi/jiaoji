@@ -62,8 +62,9 @@ function localRosters(db: Db, clock?: ServiceArgs[1]) {
 }
 
 function eventActivities(db: Db, clock?: ServiceArgs[1]): NonNullable<ServiceArgs[6]> {
-  const boards = () => createActivityApi(db, localSignups(db, clock));
+  const boards = () => createActivityApi(db, localSignups(db, clock), clock);
   return {
+    recapFacts: (tx, event) => boards().recapFacts(tx, event),
     presetStatus: (input) => boards().presetStatus(input),
     applyPreset: (input) => boards().applyPreset(input),
     copyConfiguration: (input) => boards().copyConfiguration(input),

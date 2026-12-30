@@ -57,7 +57,8 @@ async function read(ctx: Context) {
     if (event_id || activity_id) throw changed();
     return { references };
   }
-  if (!event_id || !activity_id || operation === "prepare_summary") throw changed();
+  if (!event_id || !activity_id || (operation !== "create_team" && operation !== "submit_project"))
+    throw changed();
   const material = CreationSource.parse(
     await sources.activities.creationSource({
       event_id,

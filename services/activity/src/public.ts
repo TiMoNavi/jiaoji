@@ -3,6 +3,7 @@ import { canOpenNotification } from "./notification-availability";
 import { createActivityCards } from "./cards";
 import { createAttendance } from "./attendance";
 import { creationSource } from "./creation-source";
+import { recapReader } from "./recap";
 import { automationAccess } from "./automation/access";
 import type { ActivityEvents } from "./service/types";
 import type { Db } from "@jiaoji/db";
@@ -23,9 +24,12 @@ export function createActivityApi(
   report: (userId: string, eventId: string) => ReturnType<ActivityReport>,
   events: ActivityEvents,
   clock?: () => Date,
-): InternalApi<typeof ACTIVITY_INTERNAL & typeof ACTIVITY_PUBLICATION> {
+): InternalApi<typeof ACTIVITY_INTERNAL & typeof ACTIVITY_PUBLICATION> & {
+  recapFacts: ReturnType<typeof recapReader>;
+} {
   const reader = createActivityReader(db, signups, clock, events);
   return {
+    recapFacts: recapReader(signups),
     automationAccess: automationAccess(db, signups, events, clock),
     creationSource: creationSource(db, signups, events, clock),
     notificationTarget: async (input) => ({

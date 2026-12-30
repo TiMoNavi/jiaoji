@@ -7,21 +7,27 @@ import {
 } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/service-kit";
 import { draftIdea, draftReference } from "./privacy";
+import { selectFacts, type VerifiedChoices } from "./selection";
 
-export type CreationReferences = Partial<Record<Exclude<DraftSource, "idea">, string>>;
+export type CreationReferences = Partial<
+  Record<Exclude<DraftSource, "idea" | "verified_facts">, string>
+>;
 
-export function creationSpec(input: CreationDraftInput) {
+type PreparedDraft = DraftDescription & { selection?: ReturnType<typeof selectFacts> };
+
+export function creationSpec(input: CreationDraftInput, verified?: VerifiedChoices): PreparedDraft {
   const spec = findDraft(input.id);
   const choices = input.choices ?? [];
   if (
     !spec ||
+    spec.sources.includes("verified_facts") !== Boolean(verified) ||
     (spec.host === "automation") !== (input.activity_version !== undefined) ||
     (input.use_own_profile && !spec.sources.includes("own_publication")) ||
     choices.length !== new Set(choices.map((c) => c.key)).size ||
     choices.some((c) => !spec.questions.some((q) => q.key === c.key && q.options.includes(c.value)))
   )
     throw new AppError("validation_failed", "请重新选择起草类型和选项，或直接填写");
-  return spec;
+  return verified ? { ...spec, selection: selectFacts(spec, verified) } : spec;
 }
 
 function fieldRules(spec: DraftDescription, requireText: readonly string[]) {
@@ -89,17 +95,23 @@ function instruction(spec: DraftDescription, requireText: readonly string[]) {
 }
 
 export function creationPrompt(
-  spec: DraftDescription,
+  spec: PreparedDraft,
   input: CreationDraftInput,
   references: CreationReferences,
   requireText: readonly string[] = [],
 ) {
+  const { selection } = spec;
   const idea = draftIdea(input.idea);
   if (idea.length < 2)
     throw new AppError("validation_failed", "请去掉联系方式，再说说想做的事或直接填写");
   const background: CreationReferences = {};
   for (const source of spec.sources) {
-    if (source === "idea" || (source === "own_publication" && !input.use_own_profile)) continue;
+    if (
+      source === "idea" ||
+      source === "verified_facts" ||
+      (source === "own_publication" && !input.use_own_profile)
+    )
+      continue;
     const text = references[source];
     if (text && draftReference(text)) background[source] = text;
   }
@@ -108,7 +120,7 @@ export function creationPrompt(
     value,
   }));
   return [
-    { role: "system", content: instruction(spec, requireText) },
-    { role: "user", content: JSON.stringify({ idea, choices, background }) },
+    { role: "system", content: selection?.system ?? instruction(spec, requireText) },
+    { role: "user", content: selection?.user ?? JSON.stringify({ idea, choices, background }) },
   ];
 }

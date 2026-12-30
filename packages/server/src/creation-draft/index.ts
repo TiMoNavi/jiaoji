@@ -2,8 +2,10 @@ import { CreationDraftInput, type DraftDescription } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/service-kit";
 import { creationPrompt, creationSpec, type CreationReferences } from "./prompt";
 import { verifyCreation } from "./verify";
+import type { VerifiedChoices } from "./selection";
 
 export { creationSpec, type CreationReferences };
+export { confirmedStatement, privateStatement } from "./verify";
 export type CreationUsage = { id: string; model: string; prompt: number; completion: number };
 export type CreationOptions = {
   key: string;
@@ -16,6 +18,8 @@ export type CreationOptions = {
 export type CreationChecks = {
   /** 兼容要求必含某项文案的原有表单。未核实的内容仍不能返回。 */
   requireText?: readonly string[];
+  /** 仅可信宿主可传，不能从 HTTP 请求或普通参考资料中取得。 */
+  verifiedFacts?: VerifiedChoices;
   signal?: AbortSignal;
   beforeAttempt?: () => Promise<() => Promise<void>>;
   afterAttempt?: () => Promise<void>;
@@ -107,7 +111,7 @@ export function createCreationDrafter(options: CreationOptions) {
     checks: CreationChecks = {},
   ) => {
     const input = CreationDraftInput.parse(raw);
-    const spec = creationSpec(input);
+    const spec = creationSpec(input, checks.verifiedFacts);
     const payload = body(options, spec, input, references, checks.requireText);
     checkBudget(spec, options, payload, checks);
     const timeout = AbortSignal.timeout(39000);
@@ -124,7 +128,9 @@ export function createCreationDrafter(options: CreationOptions) {
       }
       await checks.afterAttempt?.();
       if (signal.aborted) throw failed();
-      const result = verifyCreation(spec, input.idea, candidate, checks.requireText);
+      const result = spec.selection
+        ? spec.selection.verify(candidate)
+        : verifyCreation(spec, input.idea, candidate, checks.requireText);
       if (result) return result;
     }
     throw failed();

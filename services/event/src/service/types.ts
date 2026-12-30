@@ -3,6 +3,8 @@ import type { events } from "../db";
 import type {
   ACTIVITY_INTERNAL,
   EventGate,
+  RecapFacts,
+  RecapWindow,
   InternalApi,
   ROSTER_INTERNAL,
   SIGNUP_INTERNAL,
@@ -36,5 +38,8 @@ export type EventRosters = {
 export type EventActivities = Pick<
   InternalApi<typeof ACTIVITY_INTERNAL>,
   "applyPreset" | "presetStatus" | "copyConfiguration"
-> & { removeWidget?: (tx: Transaction, eventId: string, instanceId: string) => Promise<string[]> };
+> & {
+  removeWidget?: (tx: Transaction, eventId: string, instanceId: string) => Promise<string[]>;
+  recapFacts?: (tx: Transaction, event: RecapWindow) => Promise<RecapFacts>;
+};
 export type Counts = { active: number; pending: number; waitlisted?: number };

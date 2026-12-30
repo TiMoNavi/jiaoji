@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { Uuid } from "./common";
+import type { EventTemplateId } from "./phase-guide";
 import { draftData } from "./generated/extensions/catalog";
 
 /** 一次填表只生成一份候选，不能传对话、工具、成员名单或外部给出的画像。 */
 export const creationDraftPath = "/conversations/drafts/compose";
-export const CreationHost = z.enum(["event", "team", "project", "automation"]);
+export const CreationHost = z.enum(["event", "team", "project", "automation", "recap"]);
 export type CreationHost = z.infer<typeof CreationHost>;
 const key = z.string().regex(/^[a-z][a-z0-9_]{0,31}$/);
 export const CreationDraftInput = z
@@ -45,14 +46,28 @@ export const CreationDraft = z
   );
 export type CreationDraft = z.infer<typeof CreationDraft>;
 
-export type DraftSource = "idea" | "own_publication" | "event_brief" | "linked_team";
+/** 空值表示没有签到依据。只有活动模块持有这份统计，浏览器不能提交。 */
+export const RecapFacts = z.strictObject({
+  sessions: z.int().nonnegative(),
+  attendees: z.int().nonnegative().nullable(),
+  projects: z.int().nonnegative(),
+});
+export type RecapFacts = z.infer<typeof RecapFacts>;
+export interface RecapWindow {
+  id: string;
+  starts_at: string | null;
+  ends_at: string;
+  template_id: EventTemplateId | null;
+}
+export type DraftSource =
+  "idea" | "own_publication" | "event_brief" | "linked_team" | "verified_facts";
 export interface DraftFieldSpec {
   key: string;
   label: string;
   control: "line" | "text" | "tags" | "choice";
   length: number;
   required?: boolean;
-  policy: "suggest" | "verbatim" | "manual";
+  policy: "suggest" | "verbatim" | "manual" | "select";
   hint?: string;
 }
 export interface DraftDescription {
@@ -60,7 +75,7 @@ export interface DraftDescription {
   host: CreationHost;
   title: string;
   /** 宿主绑定的原有操作。只准修改待确认的本地表单。 */
-  target: "prepare_event" | "create_team" | "submit_project" | "prepare_summary";
+  target: "prepare_event" | "create_team" | "submit_project" | "prepare_summary" | "prepare_recap";
   sources: readonly DraftSource[];
   fields: readonly DraftFieldSpec[];
   questions: readonly { key: string; label: string; options: readonly string[] }[];
