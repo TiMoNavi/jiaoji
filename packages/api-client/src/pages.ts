@@ -15,7 +15,7 @@ export async function fetchLabState<T>(url: string): Promise<T> {
 }
 
 export async function posterBackground(href: string) {
-  const response = await request(href);
+  const response = await request(href, { signal: AbortSignal.timeout(10000) });
   if (!response.ok) throw new Error("无法读取背景图");
   return response.blob();
 }
