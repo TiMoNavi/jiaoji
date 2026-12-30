@@ -8,6 +8,7 @@ import {
   type EventTemplateId,
 } from "@jiaoji/schema";
 import { checkTimes, toDate } from "../service/validation";
+import { initialAnnouncement } from "../service/announcement";
 
 export function recommendations(template: EventTemplateId) {
   const { roster, needs_visibility, method } = eventTemplate(template).setup;
@@ -41,10 +42,13 @@ export function templateDraft(
     registrationPaused: input.registration_paused,
     joinDeadline: toDate(input.join_deadline),
     announcement: input.announcement,
-    settings: resolveEventSettings({
-      entrances: input.settings?.entrances,
-      plaza: { posting, ...input.settings?.plaza },
-      album: { enabled: album, ...input.settings?.album },
-    }),
+    settings: {
+      ...resolveEventSettings({
+        entrances: input.settings?.entrances,
+        plaza: { posting, ...input.settings?.plaza },
+        album: { enabled: album, ...input.settings?.album },
+      }),
+      ...initialAnnouncement(input),
+    },
   };
 }

@@ -63,7 +63,7 @@ export async function verifiedCreator(
   const [row] = await runtime.db.select().from(events).where(eq(events.id, eventId));
   if (!row || !shouldFill(row, { ...row.info, ...edit }, edit.join_policy, runtime.clock())) return;
   if (row.settings.admissions_closed || (await checkOwner(runtime, row)).admissions_closed)
-    throw new AppError("conflict", "活动已停止报名，不能递补，请保留原人数和报名方式");
+    throw new AppError("conflict", "活动已停止报名，不能递补，请保留原人数和“谁能来”设置");
   return { eventId: row.id, userId: row.createdBy };
 }
 
@@ -76,13 +76,14 @@ export async function updateEnrollment(
   before: EventRow,
   row: EventRow,
   creator: VerifiedCreator,
+  userId: string,
 ) {
   if (row.status !== "published") return;
   // 同次保存也更新公告版本，但改期或改地点的提醒已指向同一主页。
   if (before.changeRevision !== row.changeRevision)
     await notifyMembers(signups, tx, row, "event_change");
   else if (before.announcementRevision !== row.announcementRevision && row.announcement.trim())
-    await notifyMembers(signups, tx, row, "announcement");
+    await notifyMembers(signups, tx, row, "announcement", userId);
   if (!shouldFill(before, row.info, row.joinPolicy, row.updatedAt)) return;
   if (row.settings.admissions_closed) throw new AppError("conflict", "活动已停止报名，不能再递补");
   if (creator?.eventId !== row.id || creator.userId !== row.createdBy)
@@ -98,11 +99,14 @@ export async function notifyMembers(
   tx: Transaction,
   row: EventRow,
   kind: "event_cancelled" | "event_change" | "announcement",
+  sender?: string,
 ) {
   if (!signups.noticeMembers)
     throw new AppError("unavailable", "暂时不能通知报名的人，活动未更改，请稍后重试");
   const cancelled = kind === "event_cancelled";
-  const recipients = [...new Set(await signups.noticeMembers(tx, row.id, cancelled))];
+  const members = new Set(await signups.noticeMembers(tx, row.id, cancelled));
+  if (sender) members.delete(sender.toLowerCase());
+  const recipients = [...members];
   for (let start = 0; start < recipients.length; start += 5000) {
     await tx.insert(outbox).values(
       outboxMessage("notification.requested", row.id, {
