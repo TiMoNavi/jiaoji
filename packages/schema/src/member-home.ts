@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { widgetIds } from "./generated/extensions/catalog";
-import { EventEntrances, PhaseLimits } from "./extension-contracts";
+import { EventAccessFlags, PhaseLimits } from "./extension-contracts";
 import { IsoDateTime, Uuid } from "./common";
 import { EventInfo } from "./event";
 import { ActivityHome, ActivityHomeModule } from "./internal/activity-cards";
@@ -130,7 +130,7 @@ export const MemberHome = z.strictObject({
     }),
   /** 旧场允许但不在首页宫格里的次级组件，不含关闭项或管理设置。 */
   secondary: z.array(z.enum(widgetIds)).max(20).optional(),
-  entrances: EventEntrances.pick({ profile: true, people: true }).optional(),
+  entrances: EventAccessFlags.optional(),
   plaza: z.strictObject({ can_post: z.boolean(), album: z.boolean() }),
   announcement: z.string(),
   notifications: NotificationSummary.nullable(),
