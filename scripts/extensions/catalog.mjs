@@ -118,7 +118,7 @@ export function validateWidgetLinks(blocks) {
   const byKey = new Map(widgets.map((w) => [w.kind, w]));
   for (const flag of ["posting", "photos"]) {
     const providers = widgets.filter((w) => w.integration?.[flag]);
-    if (providers.length > 1) throw new Error("同一项原有功能不能重复指定来源");
+    if (providers.length !== 1) throw new Error("原有发帖和图片功能均须指定唯一来源");
   }
   const ids = new Set();
   for (const item of widgets) {
