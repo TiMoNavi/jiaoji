@@ -80,7 +80,7 @@ export interface EntryResource {
 }
 
 export type ActionNotice = Pick<NotificationTarget, "target_id" | "version"> & {
-  kind: DirectNotificationKind;
+  kind: Exclude<DirectNotificationKind, "activity_update">;
   recipient_id: string;
 };
 
@@ -188,7 +188,10 @@ export interface ActivityModule<Config, State> extends ActivityIntegration {
   /** 接线验证后按新配置同步板块状态，同一次编辑最多发一轮通知 */
   onEdit?: (edit: ActivityEdit<Config, State>) => {
     state: State;
-    notification?: { kind: DirectNotificationKind; recipients: string[] };
+    notification?: {
+      kind: Exclude<DirectNotificationKind, "activity_update">;
+      recipients: string[];
+    };
   };
   /** 已经有数据、换上游会对不上时返回 true */
   linksLocked?: (state: State) => boolean;

@@ -1,4 +1,5 @@
 import { outbox } from "@jiaoji/db";
+import { openingNotice } from "../update-notice";
 import { initialOpening } from "./block-policy";
 import type { Row, Snapshot, Transaction } from "./types";
 import {
@@ -87,16 +88,19 @@ async function syncConfiguration(
   now: Date,
 ) {
   const edit = moduleOf(current.kind).onEdit;
-  if (!edit) return;
-  const { state, notification } = edit({
+  const edited = edit?.({
     state: current.state,
     before: current,
     after: next,
     version: next.version,
     members: members.roles,
   });
-  next.state = state;
+  if (edited) next.state = edited.state;
+  // 实例只提出开放请求。接收人、正文和目标都由平台决定，板块不能自行指定。
+  const notification = openingNotice(current, next, members.roles, now) ?? edited?.notification;
   if (!notification?.recipients.length) return;
+  if (!blockDefinition(moduleOf(current.kind).kind).notifications.includes(notification.kind))
+    throw new AppError("validation_failed", "此板块没有登记这类通知");
   const message = outboxMessage("notification.requested", next.eventId, {
     event_id: next.eventId,
     kind: notification.kind,
