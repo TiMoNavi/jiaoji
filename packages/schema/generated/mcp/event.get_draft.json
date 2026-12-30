@@ -48,6 +48,9 @@
       "info": {
         "type": "object",
         "properties": {
+          "untimed": {
+            "type": "boolean"
+          },
           "title": {
             "type": "string",
             "maxLength": 40
@@ -215,13 +218,7 @@
     "$defs": {
       "EventKind": {
         "type": "string",
-        "enum": [
-          "hackathon",
-          "academic",
-          "casual",
-          "forum",
-          "custom"
-        ]
+        "pattern": "^[a-z][a-z0-9_]{1,31}$"
       }
     }
   }

@@ -7,9 +7,26 @@ export class ApiFailure extends Error {
     readonly code: ApiErrorCode | "network",
     message: string,
     readonly registrationRequired = false,
+    readonly phaseImpact?: { current_phase: string; affected_count: number },
   ) {
     super(message);
   }
+}
+
+function phaseImpact(status: number, problem: { code?: unknown; details?: unknown } | null) {
+  if (status !== 409 || problem?.code !== "conflict") return;
+  const details = problem.details;
+  if (!details || typeof details !== "object") return;
+  if (!("current_phase" in details && "affected_count" in details)) return;
+  const { current_phase, affected_count } = details;
+  if (typeof current_phase !== "string" || !/^[a-z][a-z0-9_-]{0,30}$/.test(current_phase)) return;
+  if (
+    typeof affected_count !== "number" ||
+    !Number.isSafeInteger(affected_count) ||
+    affected_count < 0
+  )
+    return;
+  return { current_phase, affected_count };
 }
 
 function requestBody(body: unknown, inviteCode?: string): RequestInit {
@@ -48,6 +65,7 @@ export async function api<T>(
       data?.error?.code ?? "internal",
       data?.error?.message ?? "服务暂时不可用，请稍后再试",
       data?.error?.details?.registration_required === true,
+      phaseImpact(response.status, data?.error),
     );
   }
   return data as T;

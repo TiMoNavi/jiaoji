@@ -58,3 +58,17 @@ it("同类小组件按实例设置，隐藏与依赖开关不借用其他实例"
   expect(rows.find((row) => row.kind === "album")?.open).toBe(false);
   expect(rows.find((row) => row.kind === "icebreaker")?.open).toBe(true);
 });
+
+it("注明时段属性时，不会因编号恰好和旧安排相同取到另一种布局", () => {
+  const template = startingTemplates.find((t) => t.phases.some((p) => p.period === "after"))!;
+  const id = template.phases.find((p) => p.period === "after")!.id;
+  expect(phaseAttributes(template.id, { id, period: "live" })).toEqual({
+    period: "live",
+    layout: "workshop",
+  });
+  expect(phaseAttributes(template.id, { id, layout: "welcome" })).toEqual({
+    period: "live",
+    layout: "welcome",
+  });
+  expect(phaseAttributes(template.id, { id }).period).toBe("after");
+});
