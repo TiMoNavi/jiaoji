@@ -15,7 +15,12 @@ type Session = ActivityHomeSession | null;
 
 function configured({ event }: HomeData) {
   const options = event.settings.entrances;
-  return !!(options?.order?.length || options?.hidden?.length || options?.widgets?.length);
+  return !!(
+    options?.order?.length ||
+    options?.hidden?.length ||
+    options?.removed?.length ||
+    options?.widgets?.length
+  );
 }
 
 function detail(item: ActivityHomeModule, state: State, data: HomeData) {
@@ -101,7 +106,7 @@ function widgetSlot(widget: WidgetEntry, data: HomeData): HomeSlot[] {
   const block = blockDefinition(kind);
   if (!block.pages.includes("member")) return [];
   const describe = entryFor(kind)?.widget;
-  const state = describe ? describe(data) : {};
+  const state = describe ? describe(data, widget) : {};
   const settings = data.event.settings.entrances;
   if (!open || !state)
     return !configured(data) && initial === "always" ? [placeholder(block, false)] : [];
@@ -114,6 +119,7 @@ function widgetSlot(widget: WidgetEntry, data: HomeData): HomeSlot[] {
         label: title,
         icon: block.icon,
         instance_id: id?.toLowerCase(),
+        ...(state.canPost !== undefined && id ? { can_post: state.canPost } : {}),
         activity: null,
         detail: state.detail ?? block.home.detail,
         status: "available",

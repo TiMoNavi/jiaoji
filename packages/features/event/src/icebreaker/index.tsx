@@ -76,7 +76,13 @@ function Round() {
   );
 }
 
-export function IcebreakerPanel({ onClose }: { onClose: () => void }) {
+export function IcebreakerPanel({
+  onClose,
+  title: heading,
+}: {
+  onClose: () => void;
+  title?: string;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
   useEffect(() => {
@@ -99,7 +105,7 @@ export function IcebreakerPanel({ onClose }: { onClose: () => void }) {
       }}
     >
       <div className="ev-ice-head">
-        <h2 id={title}>破冰问答</h2>
+        <h2 id={title}>{heading ?? "破冰问答"}</h2>
         <button type="button" onClick={close}>
           返回活动
         </button>

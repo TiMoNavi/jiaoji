@@ -129,3 +129,36 @@ it("提交断流时重新核对结果，只读一次，不重发写入", async (
   expect(await resolveReport(row, "keep", randomUUID())).toEqual(saved);
   expect(call.mock.calls.map(([, method]) => method)).toEqual(["POST", "GET"]);
 });
+
+it("另开的入口核对详情、原文和决定都传原编号，缺号或错号的回执均不采纳", async () => {
+  const row = { ...entry("post"), instance_id: randomUUID() };
+  const source = "?instance_id=" + row.instance_id;
+  call
+    .mockResolvedValueOnce(row)
+    .mockResolvedValueOnce(original("post"))
+    .mockResolvedValueOnce(result(row, "kept"));
+  await inspect(row);
+  await resolveReport(row, "keep", randomUUID());
+  expect(call.mock.calls.map(([url]) => url)).toEqual([
+    "/events/" + event + "/content-reports/" + row.id + source,
+    "/events/" + event + "/posts/" + target + source,
+    "/events/" + event + "/content-reports/" + row.id + "/decision" + source,
+  ]);
+  for (const instance_id of [undefined, randomUUID()]) {
+    call.mockResolvedValueOnce({ ...row, instance_id });
+    await expect(inspect(row)).rejects.toThrow("状态有变");
+  }
+});
+
+it("隐藏的队伍与不匹配的板块不会交出原文", async () => {
+  const row = entry("team");
+  for (const item of [
+    { kind: "team", data: { teams: [{ id: target, hidden: true }] } },
+    { kind: "board", data: { entries: [] } },
+  ]) {
+    call
+      .mockResolvedValueOnce(row)
+      .mockResolvedValueOnce({ role: "organizer", items: [{ ...item, id: board }] });
+    expect(await inspect(row)).toBeNull();
+  }
+});

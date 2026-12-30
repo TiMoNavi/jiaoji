@@ -144,6 +144,12 @@ function optionalRegistry(base, pkg, folder, file, blocks, name) {
 }
 
 function adapters(base, target, blocks, native) {
+  emit(
+    target,
+    schema,
+    "reviews",
+    optionalRegistry(base, schema, "modules", "review.ts", native, "reviewers"),
+  );
   const firstParty = blocks.filter((b) => b.engine === "native" || b.engine === "widget");
   for (const [pkg, path, file] of [
     ["apps/api", "home/modules", "index.ts"],

@@ -1,9 +1,14 @@
 import { lazy } from "react";
+import { slotFor } from "../../entries";
 import type { MemberEntry, WidgetProps } from "../../entries";
 const Plaza = lazy(async () => ({ default: (await import("../../../plaza")).Plaza }));
-function Page({ eventId, organizer, home, settings }: WidgetProps) {
-  const canPost = home ? home.plaza.can_post : organizer || settings.plaza.posting === "members";
-  return <Plaza eventId={eventId} organizer={organizer} canPost={canPost} />;
+function Page({ eventId, instanceId, organizer, home, settings }: WidgetProps) {
+  const canPost = home
+    ? (slotFor(home, "plaza", instanceId)?.can_post ?? (!instanceId && home.plaza.can_post))
+    : organizer || settings.plaza.posting === "members";
+  return (
+    <Plaza eventId={eventId} instanceId={instanceId} organizer={organizer} canPost={canPost} />
+  );
 }
 export default {
   Page,

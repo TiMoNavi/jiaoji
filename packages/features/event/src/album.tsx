@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { errorText } from "@jiaoji/api-client";
 import { Lightbox } from "./lightbox";
 import { PhotoPost } from "./photo-post";
-import { imageUrl, plazaRequest } from "./plaza-api";
+import { imageUrl, instancePath, plazaRequest } from "./plaza-api";
 import { usePlazaRefresh } from "./plaza-refresh";
 import "./plaza-surface.css";
 
@@ -23,7 +23,8 @@ function groupPhotos(photos: Photos) {
   return groups;
 }
 
-function useAlbum(eventId: string) {
+type AlbumProps = { eventId: string; instanceId?: string };
+function useAlbum(eventId: string, instanceId?: string) {
   const [photos, setPhotos] = useState<Photos | null>(null);
   const [error, setError] = useState("");
   const [index, setIndex] = useState<number | null>(null);
@@ -37,7 +38,7 @@ function useAlbum(eventId: string) {
   usePlazaRefresh(eventId, refresh);
   useEffect(() => {
     const controller = new AbortController();
-    const path = `/events/${eventId}/photos`;
+    const path = instancePath(`/events/${eventId}/photos`, instanceId);
     plazaRequest<EventPhotos>(path, "GET", undefined, controller.signal).then(
       (result) => {
         if (!controller.signal.aborted) setPhotos(result.items);
@@ -47,7 +48,7 @@ function useAlbum(eventId: string) {
       },
     );
     return () => controller.abort();
-  }, [eventId, version]);
+  }, [eventId, instanceId, version]);
   return { photos, error, index, setIndex, refresh };
 }
 
@@ -117,12 +118,13 @@ function AlbumStatus({ error, refresh }: Pick<ReturnType<typeof useAlbum>, "erro
   );
 }
 
-function AlbumContent({ eventId }: { eventId: string }) {
-  const { photos, error, index, setIndex, refresh } = useAlbum(eventId);
+function AlbumContent(props: AlbumProps) {
+  const { eventId, instanceId } = props;
+  const { photos, error, index, setIndex, refresh } = useAlbum(eventId, instanceId);
   const [notice, setNotice] = useState("");
   if (!photos || error) return <AlbumStatus error={error} refresh={refresh} />;
   if (!photos.length) return <EmptyAlbum notice={notice} />;
-  const urls = photos.map((photo) => imageUrl(eventId, photo.id));
+  const urls = photos.map((photo) => imageUrl(eventId, photo.id, instanceId, true));
   const current = index === null ? undefined : photos[index];
   function removed() {
     setNotice("这张照片的原帖已不可见，相册已刷新。");
@@ -146,14 +148,14 @@ function AlbumContent({ eventId }: { eventId: string }) {
         onIndex={setIndex}
         onClose={() => setIndex(null)}
       >
-        {current && (
-          <PhotoPost key={current.id} eventId={eventId} photo={current} onRemove={removed} />
-        )}
+        {current && <PhotoPost {...props} key={current.id} photo={current} onRemove={removed} />}
       </Lightbox>
     </div>
   );
 }
 
-export function Album({ eventId }: { eventId: string }) {
-  return <AlbumContent key={eventId} eventId={eventId} />;
+export function Album({ eventId, instanceId }: AlbumProps) {
+  return (
+    <AlbumContent key={[eventId, instanceId].join("/")} eventId={eventId} instanceId={instanceId} />
+  );
 }

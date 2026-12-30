@@ -84,7 +84,13 @@ export interface BlockDescription {
   collection?: CollectionDescription;
   /** 仅允许内置板块提前说明规则，实际结果仍按权限裁剪。 */
   assistantBeforeOpening?: boolean;
-  integration?: { initial?: "always" | "linked" | "guide"; dependsOn?: WidgetKind };
+  integration?: {
+    initial?: "always" | "linked" | "guide";
+    dependsOn?: WidgetKind;
+    legacyId?: string;
+    posting?: boolean;
+    photos?: boolean;
+  };
   automation?: AutomationDescription;
   external?: WindowDescription;
 }

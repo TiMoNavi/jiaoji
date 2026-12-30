@@ -1,10 +1,16 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "@jiaoji/db";
+import { originalWidgetId, type WidgetEntry } from "@jiaoji/schema";
 import { createTestDb } from "@jiaoji/db/testing";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { activityFeedback, feedbackTotals } from "../src/db";
-import { eraseFeedback, expireFeedback, removeEventFeedback } from "../src/feedback";
+import {
+  eraseFeedback,
+  expireFeedback,
+  removeEventFeedback,
+  removeInstanceFeedback,
+} from "../src/feedback";
 import { blank, end, evaluation, liked, limit } from "./fixtures/evaluation";
 
 let memory: Awaited<ReturnType<typeof createTestDb>>;
@@ -177,6 +183,7 @@ it("注销只删本人的临时记录，保留无身份、无时间、无交叉�
   expect(await totals(room.id)).toEqual([
     {
       eventId: room.id,
+      instanceId: originalWidgetId("feedback"),
       again: 5,
       okay: 0,
       improve: 0,
@@ -308,4 +315,70 @@ it("超过一批活动时仍能清完，缺失、重复冲突与截止未到的�
   room.gates.push(missing!);
   room.now.setTime(limit + 1);
   expect(await expireFeedback(room.runtime)).toBe(3);
+});
+
+function separateForms() {
+  const room = evaluation(db);
+  const original: WidgetEntry = {
+    kind: "feedback",
+    id: originalWidgetId("feedback"),
+    title: "活动评价",
+    open: true,
+    initial: "guide",
+  };
+  const other = { ...original, id: randomUUID(), title: "第二份评价" };
+  const entries = [original, other];
+  room.runtime.events.widgetEntries = async () => entries;
+  room.runtime.events.lockedGate = async () => room.gate;
+  return { ...room, original, other, entries, query: "?instance_id=" + other.id };
+}
+
+it("两份评价分别计数，无编号只认原表，删除后不借另一份", async () => {
+  const room = separateForms();
+  const { query, guests, request, original, other } = room;
+  const user = guests[0]!;
+  for (const guest of guests) await room.mine(guest, liked);
+  expect(await (await request(user, undefined, query)).json()).toEqual({ state: "open", ...blank });
+  expect((await request(user, { ...liked, opinion: "okay" }, query)).status).toBe(200);
+  expect((await room.mine(user)).opinion).toBe("again");
+  expect(await room.sections()).toEqual([...published(5, 5), { ...masked[0], title: other.title }]);
+  for (const suffix of [query + "&instance_id=" + original.id, "?instance_id=", query + "&mine=1"])
+    expect((await request(user, undefined, suffix)).status).toBe(400);
+  expect((await request(user, liked, "?instance_id=" + randomUUID())).status).toBe(404);
+  other.open = false;
+  expect((await request(user, liked, query)).status).toBe(404);
+  expect((await request(user, undefined, query)).status).toBe(404);
+  expect(await room.sections()).toEqual(published(5, 5));
+  other.open = true;
+  room.entries.shift();
+  await db.transaction((tx) => removeInstanceFeedback(tx, room.id, original.id!));
+  expect((await request(user)).status).toBe(404);
+  expect(await totals(room.id)).toMatchObject([{ instanceId: other.id, okay: 1 }]);
+  expect(await forms(room.id)).toMatchObject([{ instanceId: other.id, userId: user, version: 1 }]);
+});
+
+it("评价等锁时关闭或换成另一次入场，不得落库", async () => {
+  const room = separateForms();
+  const user = room.guests[0]!;
+  room.runtime.events.lockedGate = async () => {
+    room.other.open = false;
+    return room.gate;
+  };
+  expect((await room.request(user, liked, room.query)).status).toBe(404);
+  room.other.open = true;
+  room.runtime.events.lockedGate = async () => {
+    room.people.set(user, randomUUID());
+    return room.gate;
+  };
+  expect((await room.request(user, liked, room.query)).status).toBe(409);
+  expect(await forms(room.id)).toEqual([]);
+  expect(await totals(room.id)).toEqual([]);
+});
+
+it("汇总期间被关闭的入口不能继续交付已有汇总", async () => {
+  const room = separateForms();
+  let checked = 0;
+  room.runtime.events.widgetEntries = async () =>
+    ++checked === 1 ? room.entries : [room.original];
+  await expect(room.sections()).rejects.toMatchObject({ code: "conflict" });
 });

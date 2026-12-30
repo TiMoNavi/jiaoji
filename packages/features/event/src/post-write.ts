@@ -1,8 +1,13 @@
 import { ApiFailure } from "@jiaoji/api-client";
 import { EventPost, PostLike, PostPage, type CreatePost, type EventPhotos } from "@jiaoji/schema";
-import { plazaRequest, postsPath, uncertain } from "./plaza-api";
+import { instancePath, postAction, plazaRequest, postsPath, uncertain } from "./plaza-api";
 
-export type Submission = { eventId: string; original?: string; payload: CreatePost };
+export type Submission = {
+  eventId: string;
+  instanceId?: string;
+  original?: string;
+  payload: CreatePost;
+};
 
 export async function photoPost(
   path: string,
@@ -19,7 +24,7 @@ export async function photoPost(
 
 export function togglePostLike(path: string) {
   const like = async () => {
-    const result = PostLike.safeParse(await plazaRequest(path + "/like", "POST"));
+    const result = PostLike.safeParse(await plazaRequest(postAction(path, "like"), "POST"));
     if (!result.success) throw new ApiFailure("internal", "暂时无法核对点赞结果。");
     return result.data;
   };
@@ -34,15 +39,17 @@ function matches(row: EventPost, payload: CreatePost) {
   );
 }
 
-export async function checkPost({ eventId, original, payload }: Submission) {
+export async function checkPost({ eventId, instanceId, original, payload }: Submission) {
   if (original) {
-    const path = postsPath(eventId, "all") + "/" + original;
+    const path = instancePath(postsPath(eventId, "all") + "/" + original, instanceId);
     const result = EventPost.safeParse(await plazaRequest(path));
     if (!result.success || result.data.id !== original)
       throw new ApiFailure("internal", "暂时无法核对这条帖子。");
     return matches(result.data, payload) ? result.data : null;
   }
-  const mine = PostPage.safeParse(await plazaRequest(postsPath(eventId, "mine")));
+  const mine = PostPage.safeParse(
+    await plazaRequest(instancePath(postsPath(eventId, "mine"), instanceId)),
+  );
   if (!mine.success) throw new ApiFailure("internal", "暂时无法核对我的帖子。");
   const saved = mine.data.items.find((row) => matches(row, payload));
   // 图片只会绑定一个帖子。纯文字可能与之前发过的一样，不能只凭正文认定本次成功。
@@ -51,11 +58,11 @@ export async function checkPost({ eventId, original, payload }: Submission) {
   return saved ?? null;
 }
 
-export async function savePost({ eventId, original, payload }: Submission) {
+export async function savePost({ eventId, instanceId, original, payload }: Submission) {
   const { body, image_ids } = payload;
-  const base = postsPath(eventId, "all");
+  const base = instancePath(postsPath(eventId, "all"), instanceId);
   const response = original
-    ? await plazaRequest(base + "/" + original, "PATCH", { body, image_ids })
+    ? await plazaRequest(postAction(base, original), "PATCH", { body, image_ids })
     : await plazaRequest(base, "POST", payload);
   const saved = EventPost.safeParse(response);
   if (!saved.success || (original && saved.data.id !== original))
@@ -73,7 +80,7 @@ export async function changePost<T>(
   } catch (failure) {
     if (!uncertain(failure)) throw failure;
     const latest = await plazaRequest<EventPost>(path);
-    if (!latest || path.split("/").at(-1) !== latest.id) throw failure;
+    if (!latest || path.split("?")[0]!.split("/").at(-1) !== latest.id) throw failure;
     return reconcile(latest);
   }
 }

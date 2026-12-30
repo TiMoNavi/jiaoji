@@ -3,11 +3,13 @@ import { createSignupApi } from "@jiaoji/signup/public";
 import { createRosterModule } from "@jiaoji/roster";
 import { createRosterApi, createRosterService, eligibleUsers } from "@jiaoji/roster/public";
 import { createActivityModule } from "@jiaoji/activity";
-import { createActivityApi } from "@jiaoji/activity/public";
+import { createActivityApi, removeInstanceFeedback } from "@jiaoji/activity/public";
+import { removeInstancePosts } from "../plaza/create";
 import { createShareModule } from "@jiaoji/share";
 import { createNotifyModule } from "@jiaoji/notify";
 import { targetResolver } from "@jiaoji/notify/compose";
 import { memoryRateLimiter } from "@jiaoji/service-kit";
+import type { Transaction } from "../service/types";
 import { UpdateFeed } from "../updates/feed";
 import { createEventModule } from "../index";
 import { createEventApi, createEventChatApi, eventAccess, eventHosts } from "../public";
@@ -35,6 +37,7 @@ function participants(options: EventServiceOptions, clients: Clients) {
     events: {
       gates: access.gates,
       lockedGate: access.lockedGate,
+      widgetEntries: access.widgetEntries,
       hosts: eventHosts(db, cards, signups),
     },
     files,
@@ -44,6 +47,11 @@ function participants(options: EventServiceOptions, clients: Clients) {
   });
   const activities = createActivityApi(db, signups, activity.report, access, clock);
   return { signup, signups, roster, rosters, activity, activities };
+}
+
+async function removeWidget(tx: Transaction, eventId: string, instanceId: string) {
+  await removeInstanceFeedback(tx, eventId, instanceId);
+  return removeInstancePosts(tx, eventId, instanceId);
 }
 
 export function modules(options: EventServiceOptions, clients: Clients) {
@@ -57,7 +65,7 @@ export function modules(options: EventServiceOptions, clients: Clients) {
     cards,
     signups,
     rosters,
-    activities,
+    activities: { ...activities, removeWidget },
   });
   const events = createEventApi(event.service, event.plaza);
   const share = createShareModule(session, origin, { events, signups, objects });

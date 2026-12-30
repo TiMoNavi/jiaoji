@@ -45,3 +45,23 @@ it("投递重查开关与有效成员，不允许指定正文、地址或动态�
   sources.notificationTarget = async () => ({ available: false });
   await expect(service.open(first, event, entry.id)).resolves.toMatchObject({ status: "expired" });
 });
+
+for (const kind of ["report_result", "announcement"] as const) {
+  it(kind + " 的原入口只能在打开时由当前权限查询返回，旧投递不可伪造", async () => {
+    const { first, event, service, sources, publish, request } = fixture(db);
+    const instance_id = randomUUID();
+    const item = { ...request, kind, recipient_ids: [first] };
+    expect(NotificationRequest.safeParse({ ...item, instance_id }).success).toBe(false);
+    await publish(item);
+    const id = (await service.page(first, event)).items[0]!.id;
+    sources.notificationTarget = async () => ({ available: true, instance_id });
+    expect(await service.open(first, event, id)).toMatchObject({
+      status: "available",
+      target: { instance_id },
+    });
+    sources.notificationTarget = async () => ({ available: false, instance_id });
+    const closed = await service.open(first, event, id);
+    expect(closed.status).toBe("expired");
+    expect(closed).not.toHaveProperty("target");
+  });
+}

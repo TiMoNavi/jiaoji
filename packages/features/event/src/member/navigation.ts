@@ -98,6 +98,8 @@ export function panelPath(
     const key =
       notice.kind === "activity_update" ? "activity" : (noticeFor(notice.kind)?.param ?? "target");
     params.set(key, notice.target_id);
+    if (notice.instance_id && panel && findBlock(panel)?.engine === "widget")
+      params.set("activity", notice.instance_id);
   } else if (panel && instanceId && findBlock(panel)) params.set("activity", instanceId);
   url.hash = panel ?? "";
   return url.pathname + url.search + url.hash;

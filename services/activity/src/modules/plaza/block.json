@@ -32,6 +32,8 @@
   },
   "ai": [],
   "integration": {
-    "initial": "always"
+    "initial": "always",
+    "legacyId": "2a29023a-c231-42d8-945e-c3d092d08a5d",
+    "posting": true
   }
 }

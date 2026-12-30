@@ -14,6 +14,7 @@ const target = PhaseGuide.shape.button.shape.target;
 const slot = z.strictObject({
   kind: EntranceKind,
   instance_id: Uuid.optional(),
+  can_post: z.boolean().optional(),
   icon: z.string().max(1000).optional(),
   label,
   status: z.enum([

@@ -37,11 +37,18 @@ export const applicationOrder = [asc(eventMembers.createdAt), asc(eventMembers.u
 
 export const notFound = () => new AppError("not_found", "活动不存在");
 
-export async function memberRow(tx: Db | Transaction, eventId: string, userId: string) {
-  const [row] = await tx
+export async function memberRow(
+  tx: Db | Transaction,
+  eventId: string,
+  userId: string,
+  lock = false,
+) {
+  const selection = tx
     .select()
     .from(eventMembers)
     .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.userId, userId)));
+  // 注销按整个人清理，不逐场取咨询锁。事务内用本行的共享锁让它与最后一次判权互斥。
+  const [row] = await (lock ? selection.for("share") : selection);
   return row;
 }
 

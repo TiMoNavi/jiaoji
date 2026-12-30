@@ -132,7 +132,7 @@ function ReportButton({ target }: { target: ReportTarget }) {
 }
 
 export function ReportContent(target: ReportTarget) {
-  const board = target.kind === "post" ? "" : target.activityId;
+  const board = target.kind === "post" ? target.instanceId : target.activityId;
   return (
     <ReportButton
       key={[target.eventId, target.kind, board, target.targetId].join("/")}

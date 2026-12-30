@@ -11,7 +11,11 @@ type Row = typeof forms.$inferSelect;
 const blank = { version: 0, opinion: null, topic: null };
 
 function mine(scope: Scope) {
-  return and(eq(forms.eventId, scope.eventId), eq(forms.userId, scope.userId));
+  return and(
+    eq(forms.eventId, scope.eventId),
+    eq(forms.userId, scope.userId),
+    eq(forms.instanceId, scope.instanceId),
+  );
 }
 
 function visible(row: Row | undefined, scope: Scope): FeedbackInput {
@@ -23,12 +27,16 @@ export async function readFeedback(
   runtime: FeedbackRuntime,
   eventId: string,
   userId: string,
+  instanceId?: string,
 ): Promise<ActivityFeedback> {
-  const scope = await participant(runtime, eventId, userId);
+  const scope = await participant(runtime, eventId, userId, instanceId);
   const state = stateAt(scope.endsAt, runtime.clock());
   if (state !== "open") return { state, ...blank };
   const [row] = await runtime.db.select().from(forms).where(mine(scope));
-  const latest = stateAt(scope.endsAt, runtime.clock());
+  const confirmed = await participant(runtime, eventId, userId, instanceId);
+  if (confirmed.admissionId !== scope.admissionId)
+    throw new AppError("conflict", "入场记录已变化，请刷新后重试");
+  const latest = stateAt(confirmed.endsAt, runtime.clock());
   return { state: latest, ...(latest === "open" ? visible(row, scope) : blank) };
 }
 
@@ -46,10 +54,16 @@ export async function saveFeedback(
   eventId: string,
   userId: string,
   input: FeedbackInput,
+  instanceId?: string,
 ): Promise<ActivityFeedback> {
-  const scope = await participant(runtime, eventId, userId);
-  requireOpen(scope.endsAt, runtime.clock());
+  const before = await participant(runtime, eventId, userId, instanceId);
+  requireOpen(before.endsAt, runtime.clock());
   return runtime.db.transaction(async (tx) => {
+    const scope = runtime.events.lockedGate
+      ? await participant(runtime, eventId, userId, instanceId, tx)
+      : before;
+    if (scope.admissionId !== before.admissionId)
+      throw new AppError("conflict", "入场记录已变化，请刷新后重试");
     await lockEvent(tx, eventId);
     const [previous] = await tx.select().from(forms).where(mine(scope)).for("update");
     requireOpen(scope.endsAt, runtime.clock());
@@ -60,12 +74,12 @@ export async function saveFeedback(
     const fields = { ...next, admissionId: scope.admissionId };
     await tx
       .insert(forms)
-      .values({ eventId, userId, ...fields })
+      .values({ eventId, userId, instanceId: scope.instanceId, ...fields })
       .onConflictDoUpdate({
-        target: [forms.eventId, forms.userId],
+        target: [forms.eventId, forms.userId, forms.instanceId],
         set: fields,
       });
-    await replaceCounts(tx, eventId, previous, next);
+    await replaceCounts(tx, eventId, scope.instanceId, previous, next);
     return { state: "open", ...next };
   });
 }

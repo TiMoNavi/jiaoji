@@ -1,5 +1,6 @@
 /** event 服务自己的表：活动和广场。改完跑 `pnpm db:generate event` 生成本服务的迁移。 */
 import { sql } from "drizzle-orm";
+import { defaultEventKind, originalWidgetId } from "@jiaoji/schema";
 import {
   check,
   index,
@@ -35,7 +36,9 @@ export const events = eventSchema.table(
     setupRequest: uuid("setup_request"),
     setupSourceId: uuid("setup_source_id"),
     setupPending: boolean("setup_pending").notNull().default(false),
-    kind: text("kind").notNull().default("custom"),
+    kind: text("kind").notNull().default(defaultEventKind),
+    /** 服务端记录本场已删除的入口，防止过期表单重新接上旧内容。 */
+    retiredWidgetIds: uuid("retired_widget_ids").array().notNull().default([]),
     /** 时间表沿用档案中的 phases，这里只记调度状态，旧活动默认为未启用。 */
     phaseRevision: integer("phase_revision").notNull().default(0),
     activePhase: text("active_phase"),
@@ -115,6 +118,7 @@ export const eventProfiles = eventSchema.table(
 export const eventPosts = eventSchema.table(
   "event_posts",
   {
+    instanceId: uuid("instance_id").notNull().default(originalWidgetId("plaza")),
     id: uuid("id").primaryKey().defaultRandom(),
     eventId: uuid("event_id")
       .notNull()
@@ -132,7 +136,7 @@ export const eventPosts = eventSchema.table(
     editedAt: timestamp("edited_at", { withTimezone: true }),
   },
   (t) => [
-    index("event_posts_event_idx").on(t.eventId, t.pinned, t.createdAt),
+    index("event_posts_event_idx").on(t.eventId, t.instanceId, t.pinned, t.createdAt),
     check("event_posts_version_check", sql`${t.version} > 0`),
     check("event_posts_kind_check", sql`${t.kind} IN ('post','announcement')`),
   ],
@@ -142,6 +146,7 @@ export const eventPosts = eventSchema.table(
 export const eventPostReports = eventSchema.table(
   "event_post_reports",
   {
+    instanceId: uuid("instance_id").notNull().default(originalWidgetId("plaza")),
     id: uuid("id").primaryKey().defaultRandom(),
     eventId: uuid("event_id")
       .notNull()
@@ -162,7 +167,7 @@ export const eventPostReports = eventSchema.table(
     uniqueIndex("event_reports_pending")
       .on(t.eventId, t.targetId, t.reporterId)
       .where(sql`${t.status} = 'pending'`),
-    index("event_reports_queue").on(t.eventId, t.createdAt, t.id),
+    index("event_reports_queue").on(t.eventId, t.instanceId, t.createdAt, t.id),
     check("event_reports_reason", sql`${t.reason} in ('advertising','harassment','personal_data')`),
     check(
       "event_reports_resolution",
@@ -180,6 +185,7 @@ export const eventPostReports = eventSchema.table(
 export const eventPostImages = eventSchema.table(
   "event_post_images",
   {
+    instanceId: uuid("instance_id").notNull().default(originalWidgetId("plaza")),
     id: uuid("id").primaryKey().defaultRandom(),
     eventId: uuid("event_id")
       .notNull()
@@ -197,7 +203,7 @@ export const eventPostImages = eventSchema.table(
   },
   (t) => [
     index("event_post_images_post_idx").on(t.postId),
-    index("event_post_images_event_idx").on(t.eventId, t.createdAt),
+    index("event_post_images_event_idx").on(t.eventId, t.instanceId, t.createdAt),
   ],
 );
 

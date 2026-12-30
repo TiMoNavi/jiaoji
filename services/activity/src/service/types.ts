@@ -4,6 +4,7 @@ import type { ModuleContext } from "../framework";
 import type {
   EVENT_INTERNAL,
   EventGate,
+  WidgetEntry,
   EventRole,
   FILE_INTERNAL,
   InternalApi,
@@ -42,6 +43,8 @@ export type ActivityEvents = Pick<InternalApi<typeof EVENT_INTERNAL>, "gates"> &
   lockedGate?: (tx: Transaction, eventId: string) => Promise<EventGate>;
   /** 仅在已核对的建队起草中引用当前活动的公开介绍。 */
   draftBrief?: (eventId: string) => Promise<string | undefined>;
+  /** 用本场的实际配置核对评价来源，无需把管理设置传给别的宿主。 */
+  widgetEntries?: (eventId: string, tx?: Transaction) => Promise<WidgetEntry[]>;
 };
 
 /** 身份和名单归报名服务 */

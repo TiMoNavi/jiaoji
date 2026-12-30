@@ -55,9 +55,11 @@ export function uploadImage(
   eventId: string,
   image: { blob: Blob; width: number; height: number },
   signal?: AbortSignal,
+  instanceId?: string,
 ): Promise<UploadedImage> {
   const url = `/api/events/${encodeURIComponent(eventId)}/images?w=${image.width}&h=${image.height}`;
-  return sendJpeg<UploadedImage>(url, "POST", image.blob, signal);
+  const scope = instanceId === undefined ? "" : "&instance_id=" + encodeURIComponent(instanceId);
+  return sendJpeg<UploadedImage>(url + scope, "POST", image.blob, signal);
 }
 
 type Ticket = { url: string; fields: Record<string, string> };

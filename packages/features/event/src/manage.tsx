@@ -49,7 +49,7 @@ type ManagerProps = {
     enrollment?: number;
     onSummary?: (rows: PanelSummary[]) => void;
   }>;
-  ReportsManager?: ComponentType<{ eventId: string }>;
+  ReportsManager?: ComponentType<{ eventId: string; settings?: OwnedEvent["settings"] }>;
 };
 
 type DashboardProps = ManagerProps & EventEditorProps & { load: () => void };
@@ -220,7 +220,7 @@ function Operations({ event, load, ReportsManager, roster, live }: Workspace) {
       <RegistrationFormManager event={event} />
       {published && ReportsManager && (
         <div id="event-moderation">
-          <ReportsManager eventId={event.id} />
+          <ReportsManager eventId={event.id} settings={event.settings} />
         </div>
       )}
       {published && <ReportPanel eventId={event.id} revision={activity + enrollment + settings} />}

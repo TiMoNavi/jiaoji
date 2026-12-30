@@ -21,4 +21,7 @@ export function createPlazaRuntime(
   return { db, clock, objects, cardsOf, signups, unknownAuthor };
 }
 
-export type PlazaRuntime = ReturnType<typeof createPlazaRuntime>;
+export type PlazaRuntime = ReturnType<typeof createPlazaRuntime> & {
+  instanceId?: string;
+  viaAlbum?: boolean;
+};
