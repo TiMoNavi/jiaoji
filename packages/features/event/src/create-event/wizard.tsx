@@ -1,0 +1,160 @@
+import { joinOptions } from "@jiaoji/schema";
+import { EditSheet, Preview } from "./preview";
+import { Idea, TemplatePicker } from "./template-picker";
+import { Details } from "./fields";
+import { Success } from "./success";
+import { publishLabel, templateGroup, type Form } from "./model";
+import { useWorkflow, type Workflow } from "./workflow";
+
+function heading(form: Form) {
+  if (form.step === 1) return "办一场活动";
+  if (form.step === 3) return "参加者会看到这样";
+  return templateGroup(form)!.card.label + " · " + joinOptions[form.join!].label;
+}
+
+function Header({ form, edit, busy }: Workflow) {
+  const { step } = form;
+  return (
+    <>
+      <header className="ce-head">
+        {step === 1 ? (
+          <a href="/events">取消</a>
+        ) : (
+          <button type="button" disabled={busy} onClick={() => edit({ step: step === 2 ? 1 : 2 })}>
+            上一步
+          </button>
+        )}
+        <h1>{heading(form)}</h1>
+        {step === 1 ? <a href="/organizer/new/chat">历史对话</a> : <span />}
+      </header>
+      <div
+        className="ce-progress"
+        role="progressbar"
+        aria-label="办活动的步骤"
+        aria-valuemin={1}
+        aria-valuenow={step}
+        aria-valuemax={3}
+      >
+        {[1, 2, 3].map((index) => (
+          <i key={index} data-active={index <= step} />
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Message({ issue, conflict, separate }: Workflow) {
+  if (!issue) return null;
+  return (
+    <div className="ce-problem" role="alert">
+      {issue.message}
+      {conflict && (
+        <div className="ce-retry">
+          <a className="ce-link" href={"/organizer/" + conflict}>
+            打开原活动
+          </a>
+          <button type="button" className="ce-link" onClick={separate}>
+            另办一场
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function controls(form: Form, busy: boolean) {
+  if (form.step === 1) return form.template ? "下一步" : "先选一种活动";
+  if (form.step === 2) return "看看效果";
+  if (busy) return "正在发布…";
+  return publishLabel(form);
+}
+
+function Footer(state: Workflow) {
+  const { form, busy, next, warning } = state;
+  return (
+    <footer className="ce-foot">
+      {warning && (
+        <p role="status" className="ce-muted">
+          {warning}
+        </p>
+      )}
+      <Message {...state} />
+      <button
+        className="host-primary"
+        type="button"
+        disabled={busy || !form.template || !form.join}
+        onClick={(event) => {
+          if (event.detail <= 1) next();
+        }}
+      >
+        {controls(form, busy)}
+      </button>
+    </footer>
+  );
+}
+
+function Screen(state: Workflow) {
+  const { form, restored, restart } = state;
+  return (
+    <div key={form.step} className="ce-body">
+      <fieldset disabled={state.busy}>
+        {restored && (
+          <div className="ce-resume" role="status">
+            已恢复上次的草稿
+            <button className="ce-link" type="button" onClick={restart}>
+              重新开始
+            </button>
+          </div>
+        )}
+        {form.step === 1 && (
+          <>
+            <Idea {...state} />
+            {form.assisted && (
+              <p className="ce-tip">能确认的内容已经填好，请再选活动类型和谁能来。</p>
+            )}
+            <TemplatePicker {...state} />
+          </>
+        )}
+        {form.step === 2 && <Details {...state} />}
+        {form.step === 3 && <Preview {...state} />}
+        <div className="ce-save">
+          <span>{state.warning ? "请先核对草稿" : "草稿自动保存在这台设备"}</span>
+          {!restored && (
+            <button type="button" className="ce-link" onClick={restart}>
+              重新开始
+            </button>
+          )}
+        </div>
+      </fieldset>
+    </div>
+  );
+}
+
+export function CreateWizard({ owner }: { owner: string }) {
+  const state = useWorkflow(owner);
+  if (state.stale)
+    return (
+      <section role="alert" className="ap-card">
+        {state.stale}{" "}
+        <a className="ap-link" href="/organizer/new">
+          刷新并核对账号
+        </a>
+      </section>
+    );
+  if (state.saved) return <Success event={state.saved} />;
+  return (
+    <div className="host-surface ce-flow">
+      <Header {...state} />
+      <Screen {...state} />
+      <Footer {...state} />
+      {state.field && (
+        <EditSheet
+          field={state.field}
+          form={state.form}
+          edit={state.edit}
+          close={() => state.open(undefined)}
+        />
+      )}
+    </div>
+  );
+}

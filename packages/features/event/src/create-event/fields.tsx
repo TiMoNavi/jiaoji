@@ -1,0 +1,283 @@
+import { useState } from "react";
+import { creationCard } from "@jiaoji/schema";
+import {
+  entryLabels,
+  pickTemplate,
+  questionChoices,
+  selected,
+  templateGroup,
+  type Fields,
+  type Form,
+} from "./model";
+import { parseInvitees } from "./roster";
+import { TimeFields } from "./time";
+
+export function Title({ form, edit }: Fields) {
+  const template = selected(form)!;
+  return (
+    <label className="ce-field">
+      <b>活动叫什么</b>
+      <input
+        className="ce-input"
+        value={form.title}
+        maxLength={40}
+        placeholder={"例如：" + creationCard(template).example}
+        onChange={(e) => edit({ title: e.target.value })}
+      />
+    </label>
+  );
+}
+
+export function Place({ form, edit }: Fields) {
+  return (
+    <section className="ce-field">
+      <label htmlFor="ce-location">在哪里</label>
+      <input
+        className="ce-input"
+        id="ce-location"
+        value={form.location}
+        maxLength={80}
+        placeholder="地点或会议链接"
+        onChange={(e) => edit({ location: e.target.value })}
+      />
+      <div className="ce-chips">
+        <button
+          type="button"
+          aria-pressed={form.location === "线上"}
+          onClick={() => edit({ location: "线上" })}
+        >
+          线上
+        </button>
+        <button
+          type="button"
+          aria-pressed={form.location === "地点待定"}
+          onClick={() => edit({ location: "地点待定" })}
+        >
+          还没定
+        </button>
+      </div>
+    </section>
+  );
+}
+
+const capacities = ["", "20", "50", "100"];
+function CapacityChips({ form, edit }: Fields) {
+  const [custom, typing] = useState(!capacities.includes(form.capacity));
+  return (
+    <div className="ce-chips">
+      {capacities.map((value) => (
+        <button
+          key={value}
+          type="button"
+          aria-pressed={form.capacity === value}
+          onClick={() => {
+            typing(false);
+            edit({ capacity: value, wait: !form.capacity || form.wait });
+          }}
+        >
+          {value || "不限"}
+        </button>
+      ))}
+      <input
+        className="ce-input ce-count"
+        type="text"
+        inputMode="numeric"
+        aria-label="自己填人数"
+        placeholder="自己填"
+        maxLength={8}
+        value={custom ? form.capacity : ""}
+        onChange={(e) => {
+          typing(true);
+          edit({ capacity: e.target.value, wait: !form.capacity || form.wait });
+        }}
+      />
+    </div>
+  );
+}
+
+export function Capacity({ form, edit }: Fields) {
+  const valid = /^[0-9]+$/.test(form.capacity) && +form.capacity > 0 && +form.capacity <= 5000;
+  return (
+    <section className="ce-field">
+      <h3>最多多少人</h3>
+      <CapacityChips form={form} edit={edit} />
+      {form.capacity && !valid && (
+        <p className="ce-problem" role="alert">
+          人数请填 1 到 5000 的整数。
+        </p>
+      )}
+      {valid && form.join !== "roster" && (
+        <label className="ce-check">
+          <input
+            type="checkbox"
+            checked={form.wait}
+            onChange={(e) => edit({ wait: e.target.checked })}
+          />
+          满了可以排候补
+        </label>
+      )}
+      {valid && form.join === "roster" && (
+        <p className="ce-muted">通过名单核对的人不受名额限制。</p>
+      )}
+    </section>
+  );
+}
+
+export function Questions({ form, edit }: Fields) {
+  if (form.join !== "approval") return null;
+  const chosen = form.questions;
+  function toggle(id: string) {
+    edit({ questions: chosen.includes(id) ? chosen.filter((key) => key !== id) : [...chosen, id] });
+  }
+  return (
+    <section className="ce-field">
+      <h3>
+        报名时问什么 <small>选填，选中的题须回答</small>
+      </h3>
+      <div className="ce-chips">
+        {questionChoices.map((q) => (
+          <button
+            type="button"
+            key={q.id}
+            aria-pressed={chosen.includes(q.id)}
+            onClick={() => toggle(q.id)}
+          >
+            {q.label}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function RosterCount({ rows }: { rows: ReturnType<typeof parseInvitees>["rows"] }) {
+  return rows.length ? (
+    <p className="ce-muted" role="status">
+      共 {rows.length} 人。
+      {rows.some((person) => person.student) && "用学号申请的人，需要你核对后确认。"}
+    </p>
+  ) : null;
+}
+
+export function Roster({ form, edit }: Fields) {
+  if (form.join !== "roster") return null;
+  const { rows, error } = parseInvitees(form.roster);
+  return (
+    <section className="ce-field">
+      <label htmlFor="ce-roster">
+        粘贴名单 <small>每行一个人，姓名后加手机号或学号</small>
+      </label>
+      <textarea
+        id="ce-roster"
+        spellCheck={false}
+        autoComplete="off"
+        className="ce-input"
+        rows={3}
+        placeholder={"林禾 学号 2027001\n乔岚 学号 2027002"}
+        value={form.roster}
+        onChange={(e) => edit({ roster: e.target.value, informed: false })}
+      />
+      {form.roster && error && (
+        <p role="alert" className="ce-problem">
+          {error}
+        </p>
+      )}
+      <RosterCount rows={rows} />
+      <label className="ce-check">
+        <input
+          type="checkbox"
+          checked={form.informed}
+          onChange={(e) => edit({ informed: e.target.checked })}
+        />
+        我已告知名单上的人，信息只用于这场活动
+      </label>
+      <p className="ce-muted">名单仅在本标签页暂存，发布时导入，不会交给 AI。</p>
+    </section>
+  );
+}
+
+export function Variants({ form, edit }: Fields) {
+  const group = templateGroup(form)!;
+  if (group.templates.length < 2) return null;
+  return (
+    <section className="ce-field">
+      <h3>更接近哪一种</h3>
+      <div className="ce-chips">
+        {group.templates.map((template) => (
+          <button
+            type="button"
+            key={template.id}
+            aria-pressed={form.template === template.id}
+            onClick={() => edit(pickTemplate(template, form))}
+          >
+            {creationCard(template).variant ?? template.name}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function Entry({ form, edit }: Fields) {
+  if (!creationCard(selected(form)!).competition) return null;
+  return (
+    <section className="ce-field">
+      <h3>怎么参赛</h3>
+      <div className="ce-chips">
+        {(Object.keys(entryLabels) as Form["entry"][]).map((entry) => (
+          <button
+            type="button"
+            key={entry}
+            aria-pressed={form.entry === entry}
+            onClick={() => edit({ entry })}
+          >
+            {entryLabels[entry]}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function Description({ form, edit }: Fields) {
+  return (
+    <label className="ce-field">
+      <b>
+        介绍一下 <small>选填</small>
+      </b>
+      <textarea
+        className="ce-input"
+        value={form.description}
+        maxLength={2000}
+        rows={3}
+        placeholder="来了能做什么、要带什么"
+        onChange={(e) => edit({ description: e.target.value })}
+      />
+    </label>
+  );
+}
+
+export function Details(props: Fields) {
+  return (
+    <>
+      {props.form.assisted && (
+        <p className="ce-tip">请核对 AI 按你那句话填的内容。没提到的地方可以自己补。</p>
+      )}
+      <div className="ce-sections">
+        <div className="ce-fields">
+          <Title {...props} />
+          <TimeFields {...props} />
+          <Place {...props} />
+        </div>
+        <div className="ce-fields">
+          <Capacity {...props} />
+          <Variants {...props} />
+          <Entry {...props} />
+          <Questions {...props} />
+          <Roster {...props} />
+          <Description {...props} />
+        </div>
+      </div>
+    </>
+  );
+}

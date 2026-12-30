@@ -1,0 +1,357 @@
+/* 样稿 publish-manage.html 中的建场部分。外壳保留侧栏，只让表单正文滚动。 */
+.tp-page.ev:has(.ce-flow) {
+  padding: 0;
+  overflow: hidden;
+}
+.tp-page .ap-main:has(.ce-flow) {
+  width: 100%;
+  max-width: 1000px;
+  height: 100%;
+  padding: 0;
+}
+.ce-flow {
+  --ce-pad: clamp(14px, 5cqi, 20px);
+  container: create-event / inline-size;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  line-height: 1.55;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.ce-flow :where(section, fieldset, input, textarea, button, span, p) {
+  min-width: 0;
+}
+.ce-flow :where(button, input, textarea) {
+  font-family: inherit;
+  color: inherit;
+}
+.ce-flow :where(button) {
+  cursor: pointer;
+  text-align: left;
+}
+.ce-flow button:disabled {
+  cursor: default;
+}
+.ce-head {
+  display: grid;
+  grid-template-columns: 1fr minmax(min-content, auto) 1fr;
+  gap: 5px;
+  padding: 10px var(--ce-pad) 8px;
+  flex: none;
+  align-items: center;
+}
+.ce-flow .ce-head h1 {
+  font-size: 17px;
+  font-weight: 750;
+  margin: 0;
+  text-align: center;
+}
+.ce-head > :is(a, button) {
+  display: flex;
+  align-items: center;
+  font-size: 15px;
+  min-height: 44px;
+  color: var(--host-mute);
+  justify-self: start;
+  white-space: nowrap;
+}
+.ce-head > a:last-child {
+  justify-self: end;
+}
+.ce-progress {
+  display: flex;
+  padding: 0 var(--ce-pad) 4px;
+  gap: 6px;
+}
+.ce-progress i {
+  flex: 1;
+  height: 4px;
+  border-radius: 4px;
+  background: #e3def5;
+}
+.ce-progress [data-active="true"] {
+  background: var(--host-v);
+}
+.ce-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 14px var(--ce-pad) 20px;
+  scroll-padding: 16px;
+  scrollbar-width: thin;
+  scrollbar-color: #d5cbf3 transparent;
+}
+.ce-body > fieldset {
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+.ce-foot {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--host-line);
+  background: white;
+  padding: 12px var(--ce-pad) max(16px, env(safe-area-inset-bottom));
+}
+.ce-flow .host-primary {
+  width: 100%;
+  min-height: 52px;
+  border-radius: 28px;
+  text-align: center;
+}
+.ce-foot .host-primary {
+  max-width: 450px;
+}
+.ce-flow .ce-link {
+  color: var(--host-vd);
+  font-size: 14px;
+  font-weight: 600;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+.ce-muted,
+.ce-save {
+  color: var(--host-mute);
+  font-size: 14px;
+}
+.ce-flow .ce-problem {
+  color: var(--host-bad);
+  font-size: 14px;
+}
+.ce-foot .ce-problem {
+  text-align: center;
+}
+.ce-retry {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+}
+.ce-save,
+.ce-resume {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+.ce-save {
+  margin-top: 14px;
+}
+.ce-tip,
+.ce-resume {
+  border-radius: 14px;
+  padding: 2px 14px;
+  background: #f2fbcf;
+  font-size: 14px;
+  margin-bottom: 16px;
+}
+.ce-tip {
+  padding-block: 11px;
+}
+.ce-sections {
+  display: grid;
+  align-items: start;
+  gap: 26px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ce-sections h2 {
+  line-height: 1.3;
+  font-size: 22px;
+  margin: 0 0 12px;
+}
+.ce-idea {
+  display: flex;
+  align-items: center;
+  border: 1.5px solid #cdc3fb;
+  padding: 6px 6px 6px 16px;
+  background: white;
+  border-radius: 30px;
+  gap: 8px;
+  margin-bottom: 22px;
+}
+.ce-idea input {
+  flex: 1;
+  min-height: 42px;
+  font-size: 16px;
+}
+.ce-flow input::placeholder,
+.ce-flow textarea::placeholder {
+  color: #7d7694;
+}
+.ce-flow .ce-idea input:focus {
+  outline: none;
+}
+.ce-idea:focus-within {
+  border-color: var(--host-v);
+  box-shadow: 0 0 0 3px #5b3df52e;
+}
+.ce-idea button {
+  background: var(--host-lime);
+  border-radius: 24px;
+  min-height: 42px;
+  padding: 0 16px;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+}
+.ce-types,
+.ce-who {
+  display: grid;
+  gap: 9px;
+}
+.ce-types {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ce-types button,
+.ce-who button {
+  display: grid;
+  align-items: center;
+  border: 1.5px solid var(--host-line);
+  border-radius: 18px;
+  background: white;
+  padding: 12px 9px;
+  gap: 1px 7px;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.ce-types button {
+  grid-template-columns: 32px minmax(0, 1fr);
+}
+.ce-types svg {
+  grid-row: span 2;
+}
+.ce-types b,
+.ce-who b {
+  font-size: 16px;
+  line-height: 1.3;
+  display: block;
+}
+.ce-types small,
+.ce-who small {
+  font-size: 13px;
+  line-height: 1.4;
+  display: block;
+  color: var(--host-mute);
+}
+.ce-who button {
+  grid-template-columns: 22px 1fr;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  min-height: 62px;
+}
+.ce-who small {
+  font-size: 14px;
+}
+.ce-flow :is(.ce-who, .ce-types) button[aria-pressed="true"] {
+  border-color: var(--host-v);
+  background: var(--host-wash);
+  box-shadow: inset 0 0 0 1px var(--host-v);
+}
+.ce-who i {
+  width: 22px;
+  height: 22px;
+  border: 2px solid #b9b2d4;
+  border-radius: 50%;
+}
+.ce-who [aria-pressed="true"] i {
+  border: 7px solid var(--host-v);
+}
+@media (hover: hover) {
+  .ce-flow :is(.ce-types, .ce-who, .ce-chips) button:hover {
+    border-color: var(--host-v);
+  }
+  .ce-head a:hover,
+  .ce-flow .ce-link:hover {
+    color: var(--host-vd);
+    text-decoration: underline;
+  }
+}
+@container create-event (max-width:365px) {
+  .ce-types button {
+    padding: 10px 8px;
+    gap: 2px 4px;
+    grid-template-columns: 24px 1fr;
+  }
+  .ce-types small {
+    font-size: 12px;
+  }
+  .ce-head > :is(a, button) {
+    font-size: 14px;
+  }
+  .ce-flow .ce-head h1 {
+    font-size: 16px;
+  }
+}
+@container ui-as-main (min-width:650px) {
+  .tp-page .ap-main:has(.ce-flow) {
+    padding: clamp(12px, 2cqi, 28px);
+  }
+  .ce-flow {
+    border-radius: 28px;
+    box-shadow: 0 18px 50px -36px #3a248077;
+  }
+}
+@container create-event (min-width:730px) {
+  .ce-flow > * {
+    --ce-pad: clamp(26px, 4cqi, 42px);
+  }
+  .ce-head {
+    padding-top: 16px;
+    padding-bottom: 12px;
+  }
+  .ce-flow .ce-head h1 {
+    font-size: 22px;
+  }
+  .ce-progress {
+    gap: 10px;
+  }
+  .ce-body {
+    padding-block: clamp(22px, 4cqi, 40px);
+  }
+  .ce-sections {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(20px, 3cqi, 32px);
+  }
+  .ce-sections h2 {
+    font-size: 23px;
+    margin-bottom: 18px;
+  }
+  .ce-idea {
+    margin-bottom: 32px;
+  }
+  .ce-types button,
+  .ce-who button {
+    min-height: 82px;
+  }
+  .ce-types button {
+    align-content: center;
+  }
+  .ce-who button {
+    padding-inline: 20px;
+  }
+  .ce-who b,
+  .ce-types b {
+    font-size: 17px;
+  }
+  .ce-who small {
+    margin-top: 4px;
+  }
+  .ce-save {
+    margin-top: 22px;
+  }
+  .ce-foot {
+    padding-block: 18px;
+  }
+}

@@ -1,56 +1,132 @@
-import { useId } from "react";
-import { eventTemplate, startingTemplates } from "@jiaoji/schema";
-import { policyLabels } from "../enrollment-rules";
-import { templates } from "./builder";
-import type { EventEditor } from "./editor";
+import { JOIN_POLICIES, joinOptions, type CreationCard } from "@jiaoji/schema";
+import { groups, pickTemplate, templateGroup, type Fields } from "./model";
 
-function TemplateSummary({ editor }: { editor: EventEditor }) {
-  const match = templates[editor.template];
-  const { join_policy, untimed } = editor.form;
-  const { phases } = eventTemplate(editor.template);
+const shapes = {
+  circles: (
+    <>
+      <circle cx="11" cy="20" r="8" />
+      <circle cx="22" cy="14" r="8" fill="currentColor" opacity=".85" />
+    </>
+  ),
+  cup: (
+    <>
+      <path d="M7 5h18v9a9 9 0 0 1-18 0z" />
+      <path d="M14 22h4v4h-4zM9 26h14v3H9z" fill="currentColor" />
+    </>
+  ),
+  screen: (
+    <>
+      <rect x="4" y="6" width="24" height="15" rx="3" />
+      <path d="M14 21h4l3 7H11z" fill="currentColor" />
+    </>
+  ),
+  columns: (
+    <>
+      <rect x="4" y="12" width="10" height="16" rx="2" />
+      <rect x="16" y="4" width="12" height="24" rx="2" fill="currentColor" />
+    </>
+  ),
+  cap: (
+    <>
+      <path d="M3 9l13-5 13 5-13 6z" fill="currentColor" />
+      <path d="M8 14v8c4 4 12 4 16 0v-8l-8 4z" />
+    </>
+  ),
+  plus: (
+    <>
+      <rect x="5" y="5" width="22" height="22" rx="7" opacity=".15" />
+      <path d="M16 10v12M10 16h12" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+    </>
+  ),
+};
+
+export function Mark({ card }: { card: CreationCard }) {
   return (
-    <div className="host-plan" aria-live="polite">
-      <strong>{match.boards}</strong>
-      <p>{match.prepare}</p>
-      <p>
-        {untimed ? "先安排一个现场步骤" : phases.map((phase) => phase.label).join(" → ")}
-        。保存草稿后可以增删、改名或重新排序。
-      </p>
-      <p>
-        {join_policy !== match.policy && "沿用你选的报名方式 · "}
-        {policyLabels[join_policy]}
-      </p>
-      <details>
-        <summary>成员和广场的默认设置</summary>
-        <p>{match.visibility}</p>
-      </details>
+    <svg
+      viewBox="0 0 32 32"
+      width="32"
+      height="32"
+      aria-hidden="true"
+      fill={card.colors[0]}
+      color={card.colors[1]}
+    >
+      {shapes[card.mark]}
+    </svg>
+  );
+}
+
+export function JoinOptions({ form, edit }: Fields) {
+  return (
+    <div className="ce-who" role="group" aria-label="谁能来">
+      {JOIN_POLICIES.map((key) => (
+        <button
+          type="button"
+          key={key}
+          aria-pressed={form.join === key}
+          onClick={() => edit({ join: key })}
+        >
+          <i aria-hidden="true" />
+          <span>
+            <b>{joinOptions[key].label}</b>
+            <small>{joinOptions[key].hint}</small>
+          </span>
+        </button>
+      ))}
     </div>
   );
 }
 
-export function TemplatePicker({ editor }: { editor: EventEditor }) {
-  const group = useId();
+export function TemplatePicker(props: Fields) {
+  const { form, edit } = props;
+  const current = templateGroup(form);
   return (
-    <fieldset className="host-templates" disabled={editor.locked}>
-      <legend>选择活动模板</legend>
-      <div className="host-options">
-        {startingTemplates.map(({ id }) => (
-          <label key={id} data-selected={editor.template === id}>
-            <input
-              type="radio"
-              name={group}
-              value={id}
-              checked={editor.template === id}
-              onChange={() => editor.choose(id)}
-            />
-            {templates[id].title}
-          </label>
-        ))}
-      </div>
-      <TemplateSummary editor={editor} />
-      {editor.locked && !editor.busy && editor.message.failed && (
-        <p className="ap-hint">这次保存可能已经建好草稿。请保留原模板，重试会继续保存同一场。</p>
-      )}
-    </fieldset>
+    <div className="ce-sections">
+      <section>
+        <h2>办什么活动？</h2>
+        <div className="ce-types">
+          {groups.map(({ card, templates }) => (
+            <button
+              type="button"
+              key={card.group}
+              aria-pressed={current?.card.group === card.group}
+              onClick={() => {
+                if (current?.card.group !== card.group) edit(pickTemplate(templates[0]));
+              }}
+            >
+              <Mark card={card} />
+              <b>{card.label}</b>
+              <small>{card.hint}</small>
+            </button>
+          ))}
+        </div>
+      </section>
+      <section>
+        <h2>谁能来？</h2>
+        <JoinOptions {...props} />
+      </section>
+    </div>
+  );
+}
+
+export function Idea({ form, edit, fill, busy }: Fields & { fill: () => void; busy: boolean }) {
+  return (
+    <form
+      className="ce-idea"
+      onSubmit={(event) => {
+        event.preventDefault();
+        fill();
+      }}
+    >
+      <input
+        placeholder="周六下午桌游局，20 人"
+        aria-label="说一句话让 AI 填"
+        maxLength={500}
+        value={form.idea}
+        onChange={(event) => edit({ idea: event.target.value })}
+      />
+      <button disabled={busy} type="submit">
+        {busy ? "正在填…" : "AI 帮我填"}
+      </button>
+    </form>
   );
 }
