@@ -9,6 +9,7 @@ import { goLogin, landingFor, useSession } from "../../lib/session";
 import { workspaceEvent, type AssistantSelection } from "./workspace-event";
 import { api } from "@jiaoji/api-client";
 import { useNavigation } from "./shell-nav";
+import { OrganizerCountContext } from "./organizer-count";
 import { LogoutNotice } from "./logout-notice";
 import type { EventSummary } from "@jiaoji/schema";
 
@@ -287,7 +288,9 @@ function Workspace(props: WorkspaceProps) {
       panelWidth={{ default: 420, min: 320, max: 620 }}
       defaultPanelOpen={!!panel && current !== "find" && !!wide}
     >
-      {children}
+      <OrganizerCountContext.Provider value={navigation.report}>
+        {children}
+      </OrganizerCountContext.Provider>
     </AppShell>
   );
 }
