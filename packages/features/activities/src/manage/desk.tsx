@@ -9,7 +9,7 @@ import { useMemberRevision } from "./live";
 import { MemberList, ListError } from "./members";
 import { deskAccess, deskFor, statusOf } from "./model";
 import { onsitePeople, request } from "./network";
-import { deskPeople } from "./routes";
+import { deskPeople, validId } from "./routes";
 
 type DeskProps = {
   eventId: string;
@@ -23,18 +23,30 @@ type DeskProps = {
 type Roster = Awaited<ReturnType<typeof onsitePeople>>;
 type Person = OnsitePeople["items"][number];
 
-async function rosterFor(eventId: string, id: string, correctionsOnly: boolean): Promise<Roster> {
+export async function rosterFor(
+  eventId: string,
+  id: string,
+  correctionsOnly: boolean,
+  includeSelf: boolean,
+): Promise<Roster> {
   if (!correctionsOnly) return onsitePeople(eventId, id);
   // 改期到将来后，现场查询暂停。只有管理者能核对和撤销改期前的记录。
   const list = await request<{ items: EventMember[] }>(`/events/${eventId}/members`);
+  // 管理名单不带本人编号，不能按显示名猜测管理员是否也是参加者。
+  const self = includeSelf ? undefined : (await request<{ id: string }>("/account/me")).id;
+  if (!includeSelf && (!self || !validId(self)))
+    throw new Error("无法核对本人身份，请刷新名单后重试。");
   return {
+    self_id: self?.toLowerCase(),
     items: list.items
       .filter((p) => p.role === "member" && p.state === "active")
       .map(({ user_id, display_name }) => ({ user_id, display_name })),
   };
 }
 
-function useRoster(eventId: string, id: string, correctionsOnly: boolean) {
+function useRoster(eventId: string, activity: ActivityView, correctionsOnly: boolean) {
+  const { id } = activity;
+  const includeSelf = deskFor(activity.kind)?.includeSelf ?? false;
   const revision = useMemberRevision();
   const [list, setList] = useState<Roster>();
   const [message, setMessage] = useState("");
@@ -44,7 +56,7 @@ function useRoster(eventId: string, id: string, correctionsOnly: boolean) {
     let timer: ReturnType<typeof setTimeout>;
     async function load() {
       try {
-        const response = await rosterFor(eventId, id, correctionsOnly);
+        const response = await rosterFor(eventId, id, correctionsOnly, includeSelf);
         if (stopped) return;
         setList(response);
         setMessage("");
@@ -60,7 +72,7 @@ function useRoster(eventId: string, id: string, correctionsOnly: boolean) {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [eventId, id, correctionsOnly, round, revision]);
+  }, [eventId, id, correctionsOnly, includeSelf, round, revision]);
   return {
     list,
     message,
@@ -182,7 +194,7 @@ function PendingFilter({
 
 function DeskList(props: ListProps) {
   const { eventId, activity, task, locked, clock, busy, desk } = props;
-  const { list: roster, message, retry } = useRoster(eventId, activity.id, locked);
+  const { list: roster, message, retry } = useRoster(eventId, activity, locked);
   const list = correctionRoster(roster, desk, locked);
   const [pendingOnly, setPendingOnly] = useState(false);
   const row = { busy, mark: useMarker(props), desk };

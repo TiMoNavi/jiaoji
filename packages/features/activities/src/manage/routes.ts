@@ -55,7 +55,7 @@ export function deskPeople(
   const desk = deskFor(kind);
   if (!desk) return [];
   return (list?.items ?? []).filter(({ user_id }) => {
-    if (!desk.includeSelf && user_id === list?.self_id) return false;
+    if (!desk.includeSelf && user_id.toLowerCase() === list?.self_id?.toLowerCase()) return false;
     if (filter === "confirmed") return records.has(user_id);
     if (filter === "pending") return !records.has(user_id);
     return true;

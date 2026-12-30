@@ -1,7 +1,8 @@
 import { createRequire } from "node:module";
 import { createElement } from "react";
 import type * as ReactServer from "react-dom/server";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { rosterFor } from "../src/manage/desk";
 import type { Checkin, Schedule, Tasks } from "../src/activity-types";
 import { deskAccess, deskFor, gatesFor, schedulesFor, sessionGateKind } from "../src/manage/model";
 import { deskPeople } from "../src/manage/routes";
@@ -158,4 +159,45 @@ it("投屏在来源关闭、失效或移除时清空全部场次内容，管理�
     expect(html).not.toMatch(/东厅|展示|四楼|测试活动|人已签到|正在更新签到码|签到二维码/);
   }
   expect(project([source])).toBe(active);
+});
+
+it("改期纠错按本人的真实编号排除本人打卡，同名他人仍可撤销，身份不明时不显示名单", async () => {
+  const self = "b2343456-3caa-4781-8910-000000000010";
+  const other = "b2343456-3caa-4781-8910-000000000020";
+  const items = [self, other].map((user_id) => ({
+    user_id,
+    role: "member",
+    state: "active",
+    display_name: "姚星",
+  }));
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ items }))
+    .mockResolvedValueOnce(Response.json({ id: self.toUpperCase() }))
+    .mockResolvedValueOnce(Response.json({ items }))
+    .mockResolvedValueOnce(Response.json({}))
+    .mockResolvedValueOnce(Response.json({ items }));
+  vi.stubGlobal("fetch", fetcher);
+  try {
+    const records = new Map([
+      [self, "已完成"],
+      [other, "已完成"],
+    ]);
+    const list = await rosterFor("spring", tasks.id, true, false);
+    expect(deskPeople(list, tasks.kind, records, "confirmed").map((p) => p.user_id)).toEqual([
+      other,
+    ]);
+    await expect(rosterFor("spring", tasks.id, true, false)).rejects.toThrow("本人身份");
+    const attendance = await rosterFor("spring", gate.id, true, true);
+    expect(deskPeople(attendance, gate.kind, records, "confirmed")).toHaveLength(2);
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+      "/api/events/spring/members",
+      "/api/account/me",
+      "/api/events/spring/members",
+      "/api/account/me",
+      "/api/events/spring/members",
+    ]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
