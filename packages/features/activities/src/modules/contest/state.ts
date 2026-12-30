@@ -14,11 +14,19 @@ export function linkedBoard(activity: Contest, items: ActivityView[]) {
   return board && "by_team" in board.data ? (board as Board) : undefined;
 }
 
-export function sourceReady(activity: Contest, items: ActivityView[]) {
+export function sourceReady(activity: Contest, items: ActivityView[], now = Date.now()) {
   const source = contestSource(activity.config);
   if (source !== "entries" && source !== "teams") return true;
   const connected = connectedTo(items, activity, source);
-  return Boolean(connected && stageOf(connected, false) !== "upcoming");
+  return Boolean(connected && stageOf(connected, false, now) !== "upcoming");
+}
+
+export function contestVisible(activity: Contest, items: ActivityView[], now = Date.now()) {
+  return (
+    activity.open &&
+    stageOf(activity, false, now) !== "upcoming" &&
+    sourceReady(activity, items, now)
+  );
 }
 
 export const usesJury = (config: ContestConfig) =>
@@ -46,6 +54,8 @@ export function scoreConfig(
     throw new Error("最多设置 8 条赛道，每条 20 字以内，名称不能重复");
   }
   if (!Number.isInteger(votes) || votes < 0 || votes > 10) throw new Error("每人可投 0 至 10 票");
+  if (contestScoring(config) === "audience" && !votes)
+    throw new Error("按票数排名时，每人至少可投 1 票");
   const items = criteria.map((item) => ({ ...item, name: item.name.trim() }));
   if (
     !items.length ||
