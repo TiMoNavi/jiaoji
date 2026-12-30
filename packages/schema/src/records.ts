@@ -1,8 +1,9 @@
+import type { WindowApproval } from "./isolation";
 import { z } from "zod";
 import { IsoDateTime } from "./common";
 import type { recordsIds, externalIds, automationIds } from "./generated/extensions/catalog";
 
-export type RecordKind = (typeof recordsIds)[number];
+export type RecordKind = (typeof recordsIds)[number] | ExternalKind;
 export type ExternalKind = (typeof externalIds)[number];
 export type AutomationKind = (typeof automationIds)[number];
 
@@ -71,7 +72,9 @@ export const RecordConfig = z
     (c) => !c.opens_at || !c.closes_at || Date.parse(c.opens_at) < Date.parse(c.closes_at),
     "请把结束时间设在开放时间之后",
   );
-export type RecordConfig = z.infer<typeof RecordConfig>;
+export type RecordConfig = z.infer<typeof RecordConfig> & {
+  window_approval?: WindowApproval;
+};
 
 export type FieldAnswers = Record<string, string | string[]>;
 /** 不返回真实用户编号、入场编号或内部权限。编号只标识本板块的一次提交。 */
@@ -82,6 +85,9 @@ export interface PublicRecord {
 }
 
 export interface RecordData {
+  /** 由外部板块引擎核准后才可见，不向窗口透传。 */
+  window?: WindowApproval;
+  unavailable?: boolean;
   /** 仅用于辨认当前表单是否仍属同一场次、实例和同一次入场。 */
   commit_scope?: string;
   has_image?: boolean;

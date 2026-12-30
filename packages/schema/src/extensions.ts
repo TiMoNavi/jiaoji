@@ -1,3 +1,4 @@
+import type { WindowDescription, AutomationDescription } from "./isolation";
 import type { CollectionDescription } from "./records";
 import type { ActivityKind, ActivityResource } from "./activity";
 import {
@@ -84,8 +85,8 @@ export interface BlockDescription {
   /** 仅允许内置板块提前说明规则，实际结果仍按权限裁剪。 */
   assistantBeforeOpening?: boolean;
   integration?: { initial?: "always" | "linked" | "guide"; dependsOn?: WidgetKind };
-  automation?: unknown;
-  external?: unknown;
+  automation?: AutomationDescription;
+  external?: WindowDescription;
 }
 
 const blocks: Record<BlockKey, BlockDescription> = blockData;

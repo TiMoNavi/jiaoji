@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { inspectRecords } from "./record-format.mjs";
+import { inspectIsolation } from "./isolation.mjs";
 
 const names = /^[a-z][a-z0-9_]{1,31}$/;
 const reserved = new Set([
@@ -233,4 +234,5 @@ export function inspectBlock(block, kind) {
   inspectSettings(block);
   inspectAccess(block);
   if (block.engine === "records") inspectRecords(block);
+  inspectIsolation(block);
 }

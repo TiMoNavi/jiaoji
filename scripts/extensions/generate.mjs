@@ -3,7 +3,8 @@ import { checkTemplates } from "./templates.mjs";
 import { mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readBlocks, readSettings, root } from "./catalog.mjs";
+import { blocksRoot, readBlocks, readSettings, root } from "./catalog.mjs";
+import { readWindow } from "./isolation.mjs";
 
 const schema = "packages/schema";
 const activity = "services/activity";
@@ -31,7 +32,7 @@ function object(name, items) {
   );
 }
 
-function catalog(blocks, settings) {
+function catalog(blocks, settings, base) {
   const names = (items) => JSON.stringify(items.map((b) => b.kind));
   const enabled = blocks.filter((b) => b.engine !== "widget");
   const variants = enabled.filter((b) => b.engine !== "native");
@@ -56,6 +57,14 @@ function catalog(blocks, settings) {
         " as const;",
     ),
     "export const widgetIds = " + names(blocks.filter((b) => b.engine === "widget")) + " as const;",
+    object(
+      "windowDigests",
+      Object.fromEntries(
+        blocks
+          .filter((b) => b.engine === "external")
+          .map((b) => [b.kind, readWindow(join(base, blocksRoot, b.kind), b).digest]),
+      ),
+    ),
     object("blockData", Object.fromEntries(blocks.map((b) => [b.kind, b]))),
   ];
   for (const [category, items] of Object.entries(settings))
@@ -192,7 +201,7 @@ export function generate(base = root, target = base) {
   const enabled = blocks.filter((b) => b.engine !== "widget");
   const native = blocks.filter((b) => b.engine === "native");
   if (!native.length) throw new Error("找不到内置板块，请在完整的源码目录运行");
-  emit(target, schema, "catalog", catalog(blocks, settings));
+  emit(target, schema, "catalog", catalog(blocks, settings, base));
   emit(target, schema, "forms", moduleTypes(native));
   emit(target, schema, "home", homeFields(enabled));
   emit(target, activity, "registry", registry(enabled));
