@@ -22,7 +22,7 @@ export type EventSignups = Pick<
   InternalApi<typeof SIGNUP_INTERNAL>,
   "memberships" | "roles" | "organizers" | "admitPending"
 > & {
-  fillWaitlist?: (tx: Transaction, gate: EventGate) => Promise<void>;
+  fillWaitlist?: (tx: Transaction, gate: EventGate, opening?: boolean) => Promise<void>;
   noticeMembers?: (
     tx: Transaction,
     eventId: string,

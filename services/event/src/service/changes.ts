@@ -89,7 +89,8 @@ export async function updateEnrollment(
     throw new AppError("conflict", "报名设置已变化，请刷新后重新确认递补");
   if (!signups.fillWaitlist)
     throw new AppError("unavailable", "暂时不能递补，报名设置未更改，请稍后重试");
-  await signups.fillWaitlist(tx, gateOf(row));
+  const opening = before.joinPolicy !== "open" && row.joinPolicy === "open";
+  await signups.fillWaitlist(tx, gateOf(row), opening);
 }
 
 export async function notifyMembers(

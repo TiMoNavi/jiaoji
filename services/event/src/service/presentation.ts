@@ -75,7 +75,8 @@ export const gateOf = (row: EventRow): EventGate => ({
   time_pending: Boolean(row.info.time_pending),
   untimed: Boolean(row.info.untimed),
   waitlist_enabled: waitlistEnabled(row.info),
-  template_id: templateOf(row),
+  // 旧客户端只交类别时，沿用已配置的整场签到，不推断模板的分场要求。
+  template_id: row.templateId,
   ends_at: row.info.ends_at,
   created_at: row.createdAt.toISOString(),
 });
