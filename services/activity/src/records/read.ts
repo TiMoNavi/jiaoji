@@ -4,6 +4,7 @@ import { isUpcoming } from "../opening";
 import { activeRows, fieldsFor, type Context, type Description, type Submission } from "./model";
 import { accepting, canAdd } from "./actions";
 import { validateImage } from "./image";
+import { commitScope } from "./scope";
 
 function permitted({ open, config, now, admissions, actor }: Context) {
   return !!admissions.get(actor.userId) && open && !isUpcoming(config, now);
@@ -27,6 +28,22 @@ export function answered(rows: Submission[], field: RecordField) {
   return rows.filter((row) => Object.hasOwn(row.values, field.id)).length;
 }
 
+function assistantView(
+  description: Description,
+  { config, actor }: Context,
+  rows: Submission[],
+): RecordData {
+  const permission = description.ai.find(
+    (item) => item.audience === "member" || actor.role === "organizer",
+  );
+  if (description.collection.cardinality === "none" && permission?.read === "public")
+    return { mine: [], content: { body: config.body } };
+  if (permission?.read !== "totals") return { mine: [] };
+  const totals =
+    description.collection.fields === "options" ? tally(rows, config.options ?? []) : undefined;
+  return { mine: [], count: rows.length, totals };
+}
+
 export function recordsView(description: Description, context: Context): RecordData {
   const { actor, state, config, admissions } = context;
   const collection = description.collection;
@@ -37,17 +54,16 @@ export function recordsView(description: Description, context: Context): RecordD
       ? { mine: [], count: rows.length, sealed: state.sealed }
       : { mine: [] };
   const readable = collection.cardinality === "none";
-  if (actor.purpose) {
-    if (readable) return { mine: [], content: { body: config.body } };
-    const totals = collection.fields === "options" ? tally(rows, config.options ?? []) : undefined;
-    return { mine: [], count: rows.length, totals };
-  }
+  if (actor.purpose) return assistantView(description, context, rows);
   const writable = !readable && accepting(context);
   const owner = actor.userId;
   const mine = rows
     .filter((row) => row.author === owner)
     .map((row) => publicRow(row, owner, collection.visibility === "totals"));
   const data: RecordData = {
+    commit_scope: readable
+      ? undefined
+      : commitScope(context.activityId, owner, admissions.get(owner)!),
     mine,
     count: rows.length,
     ...(manager ? { sealed: state.sealed } : {}),

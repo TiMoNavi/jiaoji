@@ -13,14 +13,14 @@ import {
   type State,
 } from "./model";
 
-const version = z.int().nonnegative();
+import { checkScope, scopeFields } from "./scope";
 const value = z.string().trim().max(500);
 const values = z.record(
   z.string().regex(/^[a-z][a-z0-9_]{0,29}$/),
   z.union([value, z.array(value).max(20)]),
 );
-const submit = z.strictObject({ version, values });
-const withdraw = z.strictObject({ version, id: Uuid });
+const submit = z.strictObject({ ...scopeFields, values });
+const withdraw = z.strictObject({ ...scopeFields, id: Uuid });
 
 function invalid(field: RecordField): never {
   throw new AppError("validation_failed", "请检查「" + field.label + "」的填写内容");
@@ -62,9 +62,9 @@ export function accepting(context: Context) {
   return !until || context.now.getTime() < Date.parse(until);
 }
 
-function check(context: Context, request: { version: number }) {
-  if (!context.admissions.get(context.actor.userId))
-    throw new AppError("forbidden", "本次入场已变化，请刷新后重试");
+function check(context: Context, request: z.infer<typeof submit> | z.infer<typeof withdraw>) {
+  checkScope(context, request);
+
   if (request.version !== context.version)
     throw new AppError("conflict", "主办方修改了设置，请刷新后重新核对");
   assertOpened(context, "这项活动");

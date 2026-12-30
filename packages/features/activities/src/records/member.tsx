@@ -1,10 +1,11 @@
 "use client";
 
-import { blockDefinition } from "@jiaoji/schema";
+import { blockDefinition, Uuid } from "@jiaoji/schema";
 import { Heading, Management, Confirm } from "../activity-controls";
 import { stageOf, type Stage } from "../activity-state";
 import type { MemberPage } from "../module-pages";
-import { useCommand, useWrite } from "../manage/commands";
+import { matchesPageAccount } from "@jiaoji/web-kit/lib/session";
+import { useCommand, useWrite, useRead } from "../manage/commands";
 import { rules, type RecordActivity } from "./view";
 import { Answers, EntryForm } from "./answers";
 import { RecordImage } from "./image";
@@ -84,14 +85,33 @@ function Notice({ activity }: Pick<Props, "activity">) {
   );
 }
 
-function Participation({ activity, eventId, onChange, ended }: Props) {
+function Participation(props: Props) {
+  const account = useRead<{ id: string }>("/account/me");
+  if (account.error)
+    return (
+      <div role="alert" className="ac-actions">
+        <p>暂时无法确认登录账号。</p>
+        <button type="button" className="ac-link" onClick={account.retry}>
+          重新核对
+        </button>
+      </div>
+    );
+  if (!account.value) return <p role="status">正在确认登录账号…</p>;
+  const identity = Uuid.safeParse(account.value.id);
+  if (!identity.success || !matchesPageAccount(identity.data) || !props.activity.data.commit_scope)
+    return <p role="alert">登录账号或入场记录已变化，请刷新页面后再试。</p>;
+  return <BoundEntry {...props} userId={identity.data} />;
+}
+
+function BoundEntry({ activity, eventId, onChange, ended, userId }: Props & { userId: string }) {
   const write = useWrite(onChange);
   const send = useCommand(eventId, activity.id, write.run);
   const { version, data } = activity;
+  const scope = { version, expected_user_id: userId, commit_scope: data.commit_scope };
   const active = stageOf(activity, ended) === "active";
   const withdraw =
     active && data.can_withdraw
-      ? (id: string) => void send("withdraw", { version, id })
+      ? (id: string) => void send("withdraw", { ...scope, id })
       : undefined;
   return (
     <>
@@ -100,7 +120,7 @@ function Participation({ activity, eventId, onChange, ended }: Props) {
         <EntryForm
           activity={activity}
           busy={write.busy}
-          submit={(values) => send("submit", { version, values })}
+          submit={(values) => send("submit", { ...scope, values })}
         />
       )}
       {write.failure && (
@@ -152,7 +172,10 @@ export function RecordMember(props: Props) {
           {data.content.body && <p className="record-body">{data.content.body}</p>}
           <Picture eventId={eventId} activity={activity} stage={stage} />
           {rules(activity).cardinality !== "none" && (
-            <Participation key={activity.id + "/" + activity.version} {...props} />
+            <Participation
+              key={[activity.id, activity.version, data.commit_scope].join("/")}
+              {...props}
+            />
           )}
         </>
       )}
