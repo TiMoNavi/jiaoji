@@ -16,6 +16,6 @@ export type MemberPageProps = EntranceProps & {
 };
 export type HomeProps = {
   home: MemberHome;
-  open: (target: HomeDestination, grantId?: string, notice?: NotificationTarget) => void;
+  open: (target: HomeDestination, itemId?: string, notice?: NotificationTarget) => void;
 };
 export type HomeActions = HomeProps & { refresh: () => void };

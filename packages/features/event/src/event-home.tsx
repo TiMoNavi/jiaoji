@@ -8,11 +8,9 @@ import { describeTime } from "@jiaoji/web-kit/event/format";
 import { JoinButton } from "./join-button";
 import { RosterClaim } from "./roster-claim";
 import type { ReactNode } from "react";
-import { Album } from "./album";
 import { memberAccess } from "./member/access";
 import { EventTabs } from "./event-tabs";
 import { PeopleProvider, PeopleSection } from "./people-orb";
-import { Plaza } from "./plaza";
 import { Poster } from "./poster";
 import { PosterDialog } from "./poster-dialog";
 
@@ -79,30 +77,7 @@ function Facts({ event }: EventSummary) {
   );
 }
 
-function NextActions({ ended, eventId }: { ended: boolean; eventId: string }) {
-  return (
-    <nav className="ev-next" aria-label="接下来">
-      {ended ? (
-        <p>这场活动已经结束。你的画像还在，找人已经关闭。</p>
-      ) : (
-        <>
-          <a className="ev-primary" href={`/discover?event=${eventId}&via=discover`}>
-            让 AI 帮我找人
-          </a>
-          <a className="ev-ghost" href={`/chat?event=${eventId}`}>
-            完善我的画像
-          </a>
-        </>
-      )}
-    </nav>
-  );
-}
-
-function EventHeading({
-  event,
-  inside,
-  ended,
-}: EventSummary & { inside: boolean; ended: boolean }) {
+function EventHeading({ event }: EventSummary) {
   const { info } = event;
   return (
     <>
@@ -124,9 +99,6 @@ function EventHeading({
         {info.subtitle && <p className="ev-lead">{info.subtitle}</p>}
         <Facts event={event} />
       </header>
-      {inside && event.viewer?.event_id && (
-        <NextActions ended={ended} eventId={event.viewer.event_id} />
-      )}
       <div className="ev-about">
         <h2>活动简介</h2>
         {info.description.split(/\n+/).map((paragraph, index) => (
@@ -208,21 +180,10 @@ export function About({ event }: EventSummary) {
 }
 
 function eventPanels({ event, activityPanel }: EventHomeProps, inside: boolean) {
-  const { viewer, code } = event;
-  const eventId = inside ? viewer?.event_id : null;
-  const { manager: moderator } = memberAccess(viewer);
   return {
-    plaza: eventId ? (
-      <Plaza
-        eventId={eventId}
-        organizer={moderator}
-        canPost={moderator || event.settings.plaza.posting === "members"}
-      />
-    ) : null,
-    live: eventId && inside ? activityPanel : null,
-    people: <PeopleSection code={code} />,
+    live: inside ? activityPanel : null,
+    people: <PeopleSection code={event.code} />,
     about: <About event={event} />,
-    album: eventId ? <Album eventId={eventId} /> : null,
   };
 }
 
@@ -240,14 +201,13 @@ function EventActions({ event, ended, url }: EventHomeProps) {
 }
 
 export function EventHome(props: EventHomeProps) {
-  const { event, url, ended, embedded = false } = props;
+  const { event, url, embedded = false } = props;
   const Page = embedded ? "div" : "main";
-  const viewer = event.viewer;
+  const { viewer, info, code } = event;
   const { manager } = memberAccess(viewer);
   const inside =
     !!viewer?.event_id && (viewer.state === "active" || (manager && viewer.state === null));
   const audience = !inside ? "public" : manager ? "organizer" : "members";
-  const { info, code } = event;
   return (
     <Page className="ev ev-frame">
       <PeopleProvider
@@ -259,7 +219,8 @@ export function EventHome(props: EventHomeProps) {
         <EventTabs
           inside={inside}
           settings={event.settings}
-          defaultTab={inside ? "plaza" : "about"}
+          eventId={inside ? (viewer?.event_id ?? undefined) : undefined}
+          organizer={manager}
           poster={
             <div className="ev-poster">
               <Poster
@@ -271,7 +232,7 @@ export function EventHome(props: EventHomeProps) {
               />
             </div>
           }
-          head={<EventHeading event={event} inside={inside} ended={ended} />}
+          head={<EventHeading event={event} />}
           panels={eventPanels(props, inside)}
           actions={<EventActions {...props} />}
         />

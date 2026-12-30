@@ -2,12 +2,20 @@ import { api, ApiFailure } from "@jiaoji/api-client";
 import {
   InviteCode,
   OwnNeeds,
+  canUsePublishedProfile,
   type ActivityList,
   type MyEvents,
   type DiscoveryFeed,
 } from "@jiaoji/schema";
 import { activeEvents } from "@jiaoji/web-kit/lib/session";
-import { availableTeams, chooseTeam, type Home, type Team } from "./choices";
+import {
+  availableTeams,
+  chooseTeam,
+  recruitingRoute,
+  sourceSlot,
+  type Home,
+  type Team,
+} from "./choices";
 import { activeNeeds, needsPath } from "./needs";
 import { searchPath, type Route } from "./route";
 import { changed, validatedFeed } from "./requests";
@@ -43,8 +51,13 @@ export async function currentHome(event: string, signal: AbortSignal) {
     !row.poster
   )
     throw changed();
-  if (row.profile.state === "unavailable" || row.recommend.state === "unavailable")
-    throw new Error("暂时无法核对你的画像，请稍后重试。");
+  if (row.entrances?.people === false) throw new Error("本场未开放找人，请返回活动查看其他安排。");
+  const locked =
+    row.recommend.state === "locked" &&
+    (row.profile.state === "draft" ||
+      row.profile.state === "empty" ||
+      (row.entrances?.profile === false && row.profile.state === "unavailable"));
+  if (!locked && !admitted(row)) throw new Error("暂时无法核对你的画像，请稍后重试。");
   return row;
 }
 async function returnPath(event: string, signal: AbortSignal) {
@@ -74,9 +87,7 @@ async function readNeeds(event: string, signal: AbortSignal) {
 }
 
 export function admitted(home: Home) {
-  return (
-    home.profile.state === "published" && ["available", "history"].includes(home.recommend.state)
-  );
+  return canUsePublishedProfile(home);
 }
 
 async function ready(
@@ -101,12 +112,10 @@ async function ready(
 
 async function byTeam(entry: Entry, signal: AbortSignal, prior?: DiscoveryFeed): Promise<Page> {
   const { route, home } = entry;
-  const open = home.slots.some(
-    (slot) => slot.kind === "team" && ["available", "completed"].includes(slot.status),
-  );
+  const open = sourceSlot(home, route.via, route.activity, true);
   if (home.ended || !open) return { ...entry, state: "choose", teams: [] };
   const list = await read<ActivityList>("/events/" + route.event + "/activities", signal);
-  const teams = availableTeams(list);
+  const teams = availableTeams(list, entry);
   const team = chooseTeam(route, teams);
   if (!team) return { ...entry, state: "choose", teams };
   return ready(entry, signal, prior, team);
@@ -138,7 +147,7 @@ export async function loadPage(
       throw new Error("本场已进入回顾，历史推荐将于活动结束后开放。");
     if (route.via === "history" && !home.ended)
       throw new Error("活动还没有结束，请回本场发现查看当前推荐。");
-    if (route.via === "team") return await byTeam(entry, signal, prior);
+    if (recruitingRoute(route)) return await byTeam(entry, signal, prior);
     if (home.ended)
       entry.route = { ...route, direction: undefined, checkedIn: undefined, unteamed: undefined };
     return await ready(entry, signal, prior);
