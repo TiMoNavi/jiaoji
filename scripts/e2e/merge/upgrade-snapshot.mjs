@@ -119,3 +119,54 @@ export function compareTables(before, after, merging = false) {
   for (const name of after.keys()) assert.ok(before.has(name), "核对中意外增加表 " + name);
   return report;
 }
+
+// 固定旧版入口编号，不从被验证的迁移里取期望值。
+const plaza = { field: "instance_id", type: "uuid", value: "2a29023a-c231-42d8-945e-c3d092d08a5d" };
+const feedback = {
+  field: "instance_id",
+  type: "uuid",
+  value: "2aade5bf-57e9-4a8f-9cab-f04c4fb654d6",
+};
+const backfills = new Map([
+  ["event.event_posts", plaza],
+  ["event.event_post_images", plaza],
+  ["event.event_post_reports", plaza],
+  ["activity.activity_feedback", feedback],
+  ["activity.feedback_totals", feedback],
+  ["event.events", { field: "retired_widget_ids", type: "uuid[]", value: "{}" }],
+]);
+const budgetTable = "activity.draft_budgets";
+const budgetColumns = [
+  { field: "event_id", type: "uuid", required: true },
+  { field: "kind", type: "text", required: true },
+  { field: "reserved_fen", type: "integer", required: true },
+];
+
+export function compareExtension(merged, extended) {
+  const retained = new Map(extended);
+  const budget = retained.get(budgetTable);
+  assert.ok(
+    !merged.has(budgetTable) && JSON.stringify(budget?.columns) === JSON.stringify(budgetColumns),
+    "新增起草预算表结构不符 " + budgetTable,
+  );
+  assert.ok(budget.records.length === 0, "新增起草预算表不为空 " + budgetTable);
+  retained.delete(budgetTable);
+  // 只剔除已逐行核过的末列。其余新增、缺失和变动仍交给原比较器拦截。
+  for (const [name, { field, type, value }] of backfills) {
+    const table = retained.get(name);
+    const column = table?.columns.at(-1);
+    assert.ok(
+      column?.field === field && column.type === type && column.required,
+      "扩展列结构不符 " + name + "." + field,
+    );
+    assert.ok(
+      table.records.length > 0 && table.records.every((row) => row.at(-1) === value),
+      "扩展列回填不符 " + name + "." + field,
+    );
+    retained.set(name, {
+      columns: table.columns.slice(0, -1),
+      records: table.records.map((row) => row.slice(0, -1)),
+    });
+  }
+  return compareTables(merged, retained);
+}

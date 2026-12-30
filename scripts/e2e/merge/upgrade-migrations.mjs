@@ -32,6 +32,10 @@ const mergeEnd = new Map([
   ["event", "0013_single_transaction"],
   ["roster", "0008_single_transaction"],
 ]);
+const extensionTags = new Map([
+  ["activity", ["0003_feedback_instances", "0004_draft_budgets"]],
+  ["event", ["0014_activity_kind_format", "0015_widget_instances"]],
+]);
 const legacyDigest = "d9178077667833acae448ed1197b892a2ae3388328adbdfb130489b2fe422fe8";
 const digest = (source) => createHash("sha256").update(source).digest("hex");
 
@@ -54,6 +58,11 @@ function boundaries(unit) {
   if (mergeEnd.has(name)) {
     assert.equal(entries[legacy]?.tag, mergeEnd.get(name), "合并迁移被移位 " + name);
   }
+  const tags = extensionTags.get(name) ?? [];
+  tags.forEach((tag, index) => {
+    assert.equal(entries[merged + index]?.tag, tag, "扩展迁移缺失或被移位 " + name);
+  });
+  const extended = merged + tags.length;
   entries.forEach((entry, index) => {
     assert.ok(index === 0 || entry.when > entries[index - 1].when, "迁移时间没有递增 " + name);
   });
@@ -62,7 +71,7 @@ function boundaries(unit) {
     const source = migrations[index].sql.join("--> statement-breakpoint").replaceAll("\r\n", "\n");
     return [entry, digest(source)];
   });
-  return { unit, migrations, legacy, merged, latest: migrations.length, prefix };
+  return { unit, migrations, legacy, merged, extended, latest: migrations.length, prefix };
 }
 
 export async function upgradePlan() {
@@ -76,9 +85,10 @@ export async function upgradePlan() {
 }
 
 export async function installThrough(db, plan, stage) {
+  const previous = { merged: "legacy", extended: "merged" }[stage];
   for (const entry of plan) {
     const { unit, migrations } = entry;
-    if (!entry[stage] || (stage === "merged" && entry.legacy === entry.merged)) continue;
+    if (!entry[stage] || (previous && entry[previous] === entry[stage])) continue;
     await db.dialect.migrate(migrations.slice(0, entry[stage]), db.session, unit);
   }
   await verifyJournals(db, plan, stage);

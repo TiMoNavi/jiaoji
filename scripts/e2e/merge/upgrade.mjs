@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { localTargets, assertEmptyDatabase } from "../enrollment-upgrade-targets.mjs";
 import { seedBeforeMerge, verifyRecovery } from "./upgrade-data.mjs";
 import { installThrough, upgradePlan, verifyJournals } from "./upgrade-migrations.mjs";
-import { compareTables, snapshot } from "./upgrade-snapshot.mjs";
+import { compareExtension, compareTables, snapshot } from "./upgrade-snapshot.mjs";
 
 const dbRequire = createRequire(new URL("../../../packages/db/package.json", import.meta.url));
 const { drizzle } = dbRequire("drizzle-orm/postgres-js");
@@ -16,29 +16,41 @@ async function latestSnapshot(db, plan, migrate, roles) {
   return snapshot(db);
 }
 
-export async function rehearseServiceUpgrade({ db, migrate, roles }) {
-  const plan = await upgradePlan();
+async function checkpoint(db, plan, stage) {
+  await installThrough(db, plan, stage);
+  const tables = await snapshot(db);
+  await installThrough(db, plan, stage);
+  compareTables(tables, await snapshot(db));
+  return tables;
+}
+
+export async function rehearseServiceUpgrade({ db, migrate, roles, plan }) {
+  plan ??= await upgradePlan();
   await installThrough(db, plan, "legacy");
   await seedBeforeMerge(db);
   const before = await snapshot(db);
-  const latest = () => latestSnapshot(db, plan, migrate, roles);
-  const laterChanges = plan.some((unit) => unit.latest > unit.merged);
-  // 以后新增功能可能有意改列。保留合并节点作对照，再用正式入口做到最新。
-  if (laterChanges) await installThrough(db, plan, "merged");
-  const merged = laterChanges ? await snapshot(db) : await latest();
+  const merged = await checkpoint(db, plan, "merged");
   const tables = compareTables(before, merged, true);
   await verifyRecovery(db);
-  if (laterChanges) {
-    await installThrough(db, plan, "merged");
-    compareTables(merged, await snapshot(db));
-  }
-  const current = laterChanges ? await latest() : merged;
+  // 四条扩展迁移仍是最新版时，由正式入口执行。有后续迁移时才单独停在扩展节点核对。
+  const latest = () => latestSnapshot(db, plan, migrate, roles);
+  const laterChanges = plan.some((unit) => unit.latest > unit.extended);
+  const extended = laterChanges ? await checkpoint(db, plan, "extended") : await latest();
+  const extensionTables = compareExtension(merged, extended);
+  const current = laterChanges ? await latest() : extended;
   compareTables(current, await latest());
   const count = (stage) => plan.reduce((total, unit) => total + unit[stage], 0);
-  return { tables, legacy: count("legacy"), merged: count("merged"), latest: count("latest") };
+  return {
+    tables,
+    extensionTables,
+    legacy: count("legacy"),
+    merged: count("merged"),
+    extended: count("extended"),
+    latest: count("latest"),
+  };
 }
 
-function report({ tables, legacy, merged, latest }) {
+function report({ tables, extensionTables, legacy, merged, extended, latest }) {
   console.info(
     `00331532 至合并节点再到当前，迁移记录 ${legacy} → ${merged} → ${latest}，时间和摘要一致`,
   );
@@ -47,11 +59,15 @@ function report({ tables, legacy, merged, latest }) {
     else console.info(`${name} ${before} → ${after} 行，${columns} 个持久列逐行一致`);
   }
   const retained = tables.filter(({ after }) => after !== null);
-  const total = (field) => retained.reduce((sum, table) => sum + table[field], 0);
+  const total = (list, field) => list.reduce((sum, table) => sum + table[field], 0);
   console.info(
-    `旧库 ${tables.length} 张表，保留 ${retained.length} 张表，共 ${total("after")} 行、${total("columns")} 列`,
+    `旧库 ${tables.length} 张表，保留 ${retained.length} 张表，共 ${total(retained, "after")} 行、${total(retained, "columns")} 列`,
   );
   console.info("旧占位表和活动临时列已移除，未完成的名单回执仅保留原申请人，重复迁移后数据一致");
+  console.info(
+    `扩展迁移 ${merged} → ${extended}，${extensionTables.length} 张表、${total(extensionTables, "after")} 行、${total(extensionTables, "columns")} 个旧列的结构和内容逐行一致`,
+  );
+  console.info("起草预算表为空，广场和反馈均归原入口，旧活动的停用入口列表均为空");
 }
 
 export async function verifyServiceUpgrade({ url, connect, migrate, roles }) {

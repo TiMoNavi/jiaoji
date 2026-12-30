@@ -4,9 +4,9 @@ import { test } from "node:test";
 import { loadMigrationUnits } from "../enrollment-upgrade.mjs";
 import { isolatedDatabase } from "../enrollment-upgrade-pglite.mjs";
 import { assertEmptyDatabase } from "../enrollment-upgrade-targets.mjs";
-import { verifyRecovery } from "./upgrade-data.mjs";
-import { upgradePlan, verifyJournals } from "./upgrade-migrations.mjs";
-import { compareTables, snapshot } from "./upgrade-snapshot.mjs";
+import { seedBeforeMerge, verifyRecovery } from "./upgrade-data.mjs";
+import { installThrough, upgradePlan, verifyJournals } from "./upgrade-migrations.mjs";
+import { compareExtension, compareTables, snapshot } from "./upgrade-snapshot.mjs";
 import { rehearseServiceUpgrade, verifyServiceUpgrade } from "./upgrade.mjs";
 
 const dbRequire = createRequire(new URL("../../../packages/db/package.json", import.meta.url));
@@ -38,10 +38,12 @@ test("非本机、非专用库和附加参数都在尝试连接前被拒绝，�
 async function exercise({ db, pg }) {
   const units = await loadMigrationUnits();
   const { roleStatements } = await tsImport("../../../packages/db/src/roles.ts", import.meta.url);
+  let migrations = 0;
   let rounds = 0;
   const result = await rehearseServiceUpgrade({
     db,
     async migrate() {
+      migrations += 1;
       for (const unit of units) await migrate(db, unit);
     },
     async roles() {
@@ -49,10 +51,16 @@ async function exercise({ db, pg }) {
       rounds += 1;
     },
   });
+  assert.equal(migrations, 2);
   assert.equal(rounds, 2);
   assert.equal(result.legacy, 68);
   assert.equal(result.merged, 70);
-  assert.ok(result.latest >= result.merged);
+  assert.equal(result.extended, 74);
+  assert.ok(result.latest >= result.extended);
+  verifyTableCounts(result);
+}
+
+function verifyTableCounts(result) {
   const retained = result.tables.filter(({ after }) => after !== null);
   assert.equal(result.tables.length, 72);
   assert.equal(retained.length, 69);
@@ -68,6 +76,15 @@ async function exercise({ db, pg }) {
   assert.equal(
     retained.reduce((sum, table) => sum + table.columns, 0),
     508,
+  );
+  assert.deepEqual(
+    result.extensionTables,
+    retained.map(({ name, after, columns }) => ({
+      name,
+      before: after,
+      after,
+      columns: columns + Number(name === "roster.entries"),
+    })),
   );
 }
 
@@ -119,4 +136,92 @@ test("空表和重复行都核对，顺序可变，精度、空值、字节或�
     await pg.exec("ALTER TABLE demo DROP COLUMN b");
     const dropped = await snapshot(db);
     assert.throws(() => compareTables(original, dropped), /持久列结构变化/);
+  }));
+
+const extensionErrors = [
+  ["UPDATE event.event_posts SET body='do-not-print'", "持久列内容变化 event.event_posts"],
+  ["UPDATE activity.feedback_totals SET again=2", "持久列内容变化 activity.feedback_totals"],
+  ["UPDATE roster.entries SET legacy_admission_user_id=NULL", "持久列内容变化 roster.entries"],
+  ["ALTER TABLE event.event_posts ALTER body DROP NOT NULL", "持久列结构变化 event.event_posts"],
+  ["ALTER TABLE identity.users ADD COLUMN extra text", "持久列结构变化 identity.users"],
+  ["CREATE TABLE public.extra(n integer)", "核对中意外增加表 public.extra"],
+  [
+    "ALTER TABLE event.events DROP COLUMN retired_widget_ids",
+    "扩展列结构不符 event.events.retired_widget_ids",
+  ],
+  [
+    "ALTER TABLE event.event_posts ALTER instance_id DROP NOT NULL",
+    "扩展列结构不符 event.event_posts.instance_id",
+  ],
+  [
+    "UPDATE event.events SET retired_widget_ids=ARRAY[gen_random_uuid()] WHERE join_policy='approval'",
+    "扩展列回填不符 event.events.retired_widget_ids",
+  ],
+  [
+    "ALTER TABLE activity.draft_budgets DROP COLUMN kind",
+    "新增起草预算表结构不符 activity.draft_budgets",
+  ],
+  [
+    "INSERT INTO activity.draft_budgets VALUES (gen_random_uuid(),'do-not-print',1)",
+    "新增起草预算表不为空 activity.draft_budgets",
+  ],
+  ...[
+    "event.event_posts",
+    "event.event_post_images",
+    "event.event_post_reports",
+    "activity.activity_feedback",
+    "activity.feedback_totals",
+  ].map((name) => [
+    `UPDATE ${name} SET instance_id=gen_random_uuid()`,
+    "扩展列回填不符 " + name + ".instance_id",
+  ]),
+];
+
+test("扩展迁移拒绝旧数据变化、意外增表增列、错误回填或非空预算表，报错不带行内容", () =>
+  isolatedDatabase(async ({ db, pg }) => {
+    const plan = await upgradePlan();
+    await installThrough(db, plan, "legacy");
+    await seedBeforeMerge(db);
+    await installThrough(db, plan, "merged");
+    const merged = await snapshot(db);
+    await installThrough(db, plan, "extended");
+    compareExtension(merged, await snapshot(db));
+    for (const [change, reason] of extensionErrors) {
+      await pg.exec("BEGIN");
+      await pg.exec(change);
+      const changed = await snapshot(db);
+      assert.throws(
+        () => compareExtension(merged, changed),
+        (error) => error.message === reason,
+      );
+      await pg.exec("ROLLBACK");
+    }
+  }));
+
+test("模拟再加一条改列迁移，仍核对第 74 条边界，再执行两轮最新版迁移和授权", () =>
+  isolatedDatabase(async ({ db }) => {
+    const plan = await upgradePlan();
+    const event = plan.find(({ unit }) => unit.name === "event");
+    event.migrations.push({
+      sql: ["ALTER TABLE event.events ADD COLUMN upgrade_fixture text"],
+      folderMillis: event.migrations.at(-1).folderMillis + 1,
+      hash: "fixture",
+    });
+    event.latest += 1;
+    const calls = [];
+    const result = await rehearseServiceUpgrade({
+      db,
+      plan,
+      async migrate() {
+        if (!calls.length) await verifyJournals(db, plan, "extended");
+        for (const { unit, migrations } of plan)
+          await db.dialect.migrate(migrations, db.session, unit);
+        calls.push("migrate");
+      },
+      roles: () => calls.push("roles"),
+    });
+    assert.deepEqual(calls, ["migrate", "roles", "migrate", "roles"]);
+    assert.equal(result.extended, 74);
+    assert.ok(result.latest > result.extended);
+    verifyTableCounts(result);
   }));
