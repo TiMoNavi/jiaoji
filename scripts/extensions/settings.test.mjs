@@ -44,3 +44,33 @@ test("逐个核对新目录里的海报说明，映射到私密资料时停止�
     sample.dispose();
   }
 });
+
+test("新增起草目录不能改操作、代写事实或使用队友和联系方式", (t) => {
+  const id = "speaker_intro";
+  const preview = { ...readSettings().draft.event, id };
+  const sample = isolatedSettings(t, id, "draft");
+  try {
+    sample.write(preview);
+    assert.deepEqual(sample.read(), preview);
+    for (const change of [
+      { sources: ["idea", "member_profiles"] },
+      { sources: ["idea", "own_publication"] },
+      { target: "submit_project" },
+      { target: "publish" },
+      { url: "http://example.invalid" },
+      { fields: preview.fields.map((f) => ({ ...f, policy: "suggest" })) },
+      {
+        fields: [
+          ...preview.fields,
+          { key: "contact", length: 20, label: "联系方式", control: "line", policy: "manual" },
+        ],
+      },
+      { questions: Array(3).fill(preview.questions[0]) },
+    ]) {
+      sample.write({ ...preview, ...change });
+      assert.throws(sample.read);
+    }
+  } finally {
+    sample.dispose();
+  }
+});

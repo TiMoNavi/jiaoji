@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { inspectDraft } from "./draft.mjs";
 import { inspectPoster } from "./poster.mjs";
 import { inspectBlock, inspectKey } from "./validate.mjs";
 
@@ -143,6 +144,7 @@ export function readSettings(base = root) {
       if (!item || typeof item !== "object" || Array.isArray(item) || item.id !== id)
         throw new Error(id + "/" + file + " 的 id 应与目录名相同");
       if (name === "poster") inspectPoster(item);
+      if (name === "draft") inspectDraft(item);
       items[id] = item;
       count++;
     }

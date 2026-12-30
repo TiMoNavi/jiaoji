@@ -6,6 +6,7 @@ import { Uuid } from "../common";
 import { ACTIVITY_LIMIT, ActivityKind } from "../activity";
 import { EventTemplateId } from "../phase-guide";
 import { method, query } from "./common";
+import { CreationSourceInput, CreationSource } from "../creation-drafts";
 import { NOTIFICATION_TARGET } from "./notify";
 import { ACTIVITY_CARD_QUERIES } from "./activity-cards";
 
@@ -60,6 +61,7 @@ const attendance = query(
 );
 
 export const ACTIVITY_INTERNAL = {
+  creationSource: query(CreationSourceInput, CreationSource),
   /** 仅供 match 核对复盘分母，历史签到包括关闭前的记录和管理者补录。 */
   attendance,
   ...ACTIVITY_CARD_QUERIES,

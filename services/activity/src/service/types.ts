@@ -40,6 +40,8 @@ export type ActivityFiles = Pick<
 export type ActivityEvents = Pick<InternalApi<typeof EVENT_INTERNAL>, "gates"> & {
   /** 只由同进程的活动宿主提供，事务句柄不属于网络契约。 */
   lockedGate?: (tx: Transaction, eventId: string) => Promise<EventGate>;
+  /** 仅在已核对的建队起草中引用当前活动的公开介绍。 */
+  draftBrief?: (eventId: string) => Promise<string | undefined>;
 };
 
 /** 身份和名单归报名服务 */
