@@ -214,6 +214,8 @@ export interface ActivityModule<Config, State> extends ActivityIntegration {
         onsite?: boolean;
         /** 关闭板块或活动结束后不再提供本查询 */
         liveOnly?: boolean;
+        /** 按请求中单个 v 核对配置版本，交付前再核对身份与板块状态。 */
+        versioned?: boolean;
         run: (context: ModuleContext<Config, State>) => unknown;
       }
   >;
