@@ -92,17 +92,18 @@ function activityGroups(data: HomeData, session: Session) {
       data.activity?.modules.filter((row) => row.kind === block.kind && row.status !== "closed") ??
       [];
     const group = items.flatMap((row) => activitySlot(row, data, session));
-    // 未手排时，同类新板块沿用创建顺序。旧八格仍挑出当前最合适的一项。
+    const [first, ...remaining] = group.toSorted((a, b) => priority(b) - priority(a));
+    // 未手排时，新板块按创建顺序展示，但只指定种类的引导仍优先指向当前可用的一项。
     if (!hasOrder && block.engine !== "native") {
+      if (first) first.preferredForGuide = true;
       defaults.push(...group);
       continue;
     }
-    group.sort((a, b) => priority(b) - priority(a));
     // 原来的八格按种类保留占位，不会带出关闭实例的编号或名称。
-    if (group[0]) defaults.push(group[0]);
+    if (first) defaults.push(first);
     else if (block.engine === "native" && (!configured(data) || !data.activity))
       defaults.push(placeholder(block, !data.activity));
-    more.push(...group.slice(1));
+    more.push(...remaining);
   }
   return { defaults, more };
 }

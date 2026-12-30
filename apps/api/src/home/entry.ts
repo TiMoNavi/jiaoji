@@ -30,6 +30,7 @@ export type HomeSlot = {
   value: MemberHomeSlot;
   state: State;
   listed: boolean;
+  preferredForGuide?: boolean;
 };
 
 export interface HomeEntry {
@@ -60,10 +61,10 @@ export function selectedSlot(slots: HomeSlot[], { target, activity_id }: Prompt)
         (value.instance_id ?? original) === (activity_id?.toLowerCase() ?? original),
     );
   }
-  return slots.find(
-    ({ value }) =>
-      value.kind === target && (!activity_id || value.instance_id === activity_id.toLowerCase()),
-  );
+  const matches = slots.filter(({ value }) => value.kind === target);
+  return activity_id
+    ? matches.find(({ value }) => value.instance_id === activity_id.toLowerCase())
+    : (matches.find((slot) => slot.preferredForGuide) ?? matches[0]);
 }
 
 export function unavailable(slots: HomeSlot[], prompt: Prompt) {
