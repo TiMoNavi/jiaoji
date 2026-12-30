@@ -107,12 +107,10 @@ function pendingClause(clause: string) {
   const subject =
     /^(?:这|那|该)?(?:个|份)?(?:(?:活动|项目|团队|队伍)?(?:名字|名称|标题|题目|主题|叫法|说法|标签|关键词)|活动|项目|团队|队伍)(?:我们?)?/u;
   const action = clause.replace(subject, "");
-  // 要求动作在句末，避免把“禁止使用明火”当成对名称的否定。
-  const naming = /(?:用|叫|写|提|办|举办|采纳|选定|确定)了?$/u;
-  return (
-    pendingAction.test(action) ||
-    (naming.test(action) && (unresolved.test(action) || /(?:别|勿)/u.test(action)))
-  );
+  // 只接受独立的撤回动作，不能带上另一件事的主语或宾语。
+  const withdrawn =
+    /^(?:请|先|暂时?|目前|已经?|仍|还|尚|决定)*(?:不(?:要|能|再|可|可以|允许|考虑|打算|想|准)?|未|没(?:有)?|无法|禁止|拒绝|别|勿)(?:再)?(?:用|使用|采用|叫|写|提|办|举办|采纳|选定|确定)了?$/u;
+  return pendingAction.test(action) || withdrawn.test(action);
 }
 
 // 名称和标签允许借用口述里的主题词。只检查这些词所在的分句及相连的条件，
