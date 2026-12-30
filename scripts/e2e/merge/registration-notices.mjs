@@ -19,8 +19,8 @@ const ids = (people) => people.map((person) => person.id).sort();
 
 export async function requestsFor({ admin, source }, event, expected) {
   const requests = await admin`
-    select id::text as id, payload, delivered_at is not null as relayed from shared.outbox
-    where key = ${event.id} and topic = ${notification} order by id`;
+    select o.id::text as id, payload, delivered_at is not null as relayed from shared.outbox o
+    where key = ${event.id} and topic = ${notification} order by o.id`;
   verify(requests.length === expected.length, "通知请求数量不符，实际 " + requests.length);
   return requests.map(({ id, payload, relayed }, index) => {
     const { kind, version, recipients } = expected[index];

@@ -14,7 +14,13 @@ import {
   withdraw,
 } from "./registration-changes.mjs";
 import { failPromotion } from "./registration-faults.mjs";
-import { checkInbox, receipts, retryWithoutDuplicates, silent } from "./registration-notices.mjs";
+import {
+  checkInbox,
+  receipts,
+  requestsFor,
+  retryWithoutDuplicates,
+  silent,
+} from "./registration-notices.mjs";
 import { participants, services, withModules } from "./registration-runtime.mjs";
 import {
   initialLine,
@@ -133,6 +139,12 @@ async function testPromotion({ runtime, group, wait }) {
   const sent = await retryWithoutDuplicates(runtime, event, expected, () =>
     send(winner, event.path + "/leave", "POST", 204),
   );
+  // 仅在内存库模拟中继重放同一条写入，必须复用原消息编号。
+  const replayed = await runtime.admin`update shared.outbox set delivered_at=null
+    where key=${event.id} and topic='notification.requested' and delivered_at is not null returning id`;
+  assert.equal(replayed.length, 1);
+  await wait();
+  assert.deepEqual(await receipts(runtime, event, expected), sent);
   const after = await queueSnapshot(runtime, event);
   promotedLine(event, before, after, winner, next);
   assert.throws(() => promotedLine(event, before, after, winner, people[2]));
@@ -154,6 +166,29 @@ async function testManagement({ runtime, group, complete }) {
   await verifyExport(runtime, room);
 }
 
+async function testNumericOrder({ runtime, group }) {
+  const event = { id: randomUUID() };
+  const kind = "event_change";
+  const expected = [1, 2].map((version) => ({ version, kind, recipients: [group.host] }));
+  for (const { version } of expected) {
+    const data = {
+      event_id: event.id,
+      target_id: event.id,
+      kind,
+      version,
+      recipient_ids: [group.host.id],
+      occurred_at: runtime.clock().toISOString(),
+    };
+    await runtime.admin`insert into shared.outbox(id, topic, key, payload, delivered_at)
+      values (${998 + version}, 'notification.requested', ${event.id}, ${JSON.stringify(data)}::jsonb, now())`;
+  }
+  const requests = await requestsFor(runtime, event, expected);
+  assert.deepEqual(
+    requests.map((row) => row.id),
+    ["offline:999", "offline:1000"],
+  );
+}
+
 test("内存库实际活动、报名、投递及读取流程", (t) =>
   withModules(async (modules, load) => {
     const { createTestDb } = await load("@jiaoji/db/testing");
@@ -164,6 +199,7 @@ test("内存库实际活动、报名、投递及读取流程", (t) =>
       await t.test("审批撤销、到期对照、改期改地点和取消的实际通知与导出", () =>
         testManagement(setup),
       );
+      await t.test("发件箱从 999 跨到 1000 仍按写入序号核对", () => testNumericOrder(setup));
     } finally {
       await memory.pg.close();
     }
