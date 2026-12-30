@@ -244,7 +244,7 @@ function withoutAdmissions(merged: boolean, onLockedRead: () => void) {
       roster: async (input, tx) => {
         const { members } = await directory.roster(input, tx);
         if (tx) onLockedRead();
-        return { members: members.map(({ id, role }) => ({ id, role })) };
+        return { members: members.map(({ admission_id: _admission, ...member }) => member) };
       },
     },
   }).service;
