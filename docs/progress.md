@@ -5,6 +5,18 @@
 - 最新答复原话（2026-12-30 22:52，北京时间，[#57 产品方留言](https://github.com/TiMoNavi/jiaoji/pull/57#issuecomment-8224707208)）：“停点 3B 还不通过。先重做‘发布活动’和‘管理活动’，做完在停点 3B 再停一次，不要开始阶段 4。”“如果你是活动方，目前发布活动这个流程，不是非常反人类吗？这个得改，发布活动和管理活动。”
 - “服务合成 7 个、步骤自己排、板块统一说明、团队和项目海报、扩展手册都收下，不用重做。停点说明里请产品方确认的三项，都按 A。” 本轮按[批复](reviews/stop-3b.md)第 9 节交付，继续更新 #57。
 
+## 2026-12-31 · 公告并发与答卷复核分工 · `codex/phase-3b`
+
+| 任务 | 只写 | 依赖 | 验收 |
+| --- | --- | --- | --- |
+| 2P 与 2W 的共享字段，主代理 | schema 的 event.ts、board/model.ts 及专门测试 | 2P、2W 联查 | 提交通知时可校验之前所见版本，显示本次实际收件人数，历史交件不可切换的状态只给管理者 |
+| 2P 完善 | 另含 event/service 的 presentation、changes、conversation 和 setup/definitions | 公共字段 | 发送管理员不重复收到，聊天旧草稿不会改变公开范围，邀请仍只露允许的公告 |
+| 2W1 补看板 | activity 的 board/index、features/activities 的 board/settings、专门测试 | 共用字段、2W | 曾交件但所有旧作者已离场，直接禁用提交方式。参加者不获知隐藏交件 |
+| 2Z1 退出再申请 | signup/service 中的再次报名与展示、专门用例，必要时网关的专门集成测试 | 2L1、2Z | 首次被拒或撤回仍能改答卷，曾入场者不能靠重排队再撤回来覆盖原卷，保留原加入时间事实但不把候补报为已到 |
+| 2L2 暂存 | 2L2 原范围加 web-kit/lib 下暂存键、logout、session 的导出及对应测试 | 2L2，早于 2N | 退出、换账号与标签复核，已发布重试只读核对题目全项与版本 |
+| 2S 网关 | 另含 apps/api/test/support/local/events.ts 的同事务透传和 events.test.ts 旧公开公告 | 2L 和 2P | 测试装配不丢 tx，历史公开和新站内行为各有断言 |
+| 独审 | 只读各任务树 | 合入之前 | 核对每个新增字段在旧数据和新操作下的含义 |
+
 ## 2026-12-31 · 核实三份起草结果，准备旧数据和发布回归 · `codex/phase-3b`
 
 - 2F1/2Z `codex/p3b-r57-name-only` 的 `997e1778` 合入 `3701c423`。主代理 00:34–00:40，rr57_read_title_guard 00:37–00:38，rr57_read_staying 00:37–00:39。修复前只写名称的回归用例报错。修复后 `pnpm -C services/event exec vitest run test/draft.test.ts test/autofill.test.ts test/recap.test.ts --maxWorkers=1` 58 过，看板、参赛方式和回顾 18 过，两服务类型、排版与规范通过。临时离线多测 3 个名称和 3 个带条件或私密的表达，结果符合预期。
