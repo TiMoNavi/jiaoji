@@ -1,6 +1,7 @@
 import { ReportSection, ReportTable } from "../report";
 /** 活动板块（activity）的内部接口。改这里只影响它的提供方和调用方。 */
 import { z } from "zod";
+import { EventAccessFlags } from "../extension-contracts";
 import { Uuid } from "../common";
 import { ACTIVITY_LIMIT, ActivityKind } from "../activity";
 import { EventTemplateId } from "../phase-guide";
@@ -62,8 +63,11 @@ export const ACTIVITY_INTERNAL = {
   /** 仅供 match 核对复盘分母，历史签到包括关闭前的记录和管理者补录。 */
   attendance,
   ...ACTIVITY_CARD_QUERIES,
-  /** 助手只需知道本场开启了哪些板块，不读配置和参与资料。 */
-  enabledKinds: query(z.object({ event_id: Uuid }), z.object({ kinds: z.array(ActivityKind) })),
+  /** 助手只看现有板块和明确关闭的入口，不读设置或参与资料。 */
+  enabledKinds: query(
+    z.object({ event_id: Uuid }),
+    z.object({ kinds: z.array(ActivityKind), entrances: EventAccessFlags.optional() }),
+  ),
   /** 新场第一次带出默认板块，已有内容时原样保留。 */
   applyPreset: method(ActivityPresetInput, ActivityPresetStatus),
   /** 主办方修改之后重新检查，发布前只读。 */
