@@ -5,11 +5,11 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { exportAllJsonSchemas } from "../src/json-schema";
+import { archivedSchemas, exportAllJsonSchemas } from "../src/json-schema";
 
 const outDir = join(dirname(fileURLToPath(import.meta.url)), "..", "generated");
 rmSync(outDir, { recursive: true, force: true });
-const { files } = exportAllJsonSchemas();
+const files = archivedSchemas(exportAllJsonSchemas());
 for (const [name, content] of Object.entries(files)) {
   const path = join(outDir, name);
   mkdirSync(dirname(path), { recursive: true });

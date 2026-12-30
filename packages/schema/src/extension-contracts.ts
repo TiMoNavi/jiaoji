@@ -25,7 +25,10 @@ export type ContestScoring = z.infer<typeof ContestScoring>;
 
 /** 只传失效范围，不能传成员、动作内容、表单值或权限快照。 */
 export const LiveScope = z.enum(["event", "enrollment", "activity", "assistant", "notification"]);
-export const LiveChange = z.strictObject({ scope: LiveScope, activity_id: Uuid.optional() });
+export const LiveChange = z.discriminatedUnion("scope", [
+  z.strictObject({ scope: z.literal("activity"), activity_id: Uuid }),
+  z.strictObject({ scope: LiveScope.exclude(["activity"]) }),
+]);
 export type LiveChange = z.infer<typeof LiveChange>;
 
 /** 活动内的开关，不改用户本人跨活动的画像与发布权限。 */
