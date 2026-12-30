@@ -17,6 +17,9 @@ it("分场签到按连接的日程实例展示，不带讲者或说明，关闭�
   const fields = moduleOf(arrival.kind).displayFields!;
   const label = { session_label: "主会场 · 冬季观测 · 东厅" };
   expect(fields(arrival, rows, false)).toEqual(label);
+  expect(fields(arrival, [{ ...second, config: {} }], false)).toEqual({
+    session_label: "尚未选择环节",
+  });
   expect(fields(arrival, rows, false, new Set(["sessions"]))).toEqual({});
   expect(fields(arrival, rows, true, new Set(["sessions"]))).toEqual(label);
   expect(summarizePreset("academic", rows, true).issues).toEqual([]);

@@ -12,7 +12,7 @@ import {
 } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { currentAttendees, signInReport } from "../../attendance/ledger";
-import { copyCheckin, checkinIssues, checkinFields } from "./details";
+import { copyCheckin, checkinIssues, checkinFields, attendance } from "./details";
 import { checkinReferences } from "../../attendance/reference";
 import { assertOpened, isUpcoming, openingChanged } from "../../opening";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
@@ -129,6 +129,7 @@ const checkin: ActivityModule<CheckinConfig, State> = {
   setupIssues: checkinIssues,
   copySettings: copyCheckin,
   displayFields: checkinFields,
+  attendance,
   defaultConfig: () => ({ item_id: null }),
   initialState: () => ({ secret: newSecret(), present: {} }),
   linksLocked: hasAttendance,

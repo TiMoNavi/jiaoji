@@ -1,8 +1,8 @@
 import { ACTIVITY_BLOCKS, type EventRole } from "@jiaoji/schema";
 
-/** 签到台声明提供到场名单，并按同一份入场记录导出明细与汇总。 */
-export const attendanceSources = ACTIVITY_BLOCKS.filter(
-  (block) => block.provides.includes("attendees") && block.reportSummary,
+/** 到场来源变更时提醒复盘重读，实际计数还要检查模块是否声明了记录读取方式。 */
+export const attendanceSources = ACTIVITY_BLOCKS.filter((block) =>
+  block.provides.includes("attendees"),
 );
 
 interface RecordForExport {

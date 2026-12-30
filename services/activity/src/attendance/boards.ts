@@ -1,57 +1,47 @@
-import {
-  findBlock,
-  type CheckinConfig,
-  type ReportSection,
-  type ReportTable,
-  type ScheduleConfig,
-} from "@jiaoji/schema";
-import type { CheckinState } from "../modules/checkin";
+import type { BlockDescription, ReportSection, ReportTable } from "@jiaoji/schema";
+import type { ActivityIntegration } from "../integration";
+import { MODULES } from "../registry";
 import type { Row, Snapshot } from "../service/types";
-import { attendanceSources, currentAttendees } from "./ledger";
+import { attendanceSources } from "./ledger";
 
-/** 只取本场已连接的日程项。讲者、资料与收藏者都不属于签到信息。 */
-export function sessionLabel(board: Row, rows: Row[]) {
-  const itemId = (board.config as CheckinConfig).item_id;
-  if (!board.links.sessions && !itemId) {
-    const gates = rows.filter((row) => row.kind === board.kind && !row.links.sessions);
-    const index = gates.findIndex((row) => row.id === board.id);
-    return gates.length > 1 && index >= 0 ? `整场活动 · 第 ${index + 1} 处签到` : "整场活动";
+type Reader = NonNullable<ActivityIntegration["attendance"]>;
+type Summary = NonNullable<BlockDescription["reportSummary"]>;
+
+/** 提供到场名单的板块可以采用不同的内部记录，只有声明读取方式的才纳入复盘。 */
+export function attendanceReaders() {
+  const readers = new Map<string, Reader>();
+  for (const module of Object.values(MODULES)) {
+    const source = attendanceSources.find((block) => block.kind === module.kind);
+    const reader = module.attendance;
+    if (!source || !reader || !reader.field.trim()) continue;
+    if (reader.actions.every((name) => Object.hasOwn(source.actions, name)))
+      readers.set(module.kind, reader);
   }
-  const schedule = rows.find(
-    (row) => row.id === board.links.sessions && findBlock(row.kind)?.provides.includes("sessions"),
-  );
-  const item = (schedule?.config as ScheduleConfig | undefined)?.items.find(
-    (row) => row.id === itemId,
-  );
-  if (!item) return "尚未选择环节";
-  return [item.track, item.title, item.location].filter(Boolean).join(" · ");
+  return readers;
 }
 
-export function attendanceOverview({ rows, members }: Snapshot) {
+function validSummary(summary?: Summary): summary is Summary {
+  const columns = summary?.columns;
+  return (
+    !!summary?.title.trim() &&
+    columns?.length === 4 &&
+    columns.every((label) => !!label && label.trim() === label) &&
+    new Set(columns).size === columns.length
+  );
+}
+
+function groupFor({ title, columns }: Summary) {
   const halls: string[][] = [];
-  let summary: { title: string; columns: readonly string[] } | undefined;
   const unique = new Set<string>();
   let visits = 0;
-  function collect(board: Row, name: string, metrics: ReportSection["metrics"]) {
-    const source = attendanceSources.find((block) => block.kind === board.kind);
-    if (!source?.reportSummary) return;
-    summary = source.reportSummary;
-    const session = sessionLabel(board, rows);
-    const label =
-      !board.links.sessions && board.title !== source.title
-        ? board.title + " · " + session
-        : session;
-    const { present } = board.state as CheckinState;
-    const people = currentAttendees(present, members);
+  function add(name: string, label: string, people: readonly string[]) {
     for (const id of people) unique.add(id);
     visits += people.length;
-    metrics.push({ label: "会场与环节", value: label });
-    halls.push([name + ".csv", label, String(people.length), String(people.length)]);
+    halls.push([name + ".csv", label, String(people.length), String(new Set(people).size)]);
   }
 
   function append(sections: ReportSection[], tables: ReportTable[]) {
-    if (halls.length < 2 || !summary) return;
-    const { title, columns } = summary;
+    if (halls.length < 2) return;
     const metrics = [
       { label: "总签到人次", value: String(visits) },
       { label: "到场人数（去重）", value: String(unique.size) },
@@ -62,6 +52,27 @@ export function attendanceOverview({ rows, members }: Snapshot) {
       columns: [...columns],
       rows: [...halls, ["", "所有签到合计", String(visits), String(unique.size)]],
     });
+  }
+  return { add, append };
+}
+
+export function attendanceOverview({ rows, members }: Snapshot) {
+  const readers = attendanceReaders();
+  const groups = new Map<string, ReturnType<typeof groupFor>>();
+  function collect(board: Row, name: string, metrics: ReportSection["metrics"]) {
+    const reader = readers.get(board.kind);
+    const summary = attendanceSources.find((block) => block.kind === board.kind)?.reportSummary;
+    if (!reader || !validSummary(summary)) return;
+    const state = board.state as Record<string, unknown>;
+    const { userIds } = reader.read(state[reader.field], members);
+    const label = reader.label(board, rows);
+    metrics.push({ label: "会场与环节", value: label });
+    const group = groups.get(board.kind) ?? groupFor(summary);
+    groups.set(board.kind, group);
+    group.add(name, label, userIds);
+  }
+  function append(sections: ReportSection[], tables: ReportTable[]) {
+    for (const group of groups.values()) group.append(sections, tables);
   }
   return { collect, append };
 }
