@@ -178,11 +178,32 @@ it("表头最多选中本栏前一千人，切换场次后不再有已选对象"
   expect(selectedRows(ids, other, picked).selected).toEqual([]);
 });
 
+const signedAt = "2030-06-01T08:00:00Z";
+function attendanceReply(id: string, signed: boolean) {
+  const row = { user_id: "甲", at: signedAt, by: "organizer" as const };
+  const view: ActivityList["items"][number] = {
+    id,
+    kind: "checkin",
+    title: "签到",
+    open: true,
+    version: 1,
+    links: {},
+    config: { item_id: null, opens_at: null },
+    data: {
+      checked_in_at: signed ? null : signedAt,
+      present: [{ ...row, user_id: "乙" }, signed ? row : { ...row, historical: true }],
+    },
+  };
+  return Response.json(view);
+}
+
 it("补签带上本次核对号，网络中断重发同一次操作，不同入场和纠正用新编号", async () => {
   const request = vi
     .fn<typeof fetch>()
     .mockRejectedValueOnce(new Error("模拟超时"))
-    .mockImplementation(async () => Response.json({}));
+    .mockImplementation(async (_, init) =>
+      attendanceReply("现场", JSON.parse(String(init?.body)).input.present),
+    );
   vi.stubGlobal("fetch", request);
   const mark = markAttendance();
   const path = "/events/活动/activities/现场";
@@ -211,7 +232,7 @@ it.each([true, false])(
           signed = input.present;
           if (seen.size === 1) throw new Error("模拟丢失响应");
         }
-        return Response.json({});
+        return attendanceReply("会场", signed);
       }),
     );
     const mark = markAttendance();
@@ -225,3 +246,71 @@ it.each([true, false])(
     expect(seen.size).toBe(3);
   },
 );
+
+it.each([true, false])(
+  "操作 %s 丢失响应后另一页已反向处理，重试提示核对，直到本人重新决定才换号",
+  async (present) => {
+    const ids: string[] = [];
+    let signed = !present;
+    vi.stubGlobal("fetch", async (_: string, init: RequestInit) => {
+      const { request_id, input } = JSON.parse(String(init.body));
+      if (!ids.includes(request_id)) signed = input.present;
+      ids.push(request_id);
+      if (ids.length === 1) throw new Error("模拟丢失响应");
+      return attendanceReply("会场", signed);
+    });
+    const mark = markAttendance();
+    const retry = () => mark("/会场", "甲", present, "本次", present ? undefined : signedAt);
+    await expect(retry()).rejects.toThrow("网络");
+    expect(signed).toBe(present);
+    signed = !present;
+    await expect(retry()).rejects.toThrow(/签到状态已变化.*核对/);
+    expect(ids).toEqual([ids[0], ids[0]]);
+    expect(signed).toBe(!present);
+    await retry();
+    expect(ids).toHaveLength(3);
+    expect(ids[2]).not.toBe(ids[0]);
+    expect(signed).toBe(present);
+  },
+);
+
+it.each([true, false])(
+  "操作 %s 丢失响应后，只有补读同一场的本次记录并看到生效才清掉请求号",
+  async (present) => {
+    const ids: string[] = [];
+    vi.stubGlobal("fetch", async (_: string, init: RequestInit) => {
+      ids.push(JSON.parse(String(init.body)).request_id);
+      throw new Error("模拟断网");
+    });
+    const mark = markAttendance();
+    const retry = () => mark("/会场", "甲", present, "本次", present ? undefined : signedAt);
+    const signed = new Map([["甲", signedAt]]);
+    const absent = new Map([["乙", signedAt]]);
+    const before = present ? absent : signed;
+    const after = present ? signed : absent;
+    await expect(retry()).rejects.toThrow("网络");
+    mark.observe("/其他会场", after);
+    mark.observe("/会场", before);
+    await expect(retry()).rejects.toThrow("网络");
+    expect(ids[1]).toBe(ids[0]);
+    mark.observe("/会场", after);
+    mark.observe("/会场", before);
+    await expect(retry()).rejects.toThrow("网络");
+    expect(ids[2]).not.toBe(ids[0]);
+  },
+);
+
+it("别的会场、缺少管理名单或核对号不一致的响应不能用来确认结果", async () => {
+  const row = { user_id: "甲", at: signedAt, by: "organizer", checkin_ref: "上次" };
+  const data = { checked_in_at: null };
+  const request = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(attendanceReply("其他会场", false))
+    .mockResolvedValueOnce(Response.json({ id: "会场", data }))
+    .mockResolvedValueOnce(Response.json({ id: "会场", data: { ...data, present: [row] } }));
+  vi.stubGlobal("fetch", request);
+  const mark = markAttendance();
+  await expect(mark("/会场", "甲", false, "本次")).rejects.toThrow("无法核实");
+  await expect(mark("/会场", "甲", false, "本次")).rejects.toThrow("无法核实");
+  await expect(mark("/会场", "甲", true, "本次")).rejects.toThrow("签到状态已变化");
+});
