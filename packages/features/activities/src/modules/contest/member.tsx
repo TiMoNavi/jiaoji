@@ -7,7 +7,7 @@ import {
   type ContestCriterion,
 } from "@jiaoji/schema";
 import type { Contest, BlockProps } from "../../activity-types";
-import { stageOf, displayTime } from "../../activity-state";
+import { stageOf } from "../../activity-state";
 import {
   linkedBoard,
   voteState,
@@ -16,7 +16,7 @@ import {
   usesJury,
   usesAudience,
 } from "./state";
-import { Standings } from "./standings";
+import { Ceremony } from "./ceremony";
 import { Heading, Management } from "../../activity-controls";
 import { useAct } from "../../teams/actions";
 import { EntryFiles, FilesNotice, useEntryFiles } from "../../activity-files";
@@ -64,7 +64,7 @@ function useContest(props: BlockProps<Contest>) {
 type State = ReturnType<typeof useContest>;
 function contestHint(state: State) {
   const {
-    props: { activity, ended, timeZone },
+    props: { activity, ended },
     phase,
     ready,
     judge,
@@ -72,8 +72,7 @@ function contestHint(state: State) {
     remaining,
   } = state;
   if (phase === "closed") return "比赛已关闭，请联系主办方。";
-  if (state.published && activity.data.published_at)
-    return displayTime(activity.data.published_at, timeZone) + " 公布，名次以公布时为准。";
+  if (state.published) return "本场名次已经公布。";
   if (phase === "upcoming") return "比赛还没有开放，开放后再来查看。";
   if (phase !== "active") return "评审已截止，等待主办方公布名次。";
   if (!ready) return "参赛名单尚未开放，请稍后再试或联系主办方。";
@@ -90,24 +89,27 @@ export function ContestBlock(props: BlockProps<Contest>) {
   const state = useContest(props);
   const { alert, published, ready } = state;
   const { data } = props.activity;
+  const ceremony =
+    published && !!data.results?.length && Number.isFinite(Date.parse(data.published_at ?? ""));
   return (
     <>
-      <Heading
-        {...props}
-        summary={contestHint(state)}
-        status={published ? "名次已公布" : undefined}
-      />
+      {ceremony ? (
+        <Ceremony {...props} />
+      ) : (
+        <Heading
+          {...props}
+          summary={contestHint(state)}
+          status={published ? "名次已公布" : undefined}
+        />
+      )}
       {props.organizer && (
         <Management eventId={props.eventId} activityId={props.activity.id}>
           {published ? "管理比赛" : "预览并公布名次"}
         </Management>
       )}
       {alert}
-      {published ? (
-        <Standings data={data} config={props.activity.config} />
-      ) : (
-        ready && <Entrants state={state} />
-      )}
+      {published && !ceremony && <p className="act-hint">暂无名次。</p>}
+      {!published && ready && <Entrants state={state} />}
     </>
   );
 }

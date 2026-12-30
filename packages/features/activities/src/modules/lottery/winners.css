@@ -47,6 +47,9 @@
   min-height: 44px;
   flex: none;
 }
+.jr-prizes li span {
+  overflow-wrap: anywhere;
+}
 .jr-note span {
   white-space: nowrap;
 }
