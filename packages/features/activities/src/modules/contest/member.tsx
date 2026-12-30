@@ -1,16 +1,26 @@
 "use client";
 import { useState } from "react";
-import type { ContestEntry, ContestCriterion } from "@jiaoji/schema";
-import type { Contest, BlockProps } from "./activity-types";
-import { stageOf, displayTime } from "./activity-state";
-import { linkedBoard, voteState, scoreValues } from "./modules/contest/state";
-import { Standings } from "./contest/standings";
-import { Heading, Management } from "./activity-controls";
-import { useAct } from "./teams/actions";
-import { EntryFiles, FilesNotice, useEntryFiles } from "./activity-files";
-import { ProjectDetails } from "./teams/project-details";
-
-export { ContestSettings } from "./contest/settings";
+import {
+  contestScoring,
+  contestSource,
+  type ContestEntry,
+  type ContestCriterion,
+} from "@jiaoji/schema";
+import type { Contest, BlockProps } from "../../activity-types";
+import { stageOf, displayTime } from "../../activity-state";
+import {
+  linkedBoard,
+  voteState,
+  scoreValues,
+  contestVisible,
+  usesJury,
+  usesAudience,
+} from "./state";
+import { Standings } from "./standings";
+import { Heading, Management } from "../../activity-controls";
+import { useAct } from "../../teams/actions";
+import { EntryFiles, FilesNotice, useEntryFiles } from "../../activity-files";
+import { ProjectDetails } from "../../teams/project-details";
 
 function useContest(props: BlockProps<Contest>) {
   const { eventId, activity, onChange, ended, items } = props;
@@ -18,16 +28,22 @@ function useContest(props: BlockProps<Contest>) {
   const actions = useAct(eventId, activity.id, onChange);
   const phase = stageOf(activity, ended);
   const board = linkedBoard(activity, items);
-  const ready = board && stageOf(board, false) !== "upcoming";
-  const published = !!data.published_at;
+  const ready = contestVisible(activity, items);
+  const published = ready && !!data.published_at;
   const list = useEntryFiles(
     eventId,
-    ready && !published ? board.id : undefined,
+    ready && !published ? board?.id : undefined,
     board?.data.entries,
   );
   const remaining = Math.max(0, config.audience_votes - data.my_votes.length);
-  const judge = data.is_judge && phase === "active" && !!ready && !published;
-  const voting = config.audience_votes > 0 && phase === "active" && !ended && !!ready && !published;
+  const judge = usesJury(config) && data.is_judge && phase === "active" && ready && !published;
+  const voting =
+    usesAudience(config) &&
+    config.audience_votes > 0 &&
+    phase === "active" &&
+    !ended &&
+    ready &&
+    !published;
   const eligible = data.entries.filter((row) => !row.mine);
   const scored = eligible.filter((row) => data.my_scores[row.id]);
   return {
@@ -55,21 +71,24 @@ function contestHint(state: State) {
     voting,
     remaining,
   } = state;
-  if (activity.data.published_at)
+  if (phase === "closed") return "比赛已关闭，请联系主办方。";
+  if (state.published && activity.data.published_at)
     return displayTime(activity.data.published_at, timeZone) + " 公布，名次以公布时为准。";
   if (phase === "upcoming") return "比赛还没有开放，开放后再来查看。";
   if (phase !== "active") return "评审已截止，等待主办方公布名次。";
-  if (!ready) return "项目看板尚未开放，请稍后再试或联系主办方。";
+  if (!ready) return "参赛名单尚未开放，请稍后再试或联系主办方。";
+  if (!activity.data.entries.length) return "参赛名单由主办方设置，开放后可在这里查看。";
+  if (contestScoring(activity.config) === "manual") return "由主办方录入成绩，公布后可查看。";
   const text = [];
-  if (judge) text.push(`评委 · 已评 ${state.scored.length} / ${state.eligible.length} 件`);
+  if (judge) text.push(`评委 · 已评 ${state.scored.length} / ${state.eligible.length} 项`);
   if (voting) text.push(`已投 ${activity.data.my_votes.length} 票，还可投 ${remaining} 票`);
-  if (ended) text.push("活动已结束，投票已关闭");
-  return text.join("。") || "本场未开观众投票，名次由主办方公布。";
+  if (ended) text.push(judge ? "活动已结束，评委仍可在比赛截止前打分" : "活动已结束，投票已关闭");
+  return text.join("。") || "本场由评委打分，名次由主办方公布。";
 }
 
 export function ContestBlock(props: BlockProps<Contest>) {
   const state = useContest(props);
-  const { alert, published, list, ready, phase } = state;
+  const { alert, published, ready } = state;
   const { data } = props.activity;
   return (
     <>
@@ -85,36 +104,46 @@ export function ContestBlock(props: BlockProps<Contest>) {
       )}
       {alert}
       {published ? (
-        <Standings data={data} />
+        <Standings data={data} config={props.activity.config} />
       ) : (
-        ready &&
-        phase !== "upcoming" && (
-          <>
-            <FilesNotice list={list} />
-            {!data.entries.length && <p className="ac-empty">还没有参赛作品。</p>}
-            {state.voting && !state.remaining && (
-              <p className="ac-warning">票已用完。可先撤回已投的票，再投给其他作品。</p>
-            )}
-            <div className="ac-cards">
-              {data.entries.map((entry) => (
-                <ContestProject key={entry.id} entry={entry} state={state} />
-              ))}
-            </div>
-          </>
-        )
+        ready && <Entrants state={state} />
       )}
+    </>
+  );
+}
+function Entrants({ state }: { state: State }) {
+  const { props, list } = state;
+  const { data } = props.activity;
+  return (
+    <>
+      <FilesNotice list={list} />
+      {!data.entries.length && (
+        <p className="ac-empty">
+          {contestSource(props.activity.config) === "members"
+            ? "当前没有可查看的参赛者，请联系主办方。"
+            : "还没有参赛项。"}
+        </p>
+      )}
+      {!!data.entries.length && state.voting && !state.remaining && (
+        <p className="ac-warning">票已用完。可先撤回已投的票，再投给其他参赛者。</p>
+      )}
+      <div className="ac-cards">
+        {data.entries.map((entry) => (
+          <ContestProject
+            key={JSON.stringify([props.activity.id, entry.id, entry.title, entry.by])}
+            entry={entry}
+            state={state}
+          />
+        ))}
+      </div>
     </>
   );
 }
 type ProjectProps = { entry: ContestEntry; state: State };
 
 function ContestProject({ entry, state }: ProjectProps) {
-  const {
-    props: { activity, timeZone },
-    board,
-    list,
-    judge,
-  } = state;
+  const { board, list, judge } = state;
+  const { activity, timeZone } = state.props;
   const project = board?.data.entries.find((row) => row.id === entry.id);
   const scored = activity.data.my_scores[entry.id];
   return (
@@ -123,11 +152,15 @@ function ContestProject({ entry, state }: ProjectProps) {
         <h3>{entry.title}</h3>
         {entry.track && <span className="ac-badge">{entry.track}</span>}
       </div>
-      <p className="ac-meta">{entry.by}</p>
+      {entry.by && <p className="ac-meta">{entry.by}</p>}
       {project && <ProjectDetails entry={project} />}
-      <EntryFiles entryId={entry.id} list={list} timeZone={timeZone} canUpload={false} />
+      {project && (
+        <EntryFiles entryId={entry.id} list={list} timeZone={timeZone} canUpload={false} />
+      )}
       {entry.mine ? (
-        <p className="ac-muted">你参与了这件作品，不能给自己评分或投票。</p>
+        <p className="ac-muted">
+          {judge || state.voting ? "你参与了这一项，不能给自己打分或投票。" : "你参与了这一项。"}
+        </p>
       ) : (
         <>
           {judge ? (
