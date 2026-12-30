@@ -1,6 +1,6 @@
 /** 署名仅对这一份作品或队伍的当前成员有效。每人只可变更本次入场的本人记录。 */
 import { Uuid, type Person } from "@jiaoji/schema";
-import { AppError } from "@jiaoji/server";
+import { AppError, redactContacts } from "@jiaoji/server";
 import { z } from "zod";
 import type { ModuleContext } from "../framework";
 
@@ -34,7 +34,8 @@ export function posterChange(context: Current, item: Credit, input: z.infer<type
 
 export function namesForPoster(context: Current, item: Credit, people: Person[]) {
   if (context.actor.purpose) return [];
-  return people.filter(({ user_id: id }) => {
+  return people.filter(({ user_id: id, display_name: name }) => {
+    if (!name.trim() || name === "已注销" || redactContacts(name).text !== name) return false;
     const current = context.admissions.get(id);
     return current && item.admissions?.[id] === current && item.posterAdmissions?.[id] === current;
   });

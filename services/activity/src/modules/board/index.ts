@@ -18,6 +18,7 @@ interface Entry {
   tagline?: string;
   progress?: string;
   posterAdmissions?: Record<string, string>;
+  posterMemberships?: Record<string, string>;
   contributions?: Record<string, { admission: string; description: string }>;
   title: string;
   summary: string;

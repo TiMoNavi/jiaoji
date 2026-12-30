@@ -30,7 +30,7 @@ const conflict = { code: "conflict" };
 const invalid = { code: "validation_failed" };
 
 it("团队想法和进展可单独编辑，保留旧表单，只有本人能确认自己的海报署名", async () => {
-  const { leader, designer, host, view, act, apply } = await teamRoom(db);
+  const { leader, designer, host, view, act, apply } = await teamRoom(db, 3, "小叶");
   const details = { idea: "搭一座纸桥", progress: "已做好桥面" };
   const result = await act(leader, "create", { ...recruitment, ...details });
   const team_id = result.my_team_id!;
@@ -163,7 +163,7 @@ it("关闭、到期后只能本人撤回，严格核对发布状态和同号重�
   expect(await get()).toMatchObject({ poster_members: [], contributions: [] });
 });
 
-it("重入、离队或注销不带回原授权，原回执不能跨入场使用", async () => {
+it("重入或注销不带回原授权，原回执不能跨入场使用", async () => {
   const {
     get,
     approve,
@@ -204,3 +204,49 @@ it("队伍关闭并超过招募时间后仍可撤回，不能新增授权，已�
   await configure({ open: true });
   expect((await view(leader)).teams[0]?.poster_members).toEqual([]);
 });
+
+it.each(["leave", "remove"])(
+  "同场 %s 后重新入队不恢复旧海报授权，原回执只看现状，分工按原交件保留",
+  async (operation) => {
+    const { perform, team_id, teams, approve, get, describe, submit } = await projectRoom();
+    const request = randomUUID();
+    const team = teams!.id;
+    await approve(true, coder, request);
+    await describe("装配底座");
+    expect((await get()).poster_members).toHaveLength(1);
+    if (operation === "leave") await perform(team, coder, operation, { team_id });
+    else await perform(team, artist, operation, { team_id, user_id: coder });
+    expect((await get()).poster_members).toEqual([]);
+    await expect(approve(true, coder, request)).rejects.toMatchObject(forbidden);
+    const application = await perform(team, coder, "apply", { team_id, note: "回来一起做" });
+    if (application.kind !== "team") throw Error("缺少队伍");
+    const application_id = application.data.teams[0]?.my_application?.id;
+    const accepted = await perform(team, artist, "accept", {
+      team_id,
+      user_id: coder,
+      application_id,
+    });
+    expect(JSON.stringify(accepted)).not.toContain("membership");
+    await approve(true, coder, request);
+    expect(await get()).toMatchObject({
+      poster_members: [],
+      contributions: [{ user_id: coder, description: "装配底座" }],
+    });
+    await submit();
+    expect((await get()).poster_members).toEqual([]);
+    await approve(true);
+    expect((await get()).poster_members?.map((p) => p.user_id)).toEqual([coder]);
+    await approve(false);
+    expect((await get()).poster_members).toEqual([]);
+  },
+);
+
+it.each([undefined, "x@example.invalid"])(
+  "授权后也不输出不可用昵称或联系方式 %s",
+  async (displayName) => {
+    const { create, leader, act, view } = await teamRoom(db, 3, displayName);
+    const team_id = await create();
+    await act(leader, "poster", { team_id, consent: true });
+    expect((await view(leader)).teams[0]?.poster_members).toEqual([]);
+  },
+);

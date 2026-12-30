@@ -288,6 +288,7 @@ const team: ActivityModule<TeamConfig, State> = {
           name: t.name,
           leader: t.leader,
           members: t.members,
+          membership: t.membership,
         }));
     },
   },

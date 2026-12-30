@@ -33,6 +33,10 @@ function currentEntry(context: Context, id: string, expectedId?: string, withdra
   return { entry, ...self };
 }
 
+function membershipOf(context: Context, entry: Entry) {
+  return context.upstream.teams?.find((team) => team.id === entry.team_id)?.membership;
+}
+
 export const poster: Action = {
   roles: ["member", "organizer"],
   input: authorize,
@@ -40,13 +44,27 @@ export const poster: Action = {
   afterEnd: false,
   mayWithdraw: (value) => authorize.safeParse(value).data?.consent === false,
   checkAvailability(context, input: z.infer<typeof authorize>) {
-    currentEntry(context, input.entry_id, input.expected_user_id, !input.consent);
+    const { entry, userId } = currentEntry(
+      context,
+      input.entry_id,
+      input.expected_user_id,
+      !input.consent,
+    );
+    if (input.consent && entry.team_id && !membershipOf(context, entry)?.[userId])
+      throw new AppError("forbidden", "请重新入队，再确认海报署名");
   },
   apply(context, input: z.infer<typeof authorize>) {
     const { entries } = context.state;
     const entry = entries[input.entry_id]!;
     const posterAdmissions = posterChange(context, entry, input);
-    return { entries: { ...entries, [input.entry_id]: { ...entry, posterAdmissions } } };
+    const posterMemberships = { ...entry.posterMemberships };
+    const id = context.actor.userId;
+    const membership = membershipOf(context, entry)?.[id];
+    if (input.consent && membership) posterMemberships[id] = membership;
+    else delete posterMemberships[id];
+    return {
+      entries: { ...entries, [input.entry_id]: { ...entry, posterAdmissions, posterMemberships } },
+    };
   },
 };
 
@@ -85,15 +103,18 @@ export function retained(
   const contributions = Object.fromEntries(
     Object.entries(entry?.contributions ?? {}).filter(([id, value]) => kept(id, value.admission)),
   );
-  return { posterAdmissions, contributions };
+  const posterMemberships = Object.fromEntries(
+    Object.entries(entry?.posterMemberships ?? {}).filter(([id]) => posterAdmissions[id]),
+  );
+  return { posterAdmissions, posterMemberships, contributions };
 }
 
 export function authorship(context: Context, entry: Entry, people: Person[]) {
-  const current = entry.team_id
-    ? context.upstream.teams?.find((t) => t.id === entry.team_id)
-    : null;
+  const current = membershipOf(context, entry);
   const eligible = entry.team_id
-    ? people.filter((person) => current?.members.includes(person.user_id))
+    ? people.filter(
+        ({ user_id: id }) => current?.[id] && current[id] === entry.posterMemberships?.[id],
+      )
     : people;
   const poster_members = context.open ? namesForPoster(context, entry, eligible) : [];
   const contributions = context.actor.purpose

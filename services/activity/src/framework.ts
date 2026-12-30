@@ -51,6 +51,8 @@ export interface TeamResource {
   name: string;
   leader: string;
   members: string[];
+  /** 入队时生成，离队清除。仅供下游绑定队伍授权，不在外部视图暴露。 */
+  membership?: Record<string, string>;
 }
 
 /** 模块之间能传递的内容。上游只给这些，下游读不到上游的状态 */
