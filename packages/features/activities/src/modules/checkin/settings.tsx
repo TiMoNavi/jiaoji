@@ -1,9 +1,9 @@
-import type { Checkin, Run, Schedule } from "../activity-types";
-import { type EventClock, stamp } from "./clock";
-import { StaffDesk } from "./desk";
-import { signedCount } from "../modules/checkin/view";
-import { sessionPatch, statusOf } from "./model";
-import { patchActivity } from "./network";
+import type { Checkin, Run, Schedule } from "../../activity-types";
+import { type EventClock, stamp } from "../../manage/clock";
+import { StaffDesk } from "../../manage/desk";
+import { signedCount } from "./view";
+import { sessionPatch, statusOf } from "../../manage/model";
+import { patchActivity } from "../../manage/network";
 import { useState } from "react";
 
 type CheckinProps = {

@@ -1,12 +1,11 @@
 "use client";
 import { useState } from "react";
 import type { TaskItem } from "@jiaoji/schema";
-import { nextLinks } from "./resource-links";
-import type { Tasks, BlockProps } from "./activity-types";
-import { Heading } from "./activity-controls";
-import { activityHref, displayTime, stageOf } from "./activity-state";
-import { useAct } from "./teams/actions";
-export { TasksSettings } from "./play/task-settings";
+import { nextLinks } from "../../resource-links";
+import type { Tasks, BlockProps } from "../../activity-types";
+import { Heading } from "../../activity-controls";
+import { activityHref, displayTime, stageOf } from "../../activity-state";
+import { useAct } from "../../teams/actions";
 
 function useProgress(props: BlockProps<Tasks>) {
   const { eventId, activity, onChange, ended, participant } = props;

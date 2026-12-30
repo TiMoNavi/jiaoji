@@ -1,13 +1,13 @@
-import type { CreateActivity, ScheduleItem } from "@jiaoji/schema";
+import { blockDefinition, type CreateActivity, type ScheduleItem } from "@jiaoji/schema";
 import { useState } from "react";
-import { newId } from "../activity-api";
-import { useEntryFiles } from "../activity-files";
-import { scheduleWithFiles, withdrawsHandouts } from "../handouts";
-import { Handouts, withdrawalWarning } from "./handouts";
-import type { Checkin, Run, Schedule } from "../activity-types";
-import { fieldValue, isoValue, stamp, type EventClock } from "./clock";
-import { checkinPlan, sessionPatch } from "./model";
-import { patchActivity } from "./network";
+import { newId } from "../../activity-api";
+import { useEntryFiles } from "../../activity-files";
+import { scheduleWithFiles, withdrawsHandouts } from "../../handouts";
+import { Handouts, withdrawalWarning } from "../../manage/handouts";
+import type { Checkin, Run, Schedule } from "../../activity-types";
+import { fieldValue, isoValue, stamp, type EventClock } from "../../manage/clock";
+import { checkinPlan, sessionPatch, sessionGateKind } from "../../manage/model";
+import { patchActivity } from "../../manage/network";
 
 type Props = {
   eventId: string;
@@ -132,7 +132,7 @@ function SessionActions(props: RowProps) {
         <button
           type="button"
           className="ev-ghost"
-          disabled={busy}
+          disabled={busy || (plan.kind === "new" && !sessionGateKind())}
           onClick={() => void manageGate(props, item)}
         >
           {linked ? `查看签到${plan.activity.open ? "" : "（已关闭）"}` : "设置分场签到"}
@@ -156,9 +156,11 @@ async function manageGate(
   if (plan.kind === "existing") return select(plan.activity.id);
   const title = [item.track, item.title].filter(Boolean).join(" · ").slice(0, 27) + "签到";
   if (plan.kind === "new") {
+    const kind = sessionGateKind();
+    if (!kind) return;
     if (!window.confirm(`为“${item.title}”单独添加签到板块？名单会按环节分别记录。`)) return;
     return create({
-      kind: "checkin",
+      kind,
       title,
       links: { sessions: activity.id },
       config: { item_id: item.id },
@@ -166,7 +168,8 @@ async function manageGate(
   }
   if (!window.confirm(`将“${plan.activity.title}”用于“${item.title}”的分场签到？`)) return;
   const changes = sessionPatch(plan.activity, activity.id + ":" + item.id);
-  if (plan.activity.title === "签到") Object.assign(changes, { title });
+  if (plan.activity.title === blockDefinition(plan.activity.kind).title)
+    Object.assign(changes, { title });
   const saved = await run(() => patchActivity(eventId, plan.activity, changes));
   if (saved) select(plan.activity.id);
 }

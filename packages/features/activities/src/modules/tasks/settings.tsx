@@ -1,11 +1,11 @@
 import type { TaskItem } from "@jiaoji/schema";
 import { useState } from "react";
-import { newId } from "../activity-api";
-import type { Tasks, Run } from "../activity-types";
-import type { EventClock } from "../manage/clock";
-import { Discard, useDraft } from "../manage/commands";
-import { StaffDesk, RevealCode } from "../manage/desk";
-import { statusOf } from "../manage/model";
+import { newId } from "../../activity-api";
+import type { Tasks, Run } from "../../activity-types";
+import type { EventClock } from "../../manage/clock";
+import { Discard, useDraft } from "../../manage/commands";
+import { StaffDesk, RevealCode } from "../../manage/desk";
+import { statusOf } from "../../manage/model";
 
 const VERIFY: Record<TaskItem["verify"], string> = {
   self: "本人点完成",
