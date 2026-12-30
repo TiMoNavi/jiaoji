@@ -2,7 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ApiFailure, errorText } from "@jiaoji/api-client";
-import type { ContentReport, ContentReportQuery } from "@jiaoji/schema";
+import {
+  type ContentReport,
+  type ContentReportQuery,
+  type EventSettings,
+  widgetEntries,
+  widgetsOfKind,
+  widgetId,
+  originalWidgetId,
+} from "@jiaoji/schema";
 import {
   listReports,
   reasonNames,
@@ -15,12 +23,18 @@ import "./moderation.css";
 
 type Scope = ContentReportQuery["scope"];
 type Pages = { rows: ContentReport[]; posts: string | null; boards: string | null };
-type Props = { eventId: string; scope: Scope };
+type Place = { eventId: string; instanceId?: string };
+type Props = Place & { scope: Scope; noPosts?: boolean };
 
-async function nextPage({ eventId, scope }: Props, previous?: Pages): Promise<Pages> {
+async function nextPage(
+  { eventId, scope, instanceId, noPosts }: Props,
+  previous?: Pages,
+): Promise<Pages> {
   const empty = { items: [], next_cursor: null };
   const [posts, boards] = await Promise.all([
-    previous?.posts === null ? empty : listReports(eventId, "post", scope, previous?.posts),
+    noPosts || previous?.posts === null
+      ? empty
+      : listReports(eventId, "post", scope, previous?.posts, instanceId),
     previous?.boards === null ? empty : listReports(eventId, "team", scope, previous?.boards),
   ]);
   const all = [...(previous?.rows ?? []), ...posts.items, ...boards.items];
@@ -55,7 +69,10 @@ function useReports(props: Props) {
       if (id === request.current) setData(next);
     } catch (failure) {
       if (id !== request.current) return;
-      if (failure instanceof ApiFailure && ["forbidden", "unauthorized"].includes(failure.code))
+      if (
+        failure instanceof ApiFailure &&
+        ["forbidden", "unauthorized", "not_found"].includes(failure.code)
+      )
         deny(errorText(failure));
       else setError(errorText(failure));
     } finally {
@@ -67,7 +84,7 @@ function useReports(props: Props) {
     return () => {
       request.current++;
     };
-  }, [props.eventId, props.scope]);
+  }, [props.eventId, props.instanceId, props.noPosts, props.scope]);
   return { data, busy, error, message, setMessage, review, setReview, reload, deny };
 }
 
@@ -92,7 +109,7 @@ function Records({ view, manage }: { view: View; manage: boolean }) {
   if (!view.data) return null;
   if (!view.data.rows.length)
     return (
-      <p className="pz-mod-empty">{manage ? "本场还没有收到举报。" : "你还没有提交过举报。"}</p>
+      <p className="pz-mod-empty">{manage ? "这里还没有收到举报。" : "你还没有提交过举报。"}</p>
     );
   return (
     <ul className="pz-mod-list">
@@ -191,15 +208,51 @@ function Reports(props: Props) {
   );
 }
 
-export function ModerationPanel({ eventId }: { eventId: string }) {
-  return <Reports key={eventId} eventId={eventId} scope="manage" />;
+export function ModerationPanel({
+  eventId,
+  settings,
+}: {
+  eventId: string;
+  settings?: EventSettings;
+}) {
+  const entries = settings ? widgetsOfKind(widgetEntries(settings), "plaza") : [];
+  const [choice, select] = useState(originalWidgetId("plaza"));
+  const selected =
+    entries.find((item) => widgetId(item) === choice) ??
+    (entries.length === 1 ? entries[0] : undefined);
+  const id = selected && widgetId(selected);
+  return (
+    <>
+      {entries.length > 1 && (
+        <label>
+          要核查的广场
+          <select value={id ?? ""} onChange={(event) => select(event.target.value)}>
+            {!id && <option value="">请选择广场</option>}
+            {entries.map((item, index) => (
+              <option key={widgetId(item)} value={widgetId(item)}>
+                {index + 1} · {item.title}
+                {item.open ? "" : "（已关闭）"}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <Reports
+        key={[eventId, id].join("/")}
+        eventId={eventId}
+        scope="manage"
+        noPosts={!!settings && !id}
+        instanceId={id}
+      />
+    </>
+  );
 }
 
-export function MyReports({ eventId }: { eventId: string }) {
-  return <Reports key={eventId} eventId={eventId} scope="mine" />;
+export function MyReports(props: Place) {
+  return <Reports key={[props.eventId, props.instanceId].join("/")} {...props} scope="mine" />;
 }
 
-export function ReportHistory({ eventId }: { eventId: string }) {
+export function ReportHistory({ eventId, instanceId }: Place) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [active, setActive] = useState(false);
   function open() {
@@ -220,7 +273,7 @@ export function ReportHistory({ eventId }: { eventId: string }) {
         <button type="button" className="pz-link" onClick={() => dialog.current?.close()}>
           返回广场
         </button>
-        {active && <MyReports eventId={eventId} />}
+        {active && <MyReports eventId={eventId} instanceId={instanceId} />}
       </dialog>
     </>
   );

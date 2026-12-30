@@ -14,6 +14,7 @@ import {
 } from "./entries-model";
 import { collision, saveEntries, type EntryEdit } from "./entries-save";
 import { entryLabels } from "./timeline-options";
+import { Widgets } from "./entries-widgets";
 import "./entries.css";
 
 type EntriesProps = EventEditorProps & { activities: readonly EntryActivity[] };
@@ -27,7 +28,7 @@ function useEntries({ event, activities, onChange }: EntriesProps) {
   const rows = gridChoices(event.settings, activities, draft);
   const conflict = conflictingEntries(event.settings, activities);
   async function save(change: EntryEdit) {
-    if (pending.current || conflict) return;
+    if (pending.current || conflict) return false;
     const request = new AbortController();
     pending.current = request;
     setSaving(true);
@@ -36,12 +37,14 @@ function useEntries({ event, activities, onChange }: EntriesProps) {
     try {
       const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15_000)]);
       const result = await saveEntries(event, activities, change, signal);
-      if (request.signal.aborted) return;
+      if (request.signal.aborted) return false;
       onChange(result);
       if (change.order) setDraft(undefined);
-      setNotice(change.order ? "入口顺序已保存。" : "本场入口已更新。");
+      setNotice(change.order && !change.widgets ? "入口顺序已保存。" : "本场入口已更新。");
+      return true;
     } catch (reason) {
       if (!request.signal.aborted) setError(errorText(reason));
+      return false;
     } finally {
       pending.current = null;
       if (!request.signal.aborted) setSaving(false);
@@ -197,6 +200,22 @@ function Order(state: State) {
   );
 }
 
+function EntryMessages({ state }: { state: State }) {
+  return (
+    <>
+      {state.error && (
+        <p role="alert" className="ev-error">
+          {state.error}
+        </p>
+      )}
+      {state.notice && (
+        <p role="status" className="org-muted">
+          {state.notice}
+        </p>
+      )}
+    </>
+  );
+}
 function EntryEditor(props: EntriesProps) {
   const state = useEntries(props);
   const { entrances } = props.event.settings;
@@ -218,17 +237,14 @@ function EntryEditor(props: EntriesProps) {
         disabled={blocked}
         toggle={() => void state.save({ people: entrances?.people === false })}
       />
+      <Widgets
+        settings={props.event.settings}
+        activities={props.activities}
+        disabled={blocked || !!state.draft}
+        save={state.save}
+      />
       {!state.conflict && <Order {...state} />}
-      {state.error && (
-        <p role="alert" className="ev-error">
-          {state.error}
-        </p>
-      )}
-      {state.notice && (
-        <p role="status" className="org-muted">
-          {state.notice}
-        </p>
-      )}
+      <EntryMessages state={state} />
     </section>
   );
 }

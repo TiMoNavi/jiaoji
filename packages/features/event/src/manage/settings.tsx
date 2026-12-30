@@ -214,8 +214,8 @@ function PlazaSettings(props: ReturnType<typeof useSectionSettings>) {
         label="广场"
         note={
           plaza.enabled
-            ? "成员可以在广场发帖、评论、点赞"
-            : "已关闭：主页上不显示，之前的帖子都保留"
+            ? "各广场按各自设置开放，关闭总开关会同时停用相册。"
+            : "所有广场和相册都已关闭，之前的帖子会保留。"
         }
         enabled={plaza.enabled}
         saving={saving}
@@ -230,9 +230,13 @@ function OpenPlazaSettings({ plaza, album, saving, save }: ReturnType<typeof use
   return (
     <>
       <SwitchSetting
-        title="只有我能发帖"
+        title="默认只有主办方能发帖"
         label="只有主办方能发帖"
-        note={plaza.posting === "organizer" ? "成员只能看、评论和点赞" : "所有成员都能发帖"}
+        note={
+          plaza.posting === "organizer"
+            ? "跟随本场设置的广场只允许主办方发帖。"
+            : "跟随本场设置的广场允许所有成员发帖。"
+        }
         enabled={plaza.posting === "organizer"}
         saving={saving}
         change={() =>
@@ -242,7 +246,7 @@ function OpenPlazaSettings({ plaza, album, saving, save }: ReturnType<typeof use
       <SwitchSetting
         title="相册"
         label="相册"
-        note={album.enabled ? "汇集广场里的图片" : "已关闭"}
+        note={album.enabled ? "各相册只汇集关联广场里的图片。" : "所有相册都已关闭。"}
         enabled={album.enabled}
         saving={saving}
         change={() => void save({ album: { enabled: !album.enabled } })}
@@ -257,7 +261,7 @@ export function Sections(props: EventEditorProps) {
   const { error } = state;
   return (
     <section id="event-content" className="ap-card ap-registration">
-      <h2>活动主页的板块</h2>
+      <h2>广场和相册总开关</h2>
       <PlazaSettings {...state} />
       {error && (
         <p role="alert" className="ev-error">

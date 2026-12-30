@@ -1,22 +1,31 @@
 import type { EventPost, PostComment, PostComments } from "@jiaoji/schema";
 import { useEffect, useEffectEvent, useState } from "react";
 import { errorText } from "@jiaoji/api-client";
-import { COMMENT_BODY_MAX, plazaRequest, removed, timeAgo, uncertain } from "./plaza-api";
+import {
+  COMMENT_BODY_MAX,
+  instancePath,
+  postAction,
+  plazaRequest,
+  removed,
+  timeAgo,
+  uncertain,
+} from "./plaza-api";
 
 type CommentProps = {
   eventId: string;
+  instanceId?: string;
   post: EventPost;
   onCount: (count: number) => void;
   onRemove: () => void;
 };
 
-function useComments({ eventId, post, onRemove, onCount }: CommentProps) {
+function useComments({ eventId, instanceId, post, onRemove, onCount }: CommentProps) {
   const [items, setItems] = useState<PostComment[] | null>(null);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
-  const base = `/events/${eventId}/posts/${post.id}/comments`;
+  const base = instancePath(`/events/${eventId}/posts/${post.id}/comments`, instanceId);
   const loaded = useEffectEvent((comments: PostComment[]) => {
     setItems(comments);
     if (post.comment_count !== comments.length) onCount(comments.length);
@@ -51,7 +60,7 @@ async function changeComment({ thread, props }: ThreadProps, remove?: PostCommen
   setError("");
   try {
     if (remove) {
-      await plazaRequest<void>(`${base}/${remove.id}`, "DELETE");
+      await plazaRequest<void>(postAction(base, remove.id), "DELETE");
       setItems(items.filter((item) => item.id !== remove.id));
       props.onCount(items.length - 1);
       return;

@@ -3,13 +3,18 @@
 import { errorText } from "@jiaoji/api-client";
 import type { EventPhotos, EventPost } from "@jiaoji/schema";
 import { useEffect, useRef, useState } from "react";
-import { postsPath, removed } from "./plaza-api";
+import { instancePath, postsPath, removed } from "./plaza-api";
 import { photoPost, togglePostLike } from "./post-write";
 import "./photo-post.css";
 
-type Props = { eventId: string; photo: EventPhotos["items"][number]; onRemove: () => void };
+type Props = {
+  eventId: string;
+  instanceId?: string;
+  photo: EventPhotos["items"][number];
+  onRemove: () => void;
+};
 
-function usePhotoPost({ eventId, photo, onRemove }: Props) {
+function usePhotoPost({ eventId, instanceId, photo, onRemove }: Props) {
   const [post, setPost] = useState<EventPost>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -17,7 +22,7 @@ function usePhotoPost({ eventId, photo, onRemove }: Props) {
   useEffect(() => () => request.current?.abort(), []);
   async function act() {
     if (request.current) return;
-    const path = postsPath(eventId, "all") + "/" + photo.post_id;
+    const path = instancePath(postsPath(eventId, "all") + "/" + photo.post_id, instanceId, true);
     const controller = new AbortController();
     request.current = controller;
     setBusy(true);

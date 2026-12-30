@@ -18,13 +18,13 @@ function release(item: Pending) {
   URL.revokeObjectURL(item.preview);
 }
 
-function useAttachments(eventId: string, post?: EventPost) {
+function useAttachments(eventId: string, post?: EventPost, instanceId?: string) {
   const pending = useRef(new Map<number, Pending>());
   const counter = useRef(post?.images.length ?? 0);
   const [files, setFiles] = useState<Attachment[]>(() =>
     (post?.images ?? []).map((image, index) => ({
       key: index,
-      preview: imageUrl(eventId, image.id),
+      preview: imageUrl(eventId, image.id, instanceId),
       status: "done",
       image,
     })),
@@ -42,12 +42,12 @@ function useAttachments(eventId: string, post?: EventPost) {
     pending.current.delete(key);
     setFiles((current) => current.filter((file) => file.key !== key));
   }
-  return { eventId, files, setFiles, remove, pending, counter };
+  return { eventId, instanceId, files, setFiles, remove, pending, counter };
 }
 
 type Uploads = ReturnType<typeof useAttachments>;
 
-async function transfer({ eventId, pending, setFiles }: Uploads, key: number) {
+async function transfer({ eventId, instanceId, pending, setFiles }: Uploads, key: number) {
   const item = pending.current.get(key);
   if (!item) return;
   const { signal } = item.controller;
@@ -59,7 +59,7 @@ async function transfer({ eventId, pending, setFiles }: Uploads, key: number) {
   try {
     const resized = await prepareImage(item.file);
     if (signal.aborted) return;
-    const result = UploadedImage.safeParse(await uploadImage(eventId, resized, signal));
+    const result = UploadedImage.safeParse(await uploadImage(eventId, resized, signal, instanceId));
     if (!result.success) throw new Error("图片上传结果不完整，请重试或移除这张图。");
     update({ status: "done", image: result.data });
   } catch (failure) {
@@ -88,8 +88,8 @@ async function transferBatch(uploads: Uploads, queued: Attachment[]) {
   for (const item of queued) await transfer(uploads, item.key);
 }
 
-export function usePostImages(eventId: string, post?: EventPost) {
-  const uploads = useAttachments(eventId, post);
+export function usePostImages(eventId: string, post?: EventPost, instanceId?: string) {
+  const uploads = useAttachments(eventId, post, instanceId);
   const { files, remove } = uploads;
   const retry = (key: number) => transfer(uploads, key);
   const select = (list: FileList | File[] | null) => attach(uploads, list);

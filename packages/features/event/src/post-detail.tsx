@@ -4,11 +4,12 @@
 import type { EventPost } from "@jiaoji/schema";
 import { useEffect, useRef, useState } from "react";
 import { errorText } from "@jiaoji/api-client";
-import { plazaRequest, removed } from "./plaza-api";
+import { instancePath, plazaRequest, removed } from "./plaza-api";
 import { PostCard } from "./post-card";
 
 type PostDetailProps = {
   eventId: string;
+  instanceId?: string;
   post: EventPost;
   onChange: (post: EventPost) => void;
   onRemove: () => void;
@@ -17,12 +18,12 @@ type PostDetailProps = {
   onClose: () => void;
 };
 
-function useCurrentPost({ eventId, post, onChange, onRemove }: PostDetailProps) {
+function useCurrentPost({ eventId, instanceId, post, onChange, onRemove }: PostDetailProps) {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
     const controller = new AbortController();
-    const path = "/events/" + eventId + "/posts/" + post.id;
+    const path = instancePath("/events/" + eventId + "/posts/" + post.id, instanceId);
     plazaRequest<EventPost>(path, "GET", undefined, controller.signal).then(
       (current) => {
         if (controller.signal.aborted) return;
@@ -37,7 +38,7 @@ function useCurrentPost({ eventId, post, onChange, onRemove }: PostDetailProps) 
       },
     );
     return () => controller.abort();
-  }, [eventId, post.id]);
+  }, [eventId, instanceId, post.id]);
   return { ready, error };
 }
 
