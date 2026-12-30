@@ -1,7 +1,14 @@
-import { activityMap, type MemberHome, type NotificationTarget } from "@jiaoji/schema";
+import {
+  BLOCKS,
+  findBlock,
+  type BlockKey,
+  type MemberHome,
+  type NotificationTarget,
+} from "@jiaoji/schema";
 import { useEffect, useState } from "react";
 import type { HomeDestination } from "./types";
-import { assistantOpen, earlyReview } from "./access";
+import { assistantOpen, earlyReview, peopleOpen, profileOpen } from "./access";
+import { moduleFor, noticeFor, slotFor, visibleSlot, widgetOpen } from "./entries";
 
 const panels = {
   news: "全部通知",
@@ -11,32 +18,44 @@ const panels = {
   announcement: "主办方公告",
   materials: "活动资料",
   recap: "活动回顾",
-  feedback: "活动反馈",
   members: "参加者",
   live: "现场",
-  album: "相册",
-  plaza: "广场",
-  ...activityMap(({ home, label }) => home.panelTitle ?? label),
+  ...(Object.fromEntries(
+    BLOCKS.filter((block) => block.pages.includes("member")).map((block) => [
+      block.kind,
+      block.home.panelTitle ?? block.label,
+    ]),
+  ) as Record<BlockKey, string>),
 } satisfies Partial<Record<HomeDestination, string>>;
 export type Panel = keyof typeof panels;
-
+type Location = { panel: Panel | null; search: string };
 function isPanel(key: string): key is Panel {
   return Object.hasOwn(panels, key);
 }
-
-function readHash() {
+function here(): Location {
   const hash = location.hash.slice(1);
-  if (hash === "people") return "members";
-  if (hash === "about") return "intro";
-  return isPanel(hash) ? hash : null;
+  const key = hash === "people" ? "members" : hash === "about" ? "intro" : hash;
+  return { panel: isPanel(key) ? key : null, search: location.search };
+}
+export function titleFor(home: MemberHome, key: Panel, id?: string) {
+  if (!id && home.slots.filter((slot) => slot.kind === key && visibleSlot(slot)).length > 1)
+    return panels[key];
+  return slotFor(home, key, id)?.label ?? panels[key];
 }
 
-export function titleFor(home: MemberHome, key: Panel) {
-  return home.slots.find((slot) => slot.kind === key)?.label ?? panels[key];
+export function panelTitle(home: MemberHome, key: Panel, search = "") {
+  const params = new URLSearchParams(search);
+  // 板块内可以切换实例，外层标题不能沿用最初点击的名称。
+  const id = params.get("activity") ?? undefined;
+  const fixed = params.get("poster") === "1" || findBlock(key)?.engine === "widget";
+  if (!fixed && id && !slotFor(home, key, id)) return panels[key];
+  return titleFor(home, key, fixed ? id : undefined);
 }
 
 export function external(home: MemberHome, target: HomeDestination, grantId?: string) {
   const id = home.event_id;
+  if ((target === "profile" && !profileOpen(home)) || (target === "recommend" && !peopleOpen(home)))
+    return null;
   if (target === "manage") return `/organizer/${id}`;
   if (target === "reports") return `/organizer/${id}#event-report`;
   if (target === "ask") return assistantOpen(home) ? `/find?event=${id}` : null;
@@ -50,6 +69,7 @@ export function external(home: MemberHome, target: HomeDestination, grantId?: st
   if (target !== "recommend") return null;
   const { state } = home.recommend;
   const via = home.recommend.via === "talk" ? "discover" : home.recommend.via;
+  if (state === "locked" && !profileOpen(home)) return "/me";
   if (state === "locked") return `/chat?from=find&event=${id}&via=${via}`;
   return `/discover?event=${id}&via=${via}`;
 }
@@ -60,58 +80,68 @@ function retryNeeded(home: MemberHome, key: HomeDestination) {
   return key === "retry";
 }
 
-/** 同一页面切换板块时，原链接里的板块、条目或申请不能跟到下一次。 */
-export function panelPath(href: string, panel: Panel | null, notice?: NotificationTarget) {
+/** 同页跳转要清掉上一次的活动、对象、海报和申请标记。 */
+export function panelPath(
+  href: string,
+  panel: Panel | null,
+  notice?: NotificationTarget,
+  instanceId?: string,
+) {
   const url = new URL(href);
   const params = url.searchParams;
-  for (const key of ["activity", "target", "notice", "notice_event", "notice_version"])
+  for (const key of ["activity", "target", "poster", "notice", "notice_event", "notice_version"])
     params.delete(key);
   if (notice) {
     params.set("notice", notice.kind);
     params.set("notice_event", notice.event_id);
     params.set("notice_version", String(notice.version));
-    params.set(notice.kind === "schedule" ? "activity" : "target", notice.target_id);
-  }
+    params.set(noticeFor(notice.kind)?.param ?? "target", notice.target_id);
+  } else if (panel && instanceId && findBlock(panel)) params.set("activity", instanceId);
   url.hash = panel ?? "";
   return url.pathname + url.search + url.hash;
 }
 
-export function useNavigation(home: MemberHome | null, refresh: () => void) {
-  const [panel, setPanel] = useState<Panel | null>(null);
-  const [ice, setIce] = useState(false);
+function useLocation() {
+  const [place, setPlace] = useState<Location>({ panel: null, search: "" });
   useEffect(() => {
-    function sync() {
-      setPanel(readHash());
-      setIce(false);
-    }
+    const sync = () => setPlace(here());
     sync();
     window.addEventListener("hashchange", sync);
-    // 通知会同时变更查询参数和锚点，浏览器前进、后退可能只触发 popstate。
     window.addEventListener("popstate", sync);
     return () => {
       window.removeEventListener("hashchange", sync);
       window.removeEventListener("popstate", sync);
     };
   }, []);
-  function open(key: HomeDestination, grantId?: string, notice?: NotificationTarget) {
+  return { place, setPlace };
+}
+
+export function useNavigation(home: MemberHome | null, refresh: () => void) {
+  const { place, setPlace } = useLocation();
+  const [overlay, setOverlay] = useState<{ kind: BlockKey; id?: string }>();
+  useEffect(() => setOverlay(undefined), [place]);
+  function open(key: HomeDestination, id?: string, notice?: NotificationTarget) {
     if (!home || retryNeeded(home, key)) return refresh();
-    if (key === "icebreaker") return setIce(true);
-    const path = external(home, key, grantId);
+    const block = findBlock(key);
+    if (block && moduleFor(key)?.dialog && widgetOpen(home, key, id))
+      return setOverlay({ kind: block.kind, id: id ?? slotFor(home, key)?.instance_id });
+    const path = external(home, key, id);
     if (path) return window.location.assign(path);
     if (!isPanel(key)) return;
-    const next = panelPath(location.href, key, notice);
+    const next = panelPath(location.href, key, notice, id);
     if (next !== location.pathname + location.search + location.hash)
       history.pushState(history.state, "", next);
-    setPanel(key);
-    setIce(false);
+    setPlace(here());
   }
   function back() {
-    if (panel) {
+    if (place.panel) {
       history.replaceState(history.state, "", panelPath(location.href, null));
-      setPanel(null);
+      setPlace(here());
       refresh();
     }
     window.scrollTo(0, 0);
   }
-  return { panel, open, back, ice, closeIce: () => setIce(false) };
+  const dialog =
+    home && overlay && widgetOpen(home, overlay.kind, overlay.id) ? overlay : undefined;
+  return { ...place, open, back, dialog, close: () => setOverlay(undefined) };
 }

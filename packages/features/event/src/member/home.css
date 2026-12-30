@@ -86,7 +86,7 @@ body:has(.mh) {
   background: white;
   border-top: 1px solid #e6e3f2;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(var(--mh-nav-count, 4), 1fr);
   padding-bottom: env(safe-area-inset-bottom);
 }
 .mh-tabs :is(a, button) {

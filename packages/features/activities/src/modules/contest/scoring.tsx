@@ -1,9 +1,13 @@
-import type { Contest } from "../activity-types";
-import { newId } from "../activity-api";
-import { Discard, useDraft } from "./commands";
+import type { Contest } from "../../activity-types";
+import { contestScoring, contestSource } from "@jiaoji/schema";
+import { usesJury, usesAudience } from "./state";
+import { newId } from "../../activity-api";
+import { Discard, useDraft } from "../../manage/commands";
 
 export function useScoring(config: Contest["config"]) {
   return useDraft({
+    source: contestSource(config),
+    method: contestScoring(config),
     tracks: config.tracks.join("、"),
     criteria: config.criteria,
     votes: String(config.audience_votes),
@@ -11,6 +15,7 @@ export function useScoring(config: Contest["config"]) {
 }
 
 type RulesProps = {
+  config: Contest["config"];
   form: ReturnType<typeof useScoring>;
   locked: boolean;
   busy: boolean;
@@ -18,22 +23,23 @@ type RulesProps = {
 };
 
 export function ScoreRules(props: RulesProps) {
-  const { form, save, busy } = props;
+  const { form, save, busy, config } = props;
   const { draft, changed, stale, reset } = form;
   return (
     <form
       className="ec-stack"
       onSubmit={(e) => {
         e.preventDefault();
-        void save();
+        if (changed && !stale && !busy) void save();
       }}
     >
       <h4>评分规则</h4>
-      <ContestFields form={form} />
-      {draft.criteria.map((item, index) => (
-        <CriterionEditor key={item.id} {...props} index={index} />
-      ))}
-      <NewCriterion {...props} />
+      <ContestFields form={form} config={config} />
+      {usesJury(config) &&
+        draft.criteria.map((item, index) => (
+          <CriterionEditor key={item.id} {...props} index={index} />
+        ))}
+      {usesJury(config) && <NewCriterion {...props} />}
       {changed && (
         <div className="act-add">
           <button type="submit" className="ev-primary" disabled={busy || stale}>
@@ -46,7 +52,8 @@ export function ScoreRules(props: RulesProps) {
   );
 }
 
-function ContestFields({ form }: { form: RulesProps["form"] }) {
+function ContestFields({ form, config }: Pick<RulesProps, "form" | "config">) {
+  const mandatory = contestScoring(config) === "audience";
   const { draft, change } = form;
   return (
     <div className="act-form">
@@ -58,17 +65,19 @@ function ContestFields({ form }: { form: RulesProps["form"] }) {
           onChange={(e) => change({ ...draft, tracks: e.target.value })}
         />
       </label>
-      <label>
-        每人观众票（0 为不开）
-        <input
-          required
-          type="number"
-          min={0}
-          max={10}
-          value={draft.votes}
-          onChange={(e) => change({ ...draft, votes: e.target.value })}
-        />
-      </label>
+      {usesAudience(config) && (
+        <label>
+          {mandatory ? "每人可投几票" : "每人观众票（0 为不开）"}
+          <input
+            required
+            type="number"
+            min={mandatory ? 1 : 0}
+            max={10}
+            value={draft.votes}
+            onChange={(e) => change({ ...draft, votes: e.target.value })}
+          />
+        </label>
+      )}
     </div>
   );
 }
