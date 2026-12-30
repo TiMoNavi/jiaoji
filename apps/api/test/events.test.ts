@@ -16,10 +16,10 @@ import {
 import type { EventEdit } from "@jiaoji/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createApp } from "@jiaoji/server";
+import { createApp, createMemoryObjectStore } from "@jiaoji/server";
 import { createEventModule } from "./support/local/events";
 import { createModelDrafter } from "@jiaoji/event";
-import { createMemoryObjectStore } from "@jiaoji/server";
+import { expectEnrollmentEvents } from "./support/entry-updates";
 
 const origin = "https://jiaoji.test";
 const now = new Date("2026-12-11T00:00:00Z");
@@ -292,7 +292,7 @@ describe("活动", () => {
     expect(organized.organized.map((item) => item.id)).toContain(event.id);
     expect(await events.read.isMember(event.id, member)).toBe(true);
     const messages = await db.select().from(outbox).where(eq(outbox.key, event.id));
-    expect(messages.map((row) => row.topic)).toEqual(["event.member.changed"]);
+    expectEnrollmentEvents(messages, event.id, member);
   });
 
   it("需要审批时先待定，通过后才算成员", async () => {
