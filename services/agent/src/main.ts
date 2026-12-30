@@ -24,6 +24,7 @@ import { createDialogueServices, type DialogueOptions } from "./compose";
 import { eventChatRoutes } from "./event-chat";
 import { createAgentRuntime } from "./index";
 import { draftRoutes } from "./drafts";
+import { creationRoutes } from "./creation-draft";
 import { retireCache } from "./retention/cache";
 import { retention } from "./retention";
 import { historyCheck } from "./retention/history";
@@ -76,7 +77,8 @@ export async function createAgentServiceApp(options: AgentServiceOptions) {
   const identity = identityClient(options);
   const authenticate = remoteSession(identity);
   const avatar = localAvatar(options, identity);
-  const { tools, assistant, matches, profiles, events } = createDialogueServices(options);
+  const services = createDialogueServices(options);
+  const { tools, assistant, matches, profiles, events } = services;
   const provided = async () =>
     (await tools()).filter((tool) => tool.definition.name !== avatar.definition.name);
   const agent = await createAgentRuntime(
@@ -93,17 +95,17 @@ export async function createAgentServiceApp(options: AgentServiceOptions) {
       "对话服务缺配置：LIBRECHAT_URL、LIBRECHAT_API_KEY、LIBRECHAT_ECHO_AGENT_ID、MCP_SERVICE_KEY、REDIS_URL",
     );
   }
-  const drafts = draftRoutes({
-    authenticate,
-    matches,
-    profiles,
-    env,
-    fetch: options.fetch,
-    redis: agent.redis,
+  const shared = { authenticate, profiles, env, fetch: options.fetch, redis: agent.redis };
+  const drafts = draftRoutes({ ...shared, matches });
+  const creation = creationRoutes({
+    ...shared,
+    activities: services.activities,
+    signups: services.signups,
+    origin: options.origin,
   });
   const settings = createAssistantModule(assistant, authenticate, options.origin);
   const chats = eventChatRoutes(createConversations(db), events, authenticate, options.origin);
-  const { app } = createApp([agent.register, drafts, settings, chats]);
+  const { app } = createApp([agent.register, drafts, creation, settings, chats]);
   app.route("/mcp", agent.gateway);
   internalRoutes(app, options, assistant);
   return { app, close: agent.close };
