@@ -1,4 +1,9 @@
-import type { EventRole } from "@jiaoji/schema";
+import { ACTIVITY_BLOCKS, type EventRole } from "@jiaoji/schema";
+
+/** 到场来源变更时提醒复盘重读，实际计数还要检查模块是否声明了记录读取方式。 */
+export const attendanceSources = ACTIVITY_BLOCKS.filter((block) =>
+  block.provides.includes("attendees"),
+);
 
 interface RecordForExport {
   at: string;
@@ -63,6 +68,7 @@ function order(a: Participant, b: Participant) {
 /** 导出包括尚未签到的人。不要把旧轮次的时间、补签方式或当前班级填到另一轮。 */
 export async function signInReport(
   { members, admissions, names }: AttendanceSource,
+  columns: readonly string[],
   record: (userId: string) => RecordForExport | undefined,
 ) {
   const people = [...(await members())]
@@ -74,7 +80,7 @@ export async function signInReport(
   return {
     metrics: [{ label: "已签到", value: `${present} / ${people.length}` }],
     table: {
-      columns: ["姓名", "签到时间", "方式", "到场状态"],
+      columns: [...columns],
       admission_ids: people.map((person) => person.admissionId),
       rows: people.map((person) => [
         cards.get(person.userId) ?? "已注销",

@@ -1,5 +1,5 @@
 import type { Db } from "@jiaoji/db";
-import { ActivityCopyInput } from "@jiaoji/schema";
+import { ActivityCopyInput, defaultTemplateId } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { activities } from "../db";
 import { summarizePreset } from "../presets/status";
@@ -24,7 +24,7 @@ export async function copyConfiguration(
   const sourceId = parsed.data.source_event_id.toLowerCase();
   const eventId = parsed.data.event_id.toLowerCase();
   const userId = parsed.data.user_id.toLowerCase();
-  const template = parsed.data.template_id ?? "custom";
+  const template = parsed.data.template_id ?? defaultTemplateId;
   if (sourceId === eventId) throw new AppError("validation_failed", "复制到的活动不能是原活动");
   await requireCreator(signups, sourceId, userId);
   await requireCreator(signups, eventId, userId);

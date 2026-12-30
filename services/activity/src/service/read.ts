@@ -1,6 +1,5 @@
 import type { ActivityRuntime } from "./runtime";
 import { attendanceOverview } from "../attendance/boards";
-import { checkinReferences } from "../attendance/reference";
 import { feedbackSections } from "../feedback";
 import type { OnsiteQuery } from "../framework";
 import type { Row, Viewer } from "./types";
@@ -52,7 +51,7 @@ export async function report(runtime: ActivityRuntime, userId: string, eventId: 
     counts.set(row.kind, nth);
     const title = nth > 1 ? `${module.title} ${nth}` : module.title;
     const { metrics, table } = await module.report(await context(runtime, row, snapshot));
-    if (row.kind === "checkin") attendance.collect(row, title, metrics);
+    attendance.collect(row, title, metrics);
     sections.push({ title, metrics });
     if (table) tables.push({ name: title, ...table });
   }
@@ -86,7 +85,7 @@ async function onsitePeople(
     .filter((id) => query.includeSelf || id !== actor.userId);
 
   const cards = await runtime.cards(ids);
-  const references = row.kind === "checkin" ? checkinReferences(members.admissions) : undefined;
+  const references = query.references?.(members.admissions);
   const items = ids.flatMap((user_id) => {
     const card = cards.get(user_id);
     const reference = references?.get(user_id);

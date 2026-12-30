@@ -1,6 +1,6 @@
 import type { NotificationTarget, ScheduleConfig, ScheduleItem } from "@jiaoji/schema";
-import type { ActivityEdit } from "./framework";
-import type { Row } from "./service/types";
+import type { ActivityEdit } from "../../framework";
+import type { Row } from "../../service/types";
 
 export interface ScheduleState {
   favorites: Record<string, string[]>;

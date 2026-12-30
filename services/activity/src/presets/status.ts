@@ -1,11 +1,7 @@
-import { eventTemplate } from "@jiaoji/schema";
 import {
   type ActivityPresetIssue,
   ActivityPresetStatus,
-  CheckinConfig,
   type EventTemplateId,
-  ScheduleConfig,
-  TasksConfig,
 } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { moduleOf } from "../service/states";
@@ -41,52 +37,17 @@ function invalidSettings(row: Row, rows: Row[]) {
     if (!(error instanceof AppError && error.code === "validation_failed")) {
       throw error;
     }
-    if (row.kind === "checkin") return issue(row, "item_id", "请重新选择日程中的环节");
+    const failure = module.wiringIssue;
+    if (failure) return issue(row, failure.field, failure.action);
     return issue(row, "config", `${error.message}，请重新设置`);
   }
-}
-
-function inspectCheckin(row: Row, inspection: Inspection) {
-  const academic = eventTemplate(inspection.template).sessionsRequired;
-  if (!academic && !row.links.sessions) return [];
-  const item = CheckinConfig.parse(row.config).item_id;
-  if (!item) {
-    const action = academic
-      ? "请接入日程并选择需要签到的环节"
-      : "请选择签到环节，或解除日程连接改为整场签到";
-    return [issue(row, "item_id", action)];
-  }
-  if (!academic) return [];
-  const key = row.links.sessions + ":" + item;
-  if (inspection.selected.has(key)) {
-    return [issue(row, "item_id", "这个环节已有签到，请换一个环节")];
-  }
-  inspection.selected.add(key);
-  return [];
 }
 
 function inspect(row: Row, inspection: Inspection) {
   const invalid = invalidSettings(row, inspection.rows);
   if (invalid) return [invalid];
-  const check = moduleOf(row.kind).setupIssues;
-  if (check)
-    return check({ ...inspection, row }).map(({ field, action }) => issue(row, field, action));
-  const issues: ActivityPresetIssue[] = [];
-  switch (row.kind) {
-    case "checkin":
-      return inspectCheckin(row, inspection);
-    case "schedule":
-      if (!ScheduleConfig.parse(row.config).items.length) {
-        issues.push(issue(row, "items", "请添加至少一个日程环节"));
-      }
-      break;
-    case "tasks":
-      if (!TasksConfig.parse(row.config).tasks.length) {
-        issues.push(issue(row, "tasks", "请添加至少一个打卡任务"));
-      }
-      break;
-  }
-  return issues;
+  const issues = moduleOf(row.kind).setupIssues?.({ ...inspection, row }) ?? [];
+  return issues.map(({ field, action }) => issue(row, field, action));
 }
 
 export function summarizePreset(template: EventTemplateId, rows: Row[], created: boolean) {
