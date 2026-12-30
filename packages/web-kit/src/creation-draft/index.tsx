@@ -8,7 +8,7 @@ import {
   type CreationHost,
   type DraftDescription,
 } from "@jiaoji/schema";
-import { requestDraft, type LegacyRequest, type DraftScope } from "./request";
+import { requestDraft, type LegacyRequest, type DraftScope, type DraftValues } from "./request";
 import { DraftReview, type DraftActions } from "./review";
 import "./style.css";
 
@@ -21,10 +21,12 @@ type Props = DraftActions & {
   placeholder: string;
   legacy?: LegacyRequest;
   copyOnly?: boolean;
+  expectedOwner?: string;
   hint?: string;
 };
 type InputState = { idea: string; own: boolean; selected: Record<string, string> };
 const initial: InputState = { idea: "", own: false, selected: {} };
+type Receipt = { fields: CreationDraftField[]; owner: string; before: DraftValues };
 
 function draftInput(spec: DraftDescription, data: InputState, scope?: DraftScope) {
   return {
@@ -39,17 +41,24 @@ function draftInput(spec: DraftDescription, data: InputState, scope?: DraftScope
   };
 }
 
+function candidateFields(fields: CreationDraftField[], spec: DraftDescription, copyOnly?: boolean) {
+  if (!copyOnly) return fields;
+  return fields.filter((field) =>
+    spec.fields.some((item) => item.key === field.key && item.policy === "suggest"),
+  );
+}
+
 function useProposal(props: Props, spec: DraftDescription) {
   const active = useRef<AbortController | null>(null);
   const [data, set] = useState(initial);
-  const [fields, show] = useState<CreationDraftField[]>([]);
+  const [receipt, show] = useState<Receipt>();
   const [error, report] = useState("");
   const [busy, wait] = useState(false);
   useEffect(() => () => active.current?.abort(), []);
   const ready = !props.busy && !busy && data.idea.trim().length >= 2;
   function change(patch: Partial<InputState>) {
     set((old) => ({ ...old, ...patch }));
-    show([]);
+    show(undefined);
     report("");
   }
   async function run() {
@@ -57,17 +66,16 @@ function useProposal(props: Props, spec: DraftDescription) {
     const control = new AbortController();
     active.current = control;
     wait(true);
-    show([]);
+    show(undefined);
     report("");
     try {
-      const input = draftInput(spec, data, props.scope);
-      const result = await requestDraft(spec, input, control, props.legacy);
-      const shown = props.copyOnly
-        ? result.filter((field) =>
-            spec.fields.some((item) => item.key === field.key && item.policy === "suggest"),
-          )
-        : result;
-      if (!control.signal.aborted) show(shown);
+      const input = {
+        ...draftInput(spec, data, props.scope),
+        expected_user_id: props.expectedOwner,
+      };
+      const { fields: result, owner } = await requestDraft(spec, input, control, props.legacy);
+      const shown = candidateFields(result, spec, props.copyOnly);
+      if (!control.signal.aborted) show({ fields: shown, owner, before: props.current ?? {} });
     } catch (failure) {
       if (!control.signal.aborted) report(errorText(failure));
     } finally {
@@ -75,7 +83,7 @@ function useProposal(props: Props, spec: DraftDescription) {
       if (!control.signal.aborted) wait(false);
     }
   }
-  return { data, change, busy, fields, ready, error, run, dismiss: () => show([]) };
+  return { data, change, busy, receipt, ready, error, run, dismiss: () => show(undefined) };
 }
 
 type Panel = { spec: DraftDescription; props: Props };
@@ -128,7 +136,7 @@ function Options({
 
 function Proposal({ spec, props }: Panel) {
   const controller = useProposal(props, spec);
-  const { data, ready, busy, run, error, fields, change, dismiss } = controller;
+  const { data, ready, busy, run, error, receipt, change, dismiss } = controller;
   return (
     <>
       <fieldset disabled={busy || props.busy}>
@@ -151,15 +159,13 @@ function Proposal({ spec, props }: Panel) {
         <Options spec={spec} controller={controller} />
         <div className="creation-options">
           <button type="button" className="creation-confirm" disabled={!ready} onClick={run}>
-            {busy ? "起草中…" : error || fields.length ? "重新起草" : "起草"}
+            {busy ? "起草中…" : error || receipt ? "重新起草" : "起草"}
           </button>
           <span className="creation-hint">{props.hint ?? "也可以直接在下方填写。"}</span>
         </div>
       </fieldset>
       {error && <p role="alert">{error} 可以直接在下方填表。</p>}
-      {fields.length > 0 && (
-        <DraftReview {...props} fields={fields} spec={spec} dismiss={dismiss} />
-      )}
+      {receipt && <DraftReview {...props} {...receipt} spec={spec} dismiss={dismiss} />}
     </>
   );
 }

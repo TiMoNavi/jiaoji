@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { errorText } from "@jiaoji/api-client";
 import type { DraftFieldSpec, CreationDraftField, DraftDescription } from "@jiaoji/schema";
-import type { DraftValues } from "./request";
+import { draftOwner, unchangedFields, type DraftValues } from "./request";
 
 export type DraftActions = {
   reviewClass?: string;
-  apply: (values: DraftValues, withTemplate: boolean) => void;
+  apply: (values: DraftValues, withTemplate: boolean, owner: string) => void;
+  current?: DraftValues;
   template?: (values: DraftValues) => string | undefined;
   choices?: Readonly<Record<string, string>>;
   accept?: string;
@@ -12,6 +14,8 @@ export type DraftActions = {
 };
 
 type Props = DraftActions & {
+  owner: string;
+  before: DraftValues;
   spec: DraftDescription;
   fields: CreationDraftField[];
   dismiss: () => void;
@@ -55,16 +59,53 @@ function ReviewRow({ field, spec, value, update, choices }: RowProps) {
   );
 }
 
+function useAcceptance(props: Props, values: DraftValues) {
+  const current = useRef({ props, values });
+  useLayoutEffect(() => {
+    current.current = { props, values };
+  });
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
+  const [checking, wait] = useState(false);
+  const [error, report] = useState("");
+  async function accept(extra = false) {
+    if (active.current || props.busy) return;
+    const stop = new AbortController();
+    active.current = stop;
+    wait(true);
+    try {
+      const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(10000)]);
+      await draftOwner(signal, props.owner);
+      const latest = current.current;
+      if (latest.props.busy || !Object.keys(latest.values).length) return;
+      latest.props.apply(
+        latest.values,
+        extra && !!latest.props.template?.(latest.values),
+        props.owner,
+      );
+      latest.props.dismiss();
+    } catch (failure) {
+      if (!stop.signal.aborted) report(errorText(failure));
+    } finally {
+      active.current = null;
+      if (!stop.signal.aborted) wait(false);
+    }
+  }
+  return { accept, error, checking };
+}
+
 function ReviewActions({ props, values }: { props: Props; values: DraftValues }) {
   const { busy, dismiss } = props;
-  const next = props.template?.(values);
-  const disabled = busy || !Object.keys(values).length;
-  function accept(extra = false) {
-    props.apply(values, extra);
-    dismiss();
-  }
+  const ready = unchangedFields(values, props.before, props.current ?? {});
+  const { accept, error, checking } = useAcceptance(props, ready);
+  const next = props.template?.(ready);
+  const disabled = busy || checking || !Object.keys(ready).length;
   return (
     <div className="creation-options">
+      {Object.keys(ready).length < Object.keys(values).length && (
+        <span role="status">起草后手填的内容会保留。</span>
+      )}
+      {error && <p role="alert">{error} 请重新核对。</p>}
       {next && (
         <button type="button" disabled={disabled} onClick={() => accept(true)}>
           {next}

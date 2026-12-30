@@ -137,6 +137,7 @@ function Compose({ state }: { state: State }) {
     );
   return (
     <EntryForm
+      teamId={state.team?.id ?? null}
       eventId={props.eventId}
       activityId={props.activity.id}
       initial={mine}

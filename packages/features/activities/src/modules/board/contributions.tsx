@@ -27,15 +27,31 @@ export function contributionInput(entry: EntryView, id: string, value: string) {
 type EditorProps = { props: Props; owner: string; close: () => void };
 function useCredit({ props, owner, close }: EditorProps) {
   const { entry, busy, canChange, act } = props;
+  const [error, report] = useState("");
+  const [checking, wait] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
   const current = ownContribution(entry, owner);
   const [value, set] = useState(current ?? "");
   async function save(text: string) {
     const input = contributionInput(entry, owner, text);
-    if (!input || (input.description && !canChange)) return;
+    if (!input || (input.description && !canChange) || pending.current || busy) return;
     const message = input.description ? "已确认自己的分工" : "已撤回自己的分工";
-    if (await act("contribution", input, message)) close();
+    const controller = new AbortController();
+    pending.current = controller;
+    wait(true);
+    report("");
+    try {
+      await draftOwner(AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]), owner);
+      if (await act("contribution", input, message)) close();
+    } catch (failure) {
+      if (!controller.signal.aborted) report(errorText(failure));
+    } finally {
+      pending.current = null;
+      if (!controller.signal.aborted) wait(false);
+    }
   }
-  return { current, value, set, save, busy, canChange };
+  return { current, value, set, save, busy: busy || checking, canChange, error };
 }
 
 function EditField({
@@ -58,7 +74,7 @@ function EditField({
 }
 
 function Editor(args: EditorProps) {
-  const { current, value, set, save, busy, canChange } = useCredit(args);
+  const { current, value, set, save, busy, canChange, error } = useCredit(args);
   const { close } = args;
   if (current === null)
     return <p className="ac-muted">重新提交作品并核对本次署名后，才能确认分工。</p>;
@@ -67,6 +83,11 @@ function Editor(args: EditorProps) {
     <section className="ac-copy">
       {canChange && <EditField value={value} busy={busy} set={set} />}
       <p className="ac-muted">分工会显示在作品里。海报署名需另行同意。</p>
+      {error && (
+        <p role="alert" className="ac-error">
+          {error}
+        </p>
+      )}
       <div className="ac-actions">
         {canChange && (
           <button

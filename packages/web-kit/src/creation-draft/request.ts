@@ -35,11 +35,22 @@ export function verifiedFields(spec: DraftDescription, input: CreationDraftInput
   return fields;
 }
 
-export async function draftOwner(signal: AbortSignal) {
+export async function draftOwner(signal: AbortSignal, expected?: string) {
   const account = await api<{ id: string }>("/account/me", "GET", undefined, signal);
-  if (!Uuid.safeParse(account.id).success || !matchesPageAccount(account.id))
+  signal.throwIfAborted();
+  if (
+    !Uuid.safeParse(account.id).success ||
+    !matchesPageAccount(account.id.toLowerCase()) ||
+    (expected && account.id.toLowerCase() !== expected.toLowerCase())
+  )
     throw new Error("登录账号已变化，请刷新页面再核对。");
-  return account.id;
+  return account.id.toLowerCase();
+}
+
+export function unchangedFields(next: DraftValues, before: DraftValues, current: DraftValues) {
+  return Object.fromEntries(
+    Object.entries(next).filter(([key]) => (before[key] ?? "") === (current[key] ?? "")),
+  );
 }
 
 export async function requestDraft(
@@ -49,10 +60,12 @@ export async function requestDraft(
   legacy?: LegacyRequest,
 ) {
   const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(45000)]);
-  if (legacy && spec.id === spec.host && !input.choices?.length) {
-    return verifiedFields(spec, input, await legacy(input.idea, signal));
-  }
-  const expected_user_id = input.event_id ? await draftOwner(signal) : undefined;
-  const raw = await api(creationDraftPath, "POST", { ...input, expected_user_id }, signal);
-  return verifiedFields(spec, input, raw);
+  const owner = await draftOwner(signal, input.expected_user_id);
+  const raw =
+    legacy && spec.id === spec.host && !input.choices?.length
+      ? await legacy(input.idea, signal)
+      : await api(creationDraftPath, "POST", { ...input, expected_user_id: owner }, signal);
+  const fields = verifiedFields(spec, input, raw);
+  await draftOwner(signal, owner);
+  return { fields, owner };
 }
