@@ -5,7 +5,7 @@ import type { Contest, Board, Run } from "../activity-types";
 import { stamp, type EventClock } from "../manage/clock";
 import { useCommand, useRead } from "../manage/commands";
 import { ListError, MemberList } from "../manage/members";
-import { scoreConfig } from "../manage/model";
+import { scoreConfig } from "../modules/contest/state";
 import { patchActivity } from "../manage/network";
 import { Standings } from "./standings";
 

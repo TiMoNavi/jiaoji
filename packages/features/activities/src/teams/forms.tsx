@@ -1,10 +1,12 @@
 import { useState } from "react";
 import type { TeamView, EntryView } from "@jiaoji/schema";
 import { GapInput } from "../activity-controls";
-import { parseGaps, validProjectLink } from "../activity-state";
+import { parseGaps } from "../activity-state";
+import { validProjectLink } from "./project-details";
 import type { Action } from "./actions";
 
 type FormProps<T> = { initial?: T; busy: boolean; act: Action; close: () => void };
+type Editor<T> = FormProps<T> & { eventId: string; activityId: string };
 function Controls({
   busy,
   disabled,
@@ -31,7 +33,7 @@ function useGaps(initial?: { gaps: string[] }) {
   const [value, onChange] = useState(initial?.gaps.join("、") ?? "");
   return { ...parseGaps(value), field: { value, onChange } };
 }
-export function TeamForm({ initial, busy, act, close }: FormProps<TeamView>) {
+export function TeamForm({ initial, busy, act, close }: Editor<TeamView>) {
   const [name, rename] = useState(initial?.name ?? "");
   const [recruiting, describe] = useState(initial?.recruiting ?? "");
   const { gaps, field, error } = useGaps(initial);
@@ -68,7 +70,7 @@ export function TeamForm({ initial, busy, act, close }: FormProps<TeamView>) {
   );
 }
 
-export function EntryForm({ initial, busy, act, close }: FormProps<EntryView>) {
+export function EntryForm({ initial, busy, act, close }: Editor<EntryView>) {
   const [title, rename] = useState(initial?.title ?? "");
   const [summary, describe] = useState(initial?.summary ?? "");
   const [url, link] = useState(initial?.url ?? "");

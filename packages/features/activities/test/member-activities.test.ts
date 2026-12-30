@@ -4,15 +4,13 @@ import {
   availableActivities,
   stageOf,
   parseGaps,
-  validProjectLink,
-  scoreValues,
-  voteState,
-  teammateLink,
   displayTime,
-  linkedTeams,
-  linkedBoard,
   activityHref,
 } from "../src/activity-state";
+import { linkedTeams } from "../src/modules/board/state";
+import { validProjectLink } from "../src/teams/project-details";
+import { teammateLink } from "../src/modules/team/state";
+import { linkedBoard, scoreValues, voteState } from "../src/modules/contest/state";
 import type { Team, Contest, Board } from "../src/activity-types";
 import type { TeamView } from "@jiaoji/schema";
 const limit = "2026-12-27T11:03:00Z";

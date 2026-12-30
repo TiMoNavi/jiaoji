@@ -5,10 +5,9 @@ import type { AnyModule, ModuleContext, Resources } from "../framework";
 import { blockDefinition, type ActivityKind, type ActivityView } from "@jiaoji/schema";
 import { MODULES } from "../registry";
 import { currentAppointments } from "./judges";
-import { notFound } from "./permissions";
+import { notFound, viewer } from "./permissions";
 import { isUpcoming } from "../opening";
 import { AppError } from "@jiaoji/server";
-import { contestEntries } from "./contest-team";
 
 /** 本场已入场的人 */
 export async function membersOf(
@@ -24,6 +23,43 @@ export async function membersOf(
     if (member.admission_id) admissions.set(member.id, member.admission_id);
   }
   return { roles, admissions };
+}
+
+export async function canViewMembers(runtime: Pick<ActivityRuntime, "events">, eventId: string) {
+  const { events } = await runtime.events.gates({ event_ids: [eventId] });
+  const event = events.find((item) => item.id.toLowerCase() === eventId.toLowerCase());
+  return event?.status === "published" && ["members", "public"].includes(event.people_visibility);
+}
+
+function sameRoster(before: Snapshot["members"], current: Snapshot["members"]) {
+  if (before.roles.size !== current.roles.size) return false;
+  for (const [id, role] of before.roles) {
+    if (current.roles.get(id) !== role || before.admissions.get(id) !== current.admissions.get(id))
+      return false;
+  }
+  return true;
+}
+
+async function verifyReader(
+  runtime: ActivityRuntime,
+  eventId: string,
+  snapshot: Snapshot,
+  role: Snapshot["actor"]["role"],
+) {
+  const { actor, members } = snapshot;
+  const admission = members.admissions.get(actor.userId);
+  const [current, latest] = await Promise.all([
+    viewer(runtime, eventId, actor.userId),
+    membersOf(runtime, eventId),
+  ]);
+  if (
+    !admission ||
+    admission !== latest.admissions.get(actor.userId) ||
+    role !== current.role ||
+    !sameRoster(members, latest)
+  )
+    throw notFound();
+  return (actor.role === "organizer" && !actor.purpose) || canViewMembers(runtime, eventId);
 }
 
 function participantContext(runtime: ActivityRuntime, snapshot: Snapshot) {
@@ -65,9 +101,8 @@ export async function context(
       upstream: {},
     });
     Object.assign(upstream, { [name]: given });
-    if (row.kind === "contest" && name === "entries" && source.kind === "board" && upstream.entries)
-      upstream.entries = contestEntries(source, snapshot, upstream.entries);
   }
+  moduleOf(row.kind).prepareResources?.(row, snapshot, upstream);
   return {
     ...base,
     activityId: row.id,
@@ -98,8 +133,11 @@ export async function present(
   runtime: ActivityRuntime,
   row: Row,
   snapshot: Snapshot,
+  // 首页按普通成员显示，复核时仍须比对最初查得的实际身份。
+  readerRole = snapshot.actor.role,
 ): Promise<ActivityView> {
   const visible = await context(runtime, row, snapshot);
+  visible.canViewMembers = () => verifyReader(runtime, row.eventId, snapshot, readerRole);
   const data = await moduleOf(row.kind).view(visible);
   if (
     row.kind === "checkin" &&
