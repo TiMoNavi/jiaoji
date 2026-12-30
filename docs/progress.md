@@ -5,6 +5,11 @@
 - 最新答复原话（2026-12-30 22:52，北京时间，[#57 产品方留言](https://github.com/TiMoNavi/jiaoji/pull/57#issuecomment-8224707208)）：“停点 3B 还不通过。先重做‘发布活动’和‘管理活动’，做完在停点 3B 再停一次，不要开始阶段 4。”“如果你是活动方，目前发布活动这个流程，不是非常反人类吗？这个得改，发布活动和管理活动。”
 - “服务合成 7 个、步骤自己排、板块统一说明、团队和项目海报、扩展手册都收下，不用重做。停点说明里请产品方确认的三项，都按 A。” 本轮按[批复](reviews/stop-3b.md)第 9 节交付，继续更新 #57。
 
+## 2026-12-30 · 补上名单过期操作的验证 · `codex/phase-3b`
+
+- 1C/D 在 `codex/p3b-r57-change-admission` 补齐管理端和运行时的旧场核对。`pnpm -C services/event exec vitest run test/lifecycle-changes.test.ts test/preset-drafts.test.ts --maxWorkers=1 --silent=true` 两文件 44 项通过，格式、规范和类型通过。一次误把测试路径作为 silent 的值，命令未跑到测试，改用明确参数后成功。
+- 1D 终审又发现，旧页面把“放回来”发为普通“通过”，如果已重新申请，可能误放行。开新会话接上表补签分工，写入追加同一 1D 树的 `manage/members.tsx`、`services/signup/src` 内单批操作和 `services/signup/test`。在事务里核对预期状态，旧客户端仍能用原请求；跨签到台确认不串用，迟到的撤销回执不误清除后来的决定。
+
 ## 2026-12-30 · 补签重试和守卫复查分工 · `codex/phase-3b`
 
 - 1D 的 r57_d_admission_queue 于 23:53 提交 `codex/p3b-r57-queue` 的 `478cf095`。报名服务 6 文件 67 项、管理界面 2 文件 17 项通过，报名和活动服务类型、35 个文件的格式规范和行数检查通过。界面类型只余未合入 1A 的建议字段。r57_read_queue_and_gate 23:34–23:42，r57_queue_review_server 和 r57_queue_review_display 从 23:46 分别复核服务端和界面，修正慢请求、批量重试、队首顺位、职责与补签刷新。r57_undo_final_review 23:54 起复审提交后发现旧补签请求号可被复用。
