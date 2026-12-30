@@ -1,8 +1,11 @@
+import { createRequire } from "node:module";
+import { createElement } from "react";
+import type * as ReactServer from "react-dom/server";
 import { expect, it } from "vitest";
 import type { Checkin, Schedule, Tasks } from "../src/activity-types";
 import { deskAccess, deskFor, gatesFor, schedulesFor, sessionGateKind } from "../src/manage/model";
 import { deskPeople } from "../src/manage/routes";
-import { projectsAttendance } from "../src/modules/checkin/projection";
+import { Projection, projectsAttendance } from "../src/modules/checkin/projection";
 import { scanReceipt } from "../src/modules/checkin/receipt";
 import { sessionInfo } from "../src/modules/checkin/settings";
 
@@ -125,4 +128,34 @@ it("签到结果只认本次扫码对应的实例和有效记录", () => {
     false,
   );
   expect(scanReceipt(tasks, tasks.id).done).toBe(false);
+});
+
+// 用当前 Next 安装的同一版 React 渲染真实投屏，避免让测试依赖工作区顶层的提升方式。
+const next = createRequire(createRequire(import.meta.url).resolve("next/package.json"));
+const { renderToStaticMarkup } = next("react-dom/server") as typeof ReactServer;
+
+it("投屏在来源关闭、失效或移除时清空全部场次内容，管理者仍能在配置中核对", () => {
+  const session = { ...schedule.config.items[0]!, location: "四楼" };
+  const source = { ...schedule, config: { items: [session] } };
+  const closed = { ...source, open: false };
+  const other = { ...source, id: "elsewhere" };
+  const project = (items: Schedule[]) =>
+    renderToStaticMarkup(
+      createElement(Projection, {
+        eventId: "today",
+        title: "测试活动",
+        activity: { ...gate, title: "东厅 · 展示签到" },
+        items,
+      }),
+    );
+  const active = project([source]);
+  expect(active).toContain("东厅 · 展示 · 四楼");
+  expect(active).toContain("正在更新签到码");
+  expect(sessionInfo(gate, [closed], zone).label).toContain("东厅 · 展示 · 四楼");
+  for (const sources of [[other, closed], [other], [], [{ ...source, config: { items: [] } }]]) {
+    const html = project(sources);
+    expect(html).toContain("签到投影已暂停");
+    expect(html).not.toMatch(/东厅|展示|四楼|测试活动|人已签到|正在更新签到码|签到二维码/);
+  }
+  expect(project([source])).toBe(active);
 });

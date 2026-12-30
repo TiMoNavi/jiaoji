@@ -30,8 +30,10 @@ type Props = {
 export function Projection({ eventId, code, title, end, activity, items }: Props) {
   const now = useNow();
   const ended = !!end && Date.parse(end) <= now;
-  const schedules = schedulesFor(items);
+  // 分场签到可能直接沿用日程标题。公开投屏须在渲染标题、人数和二维码前核对原来源。
+  const schedules = schedulesFor(items).filter((item) => item.open);
   const { label, reason } = sessionInfo(activity, schedules);
+  if (reason) return <p role="status">签到投影已暂停，请联系现场工作人员。</p>;
   const schedule = schedules.find((item) => item.id === activity.links.sessions);
   const revision = [activity.version, schedule?.version, code].join("-");
   return (
@@ -48,8 +50,6 @@ export function Projection({ eventId, code, title, end, activity, items }: Props
         <p role="status">活动已结束，扫码签到已关闭。</p>
       ) : !activity.open ? (
         <p role="status">签到已经关闭。</p>
-      ) : reason ? (
-        <p role="status">{reason}</p>
       ) : (
         <RotatingQr key={revision} eventId={eventId} activityId={activity.id} code={code ?? ""} />
       )}
