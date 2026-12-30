@@ -58,11 +58,12 @@ function inspect(tree, file, pinned) {
   return issues;
 }
 
-export function analyze(file, source) {
+export function analyze(file, source, observe) {
   const text = source.replaceAll("\r\n", "\n");
   if (file.endsWith("package.json")) return { file, lines: 0, issues: packageIssues(file, text) };
   const lines = text.trimEnd().split("\n").length;
   const tree = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  observe?.(file, tree);
   const pinned = !!vendor[file] && createHash("sha256").update(text).digest("hex") === vendor[file];
   const issues = inspect(tree, file, pinned);
   if (vendor[file] && !pinned)
@@ -71,10 +72,11 @@ export function analyze(file, source) {
   return { file, lines, issues, pinned };
 }
 
-export function scan() {
+export function scan(observe) {
   const results = [];
   for (const folder of ["apps", "packages", "services"]) {
-    for (const file of sources(folder)) results.push(analyze(file, readFileSync(file, "utf8")));
+    for (const file of sources(folder))
+      results.push(analyze(file, readFileSync(file, "utf8"), observe));
   }
   return results;
 }

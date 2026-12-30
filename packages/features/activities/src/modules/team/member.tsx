@@ -11,6 +11,9 @@ import { nextLinks } from "../../resource-links";
 import { teammateLink, myTeam } from "./state";
 import { Confirm, Gaps, Heading } from "../../activity-controls";
 import type { Team, BlockProps } from "../../activity-types";
+import { ExpiredPoster, usePosterObject } from "../../poster/target";
+import { PosterTools } from "../../poster/tools";
+import { teamPoster } from "./poster";
 
 type TeamProps = BlockProps<Team> & { applicationId?: string; onHandled?: () => void };
 
@@ -58,6 +61,23 @@ export type TeamState = ReturnType<typeof useTeamList>;
 export type CardProps = { state: TeamState; team: TeamView };
 
 export function TeamBlock(props: TeamProps) {
+  const focus = usePosterObject(props.activity.data.teams);
+  if (focus === null) return <ExpiredPoster />;
+  if (focus) return <FeaturedTeam props={props} team={focus} />;
+  return <TeamList {...props} />;
+}
+
+function FeaturedTeam({ props, team }: { props: TeamProps; team: TeamView }) {
+  const state = useTeamList(props);
+  return (
+    <>
+      {state.alert}
+      <TeamCard key={team.id} state={state} team={team} />
+    </>
+  );
+}
+
+function TeamList(props: TeamProps) {
   const state = useTeamList(props);
   const { activity } = props;
   const { active, own, sorted, alert, account } = state;
@@ -195,6 +215,13 @@ function Membership({ state, team }: CardProps) {
         {active && <Leave state={state} team={team} />}
       </div>
       {active && leading && <TeamOptions state={state} team={team} />}
+      <PosterTools
+        state={state}
+        adapter={teamPoster}
+        subject={team}
+        title={team.name}
+        allowImage={active && team.recruitment_open && team.remaining > 0}
+      />
     </>
   );
 }

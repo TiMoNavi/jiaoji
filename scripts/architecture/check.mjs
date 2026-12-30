@@ -1,5 +1,6 @@
 import { scan } from "./scan.mjs";
 import { serviceReport } from "./services.mjs";
+import { extensionGuard } from "./extension-guard.mjs";
 const serviceChecks = serviceReport();
 console.info("业务进程及调用", serviceChecks.stats);
 if (serviceChecks.errors.length) {
@@ -13,7 +14,9 @@ const labels = {
   network: "前端请求应走 @jiaoji/api-client",
   vendor: "请保留 AffectUI 原件",
 };
-const rows = scan();
+const extensions = extensionGuard();
+const rows = scan(extensions.observe);
+if (!extensions.report()) process.exitCode = 1;
 const issues = rows.flatMap((row) => row.issues);
 const errors = issues.filter((issue) => !issue.pinned);
 const longest = (items) => items.reduce((best, row) => (row.lines > best.lines ? row : best));
