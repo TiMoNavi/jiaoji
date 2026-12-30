@@ -109,7 +109,11 @@ async function mine({ id, code }: Workshop) {
   return RegistrationMine.parse(await result.json());
 }
 
-async function decide({ id }: Workshop, action: "approve" | "reject", actor = guest) {
+async function decide(
+  { id }: Workshop,
+  action: "approve" | "reject" | "remove" | "allow_reapply",
+  actor = guest,
+) {
   const result = await request(host, "/events/" + id + "/members/" + actor, "PATCH", { action });
   expect(result.status).toBe(204);
 }
@@ -185,4 +189,25 @@ it.each(["被拒", "撤回"])("首次申请%s且从未入场，本人仍可凭�
     correction_of: correction.submission_id,
     sheet: { status: "submitted", answers: correction.answers },
   });
+});
+
+it.each(["退出", "移出后允许重报"])("旧场未记录入场时间，%s仍不能覆盖答卷", async (exit) => {
+  const event = await workshop("approval");
+  const original = await enroll(event);
+  // 模拟旧记录。不能用入场日期推断资格，也不能给旧记录补一个虚构的日期。
+  await database.pg.query(
+    "UPDATE signup.event_members SET joined_at = null, has_joined = false WHERE event_id = $1 AND user_id = $2",
+    [event.id, guest],
+  );
+  if (exit === "退出") await leave(event);
+  else {
+    await decide(event, "remove");
+    await decide(event, "allow_reapply");
+  }
+  const account = { event_id: event.id, user_id: guest };
+  expect((await scene.signups.membership(account)).member?.joined_at).toBeNull();
+  await expectReadOnly(event, original);
+  await join(event, "pending");
+  await leave(event);
+  await expectReadOnly(event, original);
 });

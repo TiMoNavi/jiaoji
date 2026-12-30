@@ -29,11 +29,15 @@ export type Applicant = FormActor & {
 };
 export const stopped = () => new AppError("conflict", "本场活动已停止报名，只可查看本人已交的答卷");
 
-// 待审被拒或主动撤回都会转为 left。曾经入场后退出或解除移出会保留入场时间。
-export function mayCorrect(member: Membership | null, eventId: string) {
+// 被拒、撤回与实际入场后退出都是 left，旧场也可能只知道曾经入场而没有日期。
+export function mayCorrect(
+  member: (Membership & { has_joined?: boolean }) | null,
+  eventId: string,
+) {
   return (
     member?.event_id.toLowerCase() === eventId &&
     member.state === "left" &&
+    !member.has_joined &&
     member.joined_at === null
   );
 }

@@ -2,6 +2,7 @@
 import { sql } from "drizzle-orm";
 import type { AdmissionDecision } from "@jiaoji/schema";
 import {
+  boolean,
   check,
   index,
   integer,
@@ -36,6 +37,8 @@ export const eventMembers = signupSchema.table(
     state: text("state").notNull(),
     waitlistedAt: timestamp("waitlisted_at", { withTimezone: true }),
     pendingDecision: jsonb("pending_decision").$type<AdmissionDecision>(),
+    /** 旧场可能未记入场时间，不能据空时间认定从未入场。 */
+    hasJoined: boolean("has_joined").notNull().default(false),
     joinedAt: timestamp("joined_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
