@@ -11,6 +11,7 @@ export const DirectNotificationKind = z.enum([
   "approval",
   "announcement",
   "schedule",
+  "activity_update",
   "phase",
   "team_request",
   "team_result",
