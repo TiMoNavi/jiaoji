@@ -5,7 +5,7 @@ import type {
   EventTemplateId,
 } from "@jiaoji/schema";
 import type { CardSnapshot } from "./cards/snapshot";
-import type { Row } from "./service/types";
+import type { Row, Snapshot } from "./service/types";
 
 export type SetupIssue = { field: ActivityPresetIssue["field"]; action: string };
 export type InspectSettings = {
@@ -34,6 +34,16 @@ export type AttachmentPolicy = {
 };
 export interface ActivityIntegration {
   attachmentPolicy?: AttachmentPolicy;
+  /** 只读本模块显式提供的到场口径，不推测状态的内部格式。 */
+  attendance?: {
+    field: string;
+    actions: readonly string[];
+    read: (
+      records: unknown,
+      members: Snapshot["members"],
+    ) => { recorded: boolean; userIds: readonly string[] };
+    label: (row: Row, rows: Row[]) => string;
+  };
   wiringIssue?: SetupIssue;
   assistantData?: AssistantProjection;
   progress?: (view: ActivityView, snapshot: CardSnapshot) => ActivityHomeModule;
