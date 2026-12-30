@@ -1,5 +1,20 @@
 import { randomUUID } from "node:crypto";
-import { BUILTIN_LENSES, EventContext, ProfileData, UiDirective } from "@jiaoji/schema";
+import {
+  AssistantBinding,
+  BUILTIN_LENSES,
+  EventContext,
+  ProfileData,
+  SseEvent,
+  UiDirective,
+} from "@jiaoji/schema";
+import { createGateway, delegateCurrentTurn } from "@jiaoji/agent/gateway";
+import { turnLock, type Redis } from "@jiaoji/agent/replay";
+import { submitSession } from "@jiaoji/agent/session";
+import { createAgentStore } from "@jiaoji/agent/store";
+import type { MatchReview } from "@jiaoji/agent/people-check";
+import { createAssistantService } from "@jiaoji/assistant";
+import type { Db } from "@jiaoji/db";
+import { sessionKey } from "@jiaoji/match/service/sessions";
 import {
   MemorySessions,
   createMatchService,
@@ -208,9 +223,9 @@ export function setup(options: Scenario = {}) {
   return { call, directives, sent, service, sessions, owner, tools };
 }
 
-function gatewayRequest(runId: string) {
-  return (name: string, args: unknown) =>
-    new Request("http://x/match", {
+function gatewayCall(gateway: ReturnType<typeof createGateway>, runId: string) {
+  return async (name: string, args: unknown) => {
+    const response = await gateway.request("/match", {
       method: "POST",
       headers: {
         authorization: "Bearer secret",
@@ -225,33 +240,112 @@ function gatewayRequest(runId: string) {
         params: { name, arguments: args },
       }),
     });
+    const body = (await response.json()) as {
+      result: { isError: boolean; content: { text: string }[] };
+    };
+    return body.result;
+  };
 }
 
-export async function matchGateway() {
-  const { tools } = setup();
-  const { createGateway, delegate } = await import("@jiaoji/agent/gateway");
-  const store = new Map<string, string>();
-  const events: { type: string; data: Record<string, unknown> }[] = [];
+function turnCache(conversationId: string, runId: string) {
+  const store = new Map([[turnLock(conversationId), runId]]);
+  const events: SseEvent[] = [];
   const redis = {
     get: async (key: string) => store.get(key) ?? null,
-    set: async (key: string, value: string) => void store.set(key, value),
-    del: async (key: string) => void store.delete(key),
-    eval: async (_script: string, options: { arguments: string[] }) => {
-      events.push(JSON.parse(options.arguments[0]!));
+    del: async (key: string) => Number(store.delete(key)),
+    eval: async (_script: string, options: { keys: string[]; arguments: string[] }) => {
+      const { keys, arguments: args } = options;
+      // 委派与写事件的脚本都要求本轮仍持有会话锁。
+      if (keys.length === 3) {
+        if (store.get(keys[0]!) !== args[0] || store.has(keys[1]!)) return 0;
+        store.set(keys[2]!, args[1]!);
+        return 1;
+      }
+      if (keys.length !== 4 || store.has(keys[2]!) || store.get(keys[3]!) !== args[2]) return 0;
+      events.push(SseEvent.parse({ ...JSON.parse(args[0]!), id: events.length + 1 }));
       return events.length;
     },
-  } as never;
-  const audits: string[] = [];
-  const gateway = createGateway(
-    redis,
-    {
-      audit: async (_run: string, _seq: number, name: string, ok: boolean) =>
-        void audits.push(`${name}:${ok}`),
-    } as never,
-    "secret",
-    [...tools.values()],
-  );
-  const runId = "00000000-0000-4000-8000-0000000000d1";
+  } as unknown as Redis;
+  return { redis, events };
+}
 
-  return { gateway, redis, runId, rpc: gatewayRequest(runId), events, audits, delegate };
+function eventAssistant(db: Db, tools: AgentTool[]) {
+  const standing = {
+    role: "member" as const,
+    participant: true,
+    onsite: false,
+    event: { id: event.id, ended: false, admission_id: randomUUID() },
+  };
+  const noDefault = async () => ({ event_id: null });
+  return createAssistantService(db, {
+    tools,
+    signups: {
+      matchEvent: noDefault,
+      currentEvent: noDefault,
+      standing: async ({ event_id, user_id, verify_event }) => ({
+        standing: verify_event && event_id === event.id && user_id === ids.me ? standing : null,
+      }),
+    },
+    activities: { enabledKinds: async () => ({ kinds: [] }) },
+    profiles: {
+      publishedUserIds: async ({ ids: requested }) => ({
+        ids: requested.filter((id) => seed.people.some((person) => person.id === id)),
+        public_ids: [],
+      }),
+    },
+  }).api;
+}
+
+function matchReview({ sessions, owner }: ReturnType<typeof setup>): MatchReview {
+  return {
+    async sessionVisible({ user_id, session_id, event_id, expected_ids, require_history }) {
+      if (user_id !== owner.userId || session_id !== owner.conversationId || event_id !== event.id)
+        return { visible: false };
+      const { seen } = await sessions.get(sessionKey(owner));
+      const hasHistory = seen.length > 0;
+      return {
+        visible:
+          require_history === hasHistory &&
+          expected_ids.length === seen.length &&
+          seen.every((id) => expected_ids.includes(id)),
+      };
+    },
+  };
+}
+
+export async function matchGateway(db: Db) {
+  const scenario = setup({ delivered: true });
+  const { userId, conversationId } = scenario.owner;
+  const tools = [...scenario.tools.values()];
+  const assistants = eventAssistant(db, tools);
+  const matches = matchReview(scenario);
+  const store = createAgentStore(db, matches);
+  const session = await submitSession(
+    {
+      store,
+      assistants,
+      matches,
+      id: conversationId,
+      userId,
+      expectedEventId: event.id,
+      account: async () => userId,
+    },
+    "people",
+  );
+  const assistant = AssistantBinding.parse(session.assistant);
+  const runId = randomUUID();
+  const { redis, events } = turnCache(conversationId, runId);
+  const { seq } = await store.begin({
+    userId,
+    conversationId,
+    runId,
+    messageId: randomUUID(),
+    model: "fake",
+    content: "找 MR 队友",
+  });
+  const gateway = createGateway(redis, store, "secret", tools, assistants, matches);
+  const call = gatewayCall(gateway, runId);
+  const grant = () =>
+    delegateCurrentTurn(redis, runId, { userId, conversationId, turn: seq, assistant });
+  return { call, runId, events, grant, eventId: event.id, conversationId };
 }
