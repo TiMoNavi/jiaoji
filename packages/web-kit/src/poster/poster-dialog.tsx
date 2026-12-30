@@ -1,8 +1,10 @@
 "use client";
 
 import { posterBackground } from "@jiaoji/api-client";
-import { useRef, useState } from "react";
-import type { ReactNode } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { posterChoices, posterText, type PosterSource } from "./model";
+import { PosterGraphic } from "./poster";
+import { usePosterBackground, PosterBackground } from "./poster-background";
 
 const WIDTH = 1080;
 const HEIGHT = 1920;
@@ -16,6 +18,7 @@ async function toPng(svg: SVGSVGElement) {
   const background = copy.querySelector("image");
   const href = background?.getAttribute("href");
   if (background && href) {
+    if (!href.startsWith("blob:") && !href.startsWith("/api/")) throw Error("请使用本次选择的背景");
     const blob = await posterBackground(href);
     const data = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
@@ -41,68 +44,233 @@ async function toPng(svg: SVGSVGElement) {
   }
 }
 
-/** children 是一张 <Poster>。打开后生成图片：电脑上点下载，手机上长按保存 */
-function usePosterDownload() {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const source = useRef<HTMLDivElement>(null);
-  const [image, setImage] = useState("");
-  const [failed, setFailed] = useState(false);
+export type ReadPoster = (signal: AbortSignal) => Promise<PosterSource>;
+type Props = { title: string; label?: string; className?: string } & (
+  { source: PosterSource; read?: never } | { read: ReadPoster; source?: never }
+);
+type Ready = { source: PosterSource; read?: ReadPoster };
+type SheetProps = Ready & { close: () => void; retry: () => void };
 
-  async function open() {
-    setImage("");
-    setFailed(false);
-    dialog.current?.showModal();
-    const svg = source.current?.querySelector("svg");
-    if (!svg) return setFailed(true);
-    try {
-      setImage(await toPng(svg));
-    } catch {
-      setFailed(true);
-    }
-  }
-  return { dialog, source, open, image, failed };
+export async function verifyPoster({ source, read }: Ready, signal: AbortSignal) {
+  if (!read) return;
+  const latest = await read(signal);
+  if (signal.aborted || JSON.stringify(latest) !== JSON.stringify(source))
+    throw Error("海报内容或署名已变化，请重新生成");
 }
 
-type PosterDialogProps = {
-  title: string;
-  label?: string;
-  className?: string;
-  children: ReactNode;
-};
+function useSheet(props: Props) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const active = useRef<AbortController | null>(null);
+  const [ready, setReady] = useState<Ready>();
+  const [error, fail] = useState("");
+  useEffect(() => () => active.current?.abort(), []);
+  function clear() {
+    active.current?.abort();
+    setReady(undefined);
+    fail("");
+  }
+  async function open() {
+    clear();
+    dialog.current?.showModal();
+    const task = new AbortController();
+    active.current = task;
+    try {
+      const source = props.read ? await props.read(task.signal) : props.source;
+      if (!task.signal.aborted) setReady({ source, read: props.read });
+    } catch (reason) {
+      if (!task.signal.aborted) fail(message(reason));
+    }
+  }
+  const close = () => dialog.current?.close();
+  return { dialog, ready, error, open, close, clear };
+}
 
-export function PosterDialog({
+function message(reason: unknown) {
+  return reason instanceof Error && !(reason instanceof DOMException)
+    ? reason.message
+    : "图片生成失败，请刷新后重试。";
+}
+
+function useImage(sheet: SheetProps) {
+  const svg = useRef<HTMLDivElement>(null);
+  const [image, show] = useState("");
+  const [error, fail] = useState("");
+  const [saving, save] = useState(false);
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const task = new AbortController();
+    active.current = task;
+    const element = svg.current?.querySelector("svg");
+    async function render() {
+      if (!element) throw Error("海报暂时打不开，请重新生成");
+      const data = await toPng(element);
+      if (task.signal.aborted) return;
+      await verifyPoster(sheet, task.signal);
+      if (!task.signal.aborted) show(data);
+    }
+    void render().catch((reason) => {
+      if (!task.signal.aborted) fail(message(reason));
+    });
+    return () => task.abort();
+  }, [sheet.read, sheet.source]);
+  async function download(filename: string) {
+    const signal = active.current?.signal;
+    if (!signal || signal.aborted || !image || saving) return;
+    save(true);
+    try {
+      await verifyPoster(sheet, signal);
+      if (!signal.aborted && svg.current?.closest("dialog")?.open) saveImage(filename, image);
+    } catch (reason) {
+      if (!signal.aborted) {
+        show("");
+        fail(message(reason));
+      }
+    } finally {
+      if (!signal.aborted) save(false);
+    }
+  }
+  return { svg, image, error, saving, download };
+}
+
+function saveImage(filename: string, image: string) {
+  const link = document.createElement("a");
+  link.href = image;
+  link.download = filename;
+  link.click();
+}
+
+function ImagePreview({
+  sheet,
+  variant,
   title,
-  label = "分享海报",
-  className,
-  children,
-}: PosterDialogProps) {
-  const { dialog, source, open, image, failed } = usePosterDownload();
+  background,
+}: {
+  sheet: SheetProps;
+  variant: string;
+  title: string;
+  background?: string | null;
+}) {
+  const preview = useImage(sheet);
+  const { image, error, svg } = preview;
+  const id = useId().replace(/[^a-z0-9_-]/gi, "");
+  const filename = `${title || "活动"}-海报.png`;
+  const source = background ? { ...sheet.source, background } : sheet.source;
   return (
     <>
-      <button type="button" className={className} onClick={open}>
+      <div ref={svg} hidden>
+        {!error && <PosterGraphic id={"sheet-" + id} source={source} variant={variant} />}
+      </div>
+      {image ? (
+        <img src={image} alt={title + "的海报"} />
+      ) : (
+        <p role={error ? "alert" : "status"}>{error || "正在生成图片…"}</p>
+      )}
+      <ImageActions sheet={sheet} preview={preview} filename={filename} />
+      {image && <p className="ev-hint">手机上也可以长按图片保存</p>}
+    </>
+  );
+}
+
+type ImageActionsProps = {
+  sheet: SheetProps;
+  preview: ReturnType<typeof useImage>;
+  filename: string;
+};
+function ImageActions({ sheet, preview, filename }: ImageActionsProps) {
+  const { image, error, saving, download } = preview;
+  return (
+    <div className="ev-dialog-row">
+      <button type="button" className="ev-ghost" onClick={sheet.close}>
+        关闭
+      </button>
+      {error && (
+        <button type="button" className="ev-primary" onClick={sheet.retry}>
+          重新生成
+        </button>
+      )}
+      {image &&
+        (sheet.read ? (
+          <button
+            type="button"
+            className="ev-primary"
+            disabled={saving}
+            onClick={() => void download(filename)}
+          >
+            {saving ? "正在核对…" : "下载图片"}
+          </button>
+        ) : (
+          <a className="ev-primary" href={image} download={filename}>
+            下载图片
+          </a>
+        ))}
+    </div>
+  );
+}
+
+function Sheet({ title, ...sheet }: SheetProps & { title: string }) {
+  const options = posterChoices(sheet.source.host);
+  const [variant, choose] = useState(options[0].id);
+  const background = usePosterBackground();
+  const preview = background.preview;
+  return (
+    <>
+      {options.length > 1 && (
+        <label>
+          海报样式
+          <select value={variant} onChange={(e) => choose(e.target.value)}>
+            {options.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {sheet.read && (
+        <PosterBackground localOnly background={background} hasImage={!!preview} disabled={false} />
+      )}
+      <ImagePreview
+        key={variant + "-" + preview}
+        sheet={sheet}
+        title={title}
+        variant={variant}
+        background={preview}
+      />
+    </>
+  );
+}
+
+export function PosterDialog(props: Props) {
+  const { dialog, ready, error, open, close, clear } = useSheet(props);
+  const label = props.label ?? "分享海报";
+  return (
+    <>
+      <button type="button" className={props.className} onClick={() => void open()}>
         {label}
       </button>
-      <div ref={source} hidden>
-        {children}
-      </div>
-      <dialog ref={dialog} className="ev-poster-dialog" aria-label="活动海报">
-        {image ? (
-          // 浏览器生成的 data URL，用不上图片优化
-          <img src={image} alt={`${title}的海报`} />
+      <dialog
+        ref={dialog}
+        className="ev-poster-dialog"
+        aria-label={props.read ? label : "活动海报"}
+        onClose={clear}
+      >
+        {ready ? (
+          <Sheet {...ready} title={posterText(props.title) || "活动"} close={close} retry={open} />
         ) : (
-          <p role="status">{failed ? "图片生成失败，可以直接截屏保存海报" : "正在生成图片…"}</p>
+          <>
+            <p role={error ? "alert" : "status"}>{error || "正在核对海报内容…"}</p>
+            <div className="ev-dialog-row">
+              <button className="ev-ghost" type="button" onClick={close}>
+                关闭
+              </button>
+              {error && (
+                <button className="ev-primary" type="button" onClick={() => void open()}>
+                  重试
+                </button>
+              )}
+            </div>
+          </>
         )}
-        <div className="ev-dialog-row">
-          <button type="button" className="ev-ghost" onClick={() => dialog.current?.close()}>
-            关闭
-          </button>
-          {image && (
-            <a className="ev-primary" href={image} download={`${title || "活动"}-海报.png`}>
-              下载图片
-            </a>
-          )}
-        </div>
-        {image && <p className="ev-hint">手机上也可以长按图片保存</p>}
       </dialog>
     </>
   );

@@ -76,6 +76,7 @@ type BackgroundProps = {
   hasImage: boolean;
   disabled: boolean;
   onSave?: () => void;
+  localOnly?: boolean;
 };
 
 function BackgroundActions({ background, hasImage, disabled: busy, onSave }: BackgroundProps) {
@@ -113,7 +114,9 @@ function BackgroundActions({ background, hasImage, disabled: busy, onSave }: Bac
   );
 }
 
-function BackgroundNotice({ background, onSave }: BackgroundProps) {
+function BackgroundNotice({ background, onSave, localOnly }: BackgroundProps) {
+  if (localOnly && !background.error)
+    return <p className="ec-note">背景仅用于这次导出。请勿上传联系方式或未经同意的肖像。</p>;
   return (
     <>
       {background.error ? (
