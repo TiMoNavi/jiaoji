@@ -26,6 +26,7 @@ import {
   type ThreadMeta,
 } from "../../lib/threads";
 import { describeTime } from "../../event/format";
+import { useSidebarEvents } from "./organizer-count";
 import type { ShellPage } from "./shell";
 
 const ALL_EVENTS = "全部活动";
@@ -297,7 +298,15 @@ type SidebarContext = {
   current: ShellPage;
   path: string;
 };
-export function useNavigation({ router, events, event, scope, current, path }: SidebarContext) {
+export function useNavigation({
+  router,
+  events: source,
+  event,
+  scope,
+  current,
+  path,
+}: SidebarContext) {
+  const { events, report } = useSidebarEvents(source, scope);
   const selected = current === "find" ? event?.id : undefined;
   const listed = useMemo(() => listEvents(events, selected), [events, selected]);
   const { history, openId } = useHistory(scope, current === "chat" ? event?.id : undefined);
@@ -313,6 +322,7 @@ export function useNavigation({ router, events, event, scope, current, path }: S
   const signOut = useLogout();
   return {
     go,
+    report,
     menu: userMenu(router, go, signOut),
     groups: navGroups(event, destinations),
     listed,
