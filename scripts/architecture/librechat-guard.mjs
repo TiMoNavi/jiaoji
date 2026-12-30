@@ -5,8 +5,9 @@ import { posix } from "node:path";
 import ts from "typescript";
 import { sources } from "./scan.mjs";
 import { modulePath } from "./boundaries.mjs";
-import { inspectModels, walk, agent } from "./librechat-model.mjs";
-import { runtimeContract } from "./librechat-runtime.mjs";
+import { agent, modelRequests } from "./librechat-model.mjs";
+import { dialogCalls, runtimeContract } from "./librechat-runtime.mjs";
+import { literal, name, walkBindings } from "./librechat-syntax.mjs";
 
 const approved = new Map([
   [
@@ -41,11 +42,30 @@ const approved = new Map([
   ],
 ]);
 
-function useOfAdapter(file, node, issue) {
+const sdk =
+  /^(?:openai|ai|@ai-sdk|@anthropic-ai|@google\/(?:genai|generative-ai)|@mistralai|@langchain|langchain|ollama|deepseek(?:-sdk)?|cohere-ai)(?:\/|$)/u;
+const testOnly =
+  /(?:^|\/)(?:tests?|__tests__|fixtures|tools\/(?:eval-[^/]+|profile-trial)|scripts\/e2e)(?:\/|$)|\.(?:test|spec)(?:\.|$)/u;
+
+function checkImport(node, constants, issue) {
+  let source = modulePath(node);
+  if (
+    !source &&
+    ts.isCallExpression(node) &&
+    (node.expression.kind === ts.SyntaxKind.ImportKeyword || name(node.expression) === "require")
+  )
+    source = literal(node.arguments[0], constants);
+  if (!source) return;
+  if (sdk.test(source)) issue(node, "产品不能引入独立模型或对话 SDK");
+  if (testOnly.test(source.replaceAll("\\", "/"))) issue(node, "产品不能引用测试或评测程序");
+  return source;
+}
+
+function useOfAdapter(file, node, constants, issue) {
   const symbol = ts.isIdentifier(node) || ts.isStringLiteralLike(node) ? node.text : "";
   const owners = approved.get(symbol);
   if (owners && !owners.has(file)) issue(node, "对话或新业务不能复用独立模型客户端作为后路");
-  const source = modulePath(node);
+  const source = checkImport(node, constants, issue);
   if (!source) return;
   const path = source.startsWith(".") ? posix.join(posix.dirname(file), source) : source;
   const target = path.replace(/\.[cm]?[jt]sx?$/u, "").replace(/\/index$/u, "");
@@ -59,23 +79,20 @@ function useOfAdapter(file, node, issue) {
     issue(node, "独立起草或评估不能接入对话运行时");
 }
 
-function inspectReferences(file, tree, issue) {
-  walk(tree, (node) => {
-    useOfAdapter(file, node, issue);
-    if (!ts.isIdentifier(node) && !ts.isStringLiteralLike(node)) return;
-    if (!/^(?:DEEPSEEK|OPENAI|ANTHROPIC|EVENT_DRAFT)_(?:API_KEY|BASE_URL)$/u.test(node.text))
-      return;
-    const known = [
-      agent + "drafts/model.ts",
-      agent + "drafts/index.ts",
-      agent + "creation-draft/index.ts",
-      "services/match/src/main.ts",
-      "services/match/src/runtime.ts",
-      "services/material/src/index.ts",
-      "services/event/src/draft.ts",
-    ];
-    if (!known.includes(file)) issue(node, "对话不能读取直连模型配置");
-  });
+function inspectReference(file, node, constants, issue) {
+  useOfAdapter(file, node, constants, issue);
+  if (!ts.isIdentifier(node) && !ts.isStringLiteralLike(node)) return;
+  if (!/^(?:DEEPSEEK|OPENAI|ANTHROPIC|EVENT_DRAFT)_(?:API_KEY|BASE_URL)$/u.test(node.text)) return;
+  const known = [
+    agent + "drafts/model.ts",
+    agent + "drafts/index.ts",
+    agent + "creation-draft/index.ts",
+    "services/match/src/main.ts",
+    "services/match/src/runtime.ts",
+    "services/material/src/index.ts",
+    "services/event/src/draft.ts",
+  ];
+  if (!known.includes(file)) issue(node, "对话不能读取直连模型配置");
 }
 
 export function libreChatGuard() {
@@ -86,8 +103,15 @@ export function libreChatGuard() {
       const line = tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1;
       issues.set([file, line, reason].join(":"), { file, line, reason });
     };
-    inspectModels(file, tree, issue);
-    inspectReferences(file, tree, issue);
+    const models = modelRequests(file, tree, issue);
+    const dialogs = dialogCalls(issue);
+    walkBindings(tree, (node, constants) => {
+      inspectReference(file, node, constants, issue);
+      models.observe(node, constants);
+      dialogs.observe(node, constants);
+    });
+    models.finish();
+    dialogs.finish();
     runtime.observe(file, tree, issue);
   }
   function results() {

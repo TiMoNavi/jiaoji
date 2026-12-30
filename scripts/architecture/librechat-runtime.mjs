@@ -1,5 +1,6 @@
 import ts from "typescript";
-import { agent, field, inside, name, plainObject, unwrap, walk } from "./librechat-model.mjs";
+import { agent } from "./librechat-model.mjs";
+import { field, inside, literal, name, plainObject, unwrap, walk } from "./librechat-syntax.mjs";
 
 const entry = "packages/api-client/src/conversation.ts";
 const gateway = "apps/gateway/src/routes.ts";
@@ -50,9 +51,12 @@ function injected([runtime]) {
   );
 }
 
+function turnRoute(node) {
+  return isCall(node, "api.post") && node.arguments[0]?.text === "/conversations/:id/turns";
+}
+
 function submits(node) {
-  if (!isCall(node, "api.post") || node.arguments[0]?.text !== "/conversations/:id/turns")
-    return false;
+  if (!turnRoute(node)) return false;
   const handler = node.arguments.at(-1);
   return (
     ts.isArrowFunction(handler) &&
@@ -61,26 +65,39 @@ function submits(node) {
   );
 }
 
-function callback(node) {
-  if (
-    !ts.isVariableDeclaration(node) ||
-    !ts.isObjectBindingPattern(node.name) ||
-    name(node.initializer) !== "runtime"
-  )
-    return false;
-  return node.name.elements.some(
-    (item) => name(item.name) === "callAgent" && !item.initializer && !item.propertyName,
-  );
+function binds(source, ...fields) {
+  return (node) => {
+    if (
+      !ts.isVariableDeclaration(node) ||
+      !ts.isObjectBindingPattern(node.name) ||
+      !(node.parent.flags & ts.NodeFlags.Const) ||
+      name(node.initializer) !== source
+    )
+      return false;
+    return fields.every((key) =>
+      node.name.elements.some(
+        (item) =>
+          name(item.name) === key &&
+          !item.initializer &&
+          !item.propertyName &&
+          !item.dotDotDotToken,
+      ),
+    );
+  };
 }
 
 function requested(node) {
   if (!isCall(node, "request") || !ts.isReturnStatement(node.parent)) return false;
+  const block = node.parent.parent;
+  if (!ts.isBlock(block) || block.statements.length !== 1 || name(block.parent.name) !== "sendTurn")
+    return false;
   const [url, options] = node.arguments;
   return (
     !!url &&
     ts.isTemplateExpression(url) &&
     url.head.text === "/api/conversations/" &&
     url.templateSpans.length === 1 &&
+    name(url.templateSpans[0].expression) === "conversationId" &&
     url.templateSpans[0].literal.text === "/turns" &&
     field(options, "method")?.text === "POST"
   );
@@ -181,6 +198,7 @@ const chain = new Map([
         "读取配置",
         initializes("config", "runtimeConfig", (args) => name(args[0]) === "env"),
       ],
+      ["runtimeConfig", "读取原配置", binds("env", "LIBRECHAT_URL", "LIBRECHAT_API_KEY")],
       ["runtimeConfig", "原样传递 LibreChat 配置", checkConfiguration],
       [
         "createAgentRuntime",
@@ -205,6 +223,7 @@ const chain = new Map([
     routes,
     [
       [null, "轮次处理函数来源", imported("./turn", "runTurn")],
+      [null, "用户输入路由", turnRoute],
       ["conversationRoutes", "提交用户输入", submits],
       [
         "submit",
@@ -224,7 +243,7 @@ const chain = new Map([
           name(node.arguments[0]) === "runtime" &&
           ts.isAwaitExpression(node.parent),
       ],
-      ["answerTurn", "使用注入的调用", callback],
+      ["answerTurn", "使用注入的调用", binds("runtime", "callAgent")],
       [
         "answerTurn",
         "通过 LibreChat 发送消息",
@@ -291,6 +310,43 @@ function rejectFallback(file, node, issue) {
     ["fetch", "globalThis.fetch", "window.fetch", "axios.post", "https.request"].includes(call)
   )
     issue(node, "对话步骤不能自行发起模型请求");
+}
+
+function action(node) {
+  return ts.findAncestor(
+    node,
+    (part) => ts.isFunctionLike(part) || (ts.isStatement(part) && ts.isSourceFile(part.parent)),
+  );
+}
+
+// 允许同一页面分别提供表单和对话，但不能在发送对话的处理函数里改走起草接口。
+export function dialogCalls(issue) {
+  const aliases = new Map();
+  const turns = new Set();
+  const drafts = [];
+  function symbol(node) {
+    const key = name(node).split(".").at(-1);
+    return aliases.get(key) ?? key;
+  }
+  function observe(node, constants) {
+    if (ts.isImportSpecifier(node) && node.propertyName)
+      aliases.set(node.name.text, node.propertyName.text);
+    if (!ts.isCallExpression(node)) return;
+    if (symbol(node.expression) === "sendTurn") turns.add(action(node));
+    const path = node.arguments[0];
+    if (
+      path &&
+      (symbol(path) === "creationDraftPath" ||
+        /^(?:\/api)?\/conversations\/drafts\//u.test(literal(path, constants)))
+    )
+      drafts.push(node);
+  }
+  function finish() {
+    for (const draft of drafts)
+      if (ts.findAncestor(draft, (part) => turns.has(part)))
+        issue(draft, "对话不能改走表单的单次起草接口");
+  }
+  return { observe, finish };
 }
 
 // 检查每个实际接线位置，缺文件、改挂到其它模块、留下未使用的旧导入都会失败。

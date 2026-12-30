@@ -1,5 +1,14 @@
 import ts from "typescript";
-import { modulePath } from "./boundaries.mjs";
+import {
+  field,
+  inside,
+  literal,
+  name,
+  objectKeys,
+  plainObject,
+  unwrap,
+  walk,
+} from "./librechat-syntax.mjs";
 
 export const agent = "services/agent/src/";
 const server = "packages/server/src/creation-draft/";
@@ -17,76 +26,12 @@ const sites = new Map([
   [creation, ["body", "complete"]],
 ]);
 
-const sdk =
-  /^(?:openai|ai|@ai-sdk|@anthropic-ai|@google\/(?:genai|generative-ai)|@mistralai|@langchain|langchain|ollama|deepseek(?:-sdk)?|cohere-ai)(?:\/|$)/u;
-const testOnly =
-  /(?:^|\/)(?:tests?|__tests__|fixtures|tools\/(?:eval-[^/]+|profile-trial)|scripts\/e2e)(?:\/|$)|\.(?:test|spec)(?:\.|$)/u;
 const endpoint =
   /(?:\/chat\/completions|\/v\d+(?:beta)?\/(?:messages|responses|completions)|:streamGenerateContent|:generateContent|api\.(?:deepseek|openai|anthropic)\.com)/iu;
 const forbidden =
-  /^(?:tool_calls?|tool_choice|tool_call_id|function_call|parallel_tool_calls|previous_response_id|assistant_id|thread_id|toolChoice)$/u;
+  /^(?:tool_calls?|tool_choice|tool_call_id|function_call|parallel_tool_calls|previous_response_id|assistant_id|toolChoice)$/u;
 const modelCalls =
   /(?:^|\.)(?:chat\.completions\.(?:create|stream)|responses\.create|messages\.(?:create|stream)|generateText|streamText|generateContent|bindTools|invokeModel|runAgent)$/u;
-
-export function walk(node, visit) {
-  visit(node);
-  ts.forEachChild(node, (child) => {
-    walk(child, visit);
-  });
-}
-
-export function unwrap(node) {
-  while (
-    node &&
-    (ts.isParenthesizedExpression(node) ||
-      ts.isAsExpression(node) ||
-      ts.isNonNullExpression(node) ||
-      ts.isSatisfiesExpression(node))
-  )
-    node = node.expression;
-  return node;
-}
-
-function literal(node, constants, depth = 0) {
-  if (!node || depth > 8) return "";
-  node = unwrap(node);
-  if (ts.isStringLiteralLike(node)) return node.text;
-  if (ts.isIdentifier(node)) return literal(constants?.get(node.text), constants, depth + 1);
-  const read = (part) => literal(part, constants, depth + 1);
-  if (ts.isTemplateExpression(node))
-    return (
-      node.head.text +
-      node.templateSpans.map((span) => read(span.expression) + span.literal.text).join("")
-    );
-  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken)
-    return read(node.left) + read(node.right);
-  return "";
-}
-
-export function name(node, constants) {
-  node = unwrap(node);
-  if (!node) return "";
-  if (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) return node.text;
-  if (ts.isComputedPropertyName(node)) return literal(node.expression, constants);
-  if (ts.isPropertyAccessExpression(node))
-    return name(node.expression, constants) + "." + node.name.text;
-  if (ts.isElementAccessExpression(node))
-    return name(node.expression, constants) + "." + literal(node.argumentExpression, constants);
-  return "";
-}
-
-export function inside(node, title) {
-  for (let owner = node.parent; owner; owner = owner.parent) {
-    if (ts.isFunctionLike(owner) && owner.name?.text === title) return true;
-  }
-  return false;
-}
-
-export function field(object, key, constants) {
-  if (!object || !ts.isObjectLiteralExpression(object)) return;
-  const entry = object.properties.find((item) => name(item.name, constants) === key);
-  if (entry) return unwrap(entry.initializer ?? entry.name);
-}
 
 function role(node) {
   if (
@@ -132,12 +77,6 @@ function oneTurn(messages) {
   return !previous;
 }
 
-export function plainObject(node) {
-  if (!node || !ts.isObjectLiteralExpression(node)) return false;
-  const names = node.properties.map((property) => name(property.name));
-  return !names.includes("") && new Set(names).size === names.length;
-}
-
 function directBody(file, object, keys) {
   const encode = object.parent;
   if (
@@ -175,21 +114,29 @@ function directBody(file, object, keys) {
   return oneTurn(messages);
 }
 
+function modelInput(keys, serialized) {
+  const has = (key) => keys.includes(key);
+  if (has("messages") && (serialized || has("model") || has("tools"))) return true;
+  if (has("thread_id") && ["model", "tools", "messages", "input"].some(has)) return true;
+  if (has("completion") && has("prompt") && !serialized && !has("tools")) return false;
+  const input = has("input") || has("prompt") || has("contents");
+  return input && (has("model") || has("tools") || (serialized && has("stream")));
+}
+
 function inspectObject(file, node, constants, issue, counts) {
   const keys = node.properties.map((prop) => name(prop.name, constants));
-  const has = (key) => keys.includes(key);
+  const fields = node.properties.some(ts.isSpreadAssignment) ? objectKeys(node, constants) : keys;
+  const has = (key) => fields.includes(key);
   const serialized =
     ts.isCallExpression(node.parent) && name(node.parent.expression) === "JSON.stringify";
-  if (keys.some((key) => forbidden.test(key))) issue(node, "产品不能自行指定工具或继续厂商会话");
+  if (fields.some((key) => forbidden.test(key))) issue(node, "产品不能自行指定工具或继续厂商会话");
   if (
     has("model") &&
     has("tools") &&
     !(file === agent + "librechat-agents.ts" && inside(node, "agentSettings") && !has("messages"))
   )
     issue(node, "不能在模型请求中自主装配工具");
-  const usage = has("completion") && has("prompt") && !serialized && !has("tools");
-  const completion = has("model") && !usage && (has("input") || has("prompt") || has("contents"));
-  if (!completion && !(has("messages") && (has("model") || has("tools") || serialized))) return;
+  if (!modelInput(fields, serialized)) return;
   if (
     file === remote &&
     inside(node, "createLibreChat") &&
@@ -201,19 +148,6 @@ function inspectObject(file, node, constants, issue, counts) {
   if (!directBody(file, node, keys))
     issue(node, "模型请求必须走 LibreChat 或使用无工具、无历史的单次起草");
   else counts.body++;
-}
-
-function checkImport(node, constants, issue) {
-  let source = modulePath(node);
-  if (
-    !source &&
-    ts.isCallExpression(node) &&
-    (node.expression.kind === ts.SyntaxKind.ImportKeyword || name(node.expression) === "require")
-  )
-    source = literal(node.arguments[0], constants);
-  if (!source) return;
-  if (sdk.test(source)) issue(node, "产品不能引入独立模型或对话 SDK");
-  if (testOnly.test(source.replaceAll("\\", "/"))) issue(node, "产品不能引用测试或评测程序");
 }
 
 function targetAllowed(file, node) {
@@ -272,15 +206,36 @@ function checkedMatcher(constants) {
   );
 }
 
+function checkedCreation(node, constants) {
+  const value = constants.get("payload");
+  return (
+    name(node.arguments[2]) === "payload" &&
+    value &&
+    ts.isCallExpression(value) &&
+    ts.isVariableDeclaration(value.parent) &&
+    !!(value.parent.parent.flags & ts.NodeFlags.Const) &&
+    name(value.expression) === "body" &&
+    value.arguments.length === 4 &&
+    ["options", "spec", "input", "references"].every((key, i) => name(value.arguments[i]) === key)
+  );
+}
+
 function inspectCall(file, node, constants, issue, counts) {
   const call = name(node.expression, constants);
   if (modelCalls.test(call)) issue(node, "产品不能自行调用模型或绑定工具");
-  if (file === creation && call === "complete" && name(node.arguments[2]) !== "payload")
-    issue(node, "起草不能替换单次输入");
+  const [input, options] = node.arguments;
+  if (
+    call === "JSON.stringify" &&
+    input &&
+    !ts.isObjectLiteralExpression(input) &&
+    modelInput(objectKeys(input, constants), true)
+  )
+    issue(node, "不能分开构造和序列化直连模型的对话请求");
+  if (file === creation && call === "complete" && !checkedCreation(node, constants))
+    issue(node, "起草必须原样发送已核对的单次输入");
   if (!sites.has(file)) return;
   const sender = sites.get(file)[1];
   if (!inside(node, sender)) return;
-  const options = node.arguments[1];
   if (file === matcher && call === "doFetch" && name(options) === "init") {
     counts.send++;
     if (
@@ -303,6 +258,14 @@ function inspectCall(file, node, constants, issue, counts) {
 }
 
 function inspectProperty(file, node, constants, issue) {
+  if (
+    file === creation &&
+    ts.isBinaryExpression(node) &&
+    node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+    name(node.left) === "body" &&
+    inside(node, "complete")
+  )
+    issue(node, "起草发送前不能重写请求体");
   if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
     const property = ts.isPropertyAccessExpression(node)
       ? node.name.text
@@ -333,13 +296,9 @@ function inspectPromptImport(file, tree, issue) {
     issue(tree, "起草须使用经过核对的单次提示构造函数");
 }
 
-export function inspectModels(file, tree, issue) {
-  const constants = new Map();
+export function modelRequests(file, tree, issue) {
   const counts = { body: 0, send: 0 };
-  walk(tree, (node) => {
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer)
-      constants.set(node.name.text, node.initializer);
-    checkImport(node, constants, issue);
+  function observe(node, constants) {
     inspectText(file, node, constants, issue);
     if (ts.isObjectLiteralExpression(node)) inspectObject(file, node, constants, issue, counts);
     if (ts.isCallExpression(node)) inspectCall(file, node, constants, issue, counts);
@@ -358,8 +317,11 @@ export function inspectModels(file, tree, issue) {
       (!plainObject(node.expression) || name(field(node.expression, "body")) !== "body")
     )
       issue(node, "匹配评估必须发送原单次请求");
-  });
-  inspectPromptImport(file, tree, issue);
-  if (sites.has(file) && (counts.body !== 1 || counts.send !== 1))
-    issue(tree, "单次模型适配器须只有一个已核对的请求和发送位置");
+  }
+  function finish() {
+    inspectPromptImport(file, tree, issue);
+    if (sites.has(file) && (counts.body !== 1 || counts.send !== 1))
+      issue(tree, "单次模型适配器须只有一个已核对的请求和发送位置");
+  }
+  return { observe, finish };
 }

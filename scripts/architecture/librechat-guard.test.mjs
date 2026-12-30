@@ -200,3 +200,103 @@ test("名称相似、类型、注释、使用量计数和静态演示消息不�
     '// fetch("/v1/chat/completions")\ninterface Example { messages:string[]; tool_calls:string[] }\nconst totals={model,prompt:2,completion:3}; const room={messages:[{role:"user",content:"你好"}]}; const tools=["toolName"];';
   assert.deepEqual(inspect(file, source), []);
 });
+
+test("模型地址来自配置时，拆开构造再发送的对话请求也必须走 LibreChat", () => {
+  const file = "services/activity/src/modules/new/reply.ts";
+  rejected(
+    file,
+    "const body = { messages, stream: true }; fetch(process.env.PROVIDER_URL!, {method:'POST', body:JSON.stringify(body)})",
+    /模型/u,
+  );
+  for (const code of [
+    "const body = { messages, stream: true }; const payload = body;",
+    "const inputPart = { input }; const payload = { ...inputPart, tools, stream: true };",
+    "const payload = { messages };",
+  ])
+    rejected(
+      file,
+      code + "fetch(process.env.PROVIDER_URL!, { method:'POST', body:JSON.stringify(payload) })",
+      /模型/u,
+    );
+  rejected(file, "send(url, JSON.stringify({ input, tools, stream: true }))", /模型/u);
+});
+
+test("按变量加载的独立客户端与静态导入受相同限制", () => {
+  const file = agent + "answers/new.ts";
+  rejected(file, "const mod = '../drafts/model'; (await import(mod)).complete(args)", /起草/u);
+  rejected(file, "const dir = '../drafts/'; require(dir + 'model.js').complete(args)", /起草/u);
+});
+
+test("保留原对话请求也不能按模块分流到表单", () => {
+  const before = "return request(`/api/conversations/";
+  changed(
+    client,
+    before,
+    "if (module === 'activity') return request('/api/conversations/drafts/compose', options); " +
+      before,
+    /对话/u,
+  );
+});
+
+test("前端对话失败可以提示，不能改调一次性起草", () => {
+  const file = "apps/app/lib/assistant-session.ts";
+  const turn = "sendTurn(id, text, purpose)";
+  rejected(file, turn + ".catch(() => api(creationDraftPath, 'POST', data))", /起草/u);
+  rejected(
+    file,
+    "import { sendTurn as ask } from '@jiaoji/api-client';" +
+      "import { creationDraftPath as target } from '@jiaoji/schema';" +
+      "ask(id, text, purpose).catch(() => api(target, 'POST', data))",
+    /起草/u,
+  );
+  rejected(
+    file,
+    "async function ask() { try { await " +
+      turn +
+      " } catch { return api('/conversations/drafts/stories', 'POST', data) } }",
+    /起草/u,
+  );
+  const separate =
+    "function ask(){ return " +
+    turn +
+    ".catch(showError) }" +
+    "function onForm(){ return api(creationDraftPath, 'POST', data) }";
+  assert.deepEqual(inspect(file, separate), []);
+});
+
+test("保留原路由时不能提前注册另一处理函数", () => {
+  const before = 'api.post("/conversations/:id/turns",';
+  changed(routes, before, before + " alternate); " + before, /对话/u);
+});
+
+test("运行时不能把另一套配置改名为 LibreChat 配置", () => {
+  changed(setup, "const { LIBRECHAT_URL,", "const { OTHER_URL: LIBRECHAT_URL,", /配置/u);
+  changed(setup, "    env;\n  if (", "    other;\n  if (", /配置/u);
+});
+
+test("不能把已核对的起草输入拆开、附加工具、再重新打包", () => {
+  const builder = "body(options, spec, input, references)";
+  changed(creation, builder, "JSON.stringify({...JSON.parse(" + builder + "), tools})", /起草/u);
+  changed(creation, builder, "wrap(" + builder + ")", /起草/u);
+  changed(
+    creation,
+    "const response = await request(",
+    "body = JSON.stringify({...JSON.parse(body), tools}); const response = await request(",
+    /起草|工具/u,
+  );
+});
+
+test("普通帖子可以包含和读取 thread_id", () => {
+  const file = "services/activity/src/modules/forum/thread.ts";
+  const source = "post(url, JSON.stringify({ thread_id: post.thread_id, text }))";
+  assert.deepEqual(inspect(file, source), []);
+  rejected(file, "send({thread_id, input, stream:true})", /模型/u);
+});
+
+test("其他函数的同名参数或局部演示变量不应被追踪到当前请求", () => {
+  const source =
+    "const data = {messages}; function store(data){ save(JSON.stringify(data)) }" +
+    "function demo(){ const payload = {messages}; show(payload) }" +
+    "function post(){ const payload = {text}; send(JSON.stringify(payload)) }";
+  assert.deepEqual(inspect("packages/web-kit/src/form.ts", source), []);
+});
