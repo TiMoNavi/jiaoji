@@ -67,45 +67,46 @@ function entry(config: Loaded, binding: AssistantBinding, allowed: Capability[],
 }
 
 type EventBinding = AssistantBinding & { event_id: string };
+type Capabilities = Awaited<ReturnType<typeof availableCapabilities>>;
 
 async function eligibility(
   { signups, profiles }: AssistantRuntime,
   { event_id: eventId, purpose, selected_event }: EventBinding,
   userId: string,
+  entrances: Capabilities["entrances"],
 ) {
   const { standing } = await signups.standing({
     event_id: eventId,
     user_id: userId,
-    ...(selected_event ? { verify_event: true } : {}),
+    verify_event: true,
   });
   if (!standing) return { denied: "你不在这场活动里" };
   const proof = standing.event;
   if (
-    selected_event &&
+    (selected_event || proof) &&
     (!proof ||
       proof.id !== eventId ||
       typeof proof.ended !== "boolean" ||
       !Uuid.safeParse(proof.admission_id).success)
   )
     return { denied: "请回到原活动重新核对入场资格" };
+  const people = entrances?.people !== false && proof?.entrances?.people !== false;
+  const profile = entrances?.profile !== false && proof?.entrances?.profile !== false;
   const published =
+    people &&
     purpose !== "activity" &&
     (await profiles.publishedUserIds({ ids: [userId] })).ids.includes(userId);
+  const checked = { role: standing.role, published, people, profile };
   if (selected_event && proof)
-    return {
-      role: standing.role,
-      ended: proof.ended,
-      published,
-      admission: proof.admission_id,
-    };
+    return { ...checked, ended: proof.ended, admission: proof.admission_id };
   const { event_id } = await signups.currentEvent({ user_id: userId });
   if (event_id && event_id !== eventId) return { denied: "你已经切换到另一场活动，请重新提问" };
-  return { role: standing.role, ended: !event_id, published };
+  return { ...checked, ended: !event_id || !!proof?.ended, admission: undefined };
 }
 
 async function inspect(runtime: AssistantRuntime, binding: EventBinding, userId: string) {
   const capabilities = await availableCapabilities(runtime, binding.event_id);
-  const status = await eligibility(runtime, binding, userId);
+  const status = await eligibility(runtime, binding, userId, capabilities.entrances);
   // 最后读一遍配置，避免拉取提供方清单的等待期间，主办方已关掉能力。
   const config = await bound(runtime.db, binding);
   return { ...capabilities, status, config, registry: runtime.registry };
@@ -139,7 +140,14 @@ function allowedCapabilities(
 
 function peopleEnabled(snapshot: Snapshot) {
   const { config, status } = snapshot;
-  if (!config?.enabled || status.denied || status.ended) return false;
+  if (
+    !config?.enabled ||
+    status.denied !== undefined ||
+    status.ended ||
+    !status.people ||
+    (!status.profile && !status.published)
+  )
+    return false;
   if (config.audience === "organizer" && status.role !== "organizer") return false;
   return allowedCapabilities(snapshot, config, "people").some(
     (item) => item.name === "people.find" && item.tools.includes("match.find"),
@@ -150,9 +158,14 @@ function decide(snapshot: Snapshot, binding: AssistantBinding): Access {
   const { providers, kinds, config, status } = snapshot;
   const { purpose } = binding;
   if (!config?.enabled) return unavailable(binding, "这个助手已经关闭");
-  if (status.denied) return unavailable(binding, status.denied);
+  if (status.denied !== undefined) return unavailable(binding, status.denied);
+  if (purpose !== "activity" && !status.people)
+    return unavailable(binding, "这场活动暂未开放对话找人，请返回活动查看其他功能");
   if (purpose !== "activity" && !status.published)
-    return unavailable(binding, "请先发布画像，再来找人");
+    return unavailable(
+      binding,
+      status.profile ? "请先发布画像，再来找人" : "请先在个人主页发布画像，再回来找人",
+    );
   if (config.audience === "organizer" && status.role !== "organizer") {
     return unavailable(binding, "只有主办方能使用");
   }
@@ -199,7 +212,12 @@ export function homeAccess(runtime: AssistantRuntime): AssistantApi["matchEnable
     const activity = decide(snapshot, { ...binding, purpose: "activity" }).assistant.enabled;
     const { status } = snapshot;
     // 仅供已核实入场者区分“需先发布”和“本场关闭”。不返回新的助手授权。
-    if (selected_event && !status.denied && !status.ended && status.published === false)
+    if (
+      selected_event &&
+      status.denied === undefined &&
+      !status.ended &&
+      status.published === false
+    )
       return { enabled, activity, people_enabled: peopleEnabled(snapshot) };
     return { enabled, activity };
   };

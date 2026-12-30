@@ -269,3 +269,43 @@ it("已撤回画像的作者、关闭成员可见性和已结束的活动都不�
   await expect(room.reader.cards(room.viewer())).rejects.toMatchObject({ code: "not_found" });
   await expect(room.reader.home(room.viewer())).rejects.toMatchObject({ code: "not_found" });
 });
+
+it("关闭找人后普通队伍仍可使用，推荐卡、作者查询、队友搜索和助手均读本场开关", async () => {
+  const room = cardRoom(db);
+  const { context } = await submitted(room);
+  const leader = room.viewer(room.leader);
+  const published = [{ user_id: room.leader, admission_id: room.roles.get(room.leader)! }];
+  const input = { ...leader, published };
+  room.gate.entrances = { profile: false };
+  await expect(room.api.teamContext({ ...context(), published })).resolves.toHaveProperty("team");
+  room.gate.entrances = { people: false };
+  const status = await room.reader.home(leader);
+  expect(status.modules.find((item) => item.kind === "team")).toMatchObject({
+    joined: true,
+    can_find_teammates: false,
+  });
+  await expect(room.api.publicationTargets(leader)).rejects.toMatchObject({ code: "forbidden" });
+  await expect(room.api.cards(input)).rejects.toMatchObject({ code: "forbidden" });
+  await expect(room.api.teamContext({ ...context(), published })).rejects.toMatchObject({
+    code: "forbidden",
+  });
+  await expect(room.api.enabledKinds({ event_id: room.id })).resolves.toMatchObject({
+    entrances: { people: false },
+  });
+  room.gateLookup.mockRejectedValueOnce(new Error("临时不可用"));
+  await expect(room.api.enabledKinds({ event_id: room.id })).rejects.toThrow();
+  room.gateLookup.mockResolvedValueOnce({ events: [{ ...room.gate, id: randomUUID() }] });
+  await expect(room.api.enabledKinds({ event_id: room.id })).rejects.toMatchObject({
+    code: "unavailable",
+  });
+});
+
+it("取推荐卡期间被关闭的入口不再交付旧卡片", async () => {
+  const room = cardRoom(db);
+  const published = [{ user_id: room.reporter, admission_id: room.roles.get(room.reporter)! }];
+  room.gateLookup.mockResolvedValueOnce({ events: [{ ...room.gate }] });
+  room.gate.entrances = { people: false };
+  await expect(room.api.cards({ ...room.viewer(), published })).rejects.toMatchObject({
+    code: "forbidden",
+  });
+});

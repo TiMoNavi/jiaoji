@@ -147,3 +147,45 @@ it("本场未发布只提示可完善画像，不给找人权限，开关和工�
   expect(run).not.toHaveBeenCalled();
   expect(record).not.toHaveBeenCalled();
 });
+
+it("明确场次和默认场均按同场开关核对，关闭画像不影响已发布者，关闭找人不影响问活动", async () => {
+  const { state, resolve, selected, flags, service, call, profiles, run } = secondWorkshop();
+  state.current = state.matched = state.eventId;
+  state.entrances = { profile: false };
+  const old = await resolve();
+  expect(old.enabled).toBe(true);
+  expect((await resolve()).enabled).toBe(true);
+  state.published = false;
+  expect(await selected()).toMatchObject(closed);
+  expect(await flags()).toMatchObject({ enabled: false, people_enabled: false, activity: true });
+  state.entrances = { profile: false, people: false };
+  state.published = true;
+  profiles.publishedUserIds.mockClear();
+  expect(await selected()).toMatchObject(closed);
+  expect(await resolve()).toMatchObject(closed);
+  expect((await selected("activity")).enabled).toBe(true);
+  expect((await resolve("activity")).enabled).toBe(true);
+  expect(await flags()).toMatchObject({ enabled: false, activity: true });
+  expect(profiles.publishedUserIds).not.toHaveBeenCalled();
+  const settings = await service.list(state.organizer, state.eventId);
+  expect(
+    settings.capabilities
+      .filter((item) => item.name.startsWith("people."))
+      .every((item) => !item.available),
+  ).toBe(true);
+  await expect(call("match.find", old)).resolves.toMatchObject(blocked);
+  expect(run).not.toHaveBeenCalled();
+});
+
+it("工具等待期间关闭找人，不交付已取到的结果，活动用途仍能核准", async () => {
+  const { state, selected, ask, run } = secondWorkshop();
+  const people = await selected();
+  run.mockImplementationOnce(async () => {
+    state.entrances = { people: false };
+    return { title: "不该交付的旧结果" };
+  });
+  const result = await ask(people);
+  expect(result).toMatchObject(blocked);
+  expect(JSON.stringify(result)).not.toContain("旧结果");
+  expect((await selected("activity")).enabled).toBe(true);
+});

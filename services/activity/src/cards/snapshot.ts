@@ -89,9 +89,16 @@ async function visibleAuthors(db: Db, access: Confirmed, now: Date) {
   return ids;
 }
 
+function requirePeople(event: EventGate) {
+  if (event.entrances?.people === false)
+    throw new AppError("forbidden", "本场未开放找人，请返回活动查看其他功能");
+}
+
 export async function publicationTargets(runtime: ActivityRuntime, input: ActivityCardsRequest) {
   const access = await confirm(runtime, input.event_id.toLowerCase(), input.user_id.toLowerCase());
+  requirePeople(access.event);
   const authors = await visibleAuthors(runtime.db, access, runtime.clock());
+  requirePeople(await publishedEvent(runtime, access.event.id));
   const targets = Array.from(authors, (user_id) => ({
     user_id,
     admission_id: access.members.admissions.get(user_id)!,
@@ -140,11 +147,13 @@ export async function snapshot(
   const eventId = input.event_id.toLowerCase();
   const userId = input.user_id.toLowerCase();
   const access = await confirm(runtime, eventId, userId);
+  if (purpose !== "home") requirePeople(access.event);
   const published =
     purpose === "home" ? new Set<string>() : publications(access, input, purpose === "cards");
   const rows = await listRows(runtime.db, eventId);
   const now = runtime.clock();
   const views = await readViews(runtime, access, rows, now);
+  if (purpose !== "home") requirePeople(await publishedEvent(runtime, eventId));
   const ended = access.event.ends_at !== null && Date.parse(access.event.ends_at) <= now.getTime();
   return {
     ...access,

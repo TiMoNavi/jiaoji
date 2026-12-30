@@ -243,3 +243,18 @@ it("提前结束后仅改人数或面向人群，不按缩短后的时间重验�
     server.service.update(owner, draft.id, { ends_at: times.end }),
   ).rejects.toMatchObject({ code: "conflict" });
 });
+
+it("直接读取时段也裁去已关闭的引导和目标，管理者原稿不变", async () => {
+  const event = await server.service.create(owner, riverStudio);
+  await server.service.publish(owner, event.id);
+  const original = await server.service.phases(owner, event.id);
+  await server.service.update(owner, event.id, {
+    settings: { entrances: { people: false, profile: false } },
+  });
+  const visible = await server.service.phases(peer, event.id);
+  for (const step of visible.phases) {
+    expect(step.goal).toBe("");
+    expect(JSON.stringify(step.guide ?? {})).not.toMatch(/"target":"(?:recommend|profile)"/u);
+  }
+  expect((await server.service.phases(owner, event.id)).phases).toEqual(original.phases);
+});
