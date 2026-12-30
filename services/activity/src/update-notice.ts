@@ -4,6 +4,7 @@ import {
   type BlockDescription,
   type DirectNotificationKind,
 } from "@jiaoji/schema";
+import { windowApproved } from "./external/policy";
 import { isUpcoming } from "./opening";
 import type { Row } from "./service/types";
 
@@ -25,6 +26,8 @@ export function acceptsUpdates(
   if (!definition.notifications.includes("activity_update")) return false;
   const { config } = row;
   if (!config || typeof config !== "object" || !("notify" in config) || config.notify !== true)
+    return false;
+  if (definition.engine === "external" && !windowApproved(row.kind, config, row.kindVersion))
     return false;
   if (isUpcoming(config, now)) return false;
   if (!("closes_at" in config) || config.closes_at == null) return true;
