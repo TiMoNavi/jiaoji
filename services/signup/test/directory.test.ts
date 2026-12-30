@@ -8,7 +8,7 @@ import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { eventMembers } from "../src/db";
 import { createSignupModule } from "../src";
-import { createSignupApi } from "../src/public";
+import { createSignupApi, eraseSignups } from "../src/public";
 
 let memory: Awaited<ReturnType<typeof createTestDb>>;
 let db: Db;
@@ -139,6 +139,27 @@ it("报名模块不再直接暴露候选读路由，仅具名入口可调用内�
     for (const caller of ["event", "profile", "agent", "match", "contact"] as const)
       expect(permitted("signup", caller, method)).toBe(false);
   }
+});
+
+it("名单给在场者补职责和注销成员按场次刷新，重试或创建者保留记录不重复投递", async () => {
+  const {
+    module,
+    gate: { id },
+    guest,
+    host,
+  } = await setup();
+  await db.transaction(async (tx) => {
+    await module.service.admit(guest, id, ["staff"], tx);
+    await module.service.admit(guest, id, ["staff"], tx);
+    await eraseSignups(tx, guest);
+    await eraseSignups(tx, guest);
+    await eraseSignups(tx, host);
+  });
+  const effects = await db
+    .select({ payload: outbox.payload })
+    .from(outbox)
+    .where(and(eq(outbox.key, id), eq(outbox.topic, "event.duties.changed")));
+  expect(effects).toEqual([{ payload: { event_id: id } }, { payload: { event_id: id } }]);
 });
 
 it("职责变更只让管理页重新核权，失败和重复提交不再通知", async () => {

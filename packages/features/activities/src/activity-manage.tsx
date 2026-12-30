@@ -4,6 +4,7 @@ import { ACTIVITY_KINDS } from "@jiaoji/schema";
 import type { ActivityView, CreateActivity, OwnedEvent, PhaseSchedule } from "@jiaoji/schema";
 import { Activity, useEffect, useState } from "react";
 import { useActivities } from "./activity-api";
+import { MemberRevision, useManagedReads, type ActivityUpdates } from "./manage/live";
 import { Feedback, useNow, useRead, useWrite } from "./manage/commands";
 import { activityPath, request } from "./manage/network";
 import { brief, labels, statusOf } from "./manage/model";
@@ -11,7 +12,7 @@ import { ActivityPanel, type PanelProps } from "./manage/panel";
 import "./manage/dashboard.css";
 import "./manage/forms.css";
 
-type Props = {
+type Props = ActivityUpdates & {
   eventId: string;
   onChange?: () => void;
   event?: OwnedEvent;
@@ -54,8 +55,9 @@ function useSelection(items: ActivityView[] | null, issues: Props["issues"]) {
 
 function useManager(props: Props) {
   const { eventId } = props;
-  const list = useActivities(eventId, 10_000);
+  const list = useActivities(eventId);
   const canManage = list.role === "organizer";
+  useManagedReads(props, list.load, canManage ? list.items : null);
   const {
     owned,
     plan,
@@ -94,7 +96,11 @@ function useManager(props: Props) {
 type Manager = ReturnType<typeof useManager>;
 
 export function ActivityManager(props: Props) {
-  return <ManagerContent key={props.eventId} {...props} />;
+  return (
+    <MemberRevision.Provider value={props.enrollment}>
+      <ManagerContent key={props.eventId} {...props} />
+    </MemberRevision.Provider>
+  );
 }
 
 function ManagerContent(props: Props) {

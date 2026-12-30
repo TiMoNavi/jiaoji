@@ -2,6 +2,7 @@ import { contestSource, contestScoring, type EventMember } from "@jiaoji/schema"
 import { useState } from "react";
 import type { Contest } from "../../activity-types";
 import type { SettingsPage } from "../../module-pages";
+import { useMemberRevision } from "../../manage/live";
 import { useCommand, useRead } from "../../manage/commands";
 import { patchActivity } from "../../manage/network";
 import { ListError, MemberList } from "../../manage/members";
@@ -114,14 +115,19 @@ function afterEnd(config: Contest["config"]) {
   return "活动已结束，观众投票已停止。";
 }
 
+function useJudgeCandidates(eventId: string, visible: boolean) {
+  const revision = useMemberRevision();
+  return useRead<{ items: EventMember[] }>(
+    visible ? `/events/${eventId}/members` : null,
+    undefined,
+    revision,
+  );
+}
+
 function Judges({ settings }: { settings: Settings }) {
   const [visible, setVisible] = useState(false);
   const { config } = settings;
-  const { eventId } = settings.props;
-  const { value, error, retry } = useRead<{ items: EventMember[] }>(
-    visible ? `/events/${eventId}/members` : null,
-    30_000,
-  );
+  const { value, error, retry } = useJudgeCandidates(settings.props.eventId, visible);
   const active = value?.items.filter((member) => member.state === "active") ?? [];
   return (
     <div className="ec-stack">
