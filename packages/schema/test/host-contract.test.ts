@@ -4,6 +4,10 @@ import {
   missingForPublish,
   waitlistEnabled,
   EventEdit,
+  initialBoards,
+  type StartingTemplate,
+  ActivityPresetInput,
+  DOMAIN_EVENTS,
   EventStatus,
   MemberState,
   CancelEvent,
@@ -41,4 +45,52 @@ test("每份模板都能从一张类型卡进入，参加者按钮与谁能来�
     "申请参加",
     "核对名单并报名",
   ]);
+});
+
+test("不能把时间待定和具体时间一起发布", () => {
+  expect(
+    missingForPublish({
+      ...EMPTY_EVENT_INFO,
+      title: "创作之夜",
+      location: "小屋",
+      time_pending: true,
+      untimed: true,
+    }),
+  ).toEqual(["时间设置"]);
+});
+
+test("举报变更只触发重读，不接受正文", () => {
+  const change = DOMAIN_EVENTS["event.reports.changed"];
+  const item = { event_id: "f8020b3f-c353-43bc-952a-0deb1e287f9e" };
+  expect(change.parse(item)).toEqual(item);
+  expect(change.safeParse({ ...item, reason: "某条举报" }).success).toBe(false);
+  expect(EventEdit.parse({ announcement: "集合", announcement_public: false })).toEqual({
+    announcement: "集合",
+    announcement_public: false,
+  });
+});
+
+test("按声明切换参赛连接，缺省保留旧连接且互不改写", () => {
+  const template: Pick<StartingTemplate, "initial"> = {
+    initial: [
+      { kind: "team", by_entry: { individual: { omit: true } } },
+      {
+        kind: "board",
+        links: { teams: "team" },
+        by_entry: { individual: { links: {} }, either: { config: { allow_solo: true } } },
+      },
+    ],
+  };
+  expect(ActivityPresetInput.shape.competition_entry.safeParse("unknown").success).toBe(false);
+  expect(initialBoards(template, "individual")).toEqual([
+    { kind: "board", links: {}, config: undefined },
+  ]);
+  expect(initialBoards(template, "either")[1]).toEqual({
+    kind: "board",
+    links: { teams: "team" },
+    config: { allow_solo: true },
+  });
+  expect(initialBoards(template, "team")).toEqual(initialBoards(template));
+  expect(initialBoards(template)[1]?.links).toEqual({ teams: "team" });
+  expect(initialBoards(template)[1]?.config).toBeUndefined();
 });

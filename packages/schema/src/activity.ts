@@ -31,6 +31,11 @@ export interface Person {
   display_name: string;
 }
 
+/** 仅限本次入场同意在该海报署名的成员，缺少公开头像时用默认图。 */
+export interface PosterPerson extends Person {
+  avatar_url?: string | null;
+}
+
 /** 现场人员补签或确认任务时可选的本次入场者，不包含报名资料。 */
 export interface OnsitePeople {
   /** 签到可选成员附本次入场的核对号，仅用来区分同名者。 */

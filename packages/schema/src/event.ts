@@ -5,7 +5,7 @@
  * 经 EventRead.context 读取。
  */
 import { z } from "zod";
-import { EventEntrances } from "./extension-contracts";
+import { CompetitionEntry, EventEntrances } from "./extension-contracts";
 import { EventTemplateId } from "./phase-guide";
 import { EventKind, IsoDateTime, Uuid } from "./common";
 
@@ -133,7 +133,7 @@ export const EventInfo = z.object({
   /** 时间待定属于报名前期，不能按手动推进的活动开放现场。 */
   time_pending: z.boolean().optional(),
   waitlist_enabled: z.boolean().optional(),
-  competition_entry: z.enum(["individual", "team", "either"]).optional(),
+  competition_entry: CompetitionEntry.optional(),
   title: text(40),
   subtitle: text(60),
   keywords: z.array(line(10)).max(4),
@@ -183,6 +183,8 @@ export const EventEdit = EventInfo.extend({
   join_deadline: IsoDateTime.nullable(),
   /** 主办方的公告，显示在活动主页上 */
   announcement: text(500),
+  /** 同步到邀请页需由主办方选择。 */
+  announcement_public: z.boolean(),
   /** 板块设置：广场、相册开不开，谁能发帖 */
   settings: EventSettingsEdit,
 }).partial();
@@ -217,6 +219,7 @@ export const OwnedEvent = z.object({
   member_count: z.int().nonnegative(),
   pending_count: z.int().nonnegative(),
   waitlisted_count: z.int().nonnegative().optional(),
+  announcement_public: z.boolean().optional(),
   cancellation: EventCancellation.optional(),
   template_id: EventTemplateId.nullish(),
   /** 看这页的人是不是创建者：删除、结束、复制和任免管理员只有创建者能做 */
