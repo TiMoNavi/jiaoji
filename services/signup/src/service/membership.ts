@@ -4,7 +4,7 @@ import { countsOf, memberRow, present } from "./members";
 import { ended, gate, standingRow } from "./access";
 import { eventMembers } from "../db";
 import { and, arrayContains, eq, inArray, or } from "drizzle-orm";
-import type { EventRole } from "@jiaoji/schema";
+import { closedEntrances, type EventRole } from "@jiaoji/schema";
 import { eventRoleOf, memberCan } from "@jiaoji/policy";
 
 export async function membership(
@@ -140,6 +140,7 @@ export async function standing(
   const event = selected && {
     id: selected.id,
     ended: ended(selected, runtime.clock()),
+    ...closedEntrances(selected.entrances),
     admission_id: row.admissionId,
   };
   return {

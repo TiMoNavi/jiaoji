@@ -1,5 +1,6 @@
 /** 活动（event）的内部接口。改这里只影响它的提供方和调用方。 */
 import { z } from "zod";
+import { EventAccessFlags } from "../extension-contracts";
 import { IsoDateTime, Uuid } from "../common";
 import {
   EventInfo,
@@ -17,6 +18,7 @@ import { NOTIFICATION_TARGET } from "./notify";
 
 /** 报名服务判断能不能报名、名额和截止时间时要看的几项 */
 export const EventGate = z.object({
+  entrances: EventAccessFlags.optional(),
   id: Uuid,
   title: z.string(),
   status: z.string(),

@@ -1,5 +1,6 @@
 /** 报名与成员（signup）的内部接口。改这里只影响它的提供方和调用方。 */
 import { z } from "zod";
+import { EventAccessFlags } from "../extension-contracts";
 import { IsoDateTime, Uuid } from "../common";
 import { method, query } from "./common";
 import { EventMember, EventPeople, EventPerson } from "../event";
@@ -74,7 +75,14 @@ export const SIGNUP_INTERNAL = {
           participant: z.boolean(),
           onsite: z.boolean(),
           /** 明确选场时才提供，草稿、未入场和已撤场均无此证明。 */
-          event: z.strictObject({ id: Uuid, ended: z.boolean(), admission_id: Uuid }).optional(),
+          event: z
+            .strictObject({
+              id: Uuid,
+              ended: z.boolean(),
+              admission_id: Uuid,
+              entrances: EventAccessFlags.optional(),
+            })
+            .optional(),
         })
         .nullable(),
     }),
