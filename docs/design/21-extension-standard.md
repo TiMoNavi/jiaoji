@@ -12,6 +12,8 @@
 >
 > 我希望充分解耦，不要写成三个相似代码。
 
+**开发入口（2026-12-30）**　[扩展手册](../extending/README.md)从交换书架示例讲起，附登记板块、隔离窗口、活动模板、助手、海报和起草的写法。在仓库根目录跑 `pnpm extensions:check` 生成索引并检查说明。现有引擎支持的范围、权限、旧数据和整仓检查见[后端扩展指南](15-extending.md)。
+
 ## 1. 一条总规则
 
 **加一种新东西，只新增一个文件夹，不改任何现有文件。**
@@ -80,7 +82,7 @@
 | 中间信息栏的几种排法：两格信息、一排人 | 选哪一种排法 |
 | | 用哪幅插画 |
 
-- 从现有的 [`poster.tsx`](../../packages/features/event/src/poster.tsx) 和 [`poster-art.tsx`](../../packages/features/event/src/poster-art.tsx) 拆出来，移到公共包。活动海报改造前后逐像素一致。
+- 从现有的 [`poster.tsx`](../../packages/features/event/src/poster.tsx) 和 [`poster-art.tsx`](../../packages/web-kit/src/poster/poster-art.tsx) 拆出来，移到公共包。活动海报改造前后逐像素一致。
 - 个人的分享图沿用个人说明书的长图，不改成海报。
 - **成员的名字和头像，本人同意后才印上去。** 没同意的只计人数。
 - 联系方式不上海报。
