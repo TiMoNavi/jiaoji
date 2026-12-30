@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "@jiaoji/db";
-import { ProfileData, type ActivityCard, type ProfileCandidate } from "@jiaoji/schema";
+import {
+  ProfileData,
+  type EventAccessFlags,
+  type ActivityCard,
+  type ProfileCandidate,
+} from "@jiaoji/schema";
 import { vi } from "vitest";
 import type { DiscoverySources } from "../../src/discovery/access";
 import { createDiscovery } from "../../src/discovery";
@@ -53,6 +58,7 @@ export function situation() {
     other,
     actor: me.user_id,
     target: other.user_id,
+    entrances: undefined as EventAccessFlags | undefined,
     published: true,
     consented: true,
     ended: false,
@@ -108,6 +114,7 @@ function remote(s: Situation) {
       {
         id: s.eventId,
         status: "published",
+        ...(s.entrances ? { entrances: s.entrances } : {}),
         people_visibility: "members",
         ends_at: s.ended ? s.at.toISOString() : null,
       },

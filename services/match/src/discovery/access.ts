@@ -52,11 +52,26 @@ export function stale() {
   return new AppError("conflict", "本场情况有变，请刷新后重新找人");
 }
 
-export function locked() {
+export function locked(profileEnabled = true) {
+  if (!profileEnabled) return new AppError("forbidden", "请先在个人主页发布画像，再回来找人");
   return new AppError("forbidden", "请先完善并发布我的画像，再回到本场推荐", {
     action: "publish_profile",
     href: "/chat?from=find",
   });
+}
+
+function requirePeople(enabled: boolean) {
+  if (!enabled) throw new AppError("forbidden", "这场活动暂未开放找人，请返回活动查看其他功能");
+}
+
+export async function peopleOpen(sources: DiscoverySources, eventId: string) {
+  const { events } = await sources.events.gates({ event_ids: [eventId] });
+  const gate = events.find((item) => item.id === eventId);
+  return gate?.status === "published" && gate.entrances?.people !== false;
+}
+
+export async function confirmPeople(sources: DiscoverySources, eventId: string) {
+  requirePeople(await peopleOpen(sources, eventId));
 }
 
 export async function participant(sources: DiscoverySources, actor: string, eventId: string) {
@@ -83,6 +98,8 @@ export async function participant(sources: DiscoverySources, actor: string, even
     admissions,
     admissionId,
     ends,
+    peopleEnabled: gate.entrances?.people !== false,
+    profileEnabled: gate.entrances?.profile !== false,
     peopleVisibility,
   };
 }
@@ -92,6 +109,7 @@ async function publishedMembers(
   actor: string,
   eventId: string,
   admissions: Map<string, string>,
+  profileEnabled: boolean,
   only?: string[],
 ) {
   const ids = new Set(
@@ -102,7 +120,7 @@ async function publishedMembers(
     viewer_id: actor,
     ids: [...ids],
   });
-  if (!evidence.viewer_published) throw locked();
+  if (!evidence.viewer_published) throw locked(profileEnabled);
   const people = new Map(
     evidence.people.filter((row) => ids.has(row.user_id)).map((row) => [row.user_id, row]),
   );
@@ -121,22 +139,47 @@ async function publishedMembers(
   return { people, viewer, consented };
 }
 
-export async function readFrame(
+export function readFrame(
   sources: DiscoverySources,
   clock: () => Date,
   actor: string,
   eventId: string,
   only?: string[],
+) {
+  return memberFrame(sources, clock, actor, eventId, "matching", only);
+}
+
+// 主页申请和收件箱只读取指定的一对成员。来信授权由详情流程另行复核，不能给发现或对话复用。
+export function contactFrame(
+  sources: DiscoverySources,
+  clock: () => Date,
+  actor: string,
+  eventId: string,
+  target: string,
+) {
+  return memberFrame(sources, clock, actor, eventId, "contact", [target]);
+}
+
+async function memberFrame(
+  sources: DiscoverySources,
+  clock: () => Date,
+  actor: string,
+  eventId: string,
+  purpose: "matching" | "contact",
+  only?: string[],
 ): Promise<Frame> {
   const seat = await participant(sources, actor, eventId);
+  if (purpose === "matching") requirePeople(seat.peopleEnabled);
   const { event, admissions, admissionId, ends, phaseVersion, peopleVisibility } = seat;
   const { people, viewer, consented } = await publishedMembers(
     sources,
     actor,
     eventId,
     admissions,
+    seat.profileEnabled,
     only,
   );
+  if (purpose === "matching") await confirmPeople(sources, eventId);
   const now = +clock();
   const phaseId = event.current_phase ?? null;
   return {

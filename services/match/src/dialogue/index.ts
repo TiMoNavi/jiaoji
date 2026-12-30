@@ -1,6 +1,12 @@
 import { isDeepStrictEqual } from "node:util";
 import { AppError } from "@jiaoji/server";
-import { participant, readFrame, assertCurrent } from "../discovery/access";
+import {
+  confirmPeople,
+  contactFrame,
+  participant,
+  readFrame,
+  assertCurrent,
+} from "../discovery/access";
 import type { DiscoveryOptions } from "../discovery";
 import {
   createMatchService,
@@ -68,7 +74,10 @@ async function readDetail(
 ) {
   const eventId = reader.eventId ?? (await options.resolveEvent(reader));
   if (!eventId) expired();
-  const load = () => readFrame(policy.sources, policy.clock, reader.userId, eventId, [id]);
+  const load = () =>
+    reader.grantId
+      ? contactFrame(policy.sources, policy.clock, reader.userId, eventId, id)
+      : readFrame(policy.sources, policy.clock, reader.userId, eventId, [id]);
   const frame = await load();
   const prior = await detailAccess(policy, frame, reader, id);
   const active = createMatchService({ ...options, resolveEvent: async () => eventId });
@@ -85,6 +94,7 @@ async function readDetail(
     expired();
   const latest = await detailAccess(policy, current, reader, id);
   if (!isDeepStrictEqual(prior, latest)) expired();
+  if (!reader.grantId) await confirmPeople(policy.sources, eventId);
   return latest ? { ...detail, brief: { ...detail.brief, ...latest } } : detail;
 }
 
@@ -99,9 +109,13 @@ async function facts(options: MatchServiceOptions, policy: DiscoveryOptions, own
     resolveEvent: async () => id,
     eventContext: async () => before.event,
   });
-  const info = await reader.eventInfo(owner);
+  const info = await reader.eventInfo(owner, before.peopleEnabled);
   const after = await current();
-  if (before.admissionId !== after.admissionId || before.phaseVersion !== after.phaseVersion)
+  if (
+    before.admissionId !== after.admissionId ||
+    before.phaseVersion !== after.phaseVersion ||
+    before.peopleEnabled !== after.peopleEnabled
+  )
     expired();
   return info;
 }

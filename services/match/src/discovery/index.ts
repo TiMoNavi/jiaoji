@@ -2,7 +2,7 @@ import { DiscoveryFeed, type DiscoveryQuery, type TeamSearch } from "@jiaoji/sch
 import { AppError } from "@jiaoji/server";
 import { planDiscovery } from "../layout";
 import type { JournalReaction } from "../journal";
-import { readFrame, requireOpen, stale, type Frame } from "./access";
+import { confirmPeople, readFrame, requireOpen, stale, type Frame } from "./access";
 import { deliver, react, review, recommendationSource } from "./delivery";
 import { filterFrame, filterSelected } from "./audience";
 import { discovery, forTeam, gather, teamCard, type TeamRef } from "./direction";
@@ -72,15 +72,19 @@ async function teammates(options: DiscoveryOptions, frame: Frame, ref: TeamRef, 
 }
 
 export function createDiscovery(options: DiscoveryOptions) {
-  const read = (actor: string, event: string) =>
-    readFrame(options.sources, options.clock, actor, event);
+  async function read<T>(actor: string, event: string, run: (frame: Frame) => Promise<T>) {
+    const frame = await readFrame(options.sources, options.clock, actor, event);
+    const result = await run(frame);
+    await confirmPeople(options.sources, event);
+    return result;
+  }
   return {
     discover: async (actor: string, event: string, query: DiscoveryQuery) =>
-      browse(options, await read(actor, event), query),
+      read(actor, event, (frame) => browse(options, frame, query)),
     planet: async (actor: string, event: string, review?: string[]) =>
-      planet(options, await read(actor, event), review),
+      read(actor, event, (frame) => planet(options, frame, review)),
     team: async (actor: string, event: string, board: string, id: string, query: TeamSearch) =>
-      teammates(options, await read(actor, event), { board, id }, query),
+      read(actor, event, (frame) => teammates(options, frame, { board, id }, query)),
     react: (actor: string, event: string, id: string, reaction: JournalReaction) =>
       react(options, actor, event, id, reaction),
     question: askFromCard.bind(null, options),

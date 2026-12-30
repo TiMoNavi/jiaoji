@@ -3,7 +3,7 @@ import type { PairSnapshot } from "../evidence";
 import { judgePair } from "../evidence";
 import { matchesSnapshot, snapshot } from "../evidence/snapshot";
 import type { RefreshResult } from "../refresh";
-import { readFrame } from "./access";
+import { confirmPeople, peopleOpen, readFrame } from "./access";
 import { discovery, gather, pair, type Pool, type Search } from "./direction";
 import type { DiscoveryOptions } from "./options";
 
@@ -79,6 +79,7 @@ export function precompute(options: DiscoveryOptions) {
     const search = discovery(pool, {});
     const excluded = await options.journal.excluded(viewerId, eventId, search.key);
     signal.throwIfAborted();
+    if (!(await peopleOpen(options.sources, eventId))) return null;
     return {
       phaseId: frame.phaseId,
       phaseVersion: frame.phaseVersion,
@@ -102,6 +103,7 @@ export async function choose(options: DiscoveryOptions, pool: Pool, search: Sear
   ]);
   const ranked = candidates(pool, search, excluded, cache);
   if (!ranked.length) return { selected: [], paused: false };
+  await confirmPeople(options.sources, event.id);
   const { ids, unavailable } = await options.claim({
     at: +options.clock(),
     eventId: event.id,

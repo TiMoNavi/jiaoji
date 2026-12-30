@@ -5,7 +5,7 @@ import { measured } from "../measured";
 import { answerQuestion } from "../service/questions";
 import { matchContext, type MatchContext } from "../types";
 import { allowedCard } from "../verify";
-import { readFrame, requireOpen, stale, type Frame } from "./access";
+import { confirmPeople, readFrame, requireOpen, stale, type Frame } from "./access";
 import { currentEvidence } from "./delivery";
 import { pagesFor } from "./person";
 import { gather, previous } from "./direction";
@@ -56,6 +56,7 @@ async function readCard(policy: DiscoveryOptions, input: Question) {
   if (!currentEvidence(pool, record, await previous(policy, pool, record))) throw stale();
   const page = (await pagesFor(policy, frame, [target])).get(target);
   if (!page || signal.aborted) throw stale();
+  await confirmPeople(policy.sources, event);
   const name = page.owner.displayName;
   const label = safeText(name) ? name : "这位成员";
   return { frame, source: evidence(frame, target, label, question) };
