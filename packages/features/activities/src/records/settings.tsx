@@ -196,7 +196,6 @@ function Body({ editor }: { editor: Editor }) {
   const body = description.settings.find((item) => item.key === "body");
   return (
     <>
-      {" "}
       {body && (
         <label className="record-field">
           {body.label}
@@ -225,7 +224,6 @@ function Notice({ editor }: { editor: Editor }) {
 
   return (
     <>
-      {" "}
       <label className="record-toggle">
         <input
           type="checkbox"
