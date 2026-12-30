@@ -1,3 +1,4 @@
+import { verifyInstance } from "../external/verify";
 import { publicSettings } from "./block-policy";
 import type { ActivityRuntime } from "./runtime";
 import type { Row, Snapshot, Transaction } from "./types";
@@ -116,6 +117,7 @@ export async function context(
     activityId: row.id,
     open: row.open,
     version: row.version,
+    kindVersion: row.kindVersion,
     closedSources,
     config: row.config as never,
     state: row.state as never,
@@ -150,6 +152,10 @@ export async function present(
 ): Promise<ActivityView> {
   const visible = await context(runtime, row, snapshot);
   visible.canViewMembers = () => verifyReader(runtime, row.eventId, snapshot, readerRole);
+  visible.verifyInstance = async () => {
+    const current = await verifyInstance(runtime, row, snapshot, readerRole);
+    return current && { state: current.state as never, now: current.now };
+  };
   const module = moduleOf(row.kind);
   const data = await module.view(visible);
   if (module.displayFields) {

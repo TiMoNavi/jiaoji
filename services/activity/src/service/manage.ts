@@ -94,6 +94,8 @@ async function syncConfiguration(
 ) {
   const edit = moduleOf(current.kind).onEdit;
   const edited = edit?.({
+    activityId: current.id,
+    kindVersion: current.kindVersion,
     state: current.state,
     before: current,
     after: next,
