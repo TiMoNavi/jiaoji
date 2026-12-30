@@ -10,7 +10,10 @@ import {
   type OwnedEvent,
   type PeopleVisibility,
 } from "@jiaoji/schema";
-import { countsOf } from "./members";
+import { countsOf, memberOf } from "./members";
+import { memberCan } from "@jiaoji/policy";
+import { notFound } from "./access";
+import { announcementState } from "./announcement";
 import { templateOf } from "../setup/reservation";
 
 export function publication(row: EventRow) {
@@ -35,18 +38,28 @@ export function owned(row: EventRow, count: Counts, userId: string): OwnedEvent 
     registration_paused: row.registrationPaused,
     join_deadline: row.joinDeadline?.toISOString() ?? null,
     announcement: row.announcement,
+    ...announcementState(row),
     settings: resolveEventSettings(row.settings),
     info: row.info,
     member_count: count.active,
     pending_count: count.pending,
     waitlisted_count: count.waitlisted ?? 0,
-    is_owner: row.createdBy === userId,
+    is_owner: row.createdBy === userId.toLowerCase(),
   };
 }
 
 /** 页面展示在写入结束后读取最新人数。 */
-export const present = async (signups: EventSignups, row: EventRow, userId: string) =>
-  owned(row, await countsOf(signups, row.id), userId);
+export async function present(signups: EventSignups, row: EventRow, userId: string) {
+  const count = await countsOf(signups, row.id);
+  const event = owned(row, count, userId);
+  // 已报名人数本来就不计创建者，只有以参加者身份兼任管理员的人需要扣除本人。
+  const viewer = event.is_owner ? null : await memberOf(signups, row.id, userId);
+  if (!event.is_owner && (viewer?.event_id !== row.id || !memberCan(viewer, "manage")))
+    throw notFound();
+  const included = viewer?.role === "member" && viewer.state === "active";
+  const recipients = Math.max(0, count.active - Number(included));
+  return { ...event, announcement_recipient_count: recipients };
+}
 
 /** 活动是不是已经结束（填了结束时间，并且已经过了）。没填结束时间的活动不会自己结束，要主办方点“结束” */
 export function endedAt(info: { ends_at: string | null }, now: Date) {

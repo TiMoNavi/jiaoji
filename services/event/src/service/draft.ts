@@ -16,6 +16,7 @@ import { endedAt } from "./presentation";
 import { AppError } from "@jiaoji/server";
 import { lockedRow, notFound, requireEditable, requireManager } from "./access";
 import { present } from "./presentation";
+import { changeAnnouncement, initialAnnouncement, onlyAnnouncement } from "./announcement";
 import {
   timeChanged,
   nextRevision,
@@ -32,11 +33,16 @@ function checkEnrollmentChanges(current: EventRow, edit: EventEdit) {
 }
 
 /** 主办方每次只提交改动项。后台字段和未编辑的设置都要保留。 */
-function changedSettings(current: EventRow, settings: EventEdit["settings"]) {
-  if (!settings) return undefined;
+function changedSettings(
+  current: EventRow,
+  settings: EventEdit["settings"],
+  announcement: ReturnType<typeof changeAnnouncement>,
+) {
+  if (!settings) return announcement && { ...current.settings, ...announcement };
   checkBaseline(current, settings);
   return {
     ...current.settings,
+    ...announcement,
     ...(settings.entrances
       ? { entrances: { ...current.settings.entrances, ...settings.entrances } }
       : {}),
@@ -75,9 +81,11 @@ function eventChanges(current: EventRow, edit: EventEdit, now: Date) {
   if (current.setupPending) throw new AppError("conflict", "请先完成草稿配置，再编辑活动");
   if (current.templateId && kind && kind !== current.kind)
     throw new AppError("conflict", "更换模板请另建活动，现有板块会保留");
+  const scope = changeAnnouncement(current, edit);
+  if (!scope && onlyAnnouncement(edit)) return;
   const info = EventInfo.parse({ ...current.info, ...changes });
   checkInfo(current, info, now);
-  const nextSettings = changedSettings(current, settings);
+  const nextSettings = changedSettings(current, settings, scope);
   return {
     info,
     kind,
@@ -104,12 +112,13 @@ export async function save(
   tx: Transaction,
   current: EventRow,
   edit: EventEdit,
-  options: { removedObjects?: string[]; creator?: VerifiedCreator } = {},
+  options: { userId: string; removedObjects?: string[]; creator?: VerifiedCreator },
 ) {
   const { clock } = runtime;
 
   const eventId = current.id;
   const patch = eventChanges(current, edit, clock());
+  if (!patch) return current;
   if (patch.joinPolicy === "roster" && current.joinPolicy !== "roster")
     await verifyEnrollment(runtime, tx, current, current.status === "published");
   const [row] = await tx
@@ -125,7 +134,7 @@ export async function save(
     .returning();
   await retireContents(runtime, tx, current, row!, options.removedObjects);
   const result = await alignProfile(tx, current, row!, clock());
-  await updateEnrollment(runtime.signups, tx, current, result, options.creator);
+  await updateEnrollment(runtime.signups, tx, current, result, options.creator, options.userId);
   return result;
 }
 
@@ -181,32 +190,21 @@ export async function create(runtime: EventRuntime, userId: string, edit: EventC
   if (edit.template_id || edit.request_id) return createFromTemplate(runtime, userId, edit);
   if (edit.competition_entry)
     throw new AppError("validation_failed", "请先选择支持参赛方式的活动模板");
-  const {
-    kind,
-    audience,
-    join_policy: joinPolicy,
-    people_visibility: peopleVisibility,
-    registration_paused: registrationPaused,
-    join_deadline: joinDeadline,
-    announcement,
-    settings,
-    ...changes
-  } = edit;
-  const info = EventInfo.parse({ ...EMPTY_EVENT_INFO, ...changes });
+  const info = EventInfo.parse({ ...EMPTY_EVENT_INFO, ...edit });
   checkTimes(info);
   const created = await runtime.db.transaction(async (tx) => {
     const [row] = await tx
       .insert(events)
       .values({
         info,
-        kind,
-        audience,
-        joinPolicy,
-        peopleVisibility,
-        registrationPaused,
-        joinDeadline: toDate(joinDeadline),
-        announcement,
-        settings: resolveEventSettings(settings),
+        kind: edit.kind,
+        audience: edit.audience,
+        joinPolicy: edit.join_policy,
+        peopleVisibility: edit.people_visibility,
+        registrationPaused: edit.registration_paused,
+        joinDeadline: toDate(edit.join_deadline),
+        announcement: edit.announcement,
+        settings: { ...resolveEventSettings(edit.settings), ...initialAnnouncement(edit) },
         createdBy: userId,
       })
       .returning();
@@ -222,7 +220,8 @@ export async function get(runtime: EventRuntime, userId: string, eventId: string
 
   await requireManager(signups, userId, eventId);
   const [row] = await db.select().from(events).where(eq(events.id, eventId));
-  if (!row) throw notFound();
+  if (!row || (row.status === "cancelled" && row.createdBy !== userId.toLowerCase()))
+    throw notFound();
   return present(signups, row, userId);
 }
 
@@ -242,7 +241,7 @@ export async function update(
     const current = await lockedRow(tx, eventId);
     await requireManager(signups, userId, eventId, "manage", tx);
     checkEntries(edit, activities);
-    return save(runtime, tx, current, edit, { removedObjects, creator });
+    return save(runtime, tx, current, edit, { userId, removedObjects, creator });
   });
   await discardImages(runtime, removedObjects);
   return present(signups, row, userId);

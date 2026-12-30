@@ -1,116 +1,132 @@
-import { useEffect, useRef, useState } from "react";
-import { api, errorText } from "@jiaoji/api-client";
-import { EventRecap, type OwnedEvent } from "@jiaoji/schema";
+import { useState } from "react";
+import type { OwnedEvent } from "@jiaoji/schema";
 import { CopyButton } from "@jiaoji/web-kit/event/copy-button";
 import type { Workspace } from "../manage";
 import { Sheet } from "./ui";
-import { useCommand } from "./resources";
+import { useResource } from "./resources";
+import { announcementAuthor, recapProposal, useAnnouncementTask } from "./announcement-author";
+import {
+  announcementRequest,
+  changedAnnouncement,
+  publicAnnouncement,
+  recipients,
+  useDelivery,
+  writable,
+  type Confirmation,
+} from "./announcement-delivery";
 
 type Proposal = { text: string; hint: string };
 export function useRecap(event: OwnedEvent) {
   const [draft, set] = useState<Proposal>();
-  const [busy, wait] = useState(false);
-  const active = useRef<AbortController | null>(null);
-  useEffect(() => () => active.current?.abort(), []);
+  const [author] = useState(announcementAuthor);
+  const { loading, error, load } = useResource(author);
+  const { busy, run, issue } = useAnnouncementTask();
   // 只有主办方点击起草才发请求，带锚点的旧链接、刷新或返回不会再次调用模型。
-  async function start() {
-    if (active.current) return;
-    const controller = new AbortController();
-    active.current = controller;
-    wait(true);
-    set(undefined);
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(45000)]);
-    try {
-      const raw = await api("/events/" + event.id + "/recap", "POST", {}, signal);
-      if (controller.signal.aborted) return;
-      const source = EventRecap.parse(raw);
-      const hint =
-        source.source === "ai"
-          ? "AI 起草，请核对日程、到场人数和作品。"
-          : "先用通用草稿，请按实际情况修改。";
-      set({ text: source.text, hint });
-    } catch (error) {
-      if (!controller.signal.aborted)
-        set({
-          text: "谢谢大家参加“" + event.info.title + "”！",
-          hint: errorText(error) + " 已改用通用草稿，请核对后发送。",
-        });
-    } finally {
-      active.current = null;
-      if (!controller.signal.aborted) wait(false);
-    }
-  }
-  return { draft, busy, start };
-}
-
-type AnnouncementProps = Workspace & { proposal: ReturnType<typeof useRecap> };
-function useAnnouncement({ event, onChange, route, proposal }: AnnouncementProps) {
-  const recap = route.anchor === "recap";
-  const command = useCommand();
-  const [initial] = useState(event.announcement);
-  const [draft, update] = useState<string>();
-  const [sent, mark] = useState<string>();
-  const current = event.announcement;
-  const value = draft ?? (recap ? (proposal.draft?.text ?? "") : initial);
-  const changed = sent === undefined && initial !== current;
-  function send(announcement: string) {
-    if (changed || announcement === current || command.busy) return;
-    void command.run<OwnedEvent>("/events/" + event.id, "PATCH", { announcement }, (saved) => {
-      onChange(saved);
-      mark(saved.announcement);
+  function start() {
+    if (!writable(event)) return;
+    return run(async (signal) => {
+      set(undefined);
+      const proposal = await recapProposal(event.id, author, signal);
+      if (!signal.aborted) set(proposal);
     });
   }
-  function edit(text: string) {
-    update(text);
-    command.clear();
-  }
-  return { ...command, edit, changed, proposal, value, send, sent, current, recap };
+  return { draft, busy, start, author, loading, error, load, issue };
 }
 
-function Sent({ text }: { text: string }) {
+type AnnouncementProps = Pick<Workspace, "event" | "onChange"> & {
+  route: Pick<Workspace["route"], "anchor" | "close">;
+  proposal: ReturnType<typeof useRecap>;
+};
+
+function useInputs(original: string, clear: () => void) {
+  const [draft, update] = useState<string>();
+  const [publish, choose] = useState(false);
+  function edit(text: string) {
+    update(text);
+    clear();
+  }
+  function showOnInvite(checked: boolean) {
+    choose(checked);
+    clear();
+  }
+  return { value: draft ?? original, publish, edit, showOnInvite };
+}
+
+function useAnnouncement({ event, onChange, route, proposal }: AnnouncementProps) {
+  const recap = route.anchor === "recap";
+  const [initial] = useState(event);
+  const delivery = useDelivery(initial, event, onChange, proposal.author);
+  const current = initial.announcement;
+  const inputs = useInputs(recap ? (proposal.draft?.text ?? "") : current, delivery.clear);
+  const changed = changedAnnouncement(delivery.sent?.saved ?? initial, event);
+  const request = announcementRequest(initial, inputs.value, inputs.publish);
+  const sameText = request.announcement === current;
+  const scopeOnly = sameText && !!current && inputs.publish !== publicAnnouncement(initial);
+  const disabled = delivery.busy || changed || !request.announcement || (sameText && !scopeOnly);
+  function send() {
+    if (!disabled) delivery.send(request);
+  }
+  function remove() {
+    if (!recap && !changed && current) delivery.send(announcementRequest(initial, ""));
+  }
+  return {
+    ...delivery,
+    ...inputs,
+    changed,
+    proposal,
+    send,
+    current,
+    recap,
+    scopeOnly,
+    disabled,
+    remove,
+  };
+}
+
+function Sent({ saved, checked, scopeOnly }: Confirmation) {
+  const text = saved.announcement;
+  const audience = publicAnnouncement(saved) ? "邀请页也能看到正文。" : "正文仅本场成员可见。";
+  const status = checked
+    ? "已核对当前公告，没有再次发送。"
+    : scopeOnly
+      ? "已更新可见范围，没有重复通知。"
+      : "已保存公告，站内通知按发送时的报名情况提交。";
   return (
     <>
       <p className="ap-ok" role="status">
-        {text ? "已发布到活动主页，站内通知已提交。" : "已撤下公告。"}
+        {text ? status + audience : "已撤下公告。"}
       </p>
       {text && (
         <>
           <p className="org-note" style={{ whiteSpace: "pre-wrap" }}>
             {text}
           </p>
-          <CopyButton value={text} label="复制到微信群" className="host-primary" />
+          <CopyButton value={text} label="复制群消息" className="host-primary" />
+          <small>复制后请自行粘贴到微信群。</small>
         </>
       )}
     </>
   );
 }
 
-function SendButtons({
-  busy,
-  changed,
-  value,
-  current,
-  send,
-  recap,
-}: ReturnType<typeof useAnnouncement>) {
+type Editor = ReturnType<typeof useAnnouncement>;
+
+function SendButtons(state: Editor) {
+  const { busy, changed, current, send, recap, disabled, scopeOnly, remove } = state;
+  const label = scopeOnly
+    ? state.publish
+      ? "也在邀请页展示"
+      : "改为仅本场成员可见"
+    : recap
+      ? "确认发送回顾"
+      : "发送通知";
   return (
     <>
-      {" "}
-      <button
-        type="button"
-        className="host-primary"
-        disabled={busy || changed || !value.trim() || value.trim() === current}
-        onClick={() => send(value.trim())}
-      >
-        {busy ? "正在处理…" : recap ? "确认发送回顾" : "发送通知"}
+      <button type="button" className="host-primary" disabled={disabled} onClick={send}>
+        {state.checking ? "正在核对发送结果…" : busy ? "正在处理…" : label}
       </button>
       {!recap && current && (
-        <button
-          className="ap-link"
-          type="button"
-          disabled={busy || changed}
-          onClick={() => send("")}
-        >
+        <button className="ap-link" type="button" disabled={busy || changed} onClick={remove}>
           撤下公告
         </button>
       )}
@@ -118,12 +134,15 @@ function SendButtons({
   );
 }
 
-function ProposalHint({ draft, busy, start }: ReturnType<typeof useRecap>) {
+function ProposalHint({ draft, busy, start, issue }: ReturnType<typeof useRecap>) {
   if (!draft && !busy)
     return (
-      <button className="ap-link" type="button" onClick={() => void start()}>
-        帮我起草回顾
-      </button>
+      <>
+        {issue && <p role="alert">{issue}</p>}
+        <button className="ap-link" type="button" onClick={() => void start()}>
+          {issue ? "重新起草" : "帮我起草回顾"}
+        </button>
+      </>
     );
   return (
     <p role="status" className="org-note">
@@ -131,15 +150,44 @@ function ProposalHint({ draft, busy, start }: ReturnType<typeof useRecap>) {
     </p>
   );
 }
-function Compose({ state, count }: { state: ReturnType<typeof useAnnouncement>; count: number }) {
-  const { issue, recap, proposal, busy, value, current, changed, edit } = state;
+function Audience({ state, count }: { state: Editor; count: number }) {
+  return (
+    <div className="org-inputs">
+      <label className="org-check">
+        <input
+          type="checkbox"
+          checked={state.publish}
+          disabled={state.busy || state.changed}
+          onChange={(event) => state.showOnInvite(event.target.checked)}
+        />
+        <span>
+          同时展示在邀请页
+          <small>
+            {state.publish
+              ? "拿到链接的人都能看到正文，请勿填写私人信息。"
+              : "默认仅本场成员可见。"}
+          </small>
+        </span>
+      </label>
+      <p className="org-note">
+        {state.scopeOnly ? (
+          "只改可见范围，不重复发通知。"
+        ) : (
+          <>
+            按当前报名情况，预计通知 {count}{" "}
+            位已报名的人，不含你本人、待审核和候补的人。仅发站内通知，不发短信或微信。
+          </>
+        )}
+        {state.current && !state.scopeOnly && "发送后会替换原公告。"}
+      </p>
+    </div>
+  );
+}
+
+function Compose({ state, count }: { state: Editor; count: number }) {
+  const { issue, recap, proposal, busy, value, changed, edit } = state;
   return (
     <>
-      <p>
-        将通知 {count}{" "}
-        位已报名的人。仅发站内通知，不发短信或微信。正文也会显示在邀请页，拿到链接的人都能看到，请勿填写私人信息。
-        {current && "发送后会替换主页上的原公告。"}
-      </p>
       {recap && <ProposalHint {...proposal} />}
       <textarea
         className="ap-textarea"
@@ -151,12 +199,13 @@ function Compose({ state, count }: { state: ReturnType<typeof useAnnouncement>; 
         onChange={(e) => edit(e.target.value)}
         placeholder="写一句想告诉大家的话"
       />
-      {issue && (
+      <Audience state={state} count={count} />
+      {issue && !changed && (
         <p className="ev-error" role="alert">
-          {issue} 请重试。
+          {issue} 请核对后重试。
         </p>
       )}
-      {changed && <p role="alert">原公告刚有变动，请先复制你的草稿，关闭后再核对。</p>}
+      {changed && <p role="alert">公告或可见范围有变，请先复制你的草稿，关闭后再核对。</p>}
       <SendButtons {...state} />
     </>
   );
@@ -164,29 +213,44 @@ function Compose({ state, count }: { state: ReturnType<typeof useAnnouncement>; 
 
 export function Announcement(props: AnnouncementProps) {
   const state = useAnnouncement(props);
+  const { loading, error, load } = props.proposal;
   return (
     <Sheet
       title={state.recap ? "发回顾" : "发通知"}
       busy={state.busy}
       close={() => props.route.close()}
     >
-      {state.sent === undefined ? (
-        <Compose state={state} count={props.event.member_count} />
+      {!writable(props.event) ? (
+        <p role="alert">无法核对公告可见范围，请刷新后再试。</p>
+      ) : loading ? (
+        <p role="status">正在核对账号…</p>
+      ) : error ? (
+        <p role="alert">
+          {error}
+          <button className="ap-link" type="button" onClick={load}>
+            重新核对
+          </button>
+        </p>
+      ) : state.sent === undefined ? (
+        <Compose state={state} count={recipients(props.event)} />
+      ) : state.changed ? (
+        <p role="alert">公告又有变动，请关闭后核对最新通知。</p>
       ) : (
-        <Sent text={state.sent} />
+        <Sent {...state.sent} />
       )}
     </Sheet>
   );
 }
 
-export function LastAnnouncement({ event }: Workspace) {
+export function LastAnnouncement({ event }: Pick<Workspace, "event">) {
   if (!event.announcement) return null;
   return (
     <section className="org-stack console-last">
       <h2>最近的通知</h2>
+      <small>{publicAnnouncement(event) ? "本场成员和邀请页访客可见" : "仅本场成员可见"}</small>
       <p>{event.announcement}</p>
       <div className="org-row">
-        <CopyButton value={event.announcement} label="复制到微信群" />
+        <CopyButton value={event.announcement} label="复制群消息" />
         <a className="ap-link" href="#event-announcement">
           修改或撤下
         </a>
