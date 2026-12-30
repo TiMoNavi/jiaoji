@@ -44,10 +44,12 @@ export function createSignupApi(
     sharedEvent: async ({ a, b }) => ({ event_id: await service.sharedEvent(a, b) }),
     activeMembers: async ({ event_id }) => ({ ids: await service.activeIds(event_id) }),
     role: async ({ event_id, user_id }) => ({ role: await service.role(event_id, user_id) }),
-    standing: async ({ event_id, user_id, verify_event }) => ({
-      standing: await service.standing(event_id, user_id, verify_event),
+    standing: async ({ event_id, user_id, verify_event }, tx?: Transaction) => ({
+      standing: await service.standing(event_id, user_id, verify_event, tx),
     }),
-    roster: async ({ event_id }) => ({ members: await service.roster(event_id) }),
+    roster: async ({ event_id }, tx?: Transaction) => ({
+      members: await service.roster(event_id, tx),
+    }),
     matchEvent: async ({ user_id }) => ({ event_id: await service.matchEventId(user_id) }),
     currentEvent: async ({ user_id }) => ({ event_id: await service.currentEventId(user_id) }),
     report: ({ event_id }) => service.report(event_id),
