@@ -24,6 +24,7 @@ export async function generateMetadata({
   const response = await fetchInvite(API_ORIGIN, code);
   if (!response?.ok) return { title: "活动 · 交集" };
   const event = (await response.json()) as PublicEvent;
+  if (event.status === "cancelled") return { title: `${event.info.title} · 活动已取消 · 交集` };
   return { title: `${event.info.title} · 交集`, description: event.info.subtitle || undefined };
 }
 
@@ -71,6 +72,7 @@ async function EventContent({ params }: { params: Promise<{ code: string }> }) {
   const ended = !!event.info.ends_at && Date.parse(event.info.ends_at) <= Date.now();
 
   const url = `${site}/e/${event.code}`;
+  if (event.status === "cancelled") return <EventHome event={event} url={url} ended />;
   const viewer = event.viewer;
   if (viewer?.event_id && viewer.state === "active") {
     return <MemberEntrance event={event} eventId={viewer.event_id} url={url} />;

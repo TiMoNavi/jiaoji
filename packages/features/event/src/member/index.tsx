@@ -4,6 +4,7 @@ import { loginUrl } from "@jiaoji/api-client";
 import { useEffect } from "react";
 import { blockDefinition } from "@jiaoji/schema";
 import { ComponentPage, moduleFor, secondaryEntries } from "./entries";
+import { CancelledEvent } from "../event-cancelled";
 import { finishAdmission } from "../invite-route";
 import { rememberPoster } from "../poster-route";
 import { memberAccess } from "./access";
@@ -120,17 +121,34 @@ function Dashboard(props: MemberPageProps & HomeActions) {
 export function MemberHomePage(props: MemberPageProps) {
   useEffect(() => finishAdmission(props.event.code), [props.event.code]);
   const state = useHome(props.eventId);
-  const { home, refresh } = state;
+  const { home } = state;
+  if (!home) return <Waiting {...state} code={props.event.code} />;
+  if (home.status === "cancelled")
+    return (
+      <CancelledEvent
+        title={home.poster.title}
+        eventId={home.event_id}
+        cancellation={home.cancellation}
+        code={props.event.code}
+        owner={props.event.viewer?.role === "organizer"}
+      />
+    );
+  return (
+    <MemberContent {...props} home={home} refresh={state.refresh} reconcile={state.reconcile} />
+  );
+}
+
+function MemberContent(props: MemberPageProps & Omit<HomeActions, "open">) {
+  const { home, refresh } = props;
   const { panel: requested, search, open, back, dialog, close } = useNavigation(home, refresh);
   const personal =
     requested === "registration" || (requested && moduleFor(requested)?.participantOnly);
   const panel = personal && !memberAccess(props.event.viewer).participant ? null : requested;
   useEffect(() => {
     window.scrollTo(0, 0);
-    if (panel && home) document.getElementById("mh-view-title")?.focus();
-  }, [panel, search, !!home]);
-  if (!home) return <Waiting {...state} code={props.event.code} />;
-  const shared = { ...props, home, open, refresh, reconcile: state.reconcile };
+    if (panel) document.getElementById("mh-view-title")?.focus();
+  }, [panel, search]);
+  const shared = { ...props, open };
   return (
     <main className="ev mh" data-event-id={home.event_id}>
       <div className="mh-shell">

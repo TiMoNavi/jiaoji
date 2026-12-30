@@ -25,15 +25,87 @@ function assistantStatus({ assistant, event }: HomeData, profile: MemberHome["pr
   return base;
 }
 
+// 老版协议要求至少一个阶段及两项固定入口。这里只留无权限、无旧场内容的占位。
+function closedSections(message: string) {
+  return {
+    main: {
+      headline: message,
+      skippable: true,
+      remaining_seconds: null,
+      steps: [],
+      button: { label: message, target: "info" },
+    },
+    profile: { title: "我的画像", label: message, state: "unavailable", action: "retry" },
+    recommend: {
+      title: "帮我找人",
+      goal: "",
+      via: "discover",
+      state: "unavailable",
+      action: "retry",
+      return_to: null,
+    },
+    assistants: null,
+    slots: [],
+    secondary: [],
+    entrances: { people: false, profile: false },
+    plaza: { can_post: false, album: false },
+    announcement: "",
+    notifications: null,
+    schedule: { mode: "empty", message },
+    issues: [],
+  };
+}
+
+function cancellation(event: HomeData["event"]): MemberHome {
+  const message = "活动已取消";
+  return MemberHome.parse({
+    event_id: event.id,
+    status: "cancelled",
+    cancellation: event.cancellation,
+    as_of: event.as_of,
+    time_zone: event.time_zone,
+    template_id: null,
+    track: null,
+    ended: true,
+    phases: [{ id: "cancelled", label: message, goal: "" }],
+    current_phase: null,
+    phase_version: event.phase_version,
+    phase_gap: false,
+    next_phase_at: null,
+    poster: {
+      title: event.info.title,
+      starts_at: null,
+      ends_at: null,
+      location: "",
+      poster_id: null,
+    },
+    ...closedSections(message),
+  });
+}
+
+function posterOf(event: HomeData["event"]) {
+  const { title, time_pending, untimed, starts_at, ends_at, location } = event.info;
+  return {
+    title,
+    time_pending,
+    untimed,
+    starts_at,
+    ends_at,
+    location,
+    poster_id: event.settings.poster_id ?? null,
+  };
+}
+
 function assemble(data: HomeData) {
   const { event, notifications, issues, track } = data;
+  if (event.status === "cancelled") return cancellation(event);
   const entrances = event.settings.entrances;
-  const { title, starts_at, ends_at, location } = event.info;
   const schedule = scheduleFor(data);
   const slots = ordinarySlots(data, schedule.selected);
   const profile = profileFor(data);
   return MemberHome.parse({
     event_id: event.id,
+    status: event.status,
     as_of: event.as_of,
     template_id: event.template_id ?? null,
     time_zone: event.time_zone,
@@ -46,7 +118,7 @@ function assemble(data: HomeData) {
     phase_version: event.phase_version,
     phase_gap: event.phase_gap,
     next_phase_at: event.next_phase_at,
-    poster: { title, starts_at, ends_at, location, poster_id: event.settings.poster_id ?? null },
+    poster: posterOf(event),
     main: guidance(data, slots),
     profile: entrances?.profile === false ? profileFor({ ...data, profile: undefined }) : profile,
     assistants: assistantStatus(data, profile),

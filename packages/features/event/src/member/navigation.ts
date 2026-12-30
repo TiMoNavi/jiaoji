@@ -53,6 +53,7 @@ export function panelTitle(home: MemberHome, key: Panel, search = "") {
 }
 
 export function external(home: MemberHome, target: HomeDestination, grantId?: string) {
+  if (home.status === "cancelled") return null;
   const id = home.event_id;
   if ((target === "profile" && !profileOpen(home)) || (target === "recommend" && !peopleOpen(home)))
     return null;

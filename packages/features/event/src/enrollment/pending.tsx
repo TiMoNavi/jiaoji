@@ -1,69 +1,98 @@
 import { errorText } from "@jiaoji/api-client";
-import { fromInvite } from "./data";
-import { useState } from "react";
+import { fromInvite, type Participant } from "./data";
+import type { RegistrationMine } from "@jiaoji/schema";
+import { useEffect, useState } from "react";
 import { Mine, MyAnswers } from "./read";
 import { EnrollmentStep } from "./apply";
 import { Leave } from "./details";
 import { refreshInvitation } from "../invite-route";
 
-type Props = { code: string; busy: boolean; setBusy: (busy: boolean) => void; applied: boolean };
+type Props = {
+  code: string;
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
+  waitlisted: boolean;
+  queueEnabled: boolean;
+};
 
-type ReviewProps = Omit<Props, "applied"> & { eventId: string; fill: () => void };
+type ReviewProps = Props & { eventId: string; fill: () => void };
+type AnswerProps = Pick<ReviewProps, "waitlisted" | "fill" | "busy"> & {
+  mine: RegistrationMine;
+  participant: Participant;
+};
 
-function Review({ code, busy, setBusy, eventId, fill }: ReviewProps) {
-  const refresh = () => refreshInvitation(code);
+export function WaitingAnswers({ mine, participant, waitlisted, fill, busy }: AnswerProps) {
+  const incomplete = mine.enabled && !mine.complete;
   return (
     <>
-      <Mine code={code} eventId={eventId}>
-        {({ mine, participant }) =>
-          mine.enabled && !mine.complete ? (
-            <div className="en-stack">
-              <p>报名题已更新。请补齐必答题，方便主办方审批。</p>
-              <button type="button" className="en-link" disabled={busy} onClick={fill}>
-                {mine.sheet?.status === "draft" ? "继续填写" : "补填报名题"}
-              </button>
-            </div>
-          ) : (
-            <MyAnswers mine={mine} participant={participant} />
-          )
-        }
-      </Mine>
-      <Leave eventId={eventId} pending busy={busy} setBusy={setBusy} onLeave={refresh} />
+      {incomplete && (
+        <p>报名题已更新。请补齐新版必答题，{waitlisted ? "才能补上名额。" : "方便主办方审核。"}</p>
+      )}
+      <MyAnswers
+        mine={mine}
+        participant={participant}
+        busy={busy}
+        onFill={incomplete ? fill : undefined}
+      />
     </>
   );
 }
 
-function useReview({ code, setBusy }: Props) {
-  const [eventId, setEventId] = useState("");
-  const [error, setError] = useState("");
-  async function review() {
-    setBusy(true);
-    setError("");
-    try {
-      setEventId((await fromInvite(code)).eventId);
-    } catch (failure) {
-      setError(errorText(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return { eventId, error, review };
+function Review({ code, busy, setBusy, eventId, fill, waitlisted }: ReviewProps) {
+  const refresh = () => refreshInvitation(code);
+  return (
+    <>
+      <Mine code={code} eventId={eventId}>
+        {(result) => <WaitingAnswers {...result} waitlisted={waitlisted} fill={fill} busy={busy} />}
+      </Mine>
+      <Leave
+        eventId={eventId}
+        pending
+        waitlisted={waitlisted}
+        busy={busy}
+        setBusy={setBusy}
+        onLeave={refresh}
+      />
+    </>
+  );
 }
 
-function Progress({
-  props,
-  state,
-  fill,
-}: {
-  props: Props;
-  state: ReturnType<typeof useReview>;
-  fill: () => void;
-}) {
-  const { code, busy, setBusy, applied } = props;
+function useReview({ code }: Props) {
+  const [eventId, setEventId] = useState("");
+  const [error, setError] = useState("");
+  const [version, retry] = useState(0);
+  useEffect(() => {
+    let current = true;
+    setError("");
+    setEventId("");
+    fromInvite(code).then(
+      (result) => {
+        if (current) setEventId(result.eventId);
+      },
+      (failure) => {
+        if (current) setError(errorText(failure));
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [code, version]);
+  return { eventId, error, review: () => retry(version + 1) };
+}
+
+type ProgressProps = { props: Props; state: ReturnType<typeof useReview>; fill: () => void };
+
+function Progress({ props, state, fill }: ProgressProps) {
+  const { code, busy, waitlisted, queueEnabled } = props;
   const { eventId, error, review } = state;
   return (
     <div className="en-stack en-pending">
-      <p>{applied ? "申请已提交。" : ""}等待主办方通过，获批后即可进入这场活动。</p>
+      <p>
+        {waitlisted
+          ? "你还在候补，暂时不能入场。补上名额后会收到站内通知。"
+          : "申请正等待主办方审核。"}
+        {!waitlisted && queueEnabled && "通过时如名额已满，会先排候补。"}
+      </p>
       <button
         type="button"
         disabled={busy}
@@ -78,11 +107,13 @@ function Progress({
         </p>
       )}
       {eventId ? (
-        <Review code={code} eventId={eventId} busy={busy} setBusy={setBusy} fill={fill} />
-      ) : (
+        <Review {...props} eventId={eventId} fill={fill} />
+      ) : error ? (
         <button type="button" className="en-link" disabled={busy} onClick={() => void review()}>
-          我的答卷与撤回申请
+          重新读取答卷与报名记录
         </button>
+      ) : (
+        <p role="status">正在读取报名信息…</p>
       )}
     </div>
   );

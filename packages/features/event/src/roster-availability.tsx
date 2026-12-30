@@ -24,7 +24,7 @@ export function MissingMethod({ event, form }: ClaimProps) {
   ) {
     return (
       <button type="button" className="ev-ghost" onClick={() => startFromInvite(event.code)}>
-        名单核验
+        核对名单
       </button>
     );
   }

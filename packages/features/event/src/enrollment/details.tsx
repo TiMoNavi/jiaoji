@@ -9,15 +9,16 @@ import "./enrollment.css";
 type ExitProps = {
   eventId: string;
   pending?: boolean;
+  waitlisted?: boolean;
   busy: boolean;
   setBusy: (value: boolean) => void;
   onLeave: () => void;
 };
 
-function useLeave({ eventId, pending, setBusy, onLeave }: ExitProps) {
+function useLeave({ eventId, pending, waitlisted, setBusy, onLeave }: ExitProps) {
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState("");
-  const label = pending ? "撤回申请" : "退出活动";
+  const label = waitlisted ? "退出候补" : pending ? "撤回申请" : "退出活动";
   async function submit() {
     setBusy(true);
     setError("");
@@ -43,15 +44,26 @@ function useLeave({ eventId, pending, setBusy, onLeave }: ExitProps) {
   };
 }
 
-type ConfirmationProps = Pick<ExitProps, "busy" | "pending"> & ReturnType<typeof useLeave>;
+type ConfirmationProps = Pick<ExitProps, "busy" | "pending" | "waitlisted"> &
+  ReturnType<typeof useLeave>;
 
-function ConfirmLeave({ pending, error, busy, label, submit, cancel }: ConfirmationProps) {
+function ConfirmLeave({
+  pending,
+  waitlisted,
+  error,
+  busy,
+  label,
+  submit,
+  cancel,
+}: ConfirmationProps) {
   return (
     <section className="en-stack en-warning">
       <p>
-        {pending
-          ? "撤回后，如需参加必须重新报名。若此时已获批准，也会退出本场活动。"
-          : "退出后将失去本场资格和职责。再次报名要按当时规则入场，原职责不会恢复。"}
+        {waitlisted
+          ? "退出后不再保留排队顺序。如果此时已补上名额，也会退出本场活动。"
+          : pending
+            ? "撤回后，如需参加必须重新报名。如果此时已通过审核，也会退出候补或本场活动。"
+            : "退出后将失去本场资格和职责。再次报名要按当时规则入场，原职责不会恢复。"}
       </p>
       {error && (
         <p className="ev-error" role="alert">

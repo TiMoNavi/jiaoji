@@ -75,7 +75,7 @@ function label({ step, props }: View) {
   if (step.question) return !step.question.required && !step.value?.length ? "跳过这题" : "下一步";
   if (mine.correction_of) return "提交补正并重新申请";
   if (!flow) return "提交答卷";
-  return flow.mode ? "提交答卷并" + flow.label : "提交报名";
+  return flow.mode ? "提交答卷并" + flow.label : flow.label;
 }
 
 function StepPage({ step, props }: View) {

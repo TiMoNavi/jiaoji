@@ -32,8 +32,10 @@ export function openingTime(
   return today ? localTime(stamp, zone) + " 开放" : localTime(stamp, zone, true);
 }
 
-export function eventDate({ poster, time_zone: zone }: MemberHome) {
+export function eventDate({ poster, time_zone: zone, ended }: MemberHome) {
   const { starts_at: start, ends_at: end } = poster;
+  if (poster.time_pending) return "时间待定";
+  if (!start && poster.untimed) return ended ? "活动已结束" : "进行中";
   if (!start) return "时间待定";
   const a = day(start, zone);
   const b = end ? day(end, zone) : a;
@@ -45,7 +47,9 @@ export function eventDate({ poster, time_zone: zone }: MemberHome) {
 }
 
 export function countdown(home: MemberHome) {
+  if (home.status === "cancelled") return "活动已取消";
   if (home.ended) return "活动已结束";
+  if (home.poster.time_pending) return "报名中";
   if (home.phase_gap) return "等待下一阶段";
   const seconds = home.main.remaining_seconds;
   if (seconds === null) return "";

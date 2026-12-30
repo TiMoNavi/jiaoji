@@ -65,7 +65,7 @@ async function active(sources: HomeSources, viewer: Viewer) {
 
 async function published(sources: HomeSources, viewer: Viewer) {
   const result = await request("events", () => sources.events.memberHome(viewer));
-  if (result?.event?.id !== viewer.event_id) denied();
+  if (result?.event?.id !== viewer.event_id || result.event.status === "draft") denied();
   return result.event;
 }
 
@@ -108,10 +108,7 @@ async function sections(sources: HomeSources, viewer: Viewer, event: HomeEvent, 
   const inbox = !event.ended && phase?.guide?.button.target === "inbox";
   const entries = event.settings.entrances;
   const needProfile = entries?.profile !== false || entries?.people !== false;
-  const [activity, notifications, profile, assistant, pending] = await Promise.all([
-    request("activities", () =>
-      sources.activities.home({ ...viewer, ...(track ? { track } : {}) }),
-    ),
+  const [notifications, profile, assistant, pending] = await Promise.all([
     request("notifications", () => sources.notifications.summary(viewer)),
     needProfile
       ? request("profiles", () => sources.profiles.home({ user_id: viewer.user_id }))
@@ -119,6 +116,10 @@ async function sections(sources: HomeSources, viewer: Viewer, event: HomeEvent, 
     assistantsFor(sources, viewer, event.ended),
     inbox ? request("contacts", () => sources.contacts.pending(viewer)) : undefined,
   ]);
+  // 等其他入口的慢读取结束后，再按最新开放情况取一次现场和日程。
+  const activity = await request("activities", () =>
+    sources.activities.home({ ...viewer, ...(track ? { track } : {}) }),
+  );
   const current = compatible(activity, event);
   const issues: MemberHome["issues"] = [];
   if (!current) issues.push("activities");
@@ -142,7 +143,14 @@ function samePhase(earlier: HomeEvent, later: HomeEvent) {
     earlier.phase_version === later.phase_version &&
     earlier.current_phase === later.current_phase &&
     earlier.phase_gap === later.phase_gap &&
-    JSON.stringify(earlier.settings.entrances) === JSON.stringify(later.settings.entrances) &&
+    earlier.status === later.status &&
+    earlier.template_id === later.template_id &&
+    earlier.time_zone === later.time_zone &&
+    earlier.announcement === later.announcement &&
+    earlier.next_phase_at === later.next_phase_at &&
+    JSON.stringify(earlier.settings) === JSON.stringify(later.settings) &&
+    JSON.stringify(earlier.info) === JSON.stringify(later.info) &&
+    JSON.stringify(earlier.phases) === JSON.stringify(later.phases) &&
     earlier.ended === later.ended
   );
 }
@@ -172,17 +180,39 @@ function visibleWidgets(event: HomeEvent, activity: ActivityHome | null) {
   });
 }
 
+type Sections = Awaited<ReturnType<typeof sections>>;
+
+function cancelled(event: HomeEvent, member: Membership) {
+  const empty: Sections = {
+    activity: null,
+    notifications: null,
+    profile: undefined,
+    assistant: null,
+    pending: undefined,
+    issues: [],
+    track: null,
+  };
+  return { ...empty, event, member, phase: undefined, widgets: [] };
+}
+
 export async function loadHome(sources: HomeSources, viewer: Viewer, track?: string) {
   const member = await active(sources, viewer);
   let event = await published(sources, viewer);
   // 读各板块期间可能跨过时段边界，或失去入场资格。只允许同一轮入场的数据一起返回。
   for (let attempt = 0; attempt < 2; attempt++) {
-    const parts = await sections(sources, viewer, event, track);
+    // 其他来源可能刚好因取消而拒绝读取。仍先复核本人和场次，绝不放行旧资料。
+    const parts =
+      event.status === "cancelled"
+        ? null
+        : await sections(sources, viewer, event, track).catch((error: unknown) => ({ error }));
     const [latest, verified] = await Promise.all([
       published(sources, viewer),
       active(sources, viewer),
     ]);
     if (!sameAdmission(member, verified)) denied();
+    if (latest.status === "cancelled") return cancelled(latest, verified);
+    if (!parts) denied();
+    if ("error" in parts) throw parts.error;
     if (samePhase(event, latest)) {
       const template = latest.template_id;
       const phases = latest.phases.map((item) =>
