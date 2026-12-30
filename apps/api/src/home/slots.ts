@@ -36,6 +36,9 @@ function activitySlot(item: ActivityHomeModule, data: HomeData, session: Session
   const state = describe ? describe(item, { data, session }) : {};
   if (!state) return [];
   const { title, label, icon } = blockDefinition(item.kind);
+  const { icon: custom, ...publicItem } = (state.visible ?? item) as ActivityHomeModule & {
+    icon?: string;
+  };
   const actions =
     item.status === "upcoming" || item.status === "blocked"
       ? item.actions.filter((action) => action === "view")
@@ -43,12 +46,12 @@ function activitySlot(item: ActivityHomeModule, data: HomeData, session: Session
   const value: MemberHomeSlot = {
     kind: item.kind,
     instance_id: item.activity_id.toLowerCase(),
-    icon,
+    icon: custom && custom.length <= 1000 ? custom : icon,
     focus: false,
     label: item.title === title ? label : item.title,
     status: item.status,
     detail: detail(item, state, data),
-    activity: { ...(state.visible ?? item), activity_id: item.activity_id.toLowerCase(), actions },
+    activity: { ...publicItem, activity_id: item.activity_id.toLowerCase(), actions },
   };
   return [{ value, state, listed: true }];
 }
@@ -86,7 +89,8 @@ function activityGroups(data: HomeData, session: Session) {
     group.sort((a, b) => priority(b) - priority(a));
     // 原来的八格按种类保留占位，不会带出关闭实例的编号或名称。
     if (group[0]) defaults.push(group[0]);
-    else if (!configured(data) || !data.activity) defaults.push(placeholder(block, !data.activity));
+    else if (block.engine === "native" && (!configured(data) || !data.activity))
+      defaults.push(placeholder(block, !data.activity));
     more.push(...group.slice(1));
   }
   return { defaults, more };

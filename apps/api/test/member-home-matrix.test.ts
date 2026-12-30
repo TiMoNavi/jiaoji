@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { createTestDb } from "@jiaoji/db/testing";
 import type { Db } from "@jiaoji/db";
 import {
-  ACTIVITY_KINDS,
+  type ActivityKind,
   type EventTemplateId,
   type ActivityHomeModule,
   type MemberHome,
@@ -12,6 +12,16 @@ import { field, read, scene } from "./member-home-samples";
 import { eventWalk } from "./member-home-walk";
 
 type Status = ActivityHomeModule["status"];
+// 这张历史对照表的七列有固定顺序。新引擎不应给旧活动增加未配置的占位。
+const historicalKinds = [
+  "schedule",
+  "checkin",
+  "team",
+  "board",
+  "contest",
+  "tasks",
+  "lottery",
+] as const satisfies readonly ActivityKind[];
 type Example = [button: string, focus: PhaseGuide["focus"][number], states: Status[]];
 const upcoming = "upcoming",
   available = "available",
@@ -192,7 +202,7 @@ for (const template of originals) {
       const guide = event.phases.find((item) => item.id === phase.id)!.guide!;
       // 本场自定义了散步主题，验证主办方改的按钮不会被模板覆盖。
       if (template === "custom") guide.button.label = button;
-      activity.modules = ACTIVITY_KINDS.map((kind, index) => field(kind, states[index])).reverse();
+      activity.modules = historicalKinds.map((kind, index) => field(kind, states[index])).reverse();
       const home = await read(sources);
       expect(home.current_phase).toBe(phase.id);
       expect(home.phases.map((item) => item.id)).toEqual(event.phases.map((item) => item.id));
@@ -204,7 +214,7 @@ for (const template of originals) {
       expect(home.main.steps.map((step) => step.label)).toEqual(
         guide.steps.map((step) => step.label),
       );
-      expect(home.slots.map((slot) => slot.kind)).toEqual([...ACTIVITY_KINDS, "plaza"]);
+      expect(home.slots.map((slot) => slot.kind)).toEqual([...historicalKinds, "plaza"]);
       expect(home.slots.map((slot) => slot.status)).toEqual([...states, available]);
       expect(home.slots.filter((slot) => slot.focus).map((slot) => slot.kind)).toEqual([focus]);
       checkLocked(home, phase.goal);

@@ -8,6 +8,44 @@ import {
 import { expect, it, vi } from "vitest";
 import { field, read, scene } from "./member-home-samples";
 
+it("没有到达首段时不借首段引导，结束后按活动给出的当前回顾定位", async () => {
+  const { event, sources, activity, guide } = edition();
+  const starts_at = "2031-09-16T03:00:20.000Z";
+  event.phases[0]!.starts_at = event.next_phase_at = starts_at;
+  event.current_phase = null;
+  const waiting = await read(sources);
+  expect(waiting.current_phase).toBeNull();
+  expect(waiting.main.headline).not.toBe(guide.headline);
+  expect(waiting.main.remaining_seconds).toBe(20);
+  event.ended = activity.ended = true;
+  event.phases.push(
+    ...["first", "second"].map((id) => ({
+      id,
+      label: id,
+      period: "after" as const,
+      goal: "看记录",
+      guide: { ...guide, headline: "回顾 " + id },
+    })),
+  );
+  event.current_phase = "second";
+  const recap = await read(sources);
+  expect(recap.main.headline).toBe("回顾 second");
+  expect(recap.recommend.via).toBe("history");
+});
+
+it("实例图标只覆盖自己的入口，没有设置的同类仍用说明里的图标", async () => {
+  const { activity, sources } = scene();
+  const first = field("tasks"),
+    second = field("tasks");
+  const icon = "M4 5h16v14H4z";
+  activity.modules = [Object.assign(first, { icon }), second];
+  const home = await read(sources);
+  expect(home.slots.find((item) => item.instance_id === first.activity_id)?.icon).toBe(icon);
+  expect(home.slots.find((item) => item.instance_id === second.activity_id)?.icon).toBe(
+    blockDefinition("tasks").icon,
+  );
+});
+
 it("旧场切换找人不改变八格，二级入口只保留本人现在能开的项目", async () => {
   const { event, sources, member, activity } = scene("casual");
   event.settings.entrances = { people: false };

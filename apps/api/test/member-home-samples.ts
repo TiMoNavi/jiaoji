@@ -7,7 +7,7 @@ import {
   MemberHome,
   resolveEventSettings,
   type ActivityHome,
-  type ActivityHomeModule,
+  ActivityHomeModule,
   type ActivityHomeSession,
   type EventTemplateId,
   type Membership,
@@ -112,6 +112,8 @@ export function field(
       return { ...base, kind, done: done ? 1 : 0, total: 1 };
     case "lottery":
       return { ...base, kind, eligible: status === "available", won: false };
+    default:
+      return ActivityHomeModule.parse({ ...base, kind });
   }
 }
 
