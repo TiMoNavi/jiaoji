@@ -1,19 +1,16 @@
 import { useState } from "react";
+import { Contributions } from "./contributions";
+import { linkedTeams, validProjectLink } from "./state";
+import { myTeam } from "../team/state";
+import { nextLinks } from "../../resource-links";
 import type { EntryView } from "@jiaoji/schema";
 import { ReportContent } from "@jiaoji/web-kit/event/report-content";
-import { EntryFiles, FilesNotice, useEntryFiles } from "../activity-files";
-import { Confirm, Gaps, Heading } from "../activity-controls";
-import {
-  stageOf,
-  linkedTeams,
-  myTeam,
-  displayTime,
-  validProjectLink,
-  activityHref,
-} from "../activity-state";
-import type { BlockProps, Board } from "../activity-types";
-import { EntryForm } from "./forms";
-import { useAct } from "./actions";
+import { EntryFiles, FilesNotice, useEntryFiles } from "../../activity-files";
+import { Confirm, Gaps, Heading } from "../../activity-controls";
+import { stageOf, displayTime, activityHref } from "../../activity-state";
+import type { BlockProps, Board } from "../../activity-types";
+import { EntryForm } from "../../teams/forms";
+import { useAct } from "../../teams/actions";
 
 function useBoard(props: BlockProps<Board>) {
   const { activity, eventId, items, ended, onChange } = props;
@@ -31,9 +28,7 @@ function useBoard(props: BlockProps<Board>) {
   const close = () => show(null);
   const outdated = opened && (opened.version !== mine?.updated_at || opened.team !== team?.id);
   const sorted = entries.toSorted((a, b) => Number(b.mine) - Number(a.mine));
-  const contest = items.find(
-    (item) => item.kind === "contest" && item.open && item.links.entries === activity.id,
-  );
+  const contests = nextLinks(items, activity.id);
   return {
     props,
     mine,
@@ -49,7 +44,7 @@ function useBoard(props: BlockProps<Board>) {
     edit,
     close,
     outdated,
-    contest,
+    contests,
   };
 }
 type State = ReturnType<typeof useBoard>;
@@ -62,7 +57,7 @@ function boardHint(state: State) {
 }
 export function BoardBlock(props: BlockProps<Board>) {
   const state = useBoard(props);
-  const { sorted, mine, list, alert, contest } = state;
+  const { sorted, mine, list, alert, contests } = state;
   return (
     <>
       <Heading {...props} summary={boardHint(state)} />
@@ -72,11 +67,11 @@ export function BoardBlock(props: BlockProps<Board>) {
       {sorted.length > 0 && (
         <div className="ac-title">
           <h3>全部作品 · {sorted.length}</h3>
-          {contest && (
-            <a className="ac-link" href={activityHref(props.code, contest)}>
-              查看比赛
+          {contests.map(({ item, label }) => (
+            <a key={item.id} className="ac-link" href={activityHref(props.code, item)}>
+              {label}
             </a>
-          )}
+          ))}
         </div>
       )}
       {!sorted.length && <p className="ac-empty">还没有人提交作品。</p>}
@@ -119,11 +114,22 @@ function Compose({ state }: { state: State }) {
         </button>
       </div>
     );
-  return <EntryForm initial={mine} act={state.act} busy={state.busy} close={close} />;
+  return (
+    <EntryForm
+      eventId={props.eventId}
+      activityId={props.activity.id}
+      initial={mine}
+      act={state.act}
+      busy={state.busy}
+      close={close}
+    />
+  );
 }
 export function ProjectDetails({ entry }: { entry: EntryView }) {
   return (
     <>
+      {entry.tagline && <strong>{entry.tagline}</strong>}
+      {entry.progress && <p className="ac-muted">进展 · {entry.progress}</p>}
       {entry.summary && <p className="ac-copy">{entry.summary}</p>}
       <Gaps gaps={entry.gaps} />
       {entry.url && validProjectLink(entry.url) && (
@@ -147,6 +153,13 @@ function Project({ entry, state }: { entry: EntryView; state: State }) {
     <article className="ac-card" data-mine={entry.mine} data-ac-target={entry.id} tabIndex={-1}>
       <ProjectHeader entry={entry} timeZone={timeZone} />
       <ProjectDetails entry={entry} />
+      <Contributions
+        entry={entry}
+        eventId={eventId}
+        activityId={activity.id}
+        busy={busy}
+        act={act}
+      />
       <EntryFiles
         key={String(write)}
         list={list}
@@ -154,6 +167,21 @@ function Project({ entry, state }: { entry: EntryView; state: State }) {
         canUpload={write}
         timeZone={timeZone}
       />
+      <ProjectActions entry={entry} state={state} />
+    </article>
+  );
+}
+
+function ProjectActions({ entry, state }: { entry: EntryView; state: State }) {
+  const {
+    busy,
+    act,
+    props: { eventId, activity },
+  } = state;
+  const write = entry.mine && state.canSubmit;
+  return (
+    <>
+      {" "}
       {write && (
         <Confirm
           label="撤回作品"
@@ -170,10 +198,9 @@ function Project({ entry, state }: { entry: EntryView; state: State }) {
           targetId={entry.id}
         />
       )}
-    </article>
+    </>
   );
 }
-
 function ProjectHeader({ entry, timeZone }: { entry: EntryView; timeZone: string }) {
   return (
     <>
