@@ -13,6 +13,7 @@ import { z } from "zod";
 import { AppError } from "@jiaoji/server";
 import type { ApiModule } from "@jiaoji/server";
 import type { EventDrafter } from "./draft";
+import { createRecap } from "./recap";
 import type { ObjectStore } from "@jiaoji/server";
 import { type CardReader } from "@jiaoji/server";
 import { createPlazaService } from "./plaza";
@@ -42,6 +43,7 @@ type EventRoutes = ReturnType<typeof httpGuards> & {
   signups: EventSignups;
   service: ReturnType<typeof createEventService>;
   plaza: ReturnType<typeof createPlazaService>;
+  recap: ReturnType<typeof createRecap>;
   drafter?: EventDrafter;
   countDraft: (userId: string) => Promise<void>;
 };
@@ -75,7 +77,8 @@ function protectEvent(api: Hono) {
   }
 }
 
-function registerDraft(api: Hono, { service, signedIn, writer, drafter, countDraft }: EventRoutes) {
+function registerDraft(api: Hono, routes: EventRoutes) {
+  const { service, signedIn, writer, drafter, countDraft, recap } = routes;
   api.get("/events", async (c) => c.json(await service.mine(await signedIn(c))));
   api.post("/events", async (c) => {
     const userId = await writer(c);
@@ -89,7 +92,14 @@ function registerDraft(api: Hono, { service, signedIn, writer, drafter, countDra
     const { idea } = await jsonBody(c, draftInput);
     if (!drafter) throw new AppError("unavailable", "AI 起草还没有开通，直接填表就行");
     await countDraft(userId);
-    return c.json(await drafter(idea));
+    return c.json(await drafter(idea, c.req.raw.signal));
+  });
+  api.post("/events/:id/recap", async (c) => {
+    const userId = await writer(c);
+    const id = uuidParam(c, "id", "活动不存在");
+    if (c.req.raw.body) await jsonBody(c, z.strictObject({}));
+    await countDraft(userId);
+    return c.json(await recap(id, userId, () => signedIn(c), c.req.raw.signal));
   });
 }
 
@@ -210,6 +220,7 @@ export function createEventModule(
   // 邀请页可能经局域网地址或备用域名打开
   const guards = httpGuards(authenticate, origin, { sameHost: true });
   const register = registerRoutes({
+    recap: createRecap({ db, signups, activities, clock, compose: drafter?.recap }),
     service,
     plaza,
     ...guards,

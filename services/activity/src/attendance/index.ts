@@ -39,7 +39,12 @@ function boards(db: Reader, eventId: string, readers: Sources) {
     .where(and(eq(activities.eventId, eventId), inArray(activities.kind, [...readers.keys()])));
 }
 
-async function countAttendance(db: Reader, event: EventGate, members: Snapshot["members"]) {
+export async function countAttendance(
+  db: Reader,
+  event: Pick<EventGate, "id" | "template_id">,
+  members: Snapshot["members"],
+  configured?: readonly { id: string; open: boolean; version: number }[],
+) {
   const eventId = event.id;
   const open = new Map<string, number>();
   const readers = attendanceReaders();
@@ -54,7 +59,7 @@ async function countAttendance(db: Reader, event: EventGate, members: Snapshot["
   }
   // 预设中空着的分场签到不算启用。已有历史签到时仍按原签到口径复盘。
   if (!enabled && open.size) {
-    const ready = configuredRows(await listSettings(db, eventId), event);
+    const ready = configured ?? configuredRows(await listSettings(db, eventId), event);
     enabled = ready.some((row) => row.open && open.get(row.id) === row.version);
   }
   return { enabled, user_ids: [...attended].sort() };

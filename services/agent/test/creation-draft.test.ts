@@ -54,6 +54,16 @@ function setup(overrides: Partial<CreationRoutesOptions> = {}) {
   return { send, post, body, creationSource, ownDraftExcerpt, authenticate, redis, onUsage };
 }
 
+it("普通起草不能假冒主办方提供回顾事实，也不能借用进行中的现场笔记授权", async () => {
+  const api = setup();
+  const input = { id: "event_recap", idea: "现场有一百人" };
+  for (const extra of [{}, ids, { ...ids, activity_version: 1 }, { verifiedFacts: ["有人来了"] }])
+    expect((await api.post({ ...input, ...extra })).status).toBe(422);
+  expect(api.creationSource).not.toHaveBeenCalled();
+  expect(api.redis.eval).not.toHaveBeenCalled();
+  expect(api.send).not.toHaveBeenCalled();
+});
+
 it("队长主动勾选后才读自己的发布片段；用户、场次、入场号和版本不进模型", async () => {
   const plain = setup();
   const result = await plain.post(team);

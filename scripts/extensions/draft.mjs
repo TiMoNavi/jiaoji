@@ -3,6 +3,14 @@ import { inspectKey } from "./validate.mjs";
 
 // 这些是已授权的写入操作和表单上限，不按某份说明的目录名分支。
 const targets = {
+  prepare_recap: {
+    host: "recap",
+    sources: ["verified_facts"],
+    suggestions: {},
+    facts: { text: 400 },
+    required: "text",
+    select: true,
+  },
   prepare_event: {
     host: "event",
     sources: ["idea"],
@@ -60,7 +68,9 @@ function inspectField(field, target) {
   if (field.hint !== undefined) text(field.hint, 90);
   if (field.required !== undefined)
     assert(typeof field.required === "boolean", "必填标志应为布尔值");
-  assert(["suggest", "verbatim", "manual"].includes(field.policy), "起草字段需要权限");
+  if (target.select)
+    assert(field.policy === "select" && field.control === "text", "回顾只允许选择核实过的事实");
+  else assert(["suggest", "verbatim", "manual"].includes(field.policy), "起草字段需要权限");
   const limits =
     field.policy === "suggest" ? target.suggestions : { ...target.suggestions, ...target.facts };
   assert(Object.hasOwn(limits, field.key), "起草字段越权，自述事实不能由 AI 代写");
@@ -90,10 +100,12 @@ export function inspectDraft(draft) {
   text(draft.next, 45);
   unique(draft.sources, 3);
   assert(
-    draft.sources.includes("idea") && draft.sources.every((s) => target.sources.includes(s)),
+    draft.sources.includes(target.sources[0]) &&
+      draft.sources.every((s) => target.sources.includes(s)),
     "起草资料越权",
   );
   assert(Array.isArray(draft.fields) && Array.isArray(draft.questions), "缺少字段或补问信息");
+  if (target.select) assert(!draft.questions.length, "核实过的事实不能附加补问");
   for (const field of draft.fields) inspectField(field, target);
   for (const question of draft.questions) inspectQuestion(question);
   unique(

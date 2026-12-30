@@ -137,6 +137,25 @@ function lostQualification(source: string, terms: string[]) {
   });
 }
 
+export function privateStatement(source: string) {
+  return privateText.test(comparison(source));
+}
+
+/** 结构化表单只接受原话中的确定陈述。复用文案核对的条件、撤回和隐私判断。 */
+export function confirmedStatement(source: string, value: string) {
+  const term = comparison(value);
+  const sentences = source.split(/[。；;！!\r\n]+/u).map(comparison);
+  return (
+    Boolean(term) &&
+    source.includes(value) &&
+    !privateStatement(source) &&
+    !conditional.test(comparison(source)) &&
+    !unresolved.test(term) &&
+    !sentences.some((line, i) => line.endsWith(term) && pendingClause(sentences[i + 1] ?? "")) &&
+    !lostQualification(source, [term])
+  );
+}
+
 function truncated(field: DraftFieldSpec, source: string, value: string) {
   const original = comparison(source);
   const candidate = comparison(value);
@@ -198,7 +217,7 @@ function checked(
   source: string,
 ): CreationDraftField | undefined {
   const { key, policy, length, control } = field;
-  if (policy === "manual") return;
+  if (policy === "manual" || policy === "select") return;
   const value = rawText(raw, field);
   if (control === "choice" && !EventKind.safeParse(value).success) return;
   const original = literal(field, source, value);

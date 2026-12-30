@@ -25,7 +25,8 @@ export function createActivityModule(
 export function createActivityApi(
   db: Db,
   signups: Parameters<typeof createApi>[1] = localSignups(db),
+  clock?: () => Date,
 ) {
-  const { report } = createActivityModule(db, async () => null, "http://localhost");
-  return createApi(db, signups, report, createEventApi(db));
+  const { report } = createActivityModule(db, async () => null, "http://localhost", { clock });
+  return createApi(db, signups, report, createEventApi(db), clock);
 }

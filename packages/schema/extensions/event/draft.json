@@ -8,6 +8,7 @@
     {
       "key": "title",
       "label": "活动名",
+      "hint": "优先逐字摘录明确的活动名称，不加修饰，不把时间、地点、人数和报名条件拼进名称。",
       "length": 40,
       "control": "line",
       "policy": "suggest",
@@ -23,6 +24,7 @@
     {
       "key": "description",
       "label": "活动简介",
+      "hint": "有明确的简介时保留完整原句，否则只写简短邀请，例如欢迎大家参加。",
       "length": 2000,
       "control": "text",
       "policy": "suggest"
