@@ -1,4 +1,4 @@
-import { api } from "@jiaoji/api-client";
+import { api, ApiFailure } from "@jiaoji/api-client";
 import {
   EventAutofill,
   EventCreate,
@@ -11,10 +11,15 @@ import {
 import { draftOwner } from "@jiaoji/web-kit/creation-draft";
 import { changeForm, loadForm } from "../enrollment/data";
 import { eventInfo, missing, questionChoices, selected, type Form } from "./model";
-import { parseInvitees, matchesRoster, rosterPacket } from "./roster";
+import { parseInvitees, matchesRoster, rosterPacket, type Invitee } from "./roster";
 import { readOwnedEvent } from "./response";
+import type { DraftStorage } from "./storage";
 
 type Action = { owner: string; signal: AbortSignal; assertCurrent: () => void };
+type Submission = Action & {
+  storage: Pick<DraftStorage, "confirmImport" | "matchesImport" | "hasImport">;
+  warn: (message: string) => void;
+};
 const timeout = (signal: AbortSignal, ms = 15000) =>
   AbortSignal.any([signal, AbortSignal.timeout(ms)]);
 
@@ -57,18 +62,22 @@ function prepared(form: Form) {
 }
 
 export class DraftConflict extends Error {
+  readonly href: string;
+
   constructor(
-    readonly eventId: string,
+    readonly eventId: string | undefined,
     message: string,
   ) {
-    super(message + " 请打开原活动核对，或保留它另办一场。");
+    super(message + " 已保留当前填写，请先核对原活动。");
+    this.href = eventId ? "/organizer/" + eventId : "/events";
   }
 }
 
 function checkIdentity(event: OwnedEvent) {
   if (!event.is_owner) throw new Error("只有创建者本人可以发布。请核对登录账号。");
-  if (event.status === "cancelled") throw new Error("活动已取消，请回到我的活动核对。");
-  if (event.status === "published" && !event.code) throw new Error("暂未取到邀请码，请重试。");
+  if (event.status === "cancelled") throw new DraftConflict(event.id, "原活动已取消。");
+  if (event.status === "published" && !event.code)
+    throw new DraftConflict(event.id, "活动已发布，暂未取到邀请码。");
   return event;
 }
 
@@ -87,9 +96,7 @@ function checkDraft(event: OwnedEvent, form: Form) {
   )
     throw new DraftConflict(
       event.id,
-      event.status === "published"
-        ? "上次已发布，内容和现在不同。"
-        : "原稿与当前预览不一致，本次没有发布。",
+      event.status === "published" ? "上次已发布，内容和现在不同。" : "原稿与当前预览不一致。",
     );
 }
 
@@ -108,26 +115,47 @@ function questionsFor(form: Form): RegistrationQuestion[] {
     );
 }
 
-function sameQuestions(eventId: string, result: unknown, questions: RegistrationQuestion[]) {
+function mismatch(event: OwnedEvent, detail: string): never {
+  const prefix = event.status === "published" ? "活动已发布，但" : "";
+  throw new DraftConflict(event.id, prefix + detail);
+}
+
+function questionsToSave(
+  event: OwnedEvent,
+  result: unknown,
+  questions: RegistrationQuestion[],
+  canConfigure: boolean,
+) {
   const data = RegistrationFormResult.safeParse(result);
   if (!data.success) throw new Error("报名题还没核对好，请重试。");
   const form = data.data.form;
-  if (!form) return false;
+  if (!form && (!questions.length || canConfigure)) return questions;
   if (
-    form.event_id !== eventId ||
+    !form ||
+    form.event_id !== event.id ||
     !form.enabled ||
     JSON.stringify(form.questions) !== JSON.stringify(questions)
   )
-    throw new DraftConflict(eventId, "报名题有变化，本次没有发布。");
-  return true;
+    mismatch(event, "报名题有变化，和当前预览不同。");
+  return [];
 }
 
-async function configureQuestions(eventId: string, form: Form, action: Action) {
-  const questions = questionsFor(form);
-  if (sameQuestions(eventId, await loadForm(eventId), questions) || !questions.length) return;
-  await guard(action);
-  const saved = await changeForm(eventId, { version: 0, enabled: true, questions });
-  if (!sameQuestions(eventId, saved, questions)) throw new Error("报名题没有保存好，请重试。");
+function rowsToImport(
+  event: OwnedEvent,
+  form: Form,
+  existing: RosterOverview,
+  storage: Submission["storage"],
+  canConfigure: boolean,
+) {
+  const rows = form.join === "roster" ? parseInvitees(form.roster).rows : [];
+  if (!existing.total && !existing.entries.length && !storage.hasImport(form)) {
+    if (!rows.length || canConfigure) return rows;
+  }
+  if (!matchesRoster(rows, existing, event.status === "published"))
+    mismatch(event, "原名单与本次输入不同。");
+  if (!storage.matchesImport(form, event.id, existing))
+    mismatch(event, "名单没有全部核对通过，无法确认原名单的完整凭据。");
+  return [];
 }
 
 async function rosterAt(base: string, signal: AbortSignal) {
@@ -136,15 +164,8 @@ async function rosterAt(base: string, signal: AbortSignal) {
   return data.data;
 }
 
-async function configureRoster(eventId: string, form: Form, action: Action) {
+async function importRoster(eventId: string, form: Form, rows: Invitee[], action: Submission) {
   const base = "/events/" + eventId + "/roster";
-  const rows = form.join === "roster" ? parseInvitees(form.roster).rows : [];
-  const existing = await rosterAt(base, action.signal);
-  if ((existing.total || existing.entries.length) && !matchesRoster(rows, existing))
-    throw new DraftConflict(eventId, "原名单与本次输入不同，本次没有发布。");
-  if (!rows.length) return;
-  await guard(action);
-  // 复传原始凭据，防止只比较手机号后四位时误用同名、同尾号的旧行。
   const packet = rosterPacket(rows, form.informed);
   const saved = RosterImported.safeParse(
     await api(base + "/import", "POST", packet, timeout(action.signal, 30000)),
@@ -152,48 +173,98 @@ async function configureRoster(eventId: string, form: Form, action: Action) {
   if (!saved.success) throw new Error("未收到名单导入结果，请重试。");
   const { added, updated, skipped, issues } = saved.data;
   if (issues.length)
-    throw new Error("请检查名单第 " + (issues[0].row - 1) + " 行。" + issues[0].message);
-  if (
-    skipped ||
-    (existing.total > 0 && added > 0) ||
-    added + updated !== rows.length ||
-    !matchesRoster(rows, await rosterAt(base, action.signal))
-  )
+    throw new DraftConflict(
+      eventId,
+      "请检查名单第 " + (issues[0].row - 1) + " 行。" + issues[0].message,
+    );
+  const current = await rosterAt(base, action.signal);
+  if (skipped || updated || added !== rows.length || !matchesRoster(rows, current))
     throw new DraftConflict(eventId, "名单没有全部核对通过，本次没有发布。");
+  await guard(action);
+  action.warn(action.storage.confirmImport(form, eventId, current));
 }
 
-async function publishOriginal(event: OwnedEvent, form: Form, action: Action) {
-  checkDraft(event, form);
-  const base = "/events/" + event.id;
-  await configureQuestions(event.id, form, action);
-  await configureRoster(event.id, form, action);
-  await guard(action);
+async function readLatest(eventId: string, form: Form, action: Action) {
+  const base = "/events/" + eventId;
   const latest = checkIdentity(
-    readOwnedEvent(await api(base, "GET", undefined, timeout(action.signal)), event.id),
+    readOwnedEvent(await api(base, "GET", undefined, timeout(action.signal)), eventId),
   );
   checkDraft(latest, form);
-  if (latest.status === "published") return latest;
-  action.signal.throwIfAborted();
-  action.assertCurrent();
-  const result = await api(base + "/publish", "POST", undefined, timeout(action.signal));
-  const saved = checkIdentity(readOwnedEvent(result, event.id));
-  if (saved.status !== "published") throw new Error("暂时没能确认发布结果，请重试。");
-  return saved;
+  return latest;
 }
 
-// 仅本人点“发布”进入这条链路。重试靠原请求编号找回草稿，不采用浏览器存的场次编号。
-export async function publishEvent(form: Form, action: Action) {
+// 先同时核对两处，避免问卷已经写入才发现名单不一致。仅空草稿可以补齐缺项。
+async function registration(event: OwnedEvent, form: Form, action: Submission, setup = false) {
+  const [result, existing] = await Promise.all([
+    loadForm(event.id),
+    rosterAt("/events/" + event.id + "/roster", action.signal),
+  ]);
+  const canConfigure = setup && event.status === "draft";
+  const questions = questionsToSave(event, result, questionsFor(form), canConfigure);
+  const rows = rowsToImport(event, form, existing, action.storage, canConfigure);
+  return { questions, rows };
+}
+
+async function publishOriginal(event: OwnedEvent, form: Form, action: Submission) {
+  const { questions, rows } = await registration(event, form, action, true);
+  if (questions.length || rows.length) {
+    const current = await readLatest(event.id, form, action);
+    if (current.status === "published") return current;
+    await guard(action);
+    if (questions.length) {
+      const saved = await changeForm(event.id, { version: 0, enabled: true, questions });
+      questionsToSave(current, saved, questions, false);
+    }
+    if (rows.length) await importRoster(event.id, form, rows, action);
+  }
+  const latest = await readLatest(event.id, form, action);
+  if (latest.status === "published") return latest;
+  await registration(latest, form, action);
+  await guard(action);
+  return sendPublication(event.id, action);
+}
+
+async function sendPublication(eventId: string, action: Action) {
+  try {
+    const path = "/events/" + eventId + "/publish";
+    const result = await api(path, "POST", undefined, timeout(action.signal));
+    const saved = checkIdentity(readOwnedEvent(result, eventId));
+    if (saved.status !== "published") throw new DraftConflict(eventId, "暂时没能确认发布结果。");
+    return saved;
+  } catch (error) {
+    if (error instanceof ApiFailure && error.code === "network")
+      throw new DraftConflict(eventId, "网络中断或响应不完整，活动可能已经发布。");
+    throw error;
+  }
+}
+
+async function reserve(body: EventCreate, action: Action) {
+  try {
+    const input = { ...body, expected_user_id: action.owner };
+    return checkIdentity(
+      readOwnedEvent(await api("/events", "POST", input, timeout(action.signal))),
+    );
+  } catch (error) {
+    if (error instanceof ApiFailure && error.code === "conflict")
+      throw new DraftConflict(undefined, "创建时遇到冲突，原活动可能已建立。");
+    throw error;
+  }
+}
+
+// 仅本人点“发布”进入这条链路。重试靠原请求编号找回活动，不采用浏览器存的场次编号。
+export async function publishEvent(form: Form, action: Submission) {
   const body = prepared(form);
   await guard(action);
-  const response = await api(
-    "/events",
-    "POST",
-    { ...body, expected_user_id: action.owner },
-    timeout(action.signal),
-  );
-  const event = checkIdentity(readOwnedEvent(response));
-  if (event.status === "published") checkDraft(event, form);
+  const event = await reserve(body, action);
+  checkDraft(event, form);
   const saved = event.status === "published" ? event : await publishOriginal(event, form, action);
+  checkDraft(saved, form);
+  try {
+    await registration(saved, form, action);
+  } catch (error) {
+    if (error instanceof DraftConflict) throw error;
+    throw new DraftConflict(saved.id, "活动已发布，暂时无法核对报名题和名单。");
+  }
   await guard(action);
   return saved;
 }

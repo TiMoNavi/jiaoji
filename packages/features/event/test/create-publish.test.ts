@@ -1,136 +1,26 @@
 import { randomUUID } from "node:crypto";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import {
-  DEFAULT_EVENT_SETTINGS,
   EventCreate,
   JOIN_POLICIES,
-  RegistrationFormChange,
-  RosterImport,
   joinOptions,
   startingTemplates,
   type JoinPolicy,
   type OwnedEvent,
-  type RosterOverview,
 } from "@jiaoji/schema";
-import {
-  blank,
-  eventInfo,
-  groups,
-  pickTemplate,
-  selected,
-  type Form,
-} from "../src/create-event/model";
+import { groups } from "../src/create-event/model";
 import { autofill, publishEvent } from "../src/create-event/publish";
 import { invitation } from "../src/create-event/success";
-
-const owner = randomUUID();
-const eventId = randomUUID();
-const target = "/api/events/" + eventId;
-const action = () => ({ owner, signal: new AbortController().signal, assertCurrent: vi.fn() });
-beforeEach(() => vi.stubGlobal("document", {}));
-afterEach(() => vi.unstubAllGlobals());
-
-function example(join: JoinPolicy = "open", template = startingTemplates[0]): Form {
-  return {
-    ...blank(),
-    ...pickTemplate(template),
-    join,
-    title: "竹林纸桥",
-    location: "地点待定",
-    step: 3,
-    mode: "pending",
-    capacity: "18",
-    idea: "活动原话",
-    questions: ["reason", "skills"],
-    roster: "木叶 学号 AB0021\n小星 13700000001",
-    informed: true,
-  };
-}
-
-function activity(form: Form): OwnedEvent {
-  return {
-    status: "draft",
-    id: eventId,
-    code: null,
-    kind: selected(form)!.kind,
-    template_id: form.template,
-    join_policy: form.join!,
-    is_owner: true,
-    audience: "",
-    announcement: "",
-    people_visibility: "members",
-    registration_paused: false,
-    join_deadline: null,
-    info: eventInfo(form),
-    settings: DEFAULT_EVENT_SETTINGS,
-    member_count: 0,
-    pending_count: 0,
-  };
-}
-
-function roster(): RosterOverview {
-  const common = { duties: [], status: "unclaimed" as const, claimant: null, applications: [] };
-  return {
-    admits: true,
-    methods: ["phone", "student"],
-    total: 2,
-    claimed: 0,
-    awaiting: 0,
-    entries: [
-      { ...common, id: randomUUID(), name: "木叶", student_id: "AB0021", phone_tail: null },
-      { ...common, id: randomUUID(), name: "小星", student_id: null, phone_tail: "0001" },
-    ],
-  };
-}
-
-type Call = { method: string; path: string; body: unknown };
-function service(form: Form) {
-  const calls: Call[] = [];
-  const event = activity(form);
-  const state = {
-    event,
-    account: owner,
-    form: null as unknown,
-    roster: { ...roster(), total: 0, methods: [], entries: [] } as RosterOverview,
-  };
-  function handle(call: Call) {
-    const { method, path, body } = call;
-    if (path === "/api/account/me") return { id: state.account };
-    if (path === "/api/events" && method === "POST") return state.event;
-    if (path === target && method === "GET") return state.event;
-    if (path === target + "/roster/form") {
-      if (method === "PUT")
-        state.form = { ...RegistrationFormChange.parse(body), event_id: eventId, version: 1 };
-      return { form: state.form };
-    }
-    if (path === target + "/roster") return state.roster;
-    if (path === target + "/roster/import") {
-      RosterImport.parse(body);
-      const previous = state.roster.total;
-      state.roster = roster();
-      return { added: 2 - previous, updated: previous, skipped: 0, issues: [] };
-    }
-    if (path === target + "/publish") {
-      state.event = { ...state.event, status: "published", code: "MAP234" };
-      return state.event;
-    }
-    throw new Error("意外请求 " + path);
-  }
-  return { calls, state, handle };
-}
-
-type Mock = ReturnType<typeof service>;
-type Override = (call: Call, mock: Mock) => unknown;
-function install(form: Form, override?: Override) {
-  const mock = service(form);
-  vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
-    const body = init.body ? JSON.parse(String(init.body)) : undefined;
-    const call = { path, method: init.method!, body };
-    mock.calls.push(call);
-    return Response.json(override?.(call, mock) ?? mock.handle(call));
-  });
-  return mock;
-}
+import {
+  action,
+  eventId,
+  example,
+  install,
+  owner,
+  roster,
+  target,
+  type Mock,
+} from "./create-publish-fixture";
 
 function verifyInvitation(result: OwnedEvent, join: JoinPolicy, mock: Mock) {
   const message = invitation(result, "https://local.invalid/e/MAP234");
@@ -289,16 +179,16 @@ it("导入只有部分成功，必须修正才能发布", async () => {
   await expect(publishEvent(form, action())).rejects.toThrow("第 2 行");
   expect(mock.calls.some((c) => c.path.endsWith("/publish"))).toBe(false);
 });
-it("同名且手机号后四位相同，重新导入若多出一人，拒绝发布", async () => {
+it("同名且手机号后四位相同，没有整份导入记录时不能追加或发布", async () => {
   const form = example("roster");
-  const mock = install(form, (call) =>
-    call.path.endsWith("/import") ? { added: 1, updated: 1, skipped: 0, issues: [] } : undefined,
-  );
+  const mock = install(form);
   mock.state.roster = roster();
   await expect(
     publishEvent({ ...form, roster: "木叶 学号 AB0021\n小星 13755550001" }, action()),
   ).rejects.toThrow("名单没有全部核对");
-  expect(mock.calls.some((c) => c.path.endsWith("/publish"))).toBe(false);
+  expect(mock.calls.some((c) => c.path.endsWith("/publish") || c.path.endsWith("/import"))).toBe(
+    false,
+  );
 });
 
 it("另一页已发布不同内容，回到旧页也不能误当本次发布成功", async () => {

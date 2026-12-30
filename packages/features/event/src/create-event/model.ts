@@ -82,6 +82,10 @@ export function blank(): Form {
   };
 }
 
+export function separateDraft(form: Form): Form {
+  return { ...form, request: newRequestId(), informed: false };
+}
+
 export const groups = creationGroups();
 export function selected(form: Form) {
   return form.template ? eventTemplate(form.template) : undefined;

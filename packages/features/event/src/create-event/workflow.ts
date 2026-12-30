@@ -3,9 +3,8 @@ import type { OwnedEvent } from "@jiaoji/schema";
 import { draftOwner } from "@jiaoji/web-kit/creation-draft";
 import { LOGOUT_SIGNAL } from "@jiaoji/web-kit/lib/session";
 import { errorText } from "@jiaoji/api-client";
-import { newRequestId } from "@jiaoji/web-kit/lib/utils";
 import { openDraft, type DraftStorage } from "./storage";
-import { applyFill, blank, missing, type Field, type Form } from "./model";
+import { applyFill, blank, missing, separateDraft, type Field, type Form } from "./model";
 import { autofill, DraftConflict, publishEvent } from "./publish";
 
 function useDraft(owner: string) {
@@ -32,10 +31,10 @@ function useDraft(owner: string) {
     fail(undefined);
   }
   function separate() {
-    if (!window.confirm("保留原活动，用当前预览另办一场？请核对后再点发布。")) return;
-    edit({ request: newRequestId(), informed: false });
+    if (!window.confirm("原活动会保留，可能已经发布。确认要用当前内容另办一场吗？")) return;
+    edit(separateDraft(form));
   }
-  return { storage, form, edit, restored, warning, issue, fail, restart, separate };
+  return { storage, form, edit, restored, warning, warn, issue, fail, restart, separate };
 }
 
 function useOwner(owner: string, storage: DraftStorage) {
@@ -88,7 +87,7 @@ function useActions(owner: string, draft: ReturnType<typeof useDraft>) {
     try {
       if (action === "idea") edit(applyFill(form, await autofill(form.idea, context)));
       else {
-        const event = await publishEvent(form, context);
+        const event = await publishEvent(form, { ...context, storage, warn: draft.warn });
         storage.save(null);
         finish(event);
       }
@@ -114,7 +113,7 @@ export function useWorkflow(owner: string) {
     if (gap) return open(gap.field);
     void run("publish");
   };
-  const conflict = draft.issue instanceof DraftConflict ? draft.issue.eventId : undefined;
+  const conflict = draft.issue instanceof DraftConflict ? draft.issue : undefined;
   return {
     ...draft,
     field,

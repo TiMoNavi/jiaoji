@@ -79,14 +79,13 @@ export function rosterPacket(rows: Invitee[], informed: boolean): RosterImport {
 }
 
 // 名单导入是追加。不能只看已导入行数，还要复核整份名单的用途、核验方式和每一行。
-export function matchesRoster(rows: Invitee[], existing: RosterOverview) {
+export function matchesRoster(rows: Invitee[], existing: RosterOverview, published = false) {
   if (existing.total !== rows.length || existing.entries.length !== rows.length) return false;
   if (!rows.length) return true;
   const allowed = methods(rows);
   if (
     !existing.admits ||
-    existing.claimed ||
-    existing.awaiting ||
+    (!published && (existing.claimed || existing.awaiting)) ||
     existing.methods.length !== allowed.length ||
     !allowed.every((method) => existing.methods.includes(method))
   )
@@ -98,7 +97,10 @@ export function matchesRoster(rows: Invitee[], existing: RosterOverview) {
     .map((row) => JSON.stringify([row.name, row.phone_tail ?? "", row.student_id ?? ""]))
     .sort();
   return (
-    existing.entries.every((row) => row.status === "unclaimed" && !row.duties.length) &&
+    new Set(existing.entries.map((row) => row.id)).size === rows.length &&
+    existing.entries.every(
+      (row) => (published || row.status === "unclaimed") && !row.duties.length,
+    ) &&
     expected.every((key, index) => key === actual[index])
   );
 }

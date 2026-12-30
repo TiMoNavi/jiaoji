@@ -50,11 +50,11 @@ function Message({ issue, conflict, separate }: Workflow) {
       {issue.message}
       {conflict && (
         <div className="ce-retry">
-          <a className="ce-link" href={"/organizer/" + conflict}>
-            打开原活动
+          <a className="ce-link" href={conflict.href}>
+            {conflict.eventId ? "打开原活动" : "查看我的活动"}
           </a>
           <button type="button" className="ce-link" onClick={separate}>
-            另办一场
+            保留当前内容另办
           </button>
         </div>
       )}
