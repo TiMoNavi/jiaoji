@@ -176,15 +176,21 @@ it("只写未授权回读时主站仅保留本人撤回标识，即便声明成�
   const module = makeExternal(kind);
   const current = context(certificate, true);
   const own = current.state.rows[0]!;
-  const other = { ...own, id: randomUUID(), author: randomUUID(), admission: randomUUID() };
+  const other = {
+    id: randomUUID(),
+    author: randomUUID(),
+    admission: randomUUID(),
+    values: { note: "下次一起做个纸风车" },
+  };
   current.state.rows.push(other);
   current.admissions = new Map([...current.admissions, [other.author, other.admission]]);
   const result = (await module.view(current)) as RecordData;
-  expect(result.mine).toEqual([{ id: own.id, values: {} }]);
+  expect(result.mine).toStrictEqual([{ id: own.id, mine: true, values: {} }]);
   expect(result.can_withdraw).toBe(true);
   expect(result.items).toBeUndefined();
-  expect(JSON.stringify(result)).not.toContain(values.note);
-  expect(JSON.stringify(result)).not.toContain(other.id);
+  const output = JSON.stringify(result);
+  for (const text of [values.note, other.values.note, other.id, other.author, other.admission])
+    expect(output).not.toContain(text);
 });
 
 it("等待复核期间撤回后不返回旧快照，平台中途关闭或核对失败只停此窗口", async () => {

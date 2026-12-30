@@ -4,6 +4,7 @@ import type { ActivityPresetIssue, OwnedEvent, PhaseSchedule } from "@jiaoji/sch
 import { useEffect, useState, type ComponentType } from "react";
 import { api, errorText } from "@jiaoji/api-client";
 import { describeTime } from "@jiaoji/web-kit/event/format";
+import { useOrganizerMemberCount } from "@jiaoji/web-kit/components/flow/workspace-page";
 import { EventForm } from "./event-form";
 import { LoginPrompt } from "./shell";
 import { ReportPanel } from "./report-panel";
@@ -191,6 +192,7 @@ function useStage(event: OwnedEvent) {
 
 function useWorkspace(props: DashboardProps) {
   const { event } = props;
+  useOrganizerMemberCount(event.id, event.member_count);
   const setup = useResource<Setup>("/events/" + event.id + "/setup");
   const roster = useRoster(event.id);
   const timeline = useTimeline(event);

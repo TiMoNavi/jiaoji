@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import type { CreationDraftInput, DraftDescription } from "@jiaoji/schema";
+import { findDraft, type CreationDraftInput, type DraftDescription } from "@jiaoji/schema";
 import { createCreationDrafter, maskDraftContacts } from "../src";
 import { verifyCreation } from "../src/creation-draft/verify";
 
@@ -156,6 +156,101 @@ it("文案中不能夹带承诺、他人分工或把团队原型升格为个人�
     value: "提供食宿",
     quote: "提供食宿",
   });
+});
+
+const folding = "想分享纸桥的折法";
+it.each(["event", "team", "project"])("%s 名称不能凭空加身份、署名或机构背书", (id) => {
+  const spec = findDraft(id)!;
+  for (const title of [
+    "王教授谈纸桥",
+    "陈博士纸桥课",
+    "城市大学联合出品",
+    "桥梁研究院特邀",
+    "林老师的折纸课",
+    "纸桥·周宁主讲",
+    "纸桥分享人林小河",
+    "纸桥—孟青领衔",
+    "专家教你折桥",
+    "资深工程师谈桥",
+    "周工程师教你折桥",
+    "纸桥讲解人林小河",
+    "星河科技大力支持",
+    "星河科技联合策划",
+    "宋摄影师的纸桥",
+    "纸桥宣讲人陈晓",
+    "星河科技鼎力支持",
+    "星河科技共同筹办",
+    "山谷基金会冠名",
+    "湖畔协会协办",
+    "星河工作室独家支持",
+    "桥梁研究院",
+    "纸桥由星河赞·助",
+    "王 教\u200b授谈纸桥",
+    "Dr Chen Paper Bridge",
+  ]) {
+    expect(verifyCreation(spec, folding, { title, name: title }), title).toBeUndefined();
+  }
+});
+
+it("标签和正文不借普通句式加署名，背景资料和模型自报原话都不能充当依据", async () => {
+  const { run } = model({
+    title: "纸桥工坊",
+    keywords: ["创意", "陶院士"],
+    subtitle: "分享夏讲师的折法",
+    description: "一起学习林老师的折法",
+    origin: "said",
+    quote: "陶院士",
+  });
+  const result = await run({ id: "event", idea: folding });
+  expect(result.fields).toEqual([{ key: "title", value: "纸桥工坊", origin: "ai" }]);
+  const team = model({ name: "折纸社", idea: "分享星河集团出品" });
+  const draft = await team.run({ id: "team", idea: folding }, { event_brief: "分享星河集团出品" });
+  expect(draft.fields).toEqual([{ key: "name", value: "折纸社", origin: "ai" }]);
+});
+
+it("只按本人完整原话保留身份和机构，不能从未确认的邀请中截取讲者", () => {
+  const spec = findDraft("event")!;
+  const title = "王教授谈纸桥";
+  const keywords = "折纸、王教授";
+  const description = "城市大学联合出品";
+  const source = `活动名：${title}。关键词：${keywords}。${description}。`;
+  const candidate = { title, description, keywords };
+  expect(verifyCreation(spec, source, candidate)?.fields).toEqual(
+    Object.entries(candidate).map(([key, value]) => ({ key, value, quote: value, origin: "said" })),
+  );
+  expect(verifyCreation(spec, "还没确认是否请王教授谈纸桥。", { title })).toBeUndefined();
+  const invitation = "周工程师教你折桥";
+  expect(
+    verifyCreation(spec, `还没确认是否请${invitation}。`, { title: invitation }),
+  ).toBeUndefined();
+  expect(verifyCreation(spec, `${invitation}。`, { title: invitation })?.fields).toEqual([
+    { key: "title", value: invitation, origin: "said", quote: invitation },
+  ]);
+});
+
+it.each(["纸桥漫谈", "大学生折纸夜", "星河工作室", "纸桥实验室", "Dream Bridge"])(
+  "仍可建议普通创意名和标签 %s",
+  (title) => {
+    const keywords = ["手作", title];
+    expect(verifyCreation(findDraft("event")!, folding, { title, keywords })?.fields).toEqual([
+      { key: "title", value: title, origin: "ai" },
+      { key: "keywords", value: keywords.join("、"), origin: "ai" },
+    ]);
+  },
+);
+
+it("普通的分享主题和分开的关键词不构成署名", () => {
+  const candidate = {
+    title: "灵感讲堂",
+    keywords: ["创意分享", "人物速写"],
+    description: "一起分享人工智能",
+  };
+  const result = verifyCreation(findDraft("event")!, "聊聊创作", candidate);
+  expect(result?.fields.map((field) => field.value)).toEqual([
+    candidate.title,
+    candidate.description,
+    candidate.keywords.join("、"),
+  ]);
 });
 
 it("一句话、简介与进展都不能从否定、条件和时间里截出肯定说法", async () => {
