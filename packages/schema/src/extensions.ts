@@ -88,6 +88,7 @@ export interface BlockDescription {
     dependsOn?: WidgetKind;
     legacyId?: string;
     posting?: boolean;
+    photos?: boolean;
   };
   automation?: unknown;
   external?: unknown;

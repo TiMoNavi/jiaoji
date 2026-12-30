@@ -10,6 +10,7 @@ import {
   widgetsOfKind,
   widgetId,
   originalWidgetId,
+  originalSource,
 } from "@jiaoji/schema";
 import {
   listReports,
@@ -215,8 +216,9 @@ export function ModerationPanel({
   eventId: string;
   settings?: EventSettings;
 }) {
-  const entries = settings ? widgetsOfKind(widgetEntries(settings), "plaza") : [];
-  const [choice, select] = useState(originalWidgetId("plaza"));
+  const provider = originalSource("posting");
+  const entries = settings ? widgetsOfKind(widgetEntries(settings), provider) : [];
+  const [choice, select] = useState(originalWidgetId(provider));
   const selected =
     entries.find((item) => widgetId(item) === choice) ??
     (entries.length === 1 ? entries[0] : undefined);

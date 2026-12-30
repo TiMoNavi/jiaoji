@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { POST_BODY_MAX, Uuid, originalWidgetId, type PostKind } from "@jiaoji/schema";
+import {
+  POST_BODY_MAX,
+  Uuid,
+  originalSource,
+  originalWidgetId,
+  type PostKind,
+} from "@jiaoji/schema";
 import { plazaRequest } from "./plaza-api";
 import type { EditorProps } from "./post-editor-state";
 
@@ -7,7 +13,7 @@ export function draftKey(eventId: string, userId: string, instanceId?: string) {
   if (!Uuid.safeParse(userId).success || !Uuid.safeParse(eventId).success) return null;
   if (instanceId !== undefined && !Uuid.safeParse(instanceId).success) return null;
   const original = `jiaoji:event-draft:${eventId}:${userId}`;
-  return !instanceId || instanceId === originalWidgetId("plaza")
+  return !instanceId || instanceId === originalWidgetId(originalSource("posting"))
     ? original
     : original + ":" + instanceId;
 }

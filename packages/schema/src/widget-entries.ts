@@ -78,3 +78,10 @@ export function widgetEntries(settings: EventSettings): WidgetEntry[] {
   }
   return all.map((item) => ({ ...item, open: canOpen(item, new Set()) }));
 }
+
+/** 旧接口中仍有帖子和相册两个单项入口。由各自的说明唯一指定来源。 */
+export function originalSource(feature: "posting" | "photos") {
+  const kind = widgetIds.find((id) => blockDefinition(id).integration?.[feature]);
+  if (!kind) throw new Error("原有入口未声明来源");
+  return kind;
+}

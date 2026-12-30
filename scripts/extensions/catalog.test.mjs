@@ -78,3 +78,14 @@ test("小组件不能共享原编号，也不能形成依赖环", () => {
       validateWidgetLinks(items.map((row) => (row === a ? { ...a, integration } : row))),
     );
 });
+
+test("仅指定的图片来源可用于原相册，不能把任意下游当相册", () => {
+  const items = blocks.filter((b) => b.engine === "widget");
+  const item = items.find((b) => b.integration.photos);
+  assert(item);
+  const change = (props) =>
+    items.map((b) => (b === item ? { ...b, integration: { ...item.integration, ...props } } : b));
+  assert.throws(() => validateWidgetLinks(change({ dependsOn: undefined })));
+  assert.throws(() => validateWidgetLinks(change({ posting: true })));
+  assert.throws(() => validateWidgetLinks(change({ photos: "any" })));
+});
