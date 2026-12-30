@@ -68,6 +68,7 @@
   margin: 5px 0 0;
   font-size: 15px;
   line-height: 1.45;
+  text-wrap: balance;
   color: var(--org-violet);
   font-variant-numeric: tabular-nums;
   font-weight: 700;

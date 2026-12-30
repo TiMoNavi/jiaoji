@@ -33,6 +33,13 @@
   font-weight: 700;
   padding: 0 0 6px;
 }
+.record-inputs .ac-field > span,
+.record-choices legend {
+  text-wrap: balance;
+}
+.record-inputs span > small {
+  white-space: nowrap;
+}
 .record-choices label {
   border: 1px solid var(--ac-line, #dcd7ee);
   border-radius: 12px;
