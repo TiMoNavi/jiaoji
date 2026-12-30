@@ -14,7 +14,7 @@ function project(block: WindowBlock, context: WindowContext, approval: WindowApp
     external.permissions.includes("records.read") && collection.visibility !== "totals";
   const writable = external.permissions.includes("records.write");
   const mine = rows
-    .filter((row) => row.author === owner)
+    .filter((row) => writable && row.author === owner)
     .map(({ id, values }) => ({ id, values: readable ? answersFor(questions, values) : {} }));
   return {
     window: approval,

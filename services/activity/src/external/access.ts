@@ -57,6 +57,7 @@ export function permission(kind: ExternalKind, context: WindowContext) {
     !activityId ||
     !context.open ||
     !Number.isSafeInteger(context.version) ||
+    !Number.isFinite(now.getTime()) ||
     actor.purpose ||
     !admissions.get(actor.userId) ||
     !approval ||
