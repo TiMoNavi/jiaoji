@@ -104,6 +104,28 @@ it("当前时段暂时不可核对时不会误导去做画像", async () => {
   expect((await enter()).state).toBe("error");
   expect(paths()).not.toContain(base + "/discover");
 });
+it("本场隐藏画像但确认已发布时可进推荐及回顾，关闭找人、未发布或无法核验时不查询候选", async () => {
+  const home = {
+    ...sample,
+    profile: { state: "unavailable" },
+    entrances: { profile: false, people: true },
+  };
+  scene.set(homePath, home);
+  expect((await enter()).state).toBe("ready");
+  scene.set(homePath, { ...home, ended: true, recommend: { state: "history" } });
+  scene.set(base + "/discover", { ...empty, ended: true });
+  expect((await loadPage({ ...route, via: "history" }, new AbortController().signal)).state).toBe(
+    "ready",
+  );
+  call.mockClear();
+  scene.set(homePath, { ...home, recommend: { state: "locked" } });
+  expect((await enter()).state).toBe("locked");
+  scene.set(homePath, { ...home, recommend: { state: "unavailable" } });
+  expect((await enter()).state).toBe("error");
+  scene.set(homePath, { ...home, entrances: { profile: false, people: false } });
+  expect((await enter()).state).toBe("error");
+  expect(paths()).toEqual([homePath, "/events", homePath, "/events", homePath, "/events"]);
+});
 it("发布后发现只读本人本场需要和本批，不批量拉详情、不调用模型", async () => {
   const page = await enter();
   expect(page).toMatchObject({
@@ -130,6 +152,54 @@ it("活动主页只给队伍入口时选择本人唯一招募队伍，切换缺�
   expect(second.state).toBe("ready");
   expect(paths().at(-1)).toBe(url + "?gap=1");
   expect(paths().join(" ")).not.toContain("摄影");
+});
+it("补填需要后仍从第二个组队实例进入，原入口关掉时不能选第一项", async () => {
+  const first = randomUUID();
+  const slots = [first, activity].map((instance_id) => ({ ...sample.slots[0], instance_id }));
+  scene.set(homePath, { ...sample, slots });
+  scene.set(boards, { items: [{ ...board, id: first }, board] });
+  const target = { event, via: "team" as const, activity, team, gap: 1 };
+  const url = base + "/teams/" + activity + "/" + team + "/people?gap=1";
+  scene.set(url, empty);
+  const signal = new AbortController().signal;
+  const page = await loadPage(target, signal);
+  expect(page).toMatchObject({ state: "ready", route: target });
+  if (page.state !== "ready") throw new Error("未进入队伍");
+  expect((await loadPage(page.route, signal)).state).toBe("ready");
+  expect(paths().filter((path) => path.includes("/people"))).toEqual([url, url]);
+  call.mockClear();
+  scene.set(homePath, { ...sample, slots: [slots[0], { ...slots[1], status: "closed" }] });
+  expect((await loadPage(page.route, signal)).state).toBe("choose");
+  expect(paths()).toEqual([homePath, "/events"]);
+});
+it("活动以同类同状态实例替换后，丢弃旧推荐且不自动取新批次", async () => {
+  const signal = new AbortController().signal;
+  scene.set("/account/me", { id: randomUUID() });
+  const change = () =>
+    scene.set(homePath, { ...sample, slots: [{ ...sample.slots[0], instance_id: randomUUID() }] });
+  change();
+  const { batch } = await readBatch(route, signal);
+  expect(batch).toBeTruthy();
+  call.mockClear();
+  change();
+  expect((await readBatch(route, signal, batch)).page.state).toBe("error");
+  expect(paths()).not.toContain(base + "/discover");
+});
+it("主页撤回本队招募资格时，即使队伍列表仍开放也不查询候选", async () => {
+  const progress = {
+    kind: "team",
+    activity_id: activity,
+    status: "completed",
+    joined: true,
+    remaining: 1,
+    can_find_teammates: false,
+  };
+  scene.set(homePath, {
+    ...sample,
+    slots: [{ kind: "team", status: "completed", instance_id: activity, activity: progress }],
+  });
+  expect((await teams()).state).toBe("choose");
+  expect(paths().some((path) => path.includes("/people"))).toBe(false);
 });
 it("失去招募资格或指定他人队伍时不查询候选", async () => {
   scene.set(boards, {

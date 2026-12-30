@@ -365,6 +365,11 @@ it.each([
   expect(request.mock.calls.at(-1)?.[0]).toBe(`/api/events/${scope.eventId}/home`);
 });
 
+it("本场收起画像入口时恢复有权限的推荐", async () => {
+  fromFind("discover", { entrances: { profile: false }, profile: { state: "unavailable" } });
+  const path = await returnAfterPublish(scope.userId);
+  expect(path).toBe(`/discover?event=${scope.eventId}&via=discover`);
+});
 it("活动后回本人仍可查看的推荐记录，保留原场，不打开交换收件箱", async () => {
   fromFind("history", { ended: true, recommend: { state: "history", via: "history" } });
   expect(await returnAfterPublish(scope.userId)).toBe(
@@ -378,6 +383,8 @@ it.each([
   ["talk", { assistants: { people: false } }],
   ["discover", { ended: true }],
   ["discover", { profile: { state: "draft" } }],
+  ["discover", { entrances: { people: false } }],
+  [`team&activity=${randomUUID()}&team=${randomUUID()}`, { entrances: { people: true } }],
 ] as const)("权限变动则回原活动 %s", async (via, patch) => {
   fromFind(via, patch);
   expect(await returnAfterPublish(scope.userId)).toBe("/e/MAP234");

@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties } from "react";
+import { useRef, useState, useEffect, type CSSProperties } from "react";
 import type { MemberHome } from "@jiaoji/schema";
 import type { HomeProps } from "./types";
 import { countdown, localTime } from "./time";
@@ -36,10 +36,12 @@ function Phases({ home }: { home: MemberHome }) {
   const [selected, select] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
   const current = home.phases.findIndex((item) => item.id === home.current_phase);
+  const strip = usePhaseStrip(current);
+  if (home.phases.length === 1) return null;
   const style = { "--mh-count": home.phases.length } as CSSProperties;
   return (
     <>
-      <ol className="mh-phases" style={style} aria-label="活动阶段">
+      <ol className="mh-phases" ref={strip} style={style} aria-label="活动阶段">
         {home.phases.map((phase, index) => {
           const state = index === current ? "mh-here" : index < current ? "mh-past" : "";
           return (
@@ -67,19 +69,33 @@ function Phases({ home }: { home: MemberHome }) {
   );
 }
 
+function usePhaseStrip(current: number) {
+  const list = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    const bar = list.current;
+    const item = bar?.children[current];
+    if (!bar || !item || bar.scrollWidth <= bar.clientWidth) return;
+    const box = item.getBoundingClientRect(),
+      area = bar.getBoundingClientRect();
+    bar.scrollLeft += box.left - area.left - (bar.clientWidth - box.width) / 2;
+  }, [current]);
+  return list;
+}
+
 function Steps({ home, open }: HomeProps) {
   const steps = home.main.steps.filter((item) => item.progress !== "closed");
+  if (!steps.length) return null;
   const active = steps.findIndex(
     (item) => item.progress === "pending" || item.progress === "suggested",
   );
   return (
     <ol className="mh-steps">
-      {steps.map(({ label, target, progress }, index) => {
+      {steps.map(({ label, target, progress, activity_id }, index) => {
         const done = progress === "done";
         const retry = progress === "unavailable";
         return (
           <li key={index} className={done ? "mh-past" : index === active ? "mh-here" : ""}>
-            <button type="button" onClick={() => open(retry ? "retry" : target)}>
+            <button type="button" onClick={() => open(retry ? "retry" : target, activity_id)}>
               <Dot />
               {done && <span className="mh-sr">已完成，</span>}
               {label}
@@ -103,7 +119,11 @@ export function Guide({ home, open }: HomeProps) {
       </div>
       <h2 id="member-quest">{headline}</h2>
       <Steps home={home} open={open} />
-      <button className="mh-action" type="button" onClick={() => open(button.target)}>
+      <button
+        className="mh-action"
+        type="button"
+        onClick={() => open(button.target, button.activity_id)}
+      >
         {button.label}
       </button>
     </section>

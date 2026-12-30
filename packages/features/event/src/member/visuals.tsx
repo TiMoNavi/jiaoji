@@ -13,9 +13,18 @@ const icons = {
   lock: "M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3",
   bell: "M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4",
   down: "M6 9l6 6 6-6",
+  more: "M5 12h.1M12 12h.1M19 12h.1",
 };
 
-export function Icon({ name, size = 24 }: { name: keyof typeof icons; size?: number }) {
+export function Icon({
+  name,
+  size = 24,
+  path,
+}: {
+  name: keyof typeof icons;
+  size?: number;
+  path?: string;
+}) {
   return (
     <svg
       width={size}
@@ -28,7 +37,7 @@ export function Icon({ name, size = 24 }: { name: keyof typeof icons; size?: num
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      <path d={icons[name]} />
+      <path d={path || icons[name]} />
     </svg>
   );
 }

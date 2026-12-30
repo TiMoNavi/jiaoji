@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@jiaoji/api-client";
 import { currentHome, failure, loadPage, type Page, type Ready } from "./load";
-import { canRecruit, canTalk, type Home } from "./choices";
+import { recruitmentVia, recruitingRoute, sourceId, canTalk, type Home } from "./choices";
 import { discoverLink, parseRoute, searchPath, type Route } from "./route";
 import { changed } from "./requests";
 
@@ -22,6 +22,26 @@ export function nextCheck(page: Ready) {
   return { delay: Math.min(due, 45_000) + 250, reload: due <= 45_000 };
 }
 
+function sameSources(before: Home, after: Home) {
+  if (before.slots.length !== after.slots.length) return false;
+  const latest = new Map(after.slots.map((slot) => [sourceId(slot) ?? slot.kind, slot]));
+  return before.slots.every((slot) => {
+    const next = latest.get(sourceId(slot) ?? slot.kind);
+    if (next?.kind !== slot.kind || next.status !== slot.status) return false;
+    const prior = slot.activity,
+      current = next.activity;
+    if (prior && "can_find_teammates" in prior) {
+      return (
+        !!current &&
+        "can_find_teammates" in current &&
+        current.can_find_teammates === prior.can_find_teammates &&
+        current.joined === prior.joined
+      );
+    }
+    return true;
+  });
+}
+
 function sameAccess(before: Home, after: Home) {
   return (
     before.phase_version === after.phase_version &&
@@ -30,8 +50,8 @@ function sameAccess(before: Home, after: Home) {
     before.profile.state === after.profile.state &&
     before.recommend.state === after.recommend.state &&
     canTalk(before) === canTalk(after) &&
-    canRecruit(before) === canRecruit(after) &&
-    before.slots.every((slot, index) => slot.status === after.slots[index]?.status)
+    recruitmentVia(before) === recruitmentVia(after) &&
+    sameSources(before, after)
   );
 }
 
@@ -177,7 +197,7 @@ export function useDiscovery() {
   function select(route: Route) {
     if (
       page.state === "ready" &&
-      route.via !== "team" &&
+      !recruitingRoute(route) &&
       page.route.via === route.via &&
       searchPath(page.route) === searchPath(route)
     ) {
