@@ -31,7 +31,7 @@ function subscribe(eventId: string, save: (state: State) => void) {
       const home = await read(eventId, controller.signal);
       if (current !== controller || controller.signal.aborted) return;
       save({ home });
-      timer = window.setTimeout(update, refreshDelay(home));
+      if (home.status !== "cancelled") timer = window.setTimeout(update, refreshDelay(home));
     } catch (failure) {
       if (
         current !== controller ||
@@ -66,7 +66,7 @@ export function useHome(eventId: string) {
   function reconcile(current: SlotUpdate) {
     if (current.event_id !== eventId) return;
     setState((prev) =>
-      prev.home?.event_id === eventId
+      prev.home?.event_id === eventId && prev.home.status !== "cancelled"
         ? { ...prev, home: { ...prev.home, slots: current.slots } }
         : prev,
     );

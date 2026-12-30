@@ -1,9 +1,16 @@
 "use client";
 
 /** 参与者认领名单上的自己：核验 → 看一眼带出的资料 → 本人确认。 */
-import type { PublicEvent, RosterClaimResult, RosterMethod, RosterPrefill } from "@jiaoji/schema";
+import {
+  joinOptions,
+  type PublicEvent,
+  type RosterClaimResult,
+  type RosterMethod,
+  type RosterPrefill,
+} from "@jiaoji/schema";
 import { useRef, useState } from "react";
 import { api, ApiFailure, errorText } from "@jiaoji/api-client";
+import { acceptsRegistration, joinLabel, waiting } from "./invitation-state";
 import { METHOD_NAMES } from "./roster-data";
 import { MissingMethod } from "./roster-availability";
 import { ReturnNeed } from "./enrollment/return-need";
@@ -202,9 +209,10 @@ function renderVerification(event: PublicEvent, form: ClaimForm) {
 function claimStatus(event: PublicEvent, admitted: boolean) {
   if (admitted) return "已入场。";
   if (event.viewer?.state === "active") return "已核对。你已是本场成员。";
-  if (event.viewer?.state === "pending") return "已核对。你的申请仍在等待审批。";
+  if (event.viewer?.state === "pending") return "已核对。你的申请仍在等待审核。";
+  if (event.viewer?.state === "waitlisted") return "已核对。你仍在候补，补上名额后才能入场。";
   if (event.join_policy === "roster") return "已核对，尚未入场。请联系主办方确认资格。";
-  const available = !event.full && event.registration === "open";
+  const available = acceptsRegistration(event);
   return "已核对，还没报名。" + (available ? "请继续报名。" : "报名暂未开放，请联系主办方。");
 }
 
@@ -296,11 +304,9 @@ function canContinue(event: PublicEvent, result: RosterClaimResult | null) {
   return (
     result?.state === "claimed" &&
     !result.admitted &&
-    event.join_policy !== "roster" &&
-    event.viewer?.state !== "pending" &&
+    !waiting(event.viewer?.state) &&
     event.viewer?.state !== "active" &&
-    !event.full &&
-    event.registration === "open"
+    acceptsRegistration(event)
   );
 }
 
@@ -328,7 +334,7 @@ function CloseClaim({ event, form }: ClaimProps) {
       )}
       {!busy && canContinue(event, result) && (
         <a className="ev-primary" href={"/e/" + encodeURIComponent(event.code) + "?join=1"}>
-          继续报名
+          {joinLabel(event, false, event.viewer?.state ?? null)}
         </a>
       )}
     </div>
@@ -364,6 +370,7 @@ function ClaimDialog({ event, form }: ClaimProps) {
 
 export function RosterClaim({ event }: { event: PublicEvent }) {
   const form = useClaimForm(event);
+  if (event.status === "cancelled" || event.status === "draft") return null;
   if (event.viewer?.role === "organizer" || event.viewer?.state === "removed") return null;
   if (!form.methods.length) return <MissingMethod event={event} form={form} />;
   return (
@@ -373,7 +380,7 @@ export function RosterClaim({ event }: { event: PublicEvent }) {
         className={event.join_policy === "roster" ? "ev-primary" : "ev-ghost"}
         onClick={() => form.dialog.current?.showModal()}
       >
-        名单核验
+        {event.join_policy === "roster" ? joinOptions.roster.button : "核对名单"}
       </button>
       <ClaimDialog event={event} form={form} />
     </>

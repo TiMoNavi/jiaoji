@@ -2,19 +2,29 @@ import type { EventSummary } from "@jiaoji/schema";
 import { useRef, useState, useEffect } from "react";
 import { eventPhase, type Phase } from "@jiaoji/web-kit/lib/session";
 import { Poster } from "./poster";
+import { waiting } from "./invitation-state";
+import { ParticipationNews } from "./member/news/participation";
 import { posterAction, type PosterMap, type PosterInfo } from "./list-data";
 
 const PHASE_TEXT: Record<Phase, string> = { live: "进行中", upcoming: "即将开始", ended: "已结束" };
 
 function statusOf(item: EventSummary, phase: Phase) {
+  if (item.status === "cancelled") return { text: "已取消", state: "ended" };
   if (item.status === "draft") return { text: "草稿", state: "draft" };
+  if (phase === "ended") return { text: PHASE_TEXT.ended, state: phase };
   if (item.role === "member" && item.state === "pending")
-    return { text: "待审批", state: "pending" };
+    return { text: "待审核", state: "pending" };
+  if (item.state === "waitlisted") return { text: "候补中", state: "pending" };
+  if (item.time_pending) return { text: "报名中", state: "upcoming" };
   return { text: PHASE_TEXT[phase], state: phase };
 }
 
 const hrefOf = (item: EventSummary) =>
-  item.role === "organizer" ? `/organizer/${item.id}` : `/e/${item.code}`;
+  item.role === "organizer"
+    ? `/organizer/${item.id}` + (item.status === "cancelled" ? "#event-report" : "")
+    : item.code
+      ? `/e/${item.code}`
+      : undefined;
 
 type PosterItem = {
   item: EventSummary;
@@ -48,7 +58,9 @@ function PosterArt({
 }: PosterItem & { tag: ReturnType<typeof statusOf>; organizer: boolean }) {
   return (
     <span className="mv-poster-art">
-      {info ? (
+      {item.status === "cancelled" ? (
+        <PosterFallback item={item} />
+      ) : info ? (
         <Poster
           id={`mv-${item.id}`}
           info={info}
@@ -79,25 +91,38 @@ function PosterCard(props: PosterItem) {
   const phase = eventPhase(item);
   const tag = statusOf(item, phase);
   const organizer = item.role === "organizer";
+  const cancelled = item.status === "cancelled";
+  const href = hrefOf(item);
+  const action = href ? posterAction(item, phase) : "暂无链接";
   return (
-    <li style={{ "--i": index } as React.CSSProperties}>
+    <li id={"event-" + item.id} style={{ "--i": index } as React.CSSProperties}>
       <a
         className="mv-poster"
-        href={hrefOf(item)}
-        data-phase={item.status === "draft" ? "draft" : phase}
-        aria-label={`${item.title || "未命名活动"}，${tag.text}`}
+        href={href}
+        data-phase={tag.state}
+        aria-label={`${item.title || "未命名活动"}，${tag.text}，${action}`}
       >
         <PosterArt {...props} tag={tag} organizer={organizer} />
         <span className="mv-poster-meta">
           <small>
-            {item.status === "published" ? `${item.member_count} 人已报名` : "还没发布"}
+            {cancelled
+              ? "活动已取消"
+              : item.status === "published"
+                ? `${item.member_count} 人已报名`
+                : "还没发布"}
           </small>
           <b>
-            {posterAction(item)}
-            <span aria-hidden="true">→</span>
+            {action}
+            {href && <span aria-hidden="true">→</span>}
           </b>
         </span>
       </a>
+      {(cancelled || waiting(item.state)) && (
+        <ParticipationNews
+          eventId={item.id}
+          eventHref={item.state === "active" && item.code ? "/e/" + item.code : undefined}
+        />
+      )}
     </li>
   );
 }

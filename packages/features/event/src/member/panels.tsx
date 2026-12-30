@@ -7,7 +7,7 @@ import { memberAccess, peopleOpen } from "./access";
 import { NotificationCenter } from "./news";
 import { type Panel, panelTitle } from "./navigation";
 import type { HomeActions, MemberPageProps } from "./types";
-import { localTime } from "./time";
+import { eventDate, localTime } from "./time";
 import { Icon } from "./visuals";
 
 type PanelProps = MemberPageProps &
@@ -22,8 +22,8 @@ function Details({ home, event }: PanelProps) {
       <dl className="mh-facts">
         <dt>时间</dt>
         <dd>
-          {start ? format(start) : "待定"}
-          {end && " – " + format(end)}
+          {start ? format(start) : eventDate(home)}
+          {start && end && " – " + format(end)}
         </dd>
         <dt>地点</dt>
         <dd>{location || "待定"}</dd>

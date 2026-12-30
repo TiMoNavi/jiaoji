@@ -45,6 +45,22 @@ function hidden(data: HomeData, slots: HomeSlot[], prompt: Prompt) {
   return unavailable(slots, prompt);
 }
 
+function safeHeadline(data: HomeData, slots: HomeSlot[], guide: PhaseGuide) {
+  const template = data.event.template_id;
+  if (template && templatePhase(template, data.phase?.id)?.guide.headline === guide.headline)
+    return guide.headline;
+  const visible = slots.filter(({ value }) => !["closed", "unavailable"].includes(value.status));
+  const missing =
+    guide.steps.some((step) => hidden(data, visible, step)) ||
+    guide.focus.some((kind) => !visible.some(({ value }) => value.kind === kind)) ||
+    guide.focus_ids?.some(
+      (id) => !visible.some(({ value }) => value.instance_id === id.toLowerCase()),
+    ) ||
+    hidden(data, visible, guide.button);
+  // 主按钮可以继续用，主办方写的标题却可能提到已撤下的小步骤或重点实例。
+  return missing ? buttonFor(data, slots, guide.button).label : guide.headline;
+}
+
 function guideFor(data: HomeData, slots: HomeSlot[]) {
   const guide = data.phase?.guide;
   if (!guide) return alternative(data);
@@ -65,7 +81,7 @@ function guideFor(data: HomeData, slots: HomeSlot[]) {
     guide.steps.some((step) => step.target === companion.kind && hidden(data, slots, step))
   )
     return { ...guide, headline: companion.headline };
-  return guide;
+  return { ...guide, headline: safeHeadline(data, slots, guide) };
 }
 
 function destination(prompt: Prompt, slots: HomeSlot[]): Prompt {

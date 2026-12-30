@@ -2,7 +2,9 @@
  * 活动主页模版：固定版式，只填数据。手机上先是海报，电脑上左海报右详情。
  * 视觉来源：docs/design/mockups/event-page.html。没填的栏目整块不显示。
  */
-import type { PublicEvent } from "@jiaoji/schema";
+import { joinOptions, type PublicEvent } from "@jiaoji/schema";
+import { capacityHint, waiting } from "./invitation-state";
+import { CancelledEvent } from "./event-cancelled";
 import { CopyButton } from "@jiaoji/web-kit/event/copy-button";
 import { describeTime } from "@jiaoji/web-kit/event/format";
 import { JoinButton } from "./join-button";
@@ -42,24 +44,36 @@ type EventHomeProps = {
 type EventSummary = Pick<EventHomeProps, "event">;
 type EventDetails = { info: PublicEvent["info"] };
 
-function Facts({ event }: EventSummary) {
-  const { info } = event;
-  const time = describeTime(info.starts_at, info.ends_at);
-  const listOnly = event.join_policy === "roster";
+function eventTime({ info, registration }: PublicEvent, ended: boolean) {
+  if (info.time_pending)
+    return { date: "时间待定", hours: ended ? "已结束" : registration === "open" ? "报名中" : "" };
+  if (info.untimed && !info.starts_at)
+    return { date: ended ? "已结束" : "进行中", hours: "主办方手动推进" };
+  return describeTime(info.starts_at, info.ends_at);
+}
+
+function Facts({ event, ended }: Pick<EventHomeProps, "event" | "ended">) {
+  const { info, join_policy } = event;
+  const time = eventTime(event, ended);
+  const option = joinOptions[join_policy];
   const facts = [
     { label: "时间", value: time.date, note: time.hours },
     { label: "地点", value: info.location, note: "" },
-    ...(listOnly
-      ? [{ label: "报名方式", value: "仅限名单", note: "需核验后入场" }]
-      : info.capacity
-        ? [
-            {
-              label: "名额",
-              value: `${info.capacity} 人`,
-              note: event.full ? "普通报名已满" : "普通报名报满即止",
-            },
-          ]
-        : []),
+    {
+      label: "谁能来",
+      value: option.label,
+      note:
+        join_policy === "approval" ? "需要主办方通过" : join_policy === "roster" ? option.hint : "",
+    },
+    ...(join_policy !== "roster" && info.capacity
+      ? [
+          {
+            label: "名额",
+            value: info.capacity + " 人",
+            note: !ended && event.registration === "open" ? capacityHint(event) : "",
+          },
+        ]
+      : []),
     ...(info.fee ? [{ label: "费用", value: info.fee, note: "" }] : []),
   ];
   return (
@@ -77,7 +91,7 @@ function Facts({ event }: EventSummary) {
   );
 }
 
-function EventHeading({ event }: EventSummary) {
+function EventHeading({ event, ended }: Pick<EventHomeProps, "event" | "ended">) {
   const { info } = event;
   return (
     <>
@@ -97,14 +111,16 @@ function EventHeading({ event }: EventSummary) {
         )}
         <h1>{info.title}</h1>
         {info.subtitle && <p className="ev-lead">{info.subtitle}</p>}
-        <Facts event={event} />
+        <Facts event={event} ended={ended} />
       </header>
-      <div className="ev-about">
-        <h2>活动简介</h2>
-        {info.description.split(/\n+/).map((paragraph, index) => (
-          <p key={index}>{paragraph}</p>
-        ))}
-      </div>
+      {info.description && (
+        <div className="ev-about">
+          <h2>活动简介</h2>
+          {info.description.split(/\n+/).map((paragraph, index) => (
+            <p key={index}>{paragraph}</p>
+          ))}
+        </div>
+      )}
     </>
   );
 }
@@ -201,6 +217,24 @@ function EventActions({ event, ended, url }: EventHomeProps) {
 }
 
 export function EventHome(props: EventHomeProps) {
+  const { event } = props;
+  if (event.status === "cancelled") {
+    const { viewer } = event;
+    const active = viewer?.state === "active";
+    return (
+      <CancelledEvent
+        title={event.info.title}
+        cancellation={active || waiting(viewer?.state) ? event.cancellation : undefined}
+        eventId={active ? (viewer.event_id ?? undefined) : undefined}
+        owner={viewer?.role === "organizer"}
+        code={event.code}
+      />
+    );
+  }
+  return <PublishedEvent {...props} />;
+}
+
+function PublishedEvent(props: EventHomeProps) {
   const { event, url, embedded = false } = props;
   const Page = embedded ? "div" : "main";
   const { viewer, info, code } = event;
@@ -232,7 +266,7 @@ export function EventHome(props: EventHomeProps) {
               />
             </div>
           }
-          head={<EventHeading event={event} />}
+          head={<EventHeading event={event} ended={props.ended} />}
           panels={eventPanels(props, inside)}
           actions={<EventActions {...props} />}
         />

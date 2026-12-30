@@ -15,12 +15,17 @@ function usable(found: Lookup, token: string) {
   };
 }
 
-function useLookup({ code, viewer }: PublicEvent) {
+function useLookup({ code, viewer, status }: PublicEvent) {
   const [token, setToken] = useState("");
   const [lookup, setLookup] = useState<ReturnType<typeof usable> | null>(null);
   const [failure, setFailure] = useState("");
   const [version, retry] = useReducer((count: number) => count + 1, 0);
-  const allowed = !!viewer && viewer.role !== "organizer" && viewer.state !== "removed";
+  const allowed =
+    status !== "cancelled" &&
+    status !== "draft" &&
+    !!viewer &&
+    viewer.role !== "organizer" &&
+    viewer.state !== "removed";
   useEffect(() => {
     const link = rememberRosterLink(code);
     setToken(link);

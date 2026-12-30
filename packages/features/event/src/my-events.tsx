@@ -8,7 +8,7 @@ import { useInvitationCode } from "@jiaoji/web-kit/components/flow/shell";
 import { LoginPrompt } from "./shell";
 import { TextReveal } from "@jiaoji/web-kit/components/effects/text-reveal";
 import { Group } from "./event-rail";
-import { readPoster, type PosterMap, type PosterInfo } from "./list-data";
+import { itemForPoster, readPoster, type PosterMap, type PosterInfo } from "./list-data";
 
 function usePosterInfo(data: MyEvents | null) {
   const [loaded, setLoaded] = useState<{ data: MyEvents; infos: PosterMap }>();
@@ -35,9 +35,10 @@ function usePosterInfo(data: MyEvents | null) {
   return loaded?.data === data ? loaded.infos : {};
 }
 
-function useEventGroups(data: MyEvents | null) {
+function useEventGroups(data: MyEvents | null, infos: PosterMap) {
   const groups = useMemo(() => {
-    const all = data ? [...data.organized, ...data.joined] : [];
+    const source = data ? [...data.organized, ...data.joined] : [];
+    const all = source.map((item) => itemForPoster(item, infos[item.id]));
     const published = all.filter(
       (e) => e.status === "published" && !(e.role === "member" && e.state === "removed"),
     );
@@ -50,12 +51,13 @@ function useEventGroups(data: MyEvents | null) {
     return {
       all,
       current,
+      cancelled: all.filter((item) => item.status === "cancelled"),
       drafts: all.filter((e) => e.status === "draft"),
       past: published
         .filter((e) => eventPhase(e) === "ended")
         .sort((a, b) => time(b.ends_at ?? b.starts_at) - time(a.ends_at ?? a.starts_at)),
     };
-  }, [data]);
+  }, [data, infos]);
   return groups;
 }
 
@@ -66,7 +68,15 @@ function useMyEvents() {
   const signedOut = session.state === "anonymous";
   const data = session.state === "signed-in" ? session.events : null;
   const infos = usePosterInfo(data);
-  const groups = useEventGroups(data);
+  const groups = useEventGroups(data, infos);
+  useEffect(() => {
+    if (!data || !window.location.hash.startsWith("#event-")) return;
+    // 从通知返回时，列表可能晚于浏览器处理锚点才出现。
+    document.getElementById(window.location.hash.slice(1))?.scrollIntoView({
+      block: "center",
+      inline: "center",
+    });
+  }, [data]);
   useEffect(() => setOrigin(window.location.origin), []);
   const error =
     session.state === "error"
@@ -185,6 +195,7 @@ function EventGroups({ data, groups, infos, origin }: EventListState) {
         </>
       )}
       <Group title="往期" items={groups.past} infos={infos} origin={origin} />
+      <Group title="已取消" items={groups.cancelled} infos={infos} origin={origin} />
     </>
   );
 }
