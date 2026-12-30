@@ -1,9 +1,10 @@
 import {
-  activityMap,
+  ACTIVITY_BLOCKS,
+  blockDefinition,
   templateMap,
   missingForPublish,
-  type ActivityKind,
   type ActivityPresetStatus,
+  type BlockDescription,
   type EventTemplateId,
   type OwnedEvent,
 } from "@jiaoji/schema";
@@ -17,22 +18,24 @@ export type Setup = ActivityPresetStatus & {
 };
 export const templateNames = templateMap((item) => item.name);
 export const setupHints = templateMap((item) => item.hint);
-const labels = activityMap(({ home, label }) => home.panelTitle ?? label);
+const hasMemberPage = (block: BlockDescription) => block.pages.includes("member");
+const memberActivities = ACTIVITY_BLOCKS.filter(hasMemberPage);
 
 export function activityList(setup: Setup, event: OwnedEvent) {
-  const kinds = Object.keys(labels) as ActivityKind[];
-  const items = kinds.map((kind) => {
+  const items = memberActivities.map(({ kind, home, label }) => {
     const matching = setup.activities.filter((item) => item.kind === kind);
     const opened = matching.filter((item) => item.open);
     const destination = opened[0] ?? matching[0];
     const link = destination ? "#event-activity-" + destination.id : "#event-activities";
-    return { label: labels[kind], link, count: opened.length };
+    return { label: home.panelTitle ?? label, link, count: opened.length };
   });
-  const widgets = gridChoices(event.settings, []).map((item) => ({
-    label: item.title,
-    link: "#event-entries",
-    count: Number(item.open),
-  }));
+  const widgets = gridChoices(event.settings, [])
+    .filter((item) => hasMemberPage(blockDefinition(item.kind)))
+    .map((item) => ({
+      label: item.title,
+      link: "#event-entries",
+      count: Number(item.open),
+    }));
   // 这里只给出入口提示。重名项使用一个链接，排序编辑仍按原实例分别保存。
   const groups = new Map<string, { count: number; link: string }>();
   for (const { label, link, count } of [...items, ...widgets]) {

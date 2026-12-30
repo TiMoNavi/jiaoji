@@ -1,7 +1,11 @@
 import { expect, it } from "vitest";
 import {
+  ACTIVITY_KINDS,
+  BLOCKS,
   DEFAULT_EVENT_SETTINGS,
   EMPTY_EVENT_INFO,
+  blockDefinition,
+  widgetIds,
   type OwnedEvent,
   type EventPhase,
   type PhaseSchedule,
@@ -95,12 +99,67 @@ const schedule: PhaseSchedule = {
   phases: ["checkin", "icebreak", "group", "free", "after"].map(phase),
 };
 
-it("总览按八类入口列出开启和关闭，同类优先定位开启的场次", () => {
+it("总览保留原有八类入口的开关和链接，同类优先定位开启的场次", () => {
   const rows = activityList(setup, event);
-  expect(rows).toHaveLength(8);
-  expect(rows.filter((x) => x.active).map((x) => x.label)).toEqual(["签到", "广场"]);
-  expect(rows[1].link).toBe("#event-activity-active");
-  expect(rows[5].link).toBe("#event-activities");
+  const closed = ["日程", "组队", "作品", "比赛", "打卡", "抽奖"];
+  expect(rows).toEqual(
+    expect.arrayContaining([
+      ...closed.map((label) => ({ label, link: "#event-activities", active: false })),
+      { label: "签到", link: "#event-activity-active", active: true },
+      { label: "广场", link: "#event-entries", active: true },
+    ]),
+  );
+});
+
+const memberLabels = new Set(
+  BLOCKS.filter((item) => item.engine !== "widget" && item.pages.includes("member")).map(
+    (item) => item.home.panelTitle ?? item.label,
+  ),
+);
+const withoutWidgets = {
+  ...event,
+  settings: { ...event.settings, entrances: { removed: [...widgetIds] } },
+};
+
+it.each(ACTIVITY_KINDS)("开启 %s 后只展示有参加者页的板块，核对每项状态和跳转", (kind) => {
+  const block = blockDefinition(kind);
+  const activities = [{ kind, id: "selected", title: block.title, open: true, links: {} }];
+  const rows = activityList({ ...setup, activities }, withoutWidgets);
+  const selected = block.pages.includes("member") ? (block.home.panelTitle ?? block.label) : null;
+  expect(rows).toEqual(
+    Array.from(memberLabels, (label) => ({
+      label,
+      active: label === selected,
+      link: label === selected ? "#event-activity-selected" : "#event-activities",
+    })),
+  );
+});
+
+it("仅有管理页的板块即使开启也不改变参加者入口", () => {
+  const kinds = ACTIVITY_KINDS.filter((kind) => !blockDefinition(kind).pages.includes("member"));
+  expect(kinds.length).toBeGreaterThan(0);
+  const activities = kinds.map((kind) => ({ kind, id: kind, title: kind, open: true, links: {} }));
+  expect(activityList({ ...setup, activities }, event)).toEqual(
+    activityList({ ...setup, activities: [] }, event),
+  );
+});
+
+it("默认和手动加入的小组件按说明展示参加者入口", () => {
+  for (const order of [undefined, [...widgetIds]]) {
+    const settings = { ...event.settings, entrances: { order } };
+    const rows = activityList({ ...setup, activities: [] }, { ...event, settings });
+    const titles = widgetIds
+      .map(blockDefinition)
+      .filter(
+        ({ pages, integration }) =>
+          pages.includes("member") && (order !== undefined || integration?.initial === "always"),
+      )
+      .map((item) => item.title);
+    expect(rows.map((item) => item.label)).toEqual([...new Set([...memberLabels, ...titles])]);
+    expect(rows.filter((item) => item.active)).toEqual(
+      titles.map((label) => ({ label, link: "#event-entries", active: true })),
+    );
+  }
 });
 
 it("总览按本场入口合并重名的提示，关闭的同名项不抢占开启项的链接", () => {
