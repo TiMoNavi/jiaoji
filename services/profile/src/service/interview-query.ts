@@ -1,5 +1,6 @@
 import { guidance } from "./first-step/guide";
 import { builderDraft } from "./interview-policy";
+import { confirmSelection } from "./event";
 import type { ProfileRuntime } from "./runtime";
 import { ensureSession, loadDraft } from "./draft";
 import { checklistFor, lensFor } from "./lens";
@@ -31,6 +32,7 @@ export async function context(runtime: ProfileRuntime, userId: string) {
     .where(and(eq(profileHeads.userId, userId), eq(profileHeads.scope, "global")));
   const user = await identity.card(userId);
   const materials = await materialDigest(runtime, userId, session.firstStep?.materialIds);
+  await confirmSelection(runtime);
   const materialIds = materials.filter((item) => item.status === "ready").map((item) => item.id);
   const draft = builderDraft(loaded, materialIds);
   const step = session.firstStep ? { ...session.firstStep, materialIds } : null;
@@ -65,6 +67,7 @@ export async function digest(
 
   const loaded = await loadDraft(db, userId, runtime.selection);
   const selected = await activeMaterialIds(runtime, userId);
+  await confirmSelection(runtime);
   const draft = builderDraft(loaded, selected);
   const view = (row: FactRow) => ({
     id: row.id as never,

@@ -76,6 +76,10 @@ function checkedText(item: ProfileFact, blocks: LayoutNode[], eventId?: string) 
 export async function storySources(db: Db, access: MatchAccess, input: Input) {
   const event = await owner(access, input);
   const rows = await currentRows(db, input);
+  if (event) {
+    const latest = await verifiedEvent(access.signups, input.user_id, event.id);
+    if (!latest || latest.ended || latest.admission_id !== event.admission_id) outdated();
+  }
   const items = input.fact_ids.map((fact_id) => {
     const found = rows.find(({ row }) => row.id === fact_id);
     if (!found || found.row.userId !== input.user_id.toLowerCase()) outdated();

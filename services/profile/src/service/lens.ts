@@ -5,7 +5,7 @@ import type { ChecklistState, LensConfig } from "@jiaoji/schema";
 import { checklistOf, defaultLens } from "../model";
 import type { Draft } from "./types";
 import { AppError, type UserCard } from "@jiaoji/server";
-import { selectedEvent } from "./event";
+import { selectedEvent, confirmSelection } from "./event";
 
 async function currentBinding(runtime: ProfileRuntime, userId: string) {
   const [row] = await runtime.db
@@ -48,6 +48,7 @@ export async function prefetchLens(runtime: ProfileRuntime, userId: string) {
     eventFor(runtime, sessionEventId, userId),
     identity.card(userId),
   ]);
+  await confirmSelection(runtime, event);
   return { sessionEventId, user, ...event };
 }
 
