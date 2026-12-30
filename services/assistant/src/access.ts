@@ -101,7 +101,7 @@ async function eligibility(
     return { ...checked, ended: proof.ended, admission: proof.admission_id };
   const { event_id } = await signups.currentEvent({ user_id: userId });
   if (event_id && event_id !== eventId) return { denied: "你已经切换到另一场活动，请重新提问" };
-  return { ...checked, ended: !event_id || !!proof?.ended, admission: undefined };
+  return { ...checked, ended: !event_id || !!proof?.ended, admission: proof?.admission_id };
 }
 
 async function inspect(runtime: AssistantRuntime, binding: EventBinding, userId: string) {

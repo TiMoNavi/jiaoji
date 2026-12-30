@@ -189,3 +189,23 @@ it("工具等待期间关闭找人，不交付已取到的结果，活动用途�
   expect(JSON.stringify(result)).not.toContain("旧结果");
   expect((await selected("activity")).enabled).toBe(true);
 });
+
+it("默认活动也绑定本次入场，已派发和旧授权的工具都不能使用退场重进后的资格", async () => {
+  const { state, resolve, call, run, signups } = paperWorkshop();
+  const old = await resolve("activity");
+  expect(signups.standing).toHaveBeenCalledWith({
+    event_id: state.eventId,
+    user_id: state.owner.userId,
+    verify_event: true,
+  });
+  run.mockImplementationOnce(async () => {
+    state.admission = randomUUID();
+    return { title: "旧入场资格的结果" };
+  });
+  await expect(call("match.event_info", old)).resolves.toMatchObject(blocked);
+  await expect(call("match.event_info", old)).resolves.toMatchObject(blocked);
+  expect(run).toHaveBeenCalledTimes(1);
+  const fresh = await resolve("activity");
+  expect(fresh.revision).not.toBe(old.revision);
+  await expect(call("match.event_info", fresh)).resolves.toMatchObject({ denied: null });
+});
