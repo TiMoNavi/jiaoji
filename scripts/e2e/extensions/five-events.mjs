@@ -172,7 +172,10 @@ async function photography(room, extra = false) {
   const second = await submit(room.second, "暮色归舟");
   await audienceVote(room, match, first, second);
   step("个人摄影比赛原组合 · 无组队，按两份个人作品投票并公布名次");
-  if (!extra) return;
+  if (extra) await switchCompetition(room, board, match, first, second);
+}
+
+async function switchCompetition(room, board, match, first, second) {
   await edit(room.host, match, { open: false });
   await edit(room.host, board, { open: false });
   const individual = await contest(room, "members", "audience");
