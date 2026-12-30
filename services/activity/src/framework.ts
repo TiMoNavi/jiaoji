@@ -141,7 +141,9 @@ export interface ActivityEdit<Config, State> {
 
 /** 只给具备对应操作权限的现场人员返回可选对象。 */
 export interface OnsiteQuery<Config, State> {
-  targetsOf: "mark";
+  targetsOf: string;
+  /** 需要同名消歧时，按本次入场号生成短号，不向现场人员提供入场号原值。 */
+  references?: (admissions: Map<string, string>) => ReadonlyMap<string, string>;
   includeSelf: boolean;
   checkAvailability: (context: ModuleContext<Config, State>) => void;
 }

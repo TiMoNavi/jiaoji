@@ -60,7 +60,7 @@ export async function copyRows(tx: Transaction, sourceId: string, eventId: strin
       title: copyLabel(row.title, module.title),
       open: initialOpening(blockDefinition(module.kind).engine, row.open),
       links: redirect(row, replacements),
-      config: parse(module.config, copySettings(module.kind, row.config)),
+      config: parse(module.config, copySettings(module.kind, row.config, row.links)),
       state: module.initialState(),
       version: 0,
       createdAt: now,
