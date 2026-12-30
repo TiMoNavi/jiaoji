@@ -104,9 +104,9 @@ const pendingAction =
 
 // “名称待定”修饰相邻的候选名。“讲者名字未定”有自己的主语，不能一并否定。
 function pendingClause(clause: string) {
-  const subject = /^(?:这|那|该)?(?:个|份)?(?:名字|名称|标题|题目|主题|叫法|说法|标签|关键词)/u;
-  if (subject.test(clause)) return unresolved.test(clause);
-  return pendingAction.test(clause);
+  const subject =
+    /^(?:这|那|该)?(?:个|份)?(?:(?:活动|项目|团队|队伍)?(?:名字|名称|标题|题目|主题|叫法|说法|标签|关键词)|活动|项目|团队|队伍)(?:我们?)?/u;
+  return pendingAction.test(clause.replace(subject, ""));
 }
 
 // 名称和标签允许借用口述里的主题词。只检查这些词所在的分句及相连的条件，
