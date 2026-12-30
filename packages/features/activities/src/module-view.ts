@@ -6,7 +6,26 @@ import {
 } from "@jiaoji/schema";
 import { displays } from "./generated/extensions/pages";
 
+export type DeskState = {
+  hasRecords: boolean;
+  recordLabel: string;
+  confirmLabel: string;
+  pendingLabel: string;
+  sessionLabel?: string;
+  references?: ReadonlyMap<string, string | undefined>;
+  options?: readonly { id: string; title: string }[];
+  codes?: Readonly<Record<string, string>>;
+  records: (task: string, zone: string, locked: boolean) => Map<string, string>;
+  mark: (
+    userId: string,
+    done: boolean,
+    task: string,
+    reference?: string,
+  ) => Record<string, unknown>;
+};
+
 export type Display<A extends ActivityView> = {
+  desk?: { includeSelf: boolean; read: (activity: A) => DeskState };
   brief: (item: A) => string;
   detachMessage?: (item: A) => string;
   option?: (item: A) => string;
