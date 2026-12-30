@@ -99,8 +99,15 @@ const comparison = (text: string) =>
 const conditional = /(?:如果|假如|倘若|要是|除非|只有|若能|若是|若有)/u;
 const unresolved =
   /(?:不|未|没|是否|能否|可否|会否|拒绝|禁止|取消|暂停|暂缓|撤销|排除|放弃|无法|别用|别叫|别写|别提|暂定|再定|再说|备选|候选|可能|也许|或许|考虑|(?:待|需要?)(?:议|定|确认|确定|敲定|决定|商量|讨论|核实|审批))/u;
-const pendingClause =
-  /^(?:还|尚|暂时?|仍|有|先|目前|已经?)*(?:(?:待|需要?|没(?:有)?|未|不)(?:议|定|确认|确定|决定|敲定|商量|讨论|核实|审批|想好)|暂定|再定|再说|取消|暂停|暂缓|撤销|放弃|(?:不再?|别)(?:用|叫|写|提))了?$/u;
+const pendingAction =
+  /^(?:还|尚|暂时?|仍|有|先|目前|已经?)*(?:(?:待|需要?|没(?:有)?|未|不)(?:议|定|确认|确定|决定|敲定|商量|讨论|核实|审批|想好)|暂定|再定|再说|取消|暂停|暂缓|撤销|放弃|(?:不(?:再|要)?|别)(?:用|叫|写|提|办|举办|使用|采用))了?$/u;
+
+// “名称待定”修饰相邻的候选名。“讲者名字未定”有自己的主语，不能一并否定。
+function pendingClause(clause: string) {
+  const subject = /^(?:这|那|该)?(?:个|份)?(?:名字|名称|标题|题目|主题|叫法|说法|标签|关键词)/u;
+  if (subject.test(clause)) return unresolved.test(clause);
+  return pendingAction.test(clause);
+}
 
 // 名称和标签允许借用口述里的主题词。只检查这些词所在的分句及相连的条件，
 // 以免“想办纸桥工坊，还没确认讲者”把已经确定的名称一并挡掉。
@@ -117,8 +124,8 @@ function lostQualification(source: string, terms: string[]) {
         return (
           context.some((part) => unresolved.test(part) || conditional.test(part)) ||
           conditional.test(previous) ||
-          pendingClause.test(previous) ||
-          pendingClause.test(clauses[index + 1] ?? "") ||
+          pendingClause(previous) ||
+          pendingClause(clauses[index + 1] ?? "") ||
           (index === clauses.length - 1 && sentence.endsWith("?"))
         );
       }),

@@ -89,6 +89,12 @@ it.each([
   "纸桥工坊，已经取消。",
   "纸桥工坊，不用了。",
   "纸桥工坊，先别用。",
+  "纸桥工坊，这个名字先别用。",
+  "纸桥工坊，名称待定。",
+  "纸桥工坊，不要用了。",
+  "纸桥工坊，不办了。",
+  "纸桥工坊，这个标题我还没想好。",
+  "这个名称尚未确定，纸桥工坊。",
 ])("名称和任一标签都不能从“%s”截出肯定说法", (source) => {
   for (const id of ["event", "team", "project"]) {
     expect(verifyCreation(findDraft(id)!, source, { title, name: title }), id).toBeUndefined();
@@ -109,6 +115,8 @@ it.each([
   "想办一次纸桥工坊，不需要报名。",
   "纸桥工坊，取消了报名。",
   "纸桥工坊，先别用胶水。",
+  "纸桥工坊，讲者名字未定。",
+  "纸桥工坊，不要用课件。",
   "还不确定讲者，想办纸桥工坊。",
 ])("其他事没确认时，仍允许从口述中取普通名称和标签 %s", (source) => {
   const result = verifyCreation(event, source, { title, keywords: [title, "手作"] });
