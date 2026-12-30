@@ -130,19 +130,32 @@ export async function standing(
   eventId: string,
   userId: string,
   verifyEvent = false,
+  tx?: Transaction,
 ) {
-  const selected = verifyEvent ? await gate(runtime, eventId) : undefined;
+  const selected = tx
+    ? await runtime.events.lockedGate(tx, eventId)
+    : verifyEvent
+      ? await gate(runtime, eventId)
+      : undefined;
   if (verifyEvent && (selected?.id !== eventId || selected.status !== "published")) return null;
-  const row = verifyEvent
-    ? await memberRow(runtime.db, eventId, userId)
-    : await standingRow(runtime, eventId, userId);
+  const row =
+    verifyEvent || tx
+      ? await memberRow(tx ?? runtime.db, eventId, userId)
+      : await standingRow(runtime, eventId, userId);
   if (!row || (verifyEvent && row.state !== "active")) return null;
-  const event = selected && {
-    id: selected.id,
-    ended: ended(selected, runtime.clock()),
-    ...closedEntrances(selected.entrances),
-    admission_id: row.admissionId,
-  };
+  if (
+    tx &&
+    row.role !== "organizer" &&
+    (row.state !== "active" || selected?.status !== "published")
+  )
+    return null;
+  const event = verifyEvent &&
+    selected && {
+      id: selected.id,
+      ended: ended(selected, runtime.clock()),
+      ...closedEntrances(selected.entrances),
+      admission_id: row.admissionId,
+    };
   return {
     ...(event ? { event } : {}),
     role: eventRoleOf(row),
@@ -151,10 +164,8 @@ export async function standing(
   };
 }
 
-export async function roster(runtime: SignupRuntime, eventId: string) {
-  const { db } = runtime;
-
-  const rows = await db
+export async function roster(runtime: SignupRuntime, eventId: string, tx?: Transaction) {
+  const selection = (tx ?? runtime.db)
     .select({
       id: eventMembers.userId,
       role: eventMembers.role,
@@ -163,6 +174,8 @@ export async function roster(runtime: SignupRuntime, eventId: string) {
     })
     .from(eventMembers)
     .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.state, "active")));
+  // 同场写入已取得场次锁。注销清理也须等到这批名额和回执提交后才能删除入场记录。
+  const rows = await (tx ? selection.for("share") : selection);
   return rows.map((row) => ({
     ...row,
     role: row.role as EventRole,

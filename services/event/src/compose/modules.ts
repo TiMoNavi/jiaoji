@@ -32,7 +32,11 @@ function participants(options: EventServiceOptions, clients: Clients) {
   const directory = createRosterService(db, { ...common, identity, onboarding, attempts });
   const roster = createRosterModule(directory, session, origin);
   const activity = createActivityModule(db, session, origin, {
-    events: { gates: access.gates, hosts: eventHosts(db, cards, signups) },
+    events: {
+      gates: access.gates,
+      lockedGate: access.lockedGate,
+      hosts: eventHosts(db, cards, signups),
+    },
     files,
     cards,
     clock,
