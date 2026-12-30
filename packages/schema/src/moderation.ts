@@ -41,6 +41,7 @@ export const ContentReport = z
   .strictObject({
     id: Uuid,
     event_id: Uuid,
+    instance_id: Uuid.optional(),
     target_kind: ContentReportTargetKind,
     target_id: Uuid,
     activity_id: Uuid.nullable(),
@@ -50,6 +51,7 @@ export const ContentReport = z
     created_at: IsoDateTime,
     resolved_at: IsoDateTime.nullable(),
   })
+  .refine((item) => !item.instance_id || item.target_kind === "post")
   .refine((item) => (item.target_kind === "post") === (item.activity_id === null))
   .refine((item) => (item.status === "pending") === (item.resolved_at === null));
 export type ContentReport = z.infer<typeof ContentReport>;

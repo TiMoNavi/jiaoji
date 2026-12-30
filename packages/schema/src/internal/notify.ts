@@ -53,5 +53,5 @@ export const NOTIFY_DELIVERY = {
 /** 业务服务判断目标对当前用户是否仍可用，通知服务不读取业务表。 */
 export const NOTIFICATION_TARGET = query(
   NotificationTarget.extend({ user_id: Uuid }),
-  z.object({ available: z.boolean() }),
+  z.object({ available: z.boolean(), instance_id: Uuid.optional() }),
 );

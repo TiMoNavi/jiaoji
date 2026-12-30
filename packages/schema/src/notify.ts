@@ -33,7 +33,8 @@ export const NotificationTarget = z.strictObject({
   target_id: Uuid,
   version: z.int().positive(),
 });
-export type NotificationTarget = z.infer<typeof NotificationTarget>;
+const OpenedTarget = NotificationTarget.extend({ instance_id: Uuid.optional() });
+export type NotificationTarget = z.infer<typeof OpenedTarget>;
 
 /** 不接受正文或跳转地址。导出提醒只能由通知服务按当前管理权限选人。 */
 const direct = NotificationTarget.extend({
@@ -74,7 +75,7 @@ export const NotificationPage = NotificationSummary.extend({
 export type NotificationPage = z.infer<typeof NotificationPage>;
 
 export const NotificationOpen = z.union([
-  z.strictObject({ status: z.literal("available"), target: NotificationTarget }),
+  z.strictObject({ status: z.literal("available"), target: OpenedTarget }),
   z.strictObject({ status: z.enum(["expired", "forbidden"]), message: z.string() }),
 ]);
 export type NotificationOpen = z.infer<typeof NotificationOpen>;
