@@ -5,6 +5,13 @@
 - 最新答复原话（2026-12-30 22:52，北京时间，[#57 产品方留言](https://github.com/TiMoNavi/jiaoji/pull/57#issuecomment-8224707208)）：“停点 3B 还不通过。先重做‘发布活动’和‘管理活动’，做完在停点 3B 再停一次，不要开始阶段 4。”“如果你是活动方，目前发布活动这个流程，不是非常反人类吗？这个得改，发布活动和管理活动。”
 - “服务合成 7 个、步骤自己排、板块统一说明、团队和项目海报、扩展手册都收下，不用重做。停点说明里请产品方确认的三项，都按 A。” 本轮按[批复](reviews/stop-3b.md)第 9 节交付，继续更新 #57。
 
+## 2026-12-30 · 公共改动、升级实测与广场耗时拆分 · `codex/phase-3b`
+
+- 23:05–23:12 主代理完成 `codex/p3b-r57-contracts` 的 `0ad68cd5`，合入 `ef7cd1ec`。独立审查 r57_read_contracts_0（23:08–23:10）指出步骤校验仍会拦时间待定，已统一。r57_schedule_joint_check（23:10–23:11）复核通过。改动文件 ESLint、Prettier 和 `tsc --noEmit` 通过。首次 schema 测试发现导出结构过期，执行 `pnpm schema:export` 后复跑 `pnpm -C packages/schema exec vitest run --maxWorkers=1`，16 文件 153 通过。
+- `pnpm db:generate event --name cancellation` 和 `pnpm db:generate signup --name waitlist` 生成两份增量。`pnpm db:check` 通过。23:14 在独立 PostgreSQL 17 空库中 `E2E_MERGE_UPGRADE=1 pnpm e2e` 通过，历史、合并到当前为 68 → 70 → 76，合并点保留 69 表 80 行 508 个旧列，最新版重复迁移后内容一致。还将直接比较第 74 条和这次第 76 条，并核对六个旧模板的界面。
+- 1A 至 1D 于 23:12–23:13 分别开新会话，依次是 r57_a_publish_first、r57_b_manage_new、r57_c_event_lifecycle、r57_d_admission_queue。另开 r57_plaza_read_latency、r57_cross_service_read 查接口。保留已有同步审核调用，管理界面显式使用五秒可撤销操作。原建场对话另有 `/organizer/new/chat`，普通“办一场活动”直接进三屏。
+- 1R（23:12–23:15）查出旧用例串行 22 次完整发帖。主代理从 [失败任务](https://github.com/TiMoNavi/jiaoji/actions/runs/52727482749/job/163188311500) 同一发帖地址的 429 及相邻请求核对耗时。前 19 次准备合计 4,236 毫秒，边界三次为 234、75、259 毫秒，22 次合计 4,804 毫秒，占整例 5,166 毫秒的 93%。测试建库在 beforeAll，时间窗口用注入的时钟推进。本机整文件与单跑旧用例耗时分别为 556、556、658 毫秒。将批量准备前 19 条，仍走真实请求验证允许、拒绝和恢复，保留权限检查和 5 秒时限。
+
 ## 2026-12-30 · 第一批并行边界和联调约定 · `codex/phase-3b`
 
 共用锁已合入，公共结构合入后依下表开新会话。时间为北京时间。四个写任务各在独立工作树上，分别由未参与的会话先审后合。两个只读任务提前核对联调条件，不占代码名额。若有缺口，由后续新会话处理。
