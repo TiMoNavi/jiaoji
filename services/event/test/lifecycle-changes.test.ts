@@ -74,13 +74,6 @@ it("待定和手动、起止时刻互斥，不能将未填写时间的草稿发�
   });
 });
 
-it("旧场只有活动类别时不自动套上模板的分场签到要求", async () => {
-  const { service } = fixture();
-  const { id } = await service.create(owner, { ...pending, kind: "academic" });
-  await service.publish(owner, id);
-  expect(await service.gates({ event_ids: [id] })).toMatchObject([{ template_id: null }]);
-});
-
 const cases = startingTemplates.flatMap(({ id }) =>
   (["open", "approval", "roster"] as const).map((join_policy) => ({ id, join_policy })),
 );

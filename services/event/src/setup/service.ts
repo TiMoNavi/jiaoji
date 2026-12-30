@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import type { ActivityPresetStatus, EventCreate } from "@jiaoji/schema";
+import { defaultTemplateId, type ActivityPresetStatus, type EventCreate } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { events } from "../db";
 import { notFound, requireManager } from "../service/access";
@@ -26,7 +26,10 @@ function inputFor(row: EventRow, userId: string) {
 async function inspect(runtime: EventRuntime, row: EventRow, userId: string) {
   if (!runtime.activities) throw unavailable();
   try {
-    return await runtime.activities.presetStatus(inputFor(row, userId));
+    return await runtime.activities.presetStatus({
+      ...inputFor(row, userId),
+      template_id: row.templateId ?? defaultTemplateId,
+    });
   } catch {
     throw unavailable();
   }
