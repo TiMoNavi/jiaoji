@@ -3,8 +3,9 @@ import { createTestDb } from "@jiaoji/db/testing";
 import type { Db } from "@jiaoji/db";
 import { ACTIVITY_CARD_QUERIES } from "@jiaoji/schema";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { contest } from "../src/contest";
 import { at, cardRoom, session, submitted, task, type CardRoom } from "./fixtures/activity-cards";
-import { project } from "./fixtures/moderation";
+import { makeTeam, project, recruitment } from "./fixtures/moderation";
 
 let memory: Awaited<ReturnType<typeof createTestDb>>;
 let db: Db;
@@ -200,4 +201,97 @@ it("延后作品开放时保留交件记录，比赛不能提前发出投票或�
   expect(await judging()).toMatchObject({ status: "upcoming", opens_at, actions: ["view"] });
   room.now.setTime(Date.parse(opens_at));
   expect((await judging())?.actions).toEqual(["view", "vote", "score"]);
+});
+
+it("作品改期只准本人回看，手动关闭、重新入场和助手均不能借此查看", async () => {
+  const room = cardRoom(db);
+  const { leader, other, reporter, host } = room;
+  const board = await room.add("board");
+  await room.act(leader, board.id, "submit", project);
+  await room.act(other, board.id, "submit", { ...project, title: "另一份作品" });
+  await room.configure(board.id, 0, { opens_at: at(room, 5), closes_at: null });
+  const entries = async (user: string, purpose?: "assistant") => {
+    const { items } = await room.service.list(user, room.id, purpose);
+    const view = items.find((row) => row.id === board.id);
+    if (view?.kind !== "board") throw Error("未找到作品看板");
+    return view.data.entries;
+  };
+  expect(await entries(leader)).toMatchObject([{ title: project.title, mine: true }]);
+  expect(await entries(other)).toMatchObject([{ title: "另一份作品", mine: true }]);
+  expect(await entries(reporter)).toEqual([]);
+  expect(await entries(host)).toHaveLength(2);
+  for (const user of [leader, host]) expect(await entries(user, "assistant")).toEqual([]);
+  room.roles.set(leader, randomUUID());
+  expect(await entries(leader)).toEqual([]);
+  await room.setOpen(board.id, 1, false);
+  expect(await entries(other)).toEqual([]);
+});
+
+it("团队作品改期只对同次入场、交件时和现在都在本队的队员保留记录", async () => {
+  const room = cardRoom(db);
+  const { leader, other, reporter, staff } = room;
+  const { activity_id, target_id: team_id } = await makeTeam(room);
+  const join = async (user_id: string) => {
+    await room.act(user_id, activity_id, "apply", { team_id, note: "一起折纸" });
+    await room.act(leader, activity_id, "accept", { team_id, user_id });
+  };
+  await join(other);
+  await join(staff);
+  const board = await room.add("board", undefined, { teams: activity_id });
+  await room.act(leader, board.id, "submit", project);
+  await room.configure(board.id, 0, { opens_at: at(room, 5), closes_at: null });
+  const status = async (user: typeof leader) =>
+    (await modules(room, user)).find((item) => item.activity_id === board.id);
+  for (const user of [leader, other, staff]) {
+    expect(await room.view(user, board.id)).toMatchObject({ data: { entries: [{ mine: true }] } });
+    expect(await status(user)).toMatchObject({
+      status: "completed",
+      submitted: true,
+      actions: ["view"],
+    });
+  }
+  await join(reporter);
+  await room.act(other, activity_id, "leave", { team_id });
+  await room.act(other, activity_id, "create", { ...recruitment, name: "另一队" });
+  room.roles.set(staff, randomUUID());
+  await join(staff);
+  for (const user of [reporter, other, staff]) {
+    expect(await room.view(user, board.id)).toMatchObject({ data: { entries: [] } });
+    expect(await status(user)).toMatchObject({
+      status: "upcoming",
+      submitted: false,
+      actions: ["view"],
+    });
+  }
+});
+
+it("延后一个看板不影响同场按队伍、报名、手录或其他看板参赛的投票和评分", async () => {
+  const room = cardRoom(db);
+  const { board, team } = await submitted(room);
+  await room.configure(board.id, 0, { opens_at: at(room, 5), closes_at: null });
+  const other = await room.add("board");
+  await room.act(room.leader, other.id, "submit", project);
+  const settings = { ...contest.defaultConfig(), scoring: "combined", judges: [room.reporter] };
+  const entrants = [{ id: randomUUID(), title: "飞鸟队" }];
+  const matches = [
+    await room.add("contest", { ...settings, source: "teams" }, { teams: team.activity_id }),
+    await room.add("contest", { ...settings, source: "members" }),
+    await room.add("contest", { ...settings, source: "manual", entrants }),
+    await room.add("contest", { ...settings, source: "entries" }, { entries: other.id }),
+  ];
+  const home = await modules(room);
+  for (const { id } of matches) {
+    expect(home.find((item) => item.activity_id === id)?.actions).toEqual([
+      "view",
+      "vote",
+      "score",
+    ]);
+    const view = await room.view(room.reporter, id);
+    if (view.kind !== "contest") throw Error("未找到比赛");
+    const entry_id = view.data.entries.find((entry) => !entry.mine)!.id;
+    const scores = { [settings.criteria[0]!.id]: 8 };
+    await room.act(room.reporter, id, "vote", { entry_id, on: true });
+    const result = await room.act(room.reporter, id, "score", { entry_id, scores });
+    expect(result.data).toMatchObject({ my_votes: [entry_id], my_scores: { [entry_id]: scores } });
+  }
 });
