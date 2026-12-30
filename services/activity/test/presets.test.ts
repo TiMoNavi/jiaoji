@@ -4,6 +4,9 @@ import { createTestDb } from "@jiaoji/db/testing";
 import type { Db } from "@jiaoji/db";
 import {
   ACTIVITY_INTERNAL,
+  CompetitionEntry,
+  initialBoards,
+  startingTemplates,
   ActivityPresetStatus,
   type ActivityKind,
   type ActivityPresetInput,
@@ -98,6 +101,17 @@ it.each(samples)("$event 的板块、接入关系、缺配置提示和重试", a
   const unchanged = { ...status, created: false };
   expect(await api.presetStatus(input)).toEqual(unchanged);
   expect(await api.applyPreset(input)).toEqual(unchanged);
+});
+
+it.each(CompetitionEntry.options)("每份支持参赛选择的模板都能按 %s 生成有效板块配置", (entry) => {
+  for (const template of startingTemplates.filter((item) => item.creation?.competition)) {
+    for (const step of initialBoards(template, entry)) {
+      const module = MODULES[step.kind];
+      const config = { ...module.defaultConfig(), ...step.config };
+      const parsed = module.config.parse(config);
+      expect(parsed).toMatchObject(step.config ?? {});
+    }
+  }
 });
 
 it("只读查询不建板块，写操作由调用方控制重试", async () => {
@@ -230,9 +244,25 @@ it("项目可改成个人提交，比赛不能引用已关闭的看板或取消�
   expect(await broken()).toEqual(["contest"]);
 });
 
-it("抽奖按接入的任务核对门槛，可解除限制或关闭空板块", async () => {
+async function enableLottery(input: ActivityPresetInput) {
+  const initial = await api.applyPreset(input);
+  const attendees = block(initial, "checkin").id;
+  const tasks = await service.create(input.user_id, input.event_id, { kind: "tasks" });
+  const links = { attendees, completions: tasks.id };
+  await service.create(input.user_id, input.event_id, { kind: "lottery", links });
+  const status = await api.presetStatus(input);
+  expect(block(status, "lottery").links).toEqual(links);
+  expect(status.issues.map(({ kind, field }) => kind + "." + field)).toEqual([
+    "tasks.tasks",
+    "lottery.prizes",
+  ]);
+  expect(await api.applyPreset(input)).toEqual(status);
+  return status;
+}
+
+it("休闲局可另开打卡和抽奖，抽奖按任务核对门槛，也可解除限制或关闭空板块", async () => {
   const input = draft("casual");
-  const status = await api.applyPreset(input);
+  const status = await enableLottery(input);
   const rows = await listRows(db, input.event_id);
   expect(rows.find((row) => row.kind === "tasks")?.config).toMatchObject({ tasks: [] });
   expect(rows.find((row) => row.kind === "lottery")?.config).toEqual({ prizes: [], min_tasks: 1 });

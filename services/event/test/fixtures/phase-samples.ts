@@ -12,6 +12,7 @@ export const riverStudio: EventEdit = {
 
 export const slots = {
   hackathon: ["signup", "team", "build", "demo", "after"],
+  sharing_session: ["pre", "checkin", "share", "questions", "after"],
   academy: ["pre", "checkin", "during", "wrap", "after"],
   academic: ["pre", "checkin", "session", "break", "after"],
   forum: ["pre", "talk", "panel", "expo", "after"],

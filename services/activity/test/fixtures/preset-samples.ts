@@ -9,7 +9,7 @@ interface Sample {
   missing: string[];
 }
 
-// 预期来自 mechanisms.md 的六行，与生产代码的模板定义分开。
+// 按发布活动批复独立列出起始板块和接入关系。
 export const samples: Sample[] = [
   {
     event: "灯塔造物赛",
@@ -42,9 +42,16 @@ export const samples: Sample[] = [
   {
     event: "纸桥游园会",
     template: "casual",
-    kinds: ["checkin", "tasks", "lottery"],
-    links: { lottery: { attendees: "checkin", completions: "tasks" } },
-    missing: ["tasks.tasks", "lottery.prizes"],
+    kinds: ["checkin"],
+    links: {},
+    missing: [],
+  },
+  {
+    event: "城市声音分享会",
+    template: "sharing_session",
+    kinds: ["checkin"],
+    links: {},
+    missing: [],
   },
   {
     event: "街角散步",

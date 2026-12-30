@@ -2,6 +2,16 @@
   "id": "hackathon",
   "kind": "hackathon",
   "order": 10,
+  "creation": {
+    "group": "match",
+    "label": "比赛",
+    "hint": "黑客松、球赛",
+    "example": "智能硬件挑战赛",
+    "order": 20,
+    "mark": "cup",
+    "colors": ["#5b3df5", "#1f9bd1"],
+    "competition": true
+  },
   "name": "黑客松",
   "hint": "核对组队、作品和比赛的连接，再安排提交截止和评审。",
   "display": {
@@ -26,12 +36,27 @@
       "kind": "checkin"
     },
     {
-      "kind": "team"
+      "kind": "team",
+      "by_entry": {
+        "individual": {
+          "omit": true
+        }
+      }
     },
     {
       "kind": "board",
       "links": {
         "teams": "team"
+      },
+      "by_entry": {
+        "individual": {
+          "links": {}
+        },
+        "either": {
+          "config": {
+            "allow_solo": true
+          }
+        }
       }
     },
     {

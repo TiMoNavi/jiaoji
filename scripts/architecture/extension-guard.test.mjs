@@ -10,6 +10,9 @@ const settings = {
     trek: {
       id: "trek",
       kind: "trek",
+      name: "定向徒步",
+      display: { title: "轻装徒步" },
+      creation: { group: "outdoor", label: "户外活动", variant: "徒步" },
       phases: [{ id: "summit" }, { id: "after" }, { id: "signup" }, { id: "demo" }],
     },
     casual: { id: "casual", kind: "casual", phases: [{ id: "team" }] },
@@ -61,6 +64,79 @@ test("由实际说明读新名字，覆盖主页、手机、站点、其他功�
     合计: 5,
   });
   assert.deepEqual(violations({ [home]: 'if (slot.kind === "not_registered") draw()' }), []);
+});
+
+test("活动的分组、卡片名称和组内选项不能决定公共流程，展示声明和普通文案可以", () => {
+  expect(site, 'if (group.card.group === "outdoor") add()', "outdoor");
+  expect(app, 'if (template.id === "trek") redirect()', "trek");
+  expect(feature, 'switch (item.creation.label) { case "户外活动": add() }', "户外活动");
+  expect(home, 'if (creationCard(item).variant === "徒步") hide()', "徒步");
+  expect(service, 'if ("定向徒步" === template.name) change()', "定向徒步");
+  expect(home, "const cards = {outdoor: render}; cards[card.group]()", "outdoor");
+  expect(site, 'const { label: title } = card; if (title === "户外活动") add()', "户外活动");
+  expect(feature, 'function show(x: StartingTemplate) { return x.id === "trek" }', "trek");
+  expect(app, 'const eventTypes = ["轻装徒步"]', "轻装徒步");
+  assert.deepEqual(
+    violations({
+      [site]: '<span title="定向徒步">户外活动</span>',
+      [feature]:
+        "if (card.group === chosen) show(card.label); const choice = card.variant ?? item.name;",
+      [app]: 'const tip = "徒步"; const examples = ["户外活动", "轻装徒步"]',
+      [service]: 'if (customer.group === "outdoor") notify()',
+    }),
+    [],
+  );
+});
+
+test("能识别类型声明中的卡片字段和模板标题", () => {
+  expect(app, 'function f(x: CreationCard) {return x.group === "outdoor"}', "outdoor");
+  expect(feature, 'function f(x: CreationCard) {return x.variant === "徒步"}', "徒步");
+  expect(site, 'if (eventTemplate(current).display.title === "轻装徒步") show()', "轻装徒步");
+  expect(
+    home,
+    'function f(x: StartingTemplate) {return x.display.title === "轻装徒步"}',
+    "轻装徒步",
+  );
+});
+
+test("沿模板函数、数组迭代和别名识别类型，也保留对原板块名的检查", () => {
+  expect(feature, 'startingTemplates.find(t => t.id === "trek")', "trek");
+  expect(service, 'if (eventTemplate(current).name === "定向徒步") add()', "定向徒步");
+  expect(
+    app,
+    'creationGroups().some(c => c.templates.some(t => t.name === "定向徒步"))',
+    "定向徒步",
+  );
+  expect(
+    service,
+    'const all = startingTemplates.filter(visible); all.some(({id}) => id === "trek")',
+    "trek",
+  );
+  expect(
+    feature,
+    'const current = startingTemplates.at(0); if (current.id === "trek") post()',
+    "trek",
+  );
+  expect(
+    feature,
+    'const all = startingTemplates; for (const t of all) if(t.kind === "trek") render()',
+    "trek",
+  );
+  expect(
+    app,
+    'function f(items: StartingTemplate[]) {return items.find(t => t.id === "trek")}',
+    "trek",
+  );
+  for (const field of ["event.kind", "template.kind", "group", "variant"]) {
+    expect(home, "if (" + field + ' === "sundial") draw()', "sundial");
+  }
+  assert.deepEqual(
+    violations({
+      [app]: 'const rows = customers.filter(visible); rows.find(t => t.id === "trek");',
+      [site]: 'if (candidate.name === "定向徒步") openNote()',
+    }),
+    [],
+  );
 });
 
 test("别名、重命名、模板拼接、反向比较、括号和枚举仍可识别", () => {

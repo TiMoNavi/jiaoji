@@ -2,8 +2,18 @@
   "id": "forum",
   "kind": "forum",
   "order": 40,
+  "creation": {
+    "group": "forum",
+    "label": "会议论坛",
+    "hint": "行业会、学术会",
+    "example": "低碳出行论坛",
+    "order": 40,
+    "mark": "columns",
+    "colors": ["#24357a", "#7a4ff0"],
+    "variant": "行业"
+  },
   "name": "企业论坛",
-  "hint": "核对普通报名与嘉宾名单的入场方式，按需开放助手能力。",
+  "hint": "审核普通报名，核对嘉宾名单，按需开放助手能力。",
   "display": {
     "title": "论坛",
     "boards": "日程、签到",

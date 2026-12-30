@@ -13,6 +13,10 @@ const block =
   /(?:^|\.)(?:(?:activity|module|block|widget|slot|section|panel)(?:kind|key|id|name|type)?|key|requested|destination|target|homedestination|activitykind|activitytype)$/;
 const template =
   /(?:^|\.)(?:(?:event|selected|current)?template(?:id|name|type|key|kind)?|eventkind|eventtype)$/;
+const creationField =
+  /(?:^|\.)(?:(?:creation(?:card)?|card)(?:\(\))?\.(?:group|label|variant)|(?:event|selected|current|creation|template)(?:group|variant)|event\.kind)$/;
+const templateField =
+  /(?:^|\.)(?:(?:event|starting|selected|current)?template(?:\(\))?|(?:starting)?templates(?:\.\w+\(\))*\.(?:\[\]|\d+|\w+\(\)))\.(?:id|name|kind|display\.title)$/;
 const typed =
   /\b(?:ActivityKind|HomeDestination|BlockKind|WidgetKind|EventKind|EventTemplateId|EventTemplateKind|PhaseId|StepId)\b/;
 const normalize = (name) => name.replaceAll("_", "").replace(/\.+/g, ".").toLowerCase();
@@ -45,6 +49,13 @@ export function selector(description, loose = false) {
     return "description";
   if (/(?:^|\.)(?:lens|lenskind)$/.test(name)) return "lens";
   if (/\.kind$/.test(name) && typedDomain(description)) return typedDomain(description);
+  if (creationField.test(name) || templateField.test(name) || /^\.*(?:group|variant)$/.test(name))
+    return "creation";
+  if (
+    /\b(?:StartingTemplate|CreationCard)\b/.test(description) &&
+    /\.(?:id|name|kind|group|label|variant|display\.title)$/.test(name)
+  )
+    return "creation";
   if (block.test(name)) return "block";
   if (/(?:^|\.)kind$/.test(name)) return "kind";
   if (/(?:^|\.)id$/.test(name)) return;
@@ -65,6 +76,8 @@ export function supports(catalog, category, value, owner) {
   if (category === "discovery" && value === "team") return false;
   if (category === "lens" && ["pro", "casual", "academic", "hackathon"].includes(value))
     return false;
+  if ((category === "template" || category === "creation") && catalog.creation.has(value))
+    return owner !== "setting/" + value;
   if (category === "description")
     return catalog.descriptions.has(value) && owner !== "setting/" + value;
   if (category === "index") return /^\d+$/.test(value) && Number(value) > 0;
@@ -97,6 +110,8 @@ export function surrounding(node) {
 
 export function listDomain(node) {
   const context = surrounding(node);
+  if (/(?:^|\.)(?:creationCards|creationGroups|eventTypes|templateGroups)$/i.test(context))
+    return "creation";
   if (typedDomain(context)) return typedDomain(context);
   if (timeline.test(context) || phaseType.test(context)) return "step";
   if (/(?:^|\.)steps?(?:ids?|keys?|names?)?$/i.test(context)) return "stepId";
