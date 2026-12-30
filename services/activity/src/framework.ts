@@ -19,6 +19,9 @@ export interface ModuleContext<Config, State> {
   activityId: string;
   /** 主办方改设置时递增，旧版测试和仅供上游投影的上下文可缺省。 */
   readonly version?: number;
+  readonly kindVersion?: number;
+  /** 视图交付前复核场次、入场和实例，返回同一设置版本下的最新记录。不得在写入事务内调用。 */
+  verifyInstance?: () => Promise<{ state: State; now: Date } | undefined>;
   open: boolean;
   /** 已连接但手动关闭或未到开放时间的上游仍用于查询历史。 */
   closedSources?: ReadonlySet<string>;
@@ -132,6 +135,8 @@ interface Settings<Config> {
 }
 
 export interface ActivityEdit<Config, State> {
+  readonly activityId?: string;
+  readonly kindVersion?: number;
   state: State;
   before: Settings<Config>;
   after: Settings<Config>;
