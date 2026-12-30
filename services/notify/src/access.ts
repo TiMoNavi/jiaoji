@@ -9,6 +9,18 @@ import { AppError } from "@jiaoji/server";
 import type { Notification, Job } from "./db";
 
 type EventRef = { event_id: string };
+type Member = {
+  state: string;
+  event_id?: string;
+  role?: string;
+  joined_at?: string | null;
+  /** 同进程的报名读端可给出本次申请最小决定版本，旧读端仍按入场时间核实。 */
+  first_decision_version?: number;
+};
+
+type Viewer =
+  | { status: "expired" | "forbidden" }
+  | { status: "active" | "inactive" | "cancelled"; member: Member; joinedAt?: Date };
 
 export interface NotifySources {
   clock?: () => Date;
@@ -24,9 +36,7 @@ export interface NotifySources {
   signups: {
     managers: (input: EventRef) => Promise<{ ids: string[] }>;
     activeMembers: (input: EventRef) => Promise<{ ids: string[] }>;
-    membership: (
-      input: EventRef & { user_id: string },
-    ) => Promise<{ member: { state: string } | null }>;
+    membership: (input: EventRef & { user_id: string }) => Promise<{ member: Member | null }>;
   };
   identity: {
     cards: (input: { ids: string[] }) => Promise<{ cards: { id: string; status: string }[] }>;
@@ -41,9 +51,9 @@ export function now(sources: NotifySources) {
   return sources.clock?.() ?? new Date();
 }
 
-export async function published(sources: NotifySources, eventId: string) {
+export async function eventStatus(sources: NotifySources, eventId: string) {
   const { events } = await sources.events.gates({ event_ids: [eventId] });
-  return events.some((event) => event.id === eventId && event.status === "published");
+  return events.find((event) => event.id === eventId)?.status;
 }
 
 export async function currentPhase(
@@ -58,11 +68,64 @@ export async function currentPhase(
 export const unavailable = () =>
   new AppError("unavailable", "暂时无法确认通知状态，请稍后重试或回活动查看。");
 
-export async function access(sources: NotifySources, userId: string, eventId: string) {
+export async function memberOf(sources: NotifySources, userId: string, eventId: string) {
+  const { member } = await sources.signups.membership({ event_id: eventId, user_id: userId });
+  return member?.event_id !== undefined && member.event_id !== eventId ? null : member;
+}
+
+export function cancellationRecipient(member: Member, eventId: string) {
+  return (
+    member.event_id === eventId &&
+    member.role === "member" &&
+    ["active", "pending", "waitlisted"].includes(member.state)
+  );
+}
+
+export function decisionWindow(member: Member) {
+  // 旧的简版报名读端只返回 state。完整读端的 pending + 空入场时间表示本轮还没有结果。
+  if (member.role === "organizer" || (member.state === "pending" && member.joined_at === null))
+    return null;
+  const first = member.first_decision_version;
+  if (first !== undefined && (!Number.isSafeInteger(first) || first < 1)) throw unavailable();
+  const since =
+    first === undefined && member.state === "active" && member.joined_at
+      ? new Date(member.joined_at)
+      : undefined;
+  return { first: first ?? 1, since };
+}
+
+export function sameAdmission(member: Member, row: Pick<Job, "kind" | "occurredAt" | "version">) {
+  if (row.kind === "approval" || row.kind === "waitlist_promoted") {
+    const window = decisionWindow(member);
+    if (!window || row.version < window.first) return false;
+    if (row.kind === "approval") return !window.since || row.occurredAt >= window.since;
+  }
+  if (row.kind === "waitlist_promoted")
+    return (
+      member.role === "member" &&
+      !!member.joined_at &&
+      Date.parse(member.joined_at) === row.occurredAt.getTime()
+    );
+  if (row.kind !== "event_change" && row.kind !== "announcement") return true;
+  return !member.joined_at || Date.parse(member.joined_at) <= row.occurredAt.getTime();
+}
+
+export async function access(
+  sources: NotifySources,
+  userId: string,
+  eventId: string,
+): Promise<Viewer> {
   try {
-    if (!(await published(sources, eventId))) return "expired";
-    const { member } = await sources.signups.membership({ event_id: eventId, user_id: userId });
-    return member?.state === "active" ? "active" : member ? "inactive" : "forbidden";
+    const status = await eventStatus(sources, eventId);
+    if (status !== "published" && status !== "cancelled") return { status: "expired" };
+    const member = await memberOf(sources, userId, eventId);
+    if (!member) return { status: "forbidden" };
+    if (status === "cancelled")
+      return cancellationRecipient(member, eventId) ? { status, member } : { status: "forbidden" };
+    if (member.state !== "active") return { status: "inactive", member };
+    const joinedAt = member.joined_at ? new Date(member.joined_at) : undefined;
+    if (joinedAt && !Number.isFinite(joinedAt.getTime())) throw unavailable();
+    return { status: "active", member, joinedAt };
   } catch {
     throw unavailable();
   }
@@ -101,7 +164,13 @@ export function describe(row: Notification, active: boolean) {
 async function available(sources: NotifySources, row: Notification, target: NotificationTarget) {
   try {
     if (row.kind === "phase") return { available: await currentPhase(sources, row) };
-    if (row.kind === "approval") return { available: row.eventId === row.targetId };
+    if (row.kind === "approval" || row.kind === "waitlist_promoted")
+      return { available: row.eventId === row.targetId };
+    if (
+      (row.kind === "event_change" || row.kind === "event_cancelled") &&
+      row.eventId !== row.targetId
+    )
+      return { available: false };
     const result = await sources.notificationTarget?.({ ...target, user_id: row.recipientId });
     return result ?? { available: false };
   } catch {
@@ -115,11 +184,13 @@ export const expired = () => ({
 });
 
 export async function denied(sources: NotifySources, row: Notification) {
-  const status = await access(sources, row.recipientId, row.eventId);
-  if (status === "expired") return expired();
-  if (status === "forbidden" || (status === "inactive" && row.kind !== "approval")) {
+  const viewer = await access(sources, row.recipientId, row.eventId);
+  if (viewer.status === "expired") return expired();
+  if (viewer.status === "forbidden" || (viewer.status === "inactive" && row.kind !== "approval")) {
     return { status: "forbidden" as const, message: "你目前无权查看这项内容，请联系主办方。" };
   }
+  if ((viewer.status === "cancelled") !== (row.kind === "event_cancelled")) return expired();
+  if ("member" in viewer && !sameAdmission(viewer.member, row)) return expired();
 }
 
 export async function resolveTarget(

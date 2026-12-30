@@ -3,6 +3,7 @@ import {
   ContentReport,
   findBlock,
   MemberHome,
+  MyEvents,
   NotificationOpen,
   NotificationPage,
   isExportReminder,
@@ -17,6 +18,8 @@ import { noticeFor, publicMessage, reportTitle, visibleSlot } from "../entries";
 export type NewsAction = "all" | { item: NotificationItem; mode: "read" | "open" };
 type Result = {
   destination?: HomeDestination;
+  href?: string;
+  receipt?: string;
   grantId?: string;
   notice?: NotificationTarget;
   message?: string;
@@ -33,6 +36,8 @@ export async function loadNotifications(eventId: string, signal: AbortSignal, cu
 
 const destinations: Partial<Record<NotificationKind, HomeDestination>> = {
   approval: "registration",
+  waitlist_promoted: "registration",
+  event_change: "intro",
   phase: "intro",
   introduction: "inbox",
   introduction_result: "inbox",
@@ -87,10 +92,69 @@ async function opening(target: NotificationTarget, signal: AbortSignal): Promise
   return { destination: slot.kind, notice: target, confirmed: home };
 }
 
+function verifyScope(eventId: string, item: NotificationItem, target: NotificationTarget) {
+  const eventOnly =
+    participationNotice(target) || target.kind === "phase" || isExportReminder(target.kind);
+  if (
+    target.event_id !== eventId ||
+    target.kind !== item.kind ||
+    (eventOnly && (target.target_id !== eventId || target.instance_id))
+  )
+    throw new ApiFailure("gone", "通知内容有变化，请刷新后重试。");
+}
+
+export type Participation = { eventId: string; eventHref?: string };
+
+export function participationNotice(item: Pick<NotificationItem, "kind">) {
+  return (
+    item.kind === "approval" ||
+    item.kind === "event_cancelled" ||
+    item.kind === "waitlist_promoted" ||
+    item.kind === "event_change"
+  );
+}
+
+export async function latestParticipation(eventId: string, signal: AbortSignal) {
+  try {
+    const page = await loadNotifications(eventId, signal);
+    return page.items.find(participationNotice);
+  } catch (failure) {
+    // 管理列表也包含没有报名的创建者。他没有取消通知，不显示入口。
+    if (failure instanceof ApiFailure && failure.code === "forbidden") return undefined;
+    throw failure;
+  }
+}
+
+// 取消后候补和待审核的人可以读自己的通知，但没有场内权限。旧卡片上的邀请码不能替代当前资格。
+async function returnPath(target: NotificationTarget, signal: AbortSignal, card?: Participation) {
+  const id = target.event_id;
+  if (card && card.eventId !== id) throw new ApiFailure("gone", "请刷新我的活动。");
+  const { joined, organized } = MyEvents.parse(await api("/events", "GET", undefined, signal));
+  // 已报名的管理员在列表中归为“我主办”。原始收件资格由服务端 open 校验。
+  const event =
+    joined.find((entry) => entry.id === id && entry.role === "member") ??
+    organized.find(
+      (entry) => entry.id === id && entry.role === "organizer" && entry.state === "active",
+    );
+  const cancelled = target.kind === "event_cancelled";
+  if (!event && target.kind === "approval")
+    return { receipt: "你已不在本场报名名单中。如有疑问，请联系主办方。" };
+  if (!event || event.status !== (cancelled ? "cancelled" : "published"))
+    throw new ApiFailure("gone", "报名状态已变化，请刷新我的活动。");
+  if (!["pending", "active", "waitlisted"].includes(event.state))
+    throw new ApiFailure("gone", "你已不在本场报名名单中，请刷新我的活动。");
+  if (event.state !== "active" || !event.code) return { href: "/events#event-" + id };
+  const href = "/e/" + event.code;
+  if (card?.eventHref && card.eventHref !== href)
+    throw new ApiFailure("gone", "活动链接已变化，请刷新我的活动。");
+  return { href: cancelled ? href : href + "#" + destinations[target.kind] };
+}
+
 async function resolve(
   eventId: string,
   item: NotificationItem,
   signal: AbortSignal,
+  card?: Participation,
 ): Promise<Result> {
   const data = await api(`${root(eventId)}/${item.id}/open`, "GET", undefined, signal);
   const result = NotificationOpen.parse(data);
@@ -98,14 +162,9 @@ async function resolve(
   if (result.status !== "available")
     return { message: result.message || "内容已失效，请回活动查看最新信息。" };
   const target = result.target;
-  const eventOnly =
-    target.kind === "approval" || target.kind === "phase" || isExportReminder(target.kind);
-  if (
-    target.event_id !== eventId ||
-    target.kind !== item.kind ||
-    (eventOnly && target.target_id !== eventId)
-  )
-    throw new ApiFailure("gone", "通知内容有变化，请刷新后重试。");
+  verifyScope(eventId, item, target);
+  if (card && !participationNotice(item)) throw new ApiFailure("gone", "请重新打开本场通知。");
+  if (target.kind === "event_cancelled" || card) return returnPath(target, signal, card);
   // 合并通知指向本场收件箱，不能把场次编号当成某一条介绍的编号。
   if (target.kind === "introduction" && target.target_id === eventId)
     return { destination: "inbox" };
@@ -124,10 +183,19 @@ async function resolve(
   return { destination: destinations[target.kind] ?? "intro" };
 }
 
-export async function actOnNotification(eventId: string, action: NewsAction, signal: AbortSignal) {
+export async function actOnNotification(
+  eventId: string,
+  action: NewsAction,
+  signal: AbortSignal,
+  card?: Participation,
+) {
   const result =
-    action !== "all" && action.mode === "open" ? await resolve(eventId, action.item, signal) : {};
-  const mark = action === "all" || action.item.read_at === null;
+    action !== "all" && action.mode === "open"
+      ? await resolve(eventId, action.item, signal, card)
+      : {};
+  const mark =
+    action === "all" ||
+    (action.item.read_at === null && !(participationNotice(action.item) && result.message));
   if (mark) {
     signal.throwIfAborted();
     const path = action === "all" ? "/read-all" : `/${action.item.id}/read`;

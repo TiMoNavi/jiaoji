@@ -73,8 +73,10 @@ export function createNotifyConsumer(
     name: "notify-inbox",
     handlers: {
       "notification.requested": ({ id, payload }, tx) => stage(tx, id, payload, now(sources)),
-      "event.phase.changed": ({ id, payload }, tx) =>
-        stagePhase(tx, id, payload.event_id, payload.phase_version, now(sources)),
+      "event.phase.changed": async ({ id, payload }, tx) => {
+        if (!payload.silent)
+          await stagePhase(tx, id, payload.event_id, payload.phase_version, now(sources));
+      },
       "event.deleted": async ({ payload }, tx) => {
         await tx.delete(deliveryQueue).where(eq(deliveryQueue.eventId, payload.event_id));
         await tx.delete(notifications).where(eq(notifications.eventId, payload.event_id));

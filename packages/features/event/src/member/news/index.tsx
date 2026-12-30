@@ -8,6 +8,9 @@ import "./news.css";
 
 const hints: Partial<Record<NotificationKind, string>> = {
   approval: "查看本场报名信息",
+  event_change: "查看最新的时间和地点",
+  event_cancelled: "查看取消说明",
+  waitlist_promoted: "查看我的报名",
   announcement: "查看主办方发布的公告",
   phase: "看看本场活动接下来的安排",
   activity_update: "查看这次开放的内容",
