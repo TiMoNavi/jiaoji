@@ -1,271 +1,359 @@
-import type { OwnedEvent } from "@jiaoji/schema";
-import { useState } from "react";
-import { AdmissionPreview, policyLabels } from "../enrollment-rules";
-import type { RosterState } from "../roster-data";
-import { Poster } from "../poster";
-import { PosterDialog } from "../poster-dialog";
+import type { ActivityList } from "@jiaoji/schema";
+import { useEffect, useState } from "react";
+import type { Workspace } from "../manage";
+import { useReportDownload } from "../report-panel";
+import { Invitation } from "./communication";
+import { Announcement, LastAnnouncement, useRecap } from "./announcement";
+import { OwnerDialog } from "./actions";
+import { AlertLink } from "./alerts";
+import { Draft } from "./draft";
+import { FieldRow } from "./settings";
+import { PhaseDialog } from "./timeline-now";
+import { SignInChoices, projection } from "./sign-in";
 import {
   activityList,
   afterPublish,
-  publishIssues,
+  attendance,
+  pendingTasks,
+  progress,
   setupHints,
-  templateNames,
-  type Setup,
-  type Stage,
+  type Attendance,
 } from "./overview-model";
-import { useCommand, type useResource } from "./resources";
-import type { EventEditorProps } from "./settings";
+import { useResource } from "./resources";
+import { useReload } from "./live";
+import { Icon, Group, Sheet, type IconName } from "./ui";
+import "./overview.css";
 
-type OverviewProps = EventEditorProps & {
-  setup: ReturnType<typeof useResource<Setup>>;
-  stage: Stage;
-  roster: RosterState;
+type CurrentProps = {
+  state: Workspace;
+  visits?: Attendance;
+  proposal: ReturnType<typeof useRecap>;
 };
-
-function InvitationArt({ event, stage }: Pick<OverviewProps, "event" | "stage">) {
-  const code = event.code;
-  const poster = {
-    eventId: event.id,
-    posterId: event.settings.poster_id,
-    info: event.info,
-    code,
-    url: code ? window.location.origin + "/e/" + code : null,
-  };
+function codeLink({ state, visits }: Omit<CurrentProps, "proposal">) {
+  const [desk] = visits?.desks ?? [];
+  return desk && visits?.desks.length === 1 ? projection(state.event, desk.id) : "#event-code";
+}
+function Hero(props: Omit<CurrentProps, "proposal"> & { proposal?: CurrentProps["proposal"] }) {
+  const { state, visits } = props;
+  const { event, stage, timeline } = state;
+  const action = afterPublish(event, stage, timeline.data, visits);
+  const alternate = action.alternative;
+  const label = stage === "未开始" ? "报名中" : stage === "进行中" ? "正在进行" : stage;
   return (
-    <aside className="ap-card org-poster">
-      <div className="org-print">
-        <Poster id="organizer" {...poster} />
-      </div>
-      <div className="org-stack">
-        <b>{code ? "邀请海报" : "海报预览"}</b>
-        {code ? (
-          <>
-            <span>
-              邀请码 <strong>{code}</strong>
-            </span>
-            <PosterDialog title={event.info.title} label="海报与二维码" className="ev-ghost">
-              <Poster id="share" {...poster} />
-            </PosterDialog>
-            <a className="ap-link" href={"/e/" + code}>
-              查看邀请页
-            </a>
-          </>
-        ) : (
-          <small>创建者发布后，海报会带上本场邀请码和二维码。</small>
-        )}
-        {stage === "已结束" && <small>活动已结束，原邀请不再接受新报名。</small>}
-      </div>
-    </aside>
+    <section className="console-hero" data-stage={stage} id="event-now">
+      <span>{label}</span>
+      <h2>{action.headline}</h2>
+      <p>{action.hint}</p>
+      <a
+        className="host-primary"
+        href={action.href === "#event-code" ? codeLink(props) : action.href}
+        onClick={
+          action.href === "#event-recap"
+            ? (e) => {
+                if (!e.metaKey && !e.ctrlKey && !e.shiftKey) void props.proposal?.start();
+              }
+            : undefined
+        }
+      >
+        {action.title}
+      </a>
+      {alternate && (
+        <a className="console-alt" href={alternate.href}>
+          {alternate.title}
+        </a>
+      )}
+    </section>
   );
 }
 
-function Publish({ event, onChange }: OverviewProps) {
-  const [confirming, confirm] = useState(false);
-  const { busy, issue, run, clear } = useCommand();
-  const publish = () =>
-    run<OwnedEvent>("/events/" + event.id + "/publish", "POST", undefined, onChange);
-  if (!event.is_owner) return <p>管理员可以完善设置，发布需要创建者本人确认。</p>;
-  if (!confirming)
+function Stat({ label, value, limit }: { label: string; value?: number; limit?: number | null }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>
+        {value ?? "—"}
+        {limit != null && <span> / {limit}</span>}
+      </dd>
+    </div>
+  );
+}
+function Numbers({ state, visits }: CurrentProps) {
+  const { event, stage } = state;
+  const count = event.member_count;
+  const pending = event.pending_count;
+  const queue = event.waitlisted_count ?? 0;
+  const left = visits ? Math.max(0, count - visits.here) : undefined;
+  if (stage === "进行中")
     return (
-      <button type="button" className="ev-primary" onClick={() => confirm(true)}>
-        发布活动
-      </button>
+      <dl className="console-numbers">
+        <Stat label="已签到" value={visits?.here} limit={count} />
+        <Stat label="还没到" value={left} />
+      </dl>
     );
   return (
-    <div className="org-stack">
-      <p>确认发布“{event.info.title}”？发布后持链接的人可以查看邀请，报名按已保存的规则办理。</p>
-      <div className="org-row">
-        <button type="button" className="ev-primary" disabled={busy} onClick={() => void publish()}>
-          {busy ? "正在发布…" : "确认发布"}
-        </button>
-        <button
-          type="button"
-          className="ev-ghost"
-          disabled={busy}
-          onClick={() => {
-            confirm(false);
-            clear();
-          }}
-        >
-          再检查一下
-        </button>
-      </div>
-      {issue && (
-        <p role="alert" className="ev-error">
-          {issue} 请核对下方设置后重试。
-        </p>
+    <dl className="console-numbers">
+      <Stat
+        label={state.ended ? "报名" : "已报名"}
+        value={count}
+        limit={state.ended ? null : event.info.capacity}
+      />
+      {stage === "已结束" && <Stat label="到场" value={visits?.here} />}
+      {!state.ended && (event.join_policy === "approval" || pending > 0) && (
+        <Stat label="待审核" value={pending} />
       )}
+      {!state.ended && queue > 0 && <Stat label="候补" value={queue} />}
+    </dl>
+  );
+}
+
+function Shortcuts(props: CurrentProps) {
+  const code: [IconName, string, string] = ["scan", "签到码", codeLink(props)];
+  const note: [IconName, string, string] = ["bell", "发通知", "#event-announcement"];
+  const running = props.state.stage === "进行中";
+  const links: [IconName, string, string][] = running
+    ? [
+        code,
+        note,
+        ["people", "补签", "#event-checkin-members"],
+        ["live", "现场板块", "#event-activities"],
+      ]
+    : [
+        ["share", "发邀请", "#event-invite"],
+        note,
+        ["calendar", "改时间地点", "#event-reschedule"],
+        code,
+      ];
+  return (
+    <div className="console-shortcuts">
+      {links.map(([icon, label, href]) => (
+        <a key={label} href={href}>
+          <span>
+            <Icon name={icon} />
+          </span>
+          {label}
+        </a>
+      ))}
     </div>
   );
 }
 
-function Description({ text }: { text: string }) {
-  if (text.length <= 100) return <p>{text || "还没有活动介绍"}</p>;
+function Closing({ event }: Workspace) {
+  const [denied, deny] = useState("");
+  const files = useReportDownload(event.id, deny, !denied);
+  const download = () =>
+    void files.download("报名名单", (event.info.title || "活动") + "-报名名单.csv");
   return (
-    <details>
-      <summary>查看完整活动介绍</summary>
-      <p>{text}</p>
-    </details>
-  );
-}
-
-function Review(props: OverviewProps) {
-  const { event, setup, roster } = props;
-  const issues = publishIssues(event, setup.data, roster);
-  const ready = !issues.length && setup.data && !setup.loading;
-  return (
-    <>
-      <div className="org-heading">
-        <h2>发布前检查</h2>
-        <a className="ap-link" href="#event-edit">
-          编辑活动资料
+    <div>
+      <Group title="收尾">
+        <button
+          type="button"
+          className="console-task"
+          onClick={download}
+          disabled={!!denied || files.busy || files.expired}
+        >
+          <Icon name="download" />
+          <span>
+            <b>导出名单</b>
+            <small>下载报名名单 CSV</small>
+          </span>
+          <i>{files.busy ? "准备中…" : "导出"}</i>
+        </button>
+        <a className="console-task" href="#event-report">
+          <Icon name="list" />
+          <span>
+            <b>参加者反馈</b>
+            <small>查看反馈汇总和本场数据</small>
+          </span>
+          <i>查看</i>
         </a>
-      </div>
-      <Description text={event.info.description} />
-      <b>入场方式 · {policyLabels[event.join_policy]}</b>
-      {roster.overview && roster.overview.total > 0 && (
-        <AdmissionPreview policy={event.join_policy} admits={roster.overview.admits !== false} />
+      </Group>
+      {(denied || files.error) && (
+        <p className="ev-error" role="alert">
+          {denied || files.error}
+        </p>
       )}
-      {!!issues.length && (
-        <ul className="org-problems">
-          {issues.map(({ href, message }, i) => (
-            <li key={i}>
-              <a href={href}>{message} ↗</a>
-            </li>
-          ))}
-        </ul>
-      )}
-      {ready ? (
-        <Publish {...props} />
-      ) : (
-        !setup.data && (
-          <a href="#event-setup">{setup.loading ? "正在核对现场设置…" : "重新核对现场设置"}</a>
-        )
-      )}
-    </>
+      {files.message && <p role="status">{files.message}</p>}
+    </div>
   );
 }
 
-function Published({ event, setup, stage }: OverviewProps) {
-  const action = afterPublish(event, stage, setup.data);
+function Preparation({ setup }: Workspace) {
+  if (!setup.data) return null;
+  const tasks = pendingTasks(setup.data);
+  if (!tasks.length) return null;
   return (
-    <>
-      <h2>
-        {stage === "已结束" ? "本场活动已结束" : stage === "进行中" ? "现场进行中" : "活动已发布"}
-      </h2>
-      <p>{action.hint}</p>
-      <dl className="org-totals">
-        <div>
-          <dt>已入场</dt>
-          <dd>{event.member_count}</dd>
-        </div>
-        <div>
-          <dt>待审批</dt>
-          <dd>{event.pending_count}</dd>
-        </div>
-        <div>
-          <dt>活动名额</dt>
-          <dd>{event.info.capacity || "不限"}</dd>
-        </div>
-      </dl>
-      <a href={action.href} className="ev-primary">
-        {action.title}
-      </a>
-    </>
+    <Group title="开始前可以准备" hint="不做也能办">
+      {tasks.map((item) => (
+        <a className="console-task" key={item.id} href={item.href}>
+          <Icon path={item.icon} />
+          <span>
+            <b>{item.caption}</b>
+            <small>{item.message}，参加者暂时看不到</small>
+          </span>
+          <i>去填</i>
+        </a>
+      ))}
+    </Group>
   );
 }
 
-function ActivityLinks({ data, event, ended }: { data: Setup; event: OwnedEvent; ended: boolean }) {
-  const items = activityList(data, event);
+function SetupRetry({ error, load }: Workspace["setup"]) {
+  return (
+    <p className="ev-error" role="alert">
+      {error}{" "}
+      <button className="ap-link" onClick={load}>
+        重新核对板块
+      </button>
+    </p>
+  );
+}
+
+function SetupLinks({ links, ended }: { links: ReturnType<typeof activityList>; ended: boolean }) {
   return (
     <>
-      {!ended && <p className="org-muted">{setupHints[data.template_id]}</p>}
       {[true, false].map((active) => {
-        const group = items.filter((item) => item.active === active);
-        if (!group.length) return null;
-        return (
+        const group = links.filter((item) => active === item.active);
+        return group.length ? (
           <div className="org-availability" key={String(active)}>
-            <strong>{active ? "已开启" : "未开启"}</strong>
+            <strong>{active ? "已开放" : "未开放"}</strong>
             <div className="org-row">
               {group.map((item) => (
-                <a key={item.label} data-open={active} href={ended ? undefined : item.link}>
+                <a
+                  key={item.label}
+                  data-open={active}
+                  href={ended && item.link === "#event-entries" ? undefined : item.link}
+                >
                   {item.label}
                 </a>
               ))}
             </div>
           </div>
-        );
+        ) : null;
       })}
-      <small>
-        {ended
-          ? "活动已结束，已开启的板块按各自规则保留记录。"
-          : "参加者只看得到已开启的入口，未到时间的会标明开放时间。"}
-      </small>
     </>
   );
 }
 
-function ResumeSetup({ event, onChange, setup }: OverviewProps) {
-  const { run, issue, busy } = useCommand();
-  const resume = () =>
-    run<OwnedEvent>("/events/" + event.id + "/setup/resume", "POST", undefined, (saved) => {
-      onChange(saved);
-      void setup.load();
-    });
+function SetupSummary({ event, setup, ended, route }: Workspace) {
+  const { data, error, load, loading } = setup;
+  const ready = !!data;
+  useEffect(() => {
+    if (ready && route.anchor === "setup")
+      document.getElementById("event-setup")?.scrollIntoView({ block: "nearest" });
+  }, [route.anchor, ready]);
+  if (error) return <SetupRetry {...setup} />;
+  if (!data || data.state === "pending") return null;
+  const links = activityList(data, event);
+  return (
+    <details
+      className="console-summary"
+      id="event-setup"
+      open={route.anchor === "setup" || undefined}
+    >
+      <summary>查看参加者的活动入口</summary>
+      <div className="org-stack">
+        {!ended && <p>{setupHints[data.template_id]}</p>}
+        <SetupLinks links={links} ended={ended} />
+        <button type="button" className="ap-link" disabled={loading} onClick={load}>
+          {loading ? "正在核对…" : "刷新设置"}
+        </button>
+      </div>
+    </details>
+  );
+}
+
+function HomeModal({
+  state,
+  visits,
+  proposal,
+  error,
+  retry,
+}: CurrentProps & { error?: string; retry: () => void }) {
+  const { event, route, ended, timeline } = state;
+  if (route.anchor === "invite") return <Invitation {...state} />;
+  if (route.anchor === "announcement" || (route.anchor === "recap" && ended))
+    return <Announcement key={route.anchor} {...state} proposal={proposal} />;
+  if (!ended && route.anchor === "code")
+    return <SignInChoices state={state} visits={visits} error={error} retry={retry} />;
+  if (!ended && route.anchor === "reschedule")
+    return (
+      <Sheet title="改时间地点" close={() => route.close()}>
+        <div className="console-rows">
+          <FieldRow event={event} name="time" />
+          <FieldRow event={event} name="location" />
+        </div>
+      </Sheet>
+    );
+  if (route.anchor === "next" && state.stage === "进行中") {
+    const target = progress(timeline.data).next;
+    if (target) return <PhaseDialog state={state} target={target.id} close={() => route.close()} />;
+  }
+  return <OwnerDialog key={route.anchor} {...state} />;
+}
+
+function useVisits(data: ActivityList | undefined, setup: Workspace["setup"]["data"]) {
+  const [tick, set] = useState(Date.now);
+  const now = Math.max(tick, Date.now());
+  const visits = attendance(data, setup, now);
+  const next = visits?.nextAt;
+  useEffect(() => {
+    if (!next) return;
+    const wait = Math.min(2_147_000_000, Math.max(0, next - Date.now() + 100));
+    const timer = window.setTimeout(() => set(Date.now()), wait);
+    return () => window.clearTimeout(timer);
+  }, [tick, next]);
+  return visits;
+}
+
+function Published(state: Workspace) {
+  const { event, stage, ended, live, ReportsManager } = state;
+  const { activity, enrollment, event: settings } = live.versions;
+  const { data, refresh, error } = useResource<ActivityList>("/events/" + event.id + "/activities");
+  useReload(activity + enrollment + settings, refresh);
+  const visits = useVisits(data, state.setup.data);
+  const proposal = useRecap(event);
+  const props = { state, visits, proposal };
   return (
     <>
-      <p>配置还没完成，已保留原草稿。请创建者继续，完成后再调整板块。</p>
-      {event.is_owner && (
-        <button type="button" disabled={busy} className="ev-primary" onClick={() => void resume()}>
-          {busy ? "正在继续…" : "继续配置这份草稿"}
-        </button>
-      )}
-      {issue && (
-        <p role="alert" className="ev-error">
-          {issue}
+      <div className="console-priority">
+        <Hero {...props} />
+        <div>
+          <Numbers {...props} />
+          {!ended && <Shortcuts {...props} />}
+        </div>
+      </div>
+      {error && (
+        <p role="alert">
+          签到数据暂不可用。{error}{" "}
+          <button className="ap-link" onClick={refresh}>
+            重试
+          </button>
         </p>
       )}
+      {ReportsManager && <AlertLink {...state} />}
+      {stage === "已结束" ? <Closing {...state} /> : <Preparation {...state} />}
+      <LastAnnouncement {...state} />
+      <SetupSummary {...state} />
+      <HomeModal {...props} retry={refresh} error={error} />
     </>
   );
 }
 
-export function OrganizerOverview(props: OverviewProps) {
-  const { event, setup, stage } = props;
-  const { loading, load, error, data } = setup;
+export function OrganizerOverview(state: Workspace) {
   return (
-    <>
-      <div id="event-overview" className="org-overview">
-        <section className="ap-card org-stack org-next">
-          <span className="org-eyebrow">
-            {templateNames[data?.template_id ?? event.kind]} · {stage}
-          </span>
-          {data?.state === "pending" ? (
-            <h2>草稿尚待配置</h2>
-          ) : stage === "草稿" ? (
-            <Review {...props} />
-          ) : (
-            <Published {...props} />
-          )}
-        </section>
-        <InvitationArt event={event} stage={stage} />
-      </div>
-      <section className="ap-card org-stack" id="event-setup">
-        <div className="org-heading">
-          <h2>参加者的活动入口</h2>
-          <button type="button" className="ap-link" disabled={loading} onClick={() => void load()}>
-            {loading ? "正在核对…" : error ? "重试" : "刷新设置"}
-          </button>
-        </div>
-        {error && (
-          <p className="ev-error" role="alert">
-            {error}
-          </p>
-        )}
-        {data?.state === "pending" && <ResumeSetup {...props} />}
-        {data?.state === "ready" && (
-          <ActivityLinks data={data} event={event} ended={stage === "已结束"} />
-        )}
-      </section>
-    </>
+    <div className="console-home" id="event-overview">
+      {state.stage === "已取消" ? (
+        <Hero state={state} />
+      ) : state.stage === "草稿" ? (
+        <>
+          <Draft {...state} />
+          {!state.pending && <Preparation {...state} />}
+          <SetupSummary {...state} />
+          {state.route.anchor === "invite" && <Invitation {...state} />}
+        </>
+      ) : (
+        <Published {...state} />
+      )}
+    </div>
   );
 }

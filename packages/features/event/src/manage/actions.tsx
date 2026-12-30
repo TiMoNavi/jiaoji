@@ -2,21 +2,27 @@ import { newRequestId } from "@jiaoji/web-kit/lib/utils";
 import type { OwnedEvent } from "@jiaoji/schema";
 import { useRef, useState } from "react";
 import { useCommand } from "./resources";
-import type { EventEditorProps } from "./settings";
+import type { Workspace } from "../manage";
+import { Item, Sheet } from "./ui";
 import type { Stage } from "./overview-model";
 
-type Action = "duplicate" | "end" | "delete";
+type Action = "duplicate" | "end" | "delete" | "cancel";
 
 const actions = {
   duplicate: {
     name: "复制成新活动",
     button: "复制活动",
-    hint: "保留活动类型、名额、报名方式和可复用的板块及问卷配置。请重新填写时间、地点和介绍。名单、报名答案、作品、结果与邀请码不带过去。",
+    hint: "保留活动类型、名额、谁能来和可复用的板块及问卷配置。请重新填写时间、地点和介绍。名单、报名答案、作品、结果与邀请码不带过去。",
   },
   end: {
     name: "提前结束活动",
     button: "结束活动",
     hint: "本场将立即进入回顾，不再接受报名或新的好友申请。原有记录保留，可用的补录和评分仍按各板块规则办理。",
+  },
+  cancel: {
+    name: "确认取消活动？",
+    button: "取消活动",
+    hint: "取消后无法恢复。报名、签到、找人和新的好友申请都会停止，名单和记录会保留。",
   },
   delete: { name: "删除这份草稿", button: "删除草稿", hint: "只会删除当前草稿，无法恢复。" },
 };
@@ -51,105 +57,131 @@ function session() {
   }
 }
 
-function useOwnerActions({ event, onChange }: EventEditorProps) {
-  const [confirming, confirm] = useState<Action | null>(null);
+export function availableActions(event: OwnedEvent, stage: Stage, pending: boolean): Action[] {
+  if (!event.is_owner) return [];
+  if (pending) return event.status === "draft" ? ["delete"] : [];
+  if (event.status === "draft") return ["duplicate", "delete"];
+  if (event.status === "cancelled") return [];
+  if (stage === "进行中") return ["duplicate", "end", "cancel"];
+  return stage === "已结束" ? ["duplicate"] : ["duplicate", "cancel"];
+}
+
+export function cancellationCount(event: OwnedEvent) {
+  return event.member_count + event.pending_count + (event.waitlisted_count ?? 0);
+}
+
+function useOwnerActions({ event, onChange, route }: Workspace) {
   const request = useRef("");
-  const { busy, issue, run, clear } = useCommand();
+  const command = useCommand();
   const path = "/events/" + event.id;
+  const [reason, setReason] = useState("");
+  function duplicate() {
+    request.current ||= copyRequestId(event.id, newRequestId, session());
+    return command.run<OwnedEvent>(
+      path + "/duplicate?request_id=" + encodeURIComponent(request.current),
+      "POST",
+      undefined,
+      (copy) => {
+        try {
+          session()?.removeItem("jiaoji-copy:" + event.id);
+        } catch {
+          // 复制已成功，不可因浏览器禁止清理会话存储而重复提交。
+        }
+        window.location.assign("/organizer/" + copy.id);
+      },
+    );
+  }
   function execute(action: Action) {
-    if (action === "duplicate") {
-      request.current ||= copyRequestId(event.id, newRequestId, session());
-      return run<OwnedEvent>(
-        path + "/duplicate?request_id=" + encodeURIComponent(request.current),
-        "POST",
-        undefined,
-        (copy) => {
-          try {
-            session()?.removeItem("jiaoji-copy:" + event.id);
-          } catch {
-            /* 复制已经完成。 */
-          }
-          window.location.assign("/organizer/" + copy.id);
-        },
-      );
-    }
+    if (action === "duplicate") return duplicate();
     if (action === "delete")
-      return run(path, "DELETE", undefined, () => window.location.assign("/events"));
-    return run<OwnedEvent>(path + "/end", "POST", undefined, (saved) => {
-      confirm(null);
+      return command.run(path, "DELETE", undefined, () => window.location.assign("/events"));
+    const input =
+      action === "cancel" ? { confirm: true, reason: reason.trim() || undefined } : undefined;
+    return command.run<OwnedEvent>(path + "/" + action, "POST", input, (saved) => {
       onChange(saved);
+      route.close("overview");
     });
   }
-  return { confirming, confirm, busy, issue, execute, clear };
+  return { ...command, execute, reason, setReason };
 }
 
-type ActionProps = { action: Action; state: ReturnType<typeof useOwnerActions> };
-
-function ConfirmAction({ action, state }: ActionProps) {
-  const { busy, issue, execute, clear, confirm } = state;
-  const text = issue && action === "duplicate" ? "继续上次复制" : "确认" + actions[action].button;
-  function cancel() {
-    clear();
-    confirm(null);
-  }
+export function OwnerActions({ event, stage, pending }: Workspace) {
+  const available = availableActions(event, stage, pending);
   return (
-    <div>
-      <div className="org-row">
-        <button
-          type="button"
+    <>
+      {available.includes("duplicate") && (
+        <Item label="再办一场" value="照这场复制" href="#event-duplicate" action="复制" />
+      )}
+      {available.includes("end") && (
+        <Item label="结束活动" value="提前进入回顾" href="#event-end" action="结束" />
+      )}
+      {available.includes("cancel") && (
+        <Item
+          label="取消活动"
+          value={"将通知 " + cancellationCount(event) + " 人"}
+          href="#event-cancel"
+          action="取消"
+        />
+      )}
+      {available.includes("delete") && (
+        <Item label="删除草稿" value="删除后无法恢复" href="#event-delete" action="删除" />
+      )}
+    </>
+  );
+}
+
+type ReasonProps = Pick<ReturnType<typeof useOwnerActions>, "busy" | "reason" | "setReason"> & {
+  count: number;
+};
+function Reason({ count, busy, reason, setReason }: ReasonProps) {
+  return (
+    <>
+      <p className="org-note">
+        将通知 {count} 人，包括已报名、待审核、候补的人。仅发站内通知，不发短信或微信。
+      </p>
+      <label>
+        取消原因（选填）
+        <textarea
+          className="ap-textarea"
+          rows={3}
+          maxLength={200}
           disabled={busy}
-          className={"ap-pill" + (action === "duplicate" ? "" : " ap-pill-danger")}
-          onClick={() => void execute(action)}
-        >
-          {busy ? "正在处理…" : text}
-        </button>
-        <button type="button" disabled={busy} className="ap-pill" onClick={cancel}>
-          取消
-        </button>
-      </div>
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+        />
+      </label>
+    </>
+  );
+}
+
+export function OwnerDialog(state: Workspace) {
+  const { event, stage, pending, route } = state;
+  const { busy, issue, execute, reason, setReason } = useOwnerActions(state);
+  const key = route.anchor.replace(/^home-/, "");
+  const action = availableActions(event, stage, pending).find((item) => item === key);
+  if (!action) return null;
+  const { name, hint, button } = actions[action];
+  const count = cancellationCount(event);
+  const label = issue && action === "duplicate" ? "继续上次复制" : "确认" + button;
+  return (
+    <Sheet title={name} close={() => route.close()} busy={busy}>
+      <b>{event.info.title || "还没起名字的活动"}</b>
+      <p>{hint}</p>
+      {action === "cancel" && <Reason {...{ count, busy, reason, setReason }} />}
       {issue && (
         <p role="alert" className="ev-error">
-          {issue}
+          {issue} 请核对后重试。
         </p>
       )}
-    </div>
-  );
-}
-
-function ActionRow({ action, state }: ActionProps) {
-  const { button, name, hint } = actions[action];
-  function ask() {
-    state.clear();
-    state.confirm(action);
-  }
-  return (
-    <li>
-      <div>
-        <b>{name}</b>
-        <small>{hint}</small>
-      </div>
-      {state.confirming === action ? (
-        <ConfirmAction action={action} state={state} />
-      ) : (
-        <button type="button" className="ap-pill" disabled={state.busy} onClick={ask}>
-          {button}
-        </button>
-      )}
-    </li>
-  );
-}
-
-export function MoreActions(props: EventEditorProps & { stage: Stage }) {
-  const state = useOwnerActions(props);
-  if (!props.event.is_owner) return null;
-  return (
-    <section id="event-actions" className="ap-card ap-more">
-      <h2>创建者操作</h2>
-      <ul>
-        <ActionRow action="duplicate" state={state} />
-        {props.stage === "进行中" && <ActionRow action="end" state={state} />}
-        {props.stage === "草稿" && <ActionRow action="delete" state={state} />}
-      </ul>
-    </section>
+      <button
+        type="button"
+        className="host-primary"
+        disabled={busy}
+        data-danger={action !== "duplicate" || undefined}
+        onClick={() => void execute(action)}
+      >
+        {busy ? "正在处理…" : label}
+      </button>
+    </Sheet>
   );
 }

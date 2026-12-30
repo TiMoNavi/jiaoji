@@ -1,273 +1,223 @@
-import type { EventSettingsEdit, OwnedEvent, JoinPolicy } from "@jiaoji/schema";
-import {
-  directNotice,
-  prefillNotice,
-  PolicyOptions,
-  rosterProblem,
-  type EnrollmentSource,
-} from "../enrollment-rules";
-import { useState } from "react";
-import { api, errorText } from "@jiaoji/api-client";
-import { fromInputTime, toInputTime } from "@jiaoji/web-kit/event/format";
-import { useLiveField } from "./live";
-import { Input } from "../controls";
+import type { OwnedEvent } from "@jiaoji/schema";
+import type { Workspace } from "../manage";
+import { ReportPanel } from "../report-panel";
+import { RegistrationFormManager } from "./members";
+import { Attendees } from "./participants";
+import { Visibility } from "./communication";
+import { AssistantPanel } from "./assistant";
+import { ContinueEditing, DraftProposal, PosterEditor } from "./creative";
+import { Detail, Group, Item } from "./ui";
+import { FieldEditor } from "./field-editor";
+import { competitionField, fieldLabels, fieldOf, settingValue, type Field } from "./field-model";
+import { OwnerActions, OwnerDialog } from "./actions";
 
 export type EventEditorProps = {
   event: OwnedEvent;
   onChange: (event: OwnedEvent) => void;
 };
 
-type SettingProps = {
-  title: string;
-  note: string;
-  enabled: boolean;
-  saving: boolean;
-  change: () => void;
-  label?: string;
-};
-
-function SwitchSetting({ title, note, enabled, saving, change, label }: SettingProps) {
+export function FieldRow({
+  event,
+  name,
+  readOnly,
+}: {
+  event: OwnedEvent;
+  name: Field;
+  readOnly?: boolean;
+}) {
+  const href = "#event-change-" + name;
+  const action =
+    name === "registration_paused" ? (event.registration_paused ? "恢复" : "暂停") : "改";
   return (
-    <div className="ap-switch-row">
-      <div>
-        <b>{title}</b>
-        <small>{note}</small>
+    <Item
+      label={fieldLabels[name]}
+      value={settingValue(name, event)}
+      action={action}
+      href={readOnly ? undefined : href}
+    />
+  );
+}
+
+function Basics({ event, ended, pending }: Workspace) {
+  const basics: Field[] = ["title", "time", "location", "description"];
+  if (competitionField(event)) basics.push("competition_entry");
+  return (
+    <Group title="活动" id="event-edit">
+      {basics.map((name) => (
+        <FieldRow event={event} name={name} key={name} readOnly={ended || pending} />
+      ))}
+    </Group>
+  );
+}
+function Registration({ event, ended, pending, roster }: Workspace) {
+  const fields: Field[] = ["join_policy", "capacity", "registration_paused", "join_deadline"];
+  if (ended) fields.splice(fields.indexOf("registration_paused"), 1);
+  return (
+    <Group title="报名" id="event-registration">
+      {fields.map((name) => (
+        <FieldRow key={name} event={event} name={name} readOnly={ended || pending} />
+      ))}
+      {!pending && !ended && (
+        <Item
+          label="名单"
+          value={roster.overview?.total ? roster.overview.total + " 人" : "导入与核对"}
+          action="查看"
+          href="#event-roster"
+        />
+      )}
+      {!pending && event.status !== "cancelled" && (
+        <Item
+          label="报名问题"
+          value={ended ? "查看题目和回答" : "问卷和回答"}
+          action={ended ? "查看" : "设置"}
+          href="#event-questions"
+        />
+      )}
+    </Group>
+  );
+}
+
+function Management(state: Workspace) {
+  const { event, ended, ReportsManager, pending } = state;
+  const published = event.status === "published";
+  return (
+    <Group title="其他" id="event-actions">
+      {published && !ended && (
+        <Item
+          label="一起管理"
+          value="管理员和其他身份"
+          action={event.is_owner ? "加人" : "设置"}
+          href="#event-admins"
+        />
+      )}
+      {!ended && !pending && (
+        <>
+          <Item label="活动助手" value="名称、说明与权限" href="#event-assistant" action="设置" />
+          <Item
+            label="名单权限"
+            value={
+              { organizer: "只有主办方", members: "本场成员", public: "所有人" }[
+                event.people_visibility
+              ]
+            }
+            href="#event-visibility"
+          />
+        </>
+      )}
+      {published && ReportsManager && (
+        <Item label="举报处理" value="核查本场内容" href="#event-moderation" action="查看" />
+      )}
+      {event.status !== "draft" && (
+        <Item label="数据与导出" value="统计、反馈和名单" href="#event-report" action="查看" />
+      )}
+      <OwnerActions {...state} />
+    </Group>
+  );
+}
+const more: Field[] = [
+  "subtitle",
+  "keywords",
+  "organizer_name",
+  "audience",
+  "highlights",
+  "agenda",
+  "notes",
+  "fee",
+];
+function Additional({ event, ended, pending }: Workspace) {
+  if (pending) return null;
+  return (
+    <Group title="海报与更多资料">
+      {event.status === "published" && (
+        <Item
+          label={ended ? "原邀请" : "发邀请"}
+          value="邀请码、链接和海报"
+          action="查看"
+          href="#event-invite"
+        />
+      )}
+      {!ended && (
+        <Item
+          label="海报背景"
+          value={event.settings.poster_id ? "自选图片" : "默认背景"}
+          href="#event-poster"
+        />
+      )}
+      {more.map((name) => (
+        <FieldRow event={event} name={name} key={name} readOnly={ended} />
+      ))}
+      {!ended && event.status === "published" && (
+        <div className="org-row console-ai">
+          <ContinueEditing event={event} />
+          <a href="/organizer/new/chat" className="ap-link">
+            历史对话
+          </a>
+        </div>
+      )}
+      {event.status === "draft" && (
+        <Item label="文案" value="AI 起草介绍" href="#event-proposal" action="起草" />
+      )}
+    </Group>
+  );
+}
+
+function panels(state: Workspace) {
+  const { route, event, live, pending, ended, ReportsManager } = state;
+  const { assistant, activity, enrollment, event: settings } = live.versions;
+  if (pending) return;
+  const published = event.status === "published";
+  switch (route.anchor) {
+    case "admins":
+      return published && !ended && <Attendees {...state} />;
+    case "assistant":
+      return (
+        !ended && <AssistantPanel eventId={event.id} revision={assistant + settings + activity} />
+      );
+    case "questions":
+      return event.status !== "cancelled" && <RegistrationFormManager event={event} />;
+    case "moderation":
+      return (
+        published &&
+        ReportsManager && (
+          <div id="event-moderation">
+            <ReportsManager eventId={event.id} settings={event.settings} />
+          </div>
+        )
+      );
+    case "report":
+      return (
+        event.status !== "draft" && (
+          <ReportPanel eventId={event.id} revision={activity + enrollment + settings} />
+        )
+      );
+  }
+}
+
+function SingleSetting(state: Workspace) {
+  const { route, event, ended, pending } = state;
+  if (ended || pending) return null;
+  const name = fieldOf(route.anchor);
+  if (name && (name !== "competition_entry" || competitionField(event)))
+    return <FieldEditor key={name} name={name} {...state} />;
+  if (route.anchor === "poster") return <PosterEditor {...state} />;
+  if (route.anchor === "proposal" && event.status === "draft") return <DraftProposal {...state} />;
+  if (route.anchor === "visibility") return <Visibility {...state} />;
+  return null;
+}
+
+export function ConsoleSettings(state: Workspace) {
+  const panel = panels(state);
+  if (panel) return <Detail tab="settings">{panel}</Detail>;
+  return (
+    <div className="console-settings">
+      <div className="console-column">
+        <Basics {...state} />
+        <Registration {...state} />
+        <Management {...state} />
       </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={enabled}
-        aria-label={label}
-        className="ap-switch"
-        disabled={saving}
-        onClick={change}
-      >
-        <i />
-      </button>
+      <Additional {...state} />
+      <SingleSetting {...state} />
+      <OwnerDialog key={state.route.anchor} {...state} />
     </div>
-  );
-}
-
-type RegistrationProps = EventEditorProps & Pick<EnrollmentSource, "roster">;
-function useRegistrationSettings({ event, onChange, roster }: RegistrationProps) {
-  const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [capacity, setCapacity] = useLiveField(
-    event.info.capacity ? String(event.info.capacity) : "",
-  );
-
-  const blocked = rosterProblem({ event, roster }, true);
-  async function save(change: Record<string, unknown>) {
-    if (change.join_policy === "roster" && blocked) return setError(blocked);
-    setSaving(true);
-    setError("");
-    try {
-      onChange(
-        await api<OwnedEvent>(`/events/${event.id}`, "PATCH", change, AbortSignal.timeout(15000)),
-      );
-    } catch (failure) {
-      setError(errorText(failure));
-    } finally {
-      setSaving(false);
-    }
-  }
-  return { event, blocked, saving, error, capacity, setCapacity, save };
-}
-
-type RegistrationState = ReturnType<typeof useRegistrationSettings>;
-function Capacity({ event, saving, save, capacity, setCapacity }: RegistrationState) {
-  return (
-    <label className="ap-field-row">
-      <span>名额</span>
-      <span className="ap-inline">
-        <Input
-          type="number"
-          min={1}
-          max={5000}
-          placeholder="不限"
-          value={capacity}
-          onChange={(e) => setCapacity(e.target.value)}
-        />
-        <button
-          type="button"
-          className="ap-pill"
-          disabled={saving || capacity === (event.info.capacity ? String(event.info.capacity) : "")}
-          onClick={() => void save({ capacity: capacity ? Number(capacity) : null })}
-        >
-          保存
-        </button>
-      </span>
-    </label>
-  );
-}
-
-function Deadline({ event, save, saving }: RegistrationState) {
-  const current = toInputTime(event.join_deadline);
-  const [value, change] = useLiveField(current);
-  const clear = !!current && value === current;
-  return (
-    <label className="ap-field-row">
-      <span>报名截止</span>
-      <span className="ap-inline">
-        <Input
-          type="datetime-local"
-          value={value}
-          disabled={saving}
-          onChange={(e) => change(e.target.value)}
-        />
-        <button
-          type="button"
-          className="ap-pill"
-          disabled={saving || (!current && !value)}
-          onClick={() => (clear ? change("") : void save({ join_deadline: fromInputTime(value) }))}
-        >
-          {clear ? "清空" : !value && current ? "取消截止" : "保存"}
-        </button>
-      </span>
-    </label>
-  );
-}
-
-function RegistrationSwitches({ event, saving, save, blocked }: RegistrationState) {
-  return (
-    <>
-      <SwitchSetting
-        title="暂停普通报名"
-        label="暂停普通报名"
-        note="只影响普通报名，不影响已入场的人。要暂停名单直通，需另行调整名单用途。"
-        enabled={event.registration_paused}
-        saving={saving}
-        change={() => void save({ registration_paused: !event.registration_paused })}
-      />
-      <label className="ap-field-row">
-        谁能进场
-        <select
-          className="ap-select"
-          value={event.join_policy}
-          disabled={saving}
-          onChange={(e) => void save({ join_policy: e.target.value as JoinPolicy })}
-        >
-          <PolicyOptions blocked={blocked} />
-        </select>
-      </label>
-      {blocked && <p className="ap-hint">{blocked}</p>}
-    </>
-  );
-}
-
-/** 暂停与审批方式即时保存，名额和截止时间填好再保存。 */
-export function Registration(props: RegistrationProps) {
-  const state = useRegistrationSettings(props);
-  const { error } = state;
-  return (
-    <section id="event-registration" className="ap-card ap-registration">
-      <h2>报名设置</h2>
-      <RegistrationSwitches {...state} />
-      {!!props.roster?.overview?.total && (
-        <p className="ap-hint">
-          {props.roster.overview.admits === false ? prefillNotice : directNotice}
-        </p>
-      )}
-      <Capacity {...state} />
-      <Deadline {...state} />
-      {error && (
-        <p role="alert" className="ev-error">
-          {error}
-        </p>
-      )}
-    </section>
-  );
-}
-
-function useSectionSettings({ event, onChange }: EventEditorProps) {
-  const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
-  const { plaza, album } = event.settings;
-
-  async function save(settings: EventSettingsEdit) {
-    setSaving(true);
-    setError("");
-    try {
-      onChange(
-        await api<OwnedEvent>(
-          `/events/${event.id}`,
-          "PATCH",
-          { settings },
-          AbortSignal.timeout(15000),
-        ),
-      );
-    } catch (failure) {
-      setError(errorText(failure));
-    } finally {
-      setSaving(false);
-    }
-  }
-  return { plaza, album, saving, save, error };
-}
-
-function PlazaSettings(props: ReturnType<typeof useSectionSettings>) {
-  const { plaza, saving, save } = props;
-  return (
-    <>
-      <SwitchSetting
-        title="广场"
-        label="广场"
-        note={
-          plaza.enabled
-            ? "各广场按各自设置开放，关闭总开关会同时停用相册。"
-            : "所有广场和相册都已关闭，之前的帖子会保留。"
-        }
-        enabled={plaza.enabled}
-        saving={saving}
-        change={() => void save({ plaza: { enabled: !plaza.enabled } })}
-      />
-      {plaza.enabled && <OpenPlazaSettings {...props} />}
-    </>
-  );
-}
-
-function OpenPlazaSettings({ plaza, album, saving, save }: ReturnType<typeof useSectionSettings>) {
-  return (
-    <>
-      <SwitchSetting
-        title="默认只有主办方能发帖"
-        label="只有主办方能发帖"
-        note={
-          plaza.posting === "organizer"
-            ? "跟随本场设置的广场只允许主办方发帖。"
-            : "跟随本场设置的广场允许所有成员发帖。"
-        }
-        enabled={plaza.posting === "organizer"}
-        saving={saving}
-        change={() =>
-          void save({ plaza: { posting: plaza.posting === "organizer" ? "members" : "organizer" } })
-        }
-      />
-      <SwitchSetting
-        title="相册"
-        label="相册"
-        note={album.enabled ? "各相册只汇集关联广场里的图片。" : "所有相册都已关闭。"}
-        enabled={album.enabled}
-        saving={saving}
-        change={() => void save({ album: { enabled: !album.enabled } })}
-      />
-    </>
-  );
-}
-
-/** 板块设置：广场和相册开不开，谁能发帖。改完立刻保存；关掉只是不显示，之前的内容都保留 */
-export function Sections(props: EventEditorProps) {
-  const state = useSectionSettings(props);
-  const { error } = state;
-  return (
-    <section id="event-content" className="ap-card ap-registration">
-      <h2>广场和相册总开关</h2>
-      <PlazaSettings {...state} />
-      {error && (
-        <p role="alert" className="ev-error">
-          {error}
-        </p>
-      )}
-    </section>
   );
 }

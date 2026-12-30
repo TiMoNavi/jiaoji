@@ -16,6 +16,7 @@ import {
   afterPublish,
   eventStage,
   publishIssues,
+  pendingTasks,
   type Setup,
 } from "../src/manage/overview-model";
 import {
@@ -201,7 +202,7 @@ it("切换会场时区保留已编辑的主线与实际时刻", () => {
   expect(saved.phases[4]).toEqual(schedule.phases[4]);
 });
 
-it("草稿明确给出资料、名单、续办、现场缺项位置，普通报名不强制名单", () => {
+it("草稿只拦截必填资料、名单与未完成配置，允许不设置板块直接发布", () => {
   const source = {
     ...setup,
     state: "pending" as const,
@@ -219,12 +220,10 @@ it("草稿明确给出资料、名单、续办、现场缺项位置，普通报�
     source,
     roster,
   );
-  expect(result.map((x) => x.href)).toEqual([
-    "#event-edit",
-    "#event-roster",
-    "#event-setup",
-    "#event-activity-active",
-  ]);
+  expect(result.map((x) => x.href)).toEqual(["#event-edit", "#event-roster", "#event-setup"]);
+  expect(pendingTasks(source).map((row) => row.href)).toEqual(["#event-activity-active"]);
+  expect(publishIssues(event, { ...source, state: "ready" }, roster)).toEqual([]);
+  expect(activityList(source, event).find((row) => row.label === "签到")?.active).toBe(false);
   expect(publishIssues(event, setup, roster)).toEqual([]);
 });
 
@@ -234,9 +233,10 @@ it("草稿不受旧日期误判，开场和结束边界决定下一步", () => {
   expect(eventStage(started, Date.parse(slot(-1)))).toBe("未开始");
   expect(eventStage(started, Date.parse(slot(0)))).toBe("进行中");
   expect(eventStage(started, Date.parse(slot(3)))).toBe("已结束");
-  expect(afterPublish(started, "进行中").href).toBe("#event-members");
-  expect(afterPublish(started, "已结束").href).toBe("#event-report");
-  expect(afterPublish(started, "已结束").hint).toContain("不再接受报名或新的好友申请");
+  expect(afterPublish(started, "未开始").href).toBe("#event-members");
+  expect(afterPublish(started, "进行中", schedule).href).toBe("#event-next");
+  expect(afterPublish(started, "已结束").href).toBe("#event-recap");
+  expect(afterPublish(started, "已结束").alternative?.href).toBe("#event-home-duplicate");
 });
 
 it("同一场复制失败可沿用原编号，另一场不会复用", () => {
