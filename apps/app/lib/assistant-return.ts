@@ -1,5 +1,5 @@
 "use client";
-import { Uuid, type MemberHome } from "@jiaoji/schema";
+import { BLOCKS, canUsePublishedProfile, Uuid, type MemberHome } from "@jiaoji/schema";
 import { api } from "@jiaoji/api-client";
 import { eventPhase, landingFor } from "@jiaoji/web-kit/lib/session";
 import { inspectAssistant, type AssistantScope } from "./assistant-session";
@@ -59,16 +59,32 @@ function readTarget(userId: string | undefined) {
 }
 
 function stillAvailable(home: MemberHome, target: string) {
-  if (home.profile.state !== "published") return false;
+  if (!home.profile || !home.recommend || !canUsePublishedProfile(home)) return false;
   const url = new URL(target, "https://local.invalid");
   if (url.pathname === "/discover" && url.searchParams.get("via") === "history")
     return home.recommend.state === "history";
   if (home.ended || home.recommend.state !== "available") return false;
   if (url.pathname === "/find") return canAsk(home);
-  if (url.searchParams.get("via") !== "team") return true;
-  return home.slots.some(
-    ({ kind, status }) => kind === "team" && ["available", "completed"].includes(status),
-  );
+  const via = url.searchParams.get("via");
+  if (!via || via === "discover" || via === "talk") return true;
+  const providers = BLOCKS.filter((block) => block.recommendation.includes(via));
+  if (!providers.length) return false;
+  const requested = url.searchParams.get("activity")?.toLowerCase();
+  return home.slots.some(({ kind, status, activity, instance_id }) => {
+    const id = instance_id ?? activity?.activity_id;
+    if (requested && (id || home.entrances || home.secondary) && requested !== id?.toLowerCase())
+      return false;
+    if (
+      activity &&
+      (activity.kind !== kind ||
+        activity.status !== status ||
+        id?.toLowerCase() !== activity.activity_id.toLowerCase())
+    )
+      return false;
+    return (
+      providers.some((block) => block.kind === kind) && ["available", "completed"].includes(status)
+    );
+  });
 }
 
 function canAsk(home: MemberHome & { assistants?: { people: boolean } | null }) {

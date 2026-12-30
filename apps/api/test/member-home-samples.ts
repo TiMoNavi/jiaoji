@@ -3,10 +3,11 @@ import { buildEventProfile } from "@jiaoji/event/defaults";
 import { createApp } from "@jiaoji/server";
 import {
   EMPTY_EVENT_INFO,
+  eventTemplate,
   MemberHome,
   resolveEventSettings,
   type ActivityHome,
-  type ActivityHomeModule,
+  ActivityHomeModule,
   type ActivityHomeSession,
   type EventTemplateId,
   type Membership,
@@ -23,7 +24,7 @@ const asOf = "2031-09-16T03:00:00.000Z";
 
 export function sampleEvent(template: EventTemplateId): HomeEvent {
   const { phases } = buildEventProfile({
-    kind: template === "academy" ? "custom" : template,
+    kind: eventTemplate(template).kind,
     template,
     start,
     end,
@@ -111,6 +112,8 @@ export function field(
       return { ...base, kind, done: done ? 1 : 0, total: 1 };
     case "lottery":
       return { ...base, kind, eligible: status === "available", won: false };
+    default:
+      return ActivityHomeModule.parse({ ...base, kind });
   }
 }
 

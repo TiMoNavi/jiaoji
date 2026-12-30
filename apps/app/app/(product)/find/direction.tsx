@@ -1,10 +1,18 @@
 import { Compass, UsersRound } from "lucide-react";
-import { Uuid, type MemberHome } from "@jiaoji/schema";
+import { canUsePublishedProfile, findBlock, Uuid, type MemberHome } from "@jiaoji/schema";
 import type { Purpose } from "@/lib/assistant-session";
 
 export type Home = Pick<
   MemberHome,
-  "event_id" | "ended" | "as_of" | "current_phase" | "phase_gap" | "recommend" | "slots" | "phases"
+  | "event_id"
+  | "ended"
+  | "as_of"
+  | "current_phase"
+  | "phase_gap"
+  | "recommend"
+  | "slots"
+  | "phases"
+  | "entrances"
 >;
 
 export function entryOptions(query: Pick<URLSearchParams, "getAll">) {
@@ -18,20 +26,30 @@ export function profilePath(eventId: string) {
 }
 
 export function canFindForTeam(home: Home) {
-  const slot = home.slots.find((item) => item.kind === "team");
-  const team = slot?.activity;
-  if (team?.kind !== "team" || !team.joined || !team.can_find_teammates || !slot) return false;
-  const active = ["available", "completed"];
-  return (
-    active.includes(slot.status) &&
-    active.includes(team.status) &&
-    (team.remaining ?? 0) > 0 &&
-    (!team.closes_at || Date.parse(team.closes_at) > Date.parse(home.as_of))
-  );
+  if (home.ended || home.entrances?.people === false) return false;
+  return home.slots.some(({ kind, status, activity }) => {
+    if (!findBlock(kind)?.provides.includes("teams") || !activity || activity.kind !== kind)
+      return false;
+    if (!("joined" in activity) || !activity.joined || !activity.can_find_teammates) return false;
+    const active = ["available", "completed"];
+    return (
+      active.includes(status) &&
+      active.includes(activity.status) &&
+      (activity.remaining ?? 0) > 0 &&
+      (!activity.closes_at || Date.parse(activity.closes_at) > Date.parse(home.as_of))
+    );
+  });
 }
 
 export function activeDirection(home?: Home | null) {
-  if (!home || home.phase_gap || home.ended || home.recommend.state !== "available") return;
+  if (
+    !home ||
+    home.entrances?.people === false ||
+    home.phase_gap ||
+    home.ended ||
+    home.recommend.state !== "available"
+  )
+    return;
   return home.phases.find((phase) => phase.id === home.current_phase);
 }
 
@@ -49,6 +67,7 @@ export function CurrentDirection({ eventId, home }: { eventId: string; home: Hom
   if (
     !Uuid.safeParse(eventId).success ||
     home.event_id !== eventId ||
+    home.entrances?.people === false ||
     home.ended ||
     home.recommend.state !== "available"
   )
@@ -80,7 +99,10 @@ export function CurrentDirection({ eventId, home }: { eventId: string; home: Hom
 }
 
 export type Venue = MemberHome;
-type Gates = Pick<Venue, "ended" | "profile" | "recommend" | "slots" | "phases" | "assistants">;
+type Gates = Pick<
+  Venue,
+  "ended" | "profile" | "recommend" | "slots" | "phases" | "assistants" | "entrances"
+>;
 /** 已发布且可找人时，同一授权同时提供日程和推荐。旧链接不能指定或提升权限。 */
 export function assistantPurpose(home: Gates, ended = false): Purpose {
   if (home.ended || ended) return "activity";
@@ -91,26 +113,25 @@ export function assistantPurpose(home: Gates, ended = false): Purpose {
 export function availability(home: Gates | null | undefined, purpose: Purpose, ended = false) {
   if (home === undefined) return "checking";
   if (!home || typeof home.ended !== "boolean") return "unknown";
+  if (purpose === "people" && home.entrances?.people === false) return "closed";
   if (home.ended || ended) {
-    if (
-      purpose === "people" &&
-      (home.profile?.state !== "published" ||
-        !["available", "history"].includes(home.recommend?.state))
-    )
+    if (purpose === "people" && (!home.profile || !home.recommend || !canUsePublishedProfile(home)))
       return "closed";
     return purpose === "people" ? "recommendations" : "history";
   }
   const enabled = home.assistants?.[purpose];
   if (typeof enabled !== "boolean") return "unknown";
   if (purpose === "activity") return enabled ? "open" : "closed";
-  const state = home.profile?.state;
-  const recommendation = home.recommend?.state;
+  if (!home.profile || !home.recommend) return "unknown";
+  const recommendation = home.recommend.state;
+  if (home.entrances?.profile === false && recommendation === "locked") return "closed";
+  const state = home.profile.state;
   if (state === "empty" || state === "draft") {
     if (recommendation !== "locked") return "unknown";
     // 旧首页未区分对话开关与未发布。只给本人补画像的入口，发布后仍须重新验权。
     return home.assistants?.people_enabled === false ? "closed" : "locked";
   }
-  if (state !== "published" || recommendation === "unavailable") return "unknown";
+  if (!canUsePublishedProfile(home)) return "unknown";
   if (!enabled) return "closed";
   if (!Array.isArray(home.slots) || !Array.isArray(home.phases)) return "unknown";
   if (recommendation === "history") return "recommendations";
@@ -118,11 +139,13 @@ export function availability(home: Gates | null | undefined, purpose: Purpose, e
 }
 
 export function nextCheck(home: Pick<Venue, "slots" | "as_of" | "next_phase_at" | "poster">) {
-  const team = Array.isArray(home.slots)
-    ? home.slots.find((slot) => slot.kind === "team")?.activity
-    : undefined;
+  const deadlines = Array.isArray(home.slots)
+    ? home.slots
+        .filter((slot) => findBlock(slot.kind)?.provides.includes("teams"))
+        .map((slot) => slot.activity?.closes_at)
+    : [];
   const now = Date.parse(home.as_of);
-  const times = [home.next_phase_at, team?.closes_at, home.poster?.ends_at]
+  const times = [home.next_phase_at, ...deadlines, home.poster?.ends_at]
     .map((time) => (time ? Date.parse(time) - now : NaN))
     .filter((diff) => diff > 0 && diff < 2_147_483_000);
   if (times.length) return Math.min(...times);

@@ -20,7 +20,7 @@ const blocked = { denied: expect.any(String), output: null, directives: [] };
 const disabled = { enabled: false, instructions: "", skill: null, tools: [] };
 
 it("共享查询只读仍然开放且主权限已勾选的来源，不能由调用人补上被关闭的来源", async () => {
-  const { state, close, resolve, call, run } = paperWorkshop();
+  const { state, close, resolve, call, run, service } = paperWorkshop();
   state.kinds = ["contest", "board", "team"];
   close();
   const config = state.settings[0]!;
@@ -29,6 +29,11 @@ it("共享查询只读仍然开放且主权限已勾选的来源，不能由调�
   const assistant = await resolve();
   expect(assistant.tools).toContain("activity.person");
   expect(assistant.tools).not.toContain("activity.mine");
+  const view = await service.list(state.organizer, state.eventId);
+  const mine = view.capabilities.find((item) => item.name === "activity.mine");
+  expect(mine?.requiresAny?.sort()).toEqual(["activity.projects", "activity.teams"]);
+  expect(mine).not.toHaveProperty("tools");
+  expect(mine).not.toHaveProperty("sources");
   const input = { id: randomUUID() };
   await expect(call("activity.person", assistant, input)).resolves.toMatchObject({ denied: null });
   expect(run.mock.calls[0]?.[0].activitySources).toEqual(["contest"]);

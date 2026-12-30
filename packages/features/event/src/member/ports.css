@@ -3,6 +3,9 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
+.mh-features button:only-child {
+  grid-column: 1 / -1;
+}
 .mh-features button {
   position: relative;
   overflow: hidden;
@@ -156,6 +159,48 @@
 .mh-tools .mh-slot {
   padding: 0 2px;
   overflow-wrap: anywhere;
+  min-width: 0;
+}
+.mh-tools .mh-slot b {
+  max-width: 100%;
+}
+.mh-extra {
+  width: min(560px, calc(100vw - 28px));
+  max-height: min(78dvh, 640px);
+  margin: auto;
+  padding: 0 12px 16px;
+  border: 0;
+  border-radius: 24px;
+  color: var(--ink);
+  background: #fff;
+  overscroll-behavior: contain;
+}
+.mh-extra::backdrop {
+  background: #17142e66;
+}
+.mh-extra header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  position: sticky;
+  top: 0;
+  padding: 10px 8px 14px;
+  background: #fff;
+}
+.mh-extra header h2 {
+  font-size: 19px;
+}
+.mh-extra header button {
+  min-height: 44px;
+  padding: 0 10px;
+  justify-content: center;
+  color: var(--violet);
+  font-weight: 700;
+}
+.mh-extra-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(86px, 1fr));
+  gap: 14px 4px;
 }
 .mh-tools .mh-slot:is(:hover, :focus-visible) b {
   color: var(--violet);

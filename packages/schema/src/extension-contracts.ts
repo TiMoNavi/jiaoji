@@ -48,3 +48,15 @@ export const EventEntrances = z.strictObject({
     .optional(),
 });
 export type EventEntrances = z.infer<typeof EventEntrances>;
+
+/** 内部请求的最小证明。未设置的旧场沿用开启状态，不转发菜单、顺序或组件内容。 */
+export const EventAccessFlags = EventEntrances.pick({ profile: true, people: true });
+export type EventAccessFlags = z.infer<typeof EventAccessFlags>;
+export function closedEntrances(value?: EventAccessFlags): { entrances?: EventAccessFlags } {
+  const profile = value?.profile === false;
+  const people = value?.people === false;
+  if (!profile && !people) return {};
+  return {
+    entrances: { ...(profile ? { profile: false } : {}), ...(people ? { people: false } : {}) },
+  };
+}

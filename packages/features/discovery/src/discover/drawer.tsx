@@ -3,7 +3,7 @@ import { ChevronRight, Check, LockKeyhole, Users, X } from "lucide-react";
 import { errorText } from "@jiaoji/api-client";
 import type { EventNeed, NeedVisibility } from "@jiaoji/schema";
 import { PaperDialog } from "@jiaoji/web-kit/components/flow/profile-overlay";
-import { canRecruit } from "./choices";
+import { recruitmentVia, recruitingRoute } from "./choices";
 import type { Desk } from "./deck";
 import { NeedManager } from "./editor";
 import { Filters } from "./filters";
@@ -38,7 +38,7 @@ function Only({ route, select }: Choice) {
     select({
       ...route,
       [key]: !route[key] || undefined,
-      kind: route.via === "team" ? undefined : "person",
+      kind: recruitingRoute(route) ? undefined : "person",
     });
   return (
     <section>
@@ -185,6 +185,7 @@ function SettingsBody({
   mode,
 }: Settings & Choice & { mode: (value: string) => void }) {
   const { page, event } = desk;
+  const via = page.team ? "discover" : recruitmentVia(page.home);
   const changed = discoverLink(route) !== discoverLink(page.route);
   function refresh() {
     if (!changed) return desk.refresh();
@@ -197,11 +198,8 @@ function SettingsBody({
       <Only route={route} select={select} />
       <section className="jd-directions">
         <Filters page={{ ...page, route }} select={select} refresh={refresh} />
-        {(page.team || canRecruit(page.home)) && (
-          <a
-            className="jd-link"
-            href={discoverLink({ event, via: page.team ? "discover" : "team" })}
-          >
+        {via && (
+          <a className="jd-link" href={discoverLink({ event, via })}>
             <Users size={17} />
             {page.team ? "本场发现" : "队伍找人"}
             <ChevronRight size={16} />

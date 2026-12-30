@@ -7,7 +7,8 @@ import {
   displayTime,
   activityHref,
 } from "../src/activity-state";
-import { linkedTeams, validProjectLink } from "../src/modules/board/state";
+import { linkedTeams } from "../src/modules/board/state";
+import { validProjectLink } from "../src/teams/project-details";
 import { teammateLink } from "../src/modules/team/state";
 import { linkedBoard, scoreValues, voteState } from "../src/modules/contest/state";
 import type { Team, Contest, Board } from "../src/activity-types";

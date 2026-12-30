@@ -4,21 +4,25 @@ import { contestScoring } from "@jiaoji/schema";
 
 export default {
   brief: (item) => {
-    const participants = item.data.entries.length + " 个参赛";
-    const { results } = item.data;
+    const { results, published_at, entries, manual } = item.data;
+    const participants = (published_at && results ? results : entries).length + " 项参赛";
     if (!results) return participants;
     const method = contestScoring(item.config);
     if (method === "manual")
       return (
         participants +
         " · 已录 " +
-        (item.data.manual?.length ??
-          results.filter((row) => row.rank || row.score !== null || row.scoreline).length) +
+        (published_at || !manual
+          ? results.filter((row) => row.rank || row.score !== null || row.scoreline).length
+          : manual.length) +
         " 项"
       );
-    if (method === "jury" || !item.config.audience_votes)
-      return participants + " · 已评 " + results.filter((row) => row.judged_by).length + " 项";
-    return participants + " · " + results.reduce((sum, row) => sum + row.votes, 0) + " 票";
+    const totals = [participants];
+    if (method !== "audience")
+      totals.push("已评 " + results.filter((row) => row.judged_by).length + " 项");
+    if (method !== "jury" && item.config.audience_votes)
+      totals.push(results.reduce((sum, row) => sum + row.votes, 0) + " 票");
+    return totals.join(" · ");
   },
   detachMessage: (item) =>
     "“" + item.title + "”会改成由你录入参赛名单。已计分的参赛项和已公布的成绩会保留。",

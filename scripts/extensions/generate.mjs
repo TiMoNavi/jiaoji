@@ -47,6 +47,14 @@ function catalog(blocks, settings) {
       names(enabled.filter((b) => b.engine === "native")) +
       " as const;",
     "export const additionalIds = " + names(variants) + " as const;",
+    ...["records", "external", "automation"].map(
+      (engine) =>
+        "export const " +
+        engine +
+        "Ids = " +
+        names(variants.filter((b) => b.engine === engine)) +
+        " as const;",
+    ),
     "export const widgetIds = " + names(blocks.filter((b) => b.engine === "widget")) + " as const;",
     object("blockData", Object.fromEntries(blocks.map((b) => [b.kind, b]))),
   ];
@@ -56,9 +64,16 @@ function catalog(blocks, settings) {
 }
 
 function registry(items) {
-  const names = items.map((b, i) => "import item" + i + ' from "../../modules/' + b.kind + '";');
-  const fields = items.map((b, i) => JSON.stringify(b.kind) + ": item" + i + ",");
-  return [...names, "export const implementations = {", ...fields, "};"].join("\n");
+  const engines = new Set(items.filter((item) => item.engine !== "native").map((b) => b.engine));
+  const imports = [...engines].map((id) => "import make_" + id + ' from "../../' + id + '";');
+  const fields = items.map(({ kind, engine }, i) => {
+    if (engine === "native")
+      imports.push("import item" + i + ' from "../../modules/' + kind + '";');
+    const name = JSON.stringify(kind);
+    const entry = engine === "native" ? "item" + i : "make_" + engine + "(" + name + ")";
+    return name + ": " + entry + ",";
+  });
+  return [...imports, "export const implementations = {", ...fields, "};"].join("\n");
 }
 
 function moduleTypes(blocks) {
@@ -80,19 +95,19 @@ function moduleTypes(blocks) {
 }
 
 function homeFields(blocks) {
-  return [
+  const imports = [
     'import { z } from "zod";',
     'import { moduleStatus } from "../../internal/module-status";',
-    ...blocks.map(
-      ({ kind }, i) => "import fields" + i + ' from "../../modules/' + kind + '/home";',
-    ),
-    "export const homeFields = [",
-    ...blocks.map(
-      ({ kind }, i) =>
-        "moduleStatus.extend({kind:z.literal(" + JSON.stringify(kind) + "),...fields" + i + "}),",
-    ),
-    "] as const;",
-  ].join("\n");
+  ];
+  const rows = blocks.map(({ kind, engine }, i) => {
+    if (engine === "native")
+      imports.push("import fields" + i + ' from "../../modules/' + kind + '/home";');
+    const fields = engine === "native" ? "...fields" + i : "icon:BlockIcon.optional()";
+    return "moduleStatus.extend({kind:z.literal(" + JSON.stringify(kind) + ")," + fields + "}),";
+  });
+  if (blocks.some((b) => b.engine !== "native"))
+    imports.push('import { BlockIcon } from "../../records";');
+  return [...imports, "export const homeFields = [", ...rows, "] as const;"].join("\n");
 }
 
 function optionalRegistry(base, pkg, folder, file, blocks, name) {
@@ -155,15 +170,15 @@ function adapters(base, target, blocks, native) {
 }
 
 function pages(blocks) {
+  const source = (b) => "../../" + (b.engine === "native" ? "modules/" + b.kind : b.engine);
+  const paths = [...new Set(blocks.map(source))];
   return [
-    ...blocks.map((b, i) => "import view" + i + ' from "../../modules/' + b.kind + '/view";'),
+    ...paths.map((path, i) => "import view" + i + ' from "' + path + '/view";'),
     "export const displays = {",
-    ...blocks.map((b, i) => JSON.stringify(b.kind) + ": view" + i + ","),
+    ...blocks.map((b) => JSON.stringify(b.kind) + ": view" + paths.indexOf(source(b)) + ","),
     "};",
     "export const pages = {",
-    ...blocks.map(
-      (b) => JSON.stringify(b.kind) + ': () => import("../../modules/' + b.kind + '"),',
-    ),
+    ...blocks.map((b) => JSON.stringify(b.kind) + ': () => import("' + source(b) + '"),'),
     "};",
   ].join("\n");
 }
@@ -174,12 +189,13 @@ export function generate(base = root, target = base) {
   checkTemplates(settings.template, blocks);
   if (Object.values(settings.template).filter((t) => t.default === true).length !== 1)
     throw new Error("应有且仅有一份默认活动类型");
+  const enabled = blocks.filter((b) => b.engine !== "widget");
   const native = blocks.filter((b) => b.engine === "native");
   if (!native.length) throw new Error("找不到内置板块，请在完整的源码目录运行");
   emit(target, schema, "catalog", catalog(blocks, settings));
   emit(target, schema, "forms", moduleTypes(native));
-  emit(target, schema, "home", homeFields(native));
-  emit(target, activity, "registry", registry(native));
+  emit(target, schema, "home", homeFields(enabled));
+  emit(target, activity, "registry", registry(enabled));
   adapters(base, target, blocks, native);
   if (existsSync(join(target, web, "package.json"))) {
     for (const { kind } of native) {
@@ -188,7 +204,7 @@ export function generate(base = root, target = base) {
           throw new Error(kind + " 缺少页面 " + file);
       }
     }
-    emit(target, web, "pages", pages(native));
+    emit(target, web, "pages", pages(enabled));
   }
   return {
     blocks: blocks.length,

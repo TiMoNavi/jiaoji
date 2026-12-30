@@ -1,4 +1,4 @@
-import type { ActivityKind, ActivityView, NativeKind, NotificationTarget } from "@jiaoji/schema";
+import type { ActivityKind, ActivityView, NotificationTarget } from "@jiaoji/schema";
 import { displays } from "./generated/extensions/pages";
 
 export type Display<A extends ActivityView> = {
@@ -16,7 +16,7 @@ export type Display<A extends ActivityView> = {
   };
 };
 
-const descriptions: { [K in NativeKind]: Display<Extract<ActivityView, { kind: K }>> } = displays;
+const descriptions: { [K in ActivityKind]: Display<Extract<ActivityView, { kind: K }>> } = displays;
 export function displayOf(kind: ActivityKind): Display<ActivityView> {
   return descriptions[kind] as Display<ActivityView>;
 }

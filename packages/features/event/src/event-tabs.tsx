@@ -1,58 +1,47 @@
 "use client";
 
-/**
- * 活动主页的版式：海报和基本信息是一块（电脑上海报在左、信息在右，手机上海报在上、信息在下），
- * 下面是一条横向切换条，切换 广场 / 成员 / 活动 / 相册。
- * 广场和相册只有本场成员和主办方看得到；没入场的人看到的是一块提示。
- * 切换条吸顶可横滑；每一区第一次打开时才加载，之后保持住（发了一半的帖子不会丢）。
- */
-import type { EventSettings } from "@jiaoji/schema";
+/** 邀请页保留每个打开过的标签，避免切换时丢掉未提交的内容。 */
+import { widgetEntries, type PublicEvent, type WidgetKind } from "@jiaoji/schema";
 import type { KeyboardEvent, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { usePeople } from "./people-orb";
+import { ComponentPage, moduleFor } from "./member/entries";
 
-export type EventTab = "plaza" | "live" | "people" | "about" | "album";
-
-/**
- * 板块注册表：以后加新板块（投票、签到…）在这里加一项、在 event-home 里给一个 panel 即可。
- * - insideOnly：只有已入场的成员和主办方能看，没入场的人看到提示；
- * - enabled：主办方在活动设置里能不能关掉它（关了就不出现在切换条里）。
- */
-const SECTIONS: {
-  id: EventTab;
-  label: string;
-  insideOnly: boolean;
-  enabled: (settings: EventSettings, inside: boolean) => boolean;
-}[] = [
-  { id: "plaza", label: "广场", insideOnly: true, enabled: (s) => s.plaza.enabled },
-  // 日程和签到只给本场的人，没入场的不显示这一页
-  { id: "live", label: "现场", insideOnly: true, enabled: (_, inside) => inside },
-  { id: "people", label: "成员", insideOnly: false, enabled: () => true },
-  { id: "about", label: "活动", insideOnly: false, enabled: () => true },
-  {
-    id: "album",
-    label: "相册",
-    insideOnly: true,
-    enabled: (s) => s.plaza.enabled && s.album.enabled,
-  },
-];
-
+type BasicTab = "live" | "people" | "about";
+export type EventTab = BasicTab | WidgetKind;
 type EventTabsProps = {
   poster: ReactNode;
   head: ReactNode;
-  panels: Record<EventTab, ReactNode>;
+  panels: Record<BasicTab, ReactNode>;
   actions: ReactNode;
-  /** 已入场的成员和主办方。其余人在广场和相册里只看到提示 */
   inside: boolean;
-  settings: EventSettings;
-  defaultTab: EventTab;
+  settings: PublicEvent["settings"];
+  eventId?: string;
+  organizer: boolean;
 };
+type Section = { id: EventTab; label: string; locked?: string };
 
-function useEventTabs({ settings, inside, defaultTab }: EventTabsProps) {
-  const sections = SECTIONS.filter((section) => section.enabled(settings, inside));
-  const tabIds = sections.map((section) => section.id);
+export function invitationSections(settings: EventTabsProps["settings"], inside: boolean) {
+  const sections: Section[] = [
+    { id: "people", label: "成员" },
+    { id: "about", label: "活动" },
+  ];
+  if (inside) sections.unshift({ id: "live", label: "现场" });
+  const first: Section[] = [];
+  for (const item of widgetEntries(settings)) {
+    const tab = moduleFor(item.kind)?.invitation;
+    if (!tab || !item.open) continue;
+    const group = tab.position === "first" ? first : sections;
+    group.push({ id: item.kind, label: item.title, locked: tab.locked });
+  }
+  return [...first, ...sections];
+}
+
+function useEventTabs({ settings, inside }: EventTabsProps) {
+  const sections = invitationSections(settings, inside);
+  const tabIds = sections.map((item) => item.id);
   const peopleCount = usePeople().data?.total ?? 0;
-  const first = tabIds.includes(defaultTab) ? defaultTab : (tabIds[0] ?? "about");
+  const first = inside ? (tabIds[0] ?? "about") : "about";
   const [tab, setTab] = useState<EventTab>(first);
   const [seen, setSeen] = useState<Set<EventTab>>(() => new Set([first]));
   const bar = useRef<HTMLDivElement>(null);
@@ -120,7 +109,7 @@ function TabBar({ tab, bar, choose, peopleCount, sections }: ReturnType<typeof u
 }
 
 export function EventTabs(props: EventTabsProps) {
-  const { poster, head, inside, panels, actions } = props;
+  const { poster, head, actions } = props;
   const navigation = useEventTabs(props);
   const { tab, seen, sections } = navigation;
   return (
@@ -133,7 +122,7 @@ export function EventTabs(props: EventTabsProps) {
         <div className="ev-head">{head}</div>
 
         <TabBar {...navigation} />
-        {sections.map(({ id, label, insideOnly }) => (
+        {sections.map(({ id, label, locked }) => (
           <section
             key={id}
             className="ev-pane"
@@ -143,7 +132,13 @@ export function EventTabs(props: EventTabsProps) {
             aria-labelledby={`ev-tab-${id}`}
             hidden={tab !== id}
           >
-            {insideOnly && !inside ? <Locked what={label} /> : seen.has(id) && panels[id]}
+            {seen.has(id) && (
+              <SectionBody
+                {...props}
+                item={{ id, label, locked }}
+                onClose={() => navigation.choose("about")}
+              />
+            )}
           </section>
         ))}
 
@@ -153,17 +148,32 @@ export function EventTabs(props: EventTabsProps) {
   );
 }
 
-/** 没入场的人：说明为什么看不到，底部的报名按钮就是入口 */
-function Locked({ what }: { what: string }) {
+function SectionBody({
+  item,
+  panels,
+  inside,
+  eventId,
+  organizer,
+  settings,
+  onClose,
+}: EventTabsProps & { item: Section; onClose: () => void }) {
+  const { id, label, locked } = item;
+  if (id === "people" || id === "live" || id === "about") return panels[id];
+  if (inside && eventId)
+    return (
+      <ComponentPage
+        kind={id}
+        eventId={eventId}
+        organizer={organizer}
+        settings={settings}
+        onClose={onClose}
+      />
+    );
   return (
     <div className="ev-locked">
       <b aria-hidden="true">🔒</b>
-      <h2>报名入场后才能看{what}</h2>
-      <p>
-        {what === "广场"
-          ? "广场是本场活动的成员交流的地方：发图文、评论、点赞，主办方的通知也会放在这里。"
-          : "相册汇集了大家在广场里分享的照片。"}
-      </p>
+      <h2>报名入场后才能看{label}</h2>
+      <p>{locked}</p>
     </div>
   );
 }

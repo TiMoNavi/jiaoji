@@ -1,0 +1,77 @@
+.org-inputs .org-capabilities {
+  padding: 8px 16px 12px;
+}
+
+.org-inputs .org-permission {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 48px;
+  padding-block: 12px;
+  color: var(--org-ink);
+  cursor: pointer;
+}
+.org-permission + .org-permission {
+  border-top: 1px solid var(--org-line);
+}
+.org-permission b,
+.org-permission small {
+  display: block;
+}
+.org-permission b {
+  font-size: 14px;
+}
+.org-permission small {
+  margin-top: 2px;
+}
+.org-permission:has(:disabled) {
+  color: var(--org-muted);
+  cursor: default;
+}
+.org-inputs .org-permission input[role="switch"] {
+  appearance: none;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  width: 42px;
+  height: 25px;
+  min-height: 0;
+  padding: 3px;
+  margin: 0;
+  border-radius: 18px;
+  cursor: inherit;
+  background: var(--org-muted);
+}
+.org-permission input[role="switch"]::before {
+  content: "";
+  display: block;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: white;
+}
+.org-inputs .org-permission input[role="switch"]:checked {
+  background: var(--org-violet);
+}
+.org-permission input[role="switch"]:checked::before {
+  transform: translateX(17px);
+}
+.org-inputs .org-permission input[role="switch"]:disabled {
+  background: var(--org-line);
+  opacity: 1;
+}
+.org-permission-hint {
+  display: block;
+  margin-top: 4px;
+  padding: 10px 12px;
+  background: var(--org-wash);
+  border-radius: 10px;
+}
+@media (forced-colors: active) {
+  .org-inputs .org-permission input[role="switch"] {
+    appearance: auto;
+  }
+  .org-permission input[role="switch"]::before {
+    content: none;
+  }
+}

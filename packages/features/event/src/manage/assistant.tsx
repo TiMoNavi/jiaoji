@@ -1,6 +1,7 @@
 import { SaveAssistant, type AssistantConfig, type EventAssistants } from "@jiaoji/schema";
 import { useState, type FormEvent } from "react";
 import { useCommand, useResource } from "./resources";
+import "./assistant.css";
 
 type Capability = EventAssistants["capabilities"][number];
 type EditorProps = {
@@ -47,6 +48,49 @@ function useAssistant({ config, path, read }: EditorProps) {
   return { form, change, toggle, submit, invalid, ...command };
 }
 
+function unavailableReason(item: Capability, items: Capability[], selected: string[]) {
+  if (!item.available) return "关联板块未开或暂不可用，助手读不到。";
+  if (!item.requiresAny) return;
+  const choices = items.filter(
+    (other) => other.available && item.requiresAny?.includes(other.name),
+  );
+  if (choices.some((other) => selected.includes(other.name))) return;
+  if (!choices.length) return "相关板块尚未开放，助手读不到。";
+  const titles = choices.map((other) => other.label);
+  return titles.length === 1 ? `先开启“${titles[0]}”。` : `先开启${titles.join("、")}中的一项。`;
+}
+
+function Permission({
+  item,
+  items,
+  editor,
+}: {
+  item: Capability;
+  items: Capability[];
+  editor: ReturnType<typeof useAssistant>;
+}) {
+  const selected = editor.form.capabilities;
+  const reason = unavailableReason(item, items, selected);
+  const disabled = !editor.form.enabled || !!reason;
+  return (
+    <label className="org-permission">
+      <span>
+        <b>{item.label}</b>
+        <small>{item.description}</small>
+        {reason && <small>{reason}</small>}
+      </span>
+      <input
+        type="checkbox"
+        role="switch"
+        aria-label={item.label}
+        checked={!disabled && selected.includes(item.name)}
+        disabled={disabled}
+        onChange={(e) => editor.toggle(item.name, e.target.checked)}
+      />
+    </label>
+  );
+}
+
 function Options({
   items,
   editor,
@@ -55,25 +99,26 @@ function Options({
   editor: ReturnType<typeof useAssistant>;
 }) {
   return (
-    <fieldset className="org-capabilities">
-      <legend>允许助手做什么</legend>
-      {items.map((item) => (
-        <label key={item.name} className="org-check">
-          <input
-            type="checkbox"
-            checked={editor.form.capabilities.includes(item.name)}
-            disabled={!item.available}
-            onChange={(e) => editor.toggle(item.name, e.target.checked)}
-          />
-          <span>
-            <b>{item.label}</b> · {item.effect === "read" ? "查看" : "起草"}
-            <small>{item.description}</small>
-            {!item.available && <small>关联板块未开或暂不可用，更新现场设置后再刷新。</small>}
-          </span>
-        </label>
-      ))}
+    <>
+      {(["read", "draft"] as const).map((effect) => {
+        const group = items.filter((item) => item.effect === effect);
+        if (!group.length) return null;
+        return (
+          <fieldset className="org-capabilities" key={effect}>
+            <legend>{effect === "read" ? "活动助手能读什么" : "活动助手能帮什么忙"}</legend>
+            {group.map((item) => (
+              <Permission key={item.name} item={item} items={items} editor={editor} />
+            ))}
+            {effect === "read" && (
+              <small className="org-permission-hint">
+                联系方式、别人的画像草稿和只给主办方看的报名答案，助手都读不到。
+              </small>
+            )}
+          </fieldset>
+        );
+      })}
       {!items.length && <p>当前没有适用的能力。</p>}
-    </fieldset>
+    </>
   );
 }
 
@@ -81,7 +126,6 @@ function AssistantFields({ editor }: { editor: ReturnType<typeof useAssistant> }
   const { form, change } = editor;
   return (
     <>
-      {" "}
       <label className="org-check">
         <input
           type="checkbox"
@@ -140,7 +184,8 @@ function AssistantEditor(props: EditorProps) {
 
 export function AssistantPanel({ eventId }: { eventId: string }) {
   const path = "/assistants/events/" + eventId;
-  const { data, loading, load, error } = useResource<EventAssistants>(path);
+  const { data: loaded, loading, load, error } = useResource<EventAssistants>(path);
+  const data = loaded?.event_id === eventId ? loaded : undefined;
   const [message, setMessage] = useState("");
   function reread(saved = false) {
     setMessage(saved ? "已保存助手设置。" : "");
@@ -163,7 +208,7 @@ export function AssistantPanel({ eventId }: { eventId: string }) {
       {data && !data.assistants.length && <p>这场活动没有可配置的助手。</p>}
       {data?.assistants.map((config) => (
         <AssistantEditor
-          key={config.preset + config.version}
+          key={eventId + config.preset + config.version}
           path={path}
           config={config}
           options={data.capabilities}

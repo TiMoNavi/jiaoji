@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { widgetIds } from "./generated/extensions/catalog";
-import { EventEntrances, PhaseLimits } from "./extension-contracts";
+import { EventAccessFlags, PhaseLimits } from "./extension-contracts";
 import { IsoDateTime, Uuid } from "./common";
 import { EventInfo } from "./event";
 import { ActivityHome, ActivityHomeModule } from "./internal/activity-cards";
@@ -130,7 +130,7 @@ export const MemberHome = z.strictObject({
     }),
   /** 旧场允许但不在首页宫格里的次级组件，不含关闭项或管理设置。 */
   secondary: z.array(z.enum(widgetIds)).max(20).optional(),
-  entrances: EventEntrances.pick({ profile: true, people: true }).optional(),
+  entrances: EventAccessFlags.optional(),
   plaza: z.strictObject({ can_post: z.boolean(), album: z.boolean() }),
   announcement: z.string(),
   notifications: NotificationSummary.nullable(),
@@ -138,3 +138,19 @@ export const MemberHome = z.strictObject({
   issues: z.array(z.enum(["profiles", "activities", "contacts", "assistants", "notifications"])),
 });
 export type MemberHome = z.infer<typeof MemberHome>;
+
+type FindAccess = {
+  entrances?: MemberHome["entrances"];
+  profile: Pick<MemberHome["profile"], "state">;
+  recommend: Pick<MemberHome["recommend"], "state">;
+};
+
+/** 本场可以只隐藏“我的画像”。此时找人或回顾的可用状态已经过后端对已发布画像的核对。 */
+export function canUsePublishedProfile({ entrances, profile, recommend }: FindAccess) {
+  if (entrances?.people === false) return false;
+  if (recommend.state !== "available" && recommend.state !== "history") return false;
+  return (
+    profile.state === "published" ||
+    (entrances?.profile === false && profile.state === "unavailable")
+  );
+}

@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowUp, History, UsersRound } from "lucide-react";
-import type { PlanetPeople } from "@jiaoji/schema";
+import { findBlock, type PlanetPeople } from "@jiaoji/schema";
 import { SearchGlobe } from "@jiaoji/feature-event/people-orb";
 import { PersonDetailDialog } from "@jiaoji/feature-discovery/people-cards";
 import { Cloud } from "@jiaoji/web-kit/components/flow/cloud";
@@ -159,12 +159,14 @@ function caption(roster?: PlanetPeople) {
 
 const examples = ["会做供电的人", "能一起路演的人", "懂外壳结构的人"];
 function Greeting({ previous, leaving, retry, onAsk, roster, home }: PlanetProps) {
-  const schedule =
+  const hasSessions =
     home?.assistants?.activity &&
     home.slots.some(
-      ({ kind, status }) => kind === "schedule" && ["available", "completed"].includes(status),
+      ({ kind, status }) =>
+        findBlock(kind)?.provides.includes("sessions") &&
+        ["available", "completed"].includes(status),
     );
-  const prompts = schedule ? ["下个环节几点？", ...examples.slice(1)] : examples;
+  const prompts = hasSessions ? ["下个环节几点？", ...examples.slice(1)] : examples;
   return (
     <>
       <div className="tp-msg find-hello" data-from="ai">

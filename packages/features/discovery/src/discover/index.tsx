@@ -4,11 +4,11 @@ import { useState } from "react";
 import { EventProfileScope } from "@jiaoji/web-kit/contacts";
 import { ChevronLeft, Menu, RefreshCw, Search, Sparkles } from "lucide-react";
 import { useDiscovery } from "./watch";
-import { Back, Status, goBack } from "./entry";
+import { Back, Status, goBack, teamBack } from "./entry";
 import { type Desk, type DeckProps, useDeck } from "./deck";
 import type { Ready } from "./load";
 import { currentKind, Filters } from "./filters";
-import { ActivityCard, enabled } from "./activities";
+import { ActivityCard, enabled, upcomingSession } from "./activities";
 import { ReceivedCandidate } from "./received";
 import { Candidate, Undo, RequestStatus } from "./actions";
 import { ReviewCard } from "./people";
@@ -97,7 +97,7 @@ function Empty({ page, select }: DeckProps) {
     route.gap !== undefined ||
     route.checkedIn ||
     route.unteamed;
-  const schedule = enabled(page, "session");
+  const schedule = upcomingSession(page);
   const text = home.ended
     ? "暂时没有可以回看的内容"
     : filtered
@@ -123,7 +123,7 @@ function Empty({ page, select }: DeckProps) {
           {team ? "查看全部招募缺口" : "看综合推荐"}
         </button>
       )}
-      <a className="jd-link" href={goBack(back, team ? "team" : schedule ? "schedule" : undefined)}>
+      <a className="jd-link" href={team ? teamBack(page) : goBack(back, schedule)}>
         {back === "/events" ? "我的活动" : team ? "回到组队" : schedule ? "查看日程" : "回到活动"}
       </a>
     </section>
@@ -136,7 +136,7 @@ function Board(props: DeckProps) {
   const rows = page.feed.items.filter(
     (row) =>
       (!filter || filter === row.kind) &&
-      (row.kind === "person" ? page.home.ended : enabled(page, row.kind)),
+      (row.kind === "person" ? page.home.ended : enabled(page, row.kind, row.activity_id)),
   );
   if (!rows.length) return <Empty {...props} />;
   return (
@@ -210,6 +210,12 @@ function Archive(props: DeckProps) {
   );
 }
 
+function hasActivity(page: Ready) {
+  return page.feed.items.some(
+    (row) => row.kind !== "person" && enabled(page, row.kind, row.activity_id),
+  );
+}
+
 function Finish({ desk }: { desk: Desk }) {
   const { talk, planet, refresh, page, people } = desk;
   const done = people.length > 0 || desk.hand.state.seen.length > 0;
@@ -240,12 +246,11 @@ function Finish({ desk }: { desk: Desk }) {
           再换一批
         </button>
       </div>
-      {!page.team &&
-        page.feed.items.some((row) => row.kind !== "person" && enabled(page, row.kind)) && (
-          <button className="jd-link" onClick={() => desk.showDrawer(true)}>
-            看本场其他推荐
-          </button>
-        )}
+      {!page.team && hasActivity(page) && (
+        <button className="jd-link" onClick={() => desk.showDrawer(true)}>
+          看本场其他推荐
+        </button>
+      )}
     </div>
   );
 }
@@ -257,10 +262,7 @@ function Stage({ desk }: { desk: Desk }) {
     return <ReceivedCandidate key={hand.arrival.grantId} arrival={hand.arrival} desk={desk} />;
   if (
     (filter && filter !== "person") ||
-    (!filter &&
-      !people.length &&
-      !hand.state.seen.length &&
-      page.feed.items.some((row) => row.kind !== "person" && enabled(page, row.kind)))
+    (!filter && !people.length && !hand.state.seen.length && hasActivity(page))
   )
     return (
       <div className="jd-boards">
@@ -289,7 +291,7 @@ function DiscoveryView(props: DeckProps) {
           <Stage desk={desk} />
         </section>
         <footer className="jd-return">
-          <a href={goBack(page.back, page.team ? "team" : undefined)}>
+          <a href={page.team ? teamBack(page) : page.back}>
             <ChevronLeft size={16} />
             {page.back === "/events" ? "我的活动" : page.team ? "返回组队" : "返回活动"}
           </a>

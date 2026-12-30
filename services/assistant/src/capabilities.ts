@@ -1,4 +1,9 @@
-import { contractToolName, type Capability } from "@jiaoji/schema";
+import {
+  blockDefinition,
+  contractToolName,
+  type Capability,
+  type ActivityKind,
+} from "@jiaoji/schema";
 import type { AgentTool } from "@jiaoji/server";
 import type { AssistantRuntime } from "./runtime";
 
@@ -25,4 +30,22 @@ export async function availableCapabilities(runtime: AssistantRuntime, eventId: 
 
 export function activityQuery(capability: Capability) {
   return capability.name.startsWith("event.") || capability.name.startsWith("activity.");
+}
+
+/** 每个板块的第一项控制该来源。共用查询只要还有一个获准的来源，就能继续提供。 */
+export function mainPermission(kind: ActivityKind) {
+  return blockDefinition(kind).ai[0]?.capability;
+}
+
+export function prerequisites(
+  capability: Capability,
+  kinds: ActivityKind[],
+  available: Set<string>,
+) {
+  const primary = capability.sources
+    ?.filter((kind) => kinds.includes(kind))
+    .map(mainPermission)
+    .filter((key): key is string => !!key && available.has(key));
+  if (!primary || primary.includes(capability.name)) return;
+  return [...new Set(primary)];
 }

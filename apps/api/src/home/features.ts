@@ -1,4 +1,5 @@
-import type { ActivityHomeModule, MemberHome, MemberHomeSlot } from "@jiaoji/schema";
+import type { HomeSlot } from "./entry";
+import type { MemberHome } from "@jiaoji/schema";
 import type { HomeData } from "./sources";
 
 type Profile = MemberHome["profile"];
@@ -14,39 +15,31 @@ export function profileFor(data: HomeData): Profile {
   return { title: "我的画像", state, ...copy[state] };
 }
 
-export function canFindTeammates(team: ActivityHomeModule | null | undefined, asOf: string) {
-  return (
-    team?.kind === "team" &&
-    team.joined === true &&
-    team.can_find_teammates === true &&
-    (team.remaining ?? 0) > 0 &&
-    (!team.closes_at || Date.parse(team.closes_at) > Date.parse(asOf)) &&
-    (team.status === "available" || team.status === "completed")
-  );
-}
-
-function entry(data: HomeData, slots: MemberHomeSlot[]): MemberHome["recommend"]["via"] {
-  if (data.event.ended || data.phase?.id === "after") return "history";
+function entry(data: HomeData, slots: HomeSlot[]): MemberHome["recommend"]["via"] {
+  if (data.event.ended || data.phase?.period === "after") return "history";
   const via = data.phase?.guide?.via;
   if (via === "talk" && data.assistant?.enabled) return "talk";
-  const team = slots.find((slot) => slot.kind === "team")?.activity;
-  if (via === "team" && canFindTeammates(team, data.event.as_of)) return "team";
+  if (via && slots.some((slot) => slot.state.via === via)) return via;
   return "discover";
 }
 
 export function recommendFor(
   data: HomeData,
-  slots: MemberHomeSlot[],
+  slots: HomeSlot[],
   profile: Profile,
 ): MemberHome["recommend"] {
   const via = entry(data, slots);
   const base = { title: "帮我找人" as const, goal: data.phase?.goal ?? "", via, return_to: null };
+  if (data.event.settings.entrances?.people === false)
+    return { ...base, goal: "", via: "discover", state: "unavailable", action: "retry" };
   switch (profile.action) {
     case "retry":
       return { ...base, state: "unavailable", action: "retry" };
     case "page":
       return { ...base, state: via === "history" ? "history" : "available", action: via };
     default:
+      if (data.event.settings.entrances?.profile === false)
+        return { ...base, state: "locked", action: "start" };
       return {
         ...base,
         state: "locked",
