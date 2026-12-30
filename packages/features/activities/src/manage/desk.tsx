@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Checkin, Tasks, Run } from "../activity-types";
 import { stamp, type EventClock } from "./clock";
 import { useCommand } from "./commands";
+import { useMemberRevision } from "./live";
 import { MemberList, ListError } from "./members";
 import { deskAccess, statusOf } from "./model";
 import { onsitePeople, request } from "./network";
@@ -33,6 +34,7 @@ async function rosterFor(eventId: string, id: string, correctionsOnly: boolean):
 }
 
 function useRoster(eventId: string, id: string, correctionsOnly: boolean) {
+  const revision = useMemberRevision();
   const [list, setList] = useState<Roster>();
   const [message, setMessage] = useState("");
   const [round, setRound] = useState(0);
@@ -45,7 +47,7 @@ function useRoster(eventId: string, id: string, correctionsOnly: boolean) {
         if (stopped) return;
         setList(response);
         setMessage("");
-        timer = setTimeout(() => void load(), 20_000);
+        if (revision === undefined) timer = setTimeout(() => void load(), 20_000);
       } catch (error) {
         if (stopped) return;
         setList(undefined);
@@ -57,7 +59,7 @@ function useRoster(eventId: string, id: string, correctionsOnly: boolean) {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [eventId, id, correctionsOnly, round]);
+  }, [eventId, id, correctionsOnly, round, revision]);
   return {
     list,
     message,
