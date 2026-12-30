@@ -18,7 +18,7 @@ export const claimStudent = {
   method: "student",
   student_id: "S001",
 } as const;
-type State = "active" | "pending" | "left" | "removed";
+type State = "active" | "pending" | "waitlisted" | "left" | "removed";
 
 export function upload(
   methods: RosterImport["methods"] = ["email"],
@@ -48,10 +48,9 @@ function signupStandIn(eventId: string) {
       return { items: member ? [member] : [] };
     },
     async membership({ user_id, event_id }) {
-      const state = states.get(user_id);
-      const member = state
-        ? { event_id, state, role: "member" as const, duties: [], joined_at: null }
-        : null;
+      const state = states.get(user_id) ?? (user_id === host ? "active" : undefined);
+      const role = user_id === host ? ("organizer" as const) : ("member" as const);
+      const member = state ? { event_id, state, role, duties: [], joined_at: null } : null;
       return { member };
     },
     async standing({ user_id }) {

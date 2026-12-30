@@ -2,8 +2,9 @@ import type { RegistrationForm, RegistrationMine, RegistrationSubmissions } from
 import { AppError } from "@jiaoji/server";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { accessLog, entries } from "../db";
+import { lockedManager } from "../service/access";
 import { assertRetained } from "../service/retention";
-import { stopped, type Applicant, type FormManager } from "./permissions";
+import { lockedApplicant, stopped, type Applicant, type FormManager } from "./permissions";
 import { rosterTransaction } from "../service/locking";
 import type { RosterRuntime } from "../service/runtime";
 import type { Transaction } from "../service/types";
@@ -47,8 +48,9 @@ export async function prefillFor(
   };
 }
 
-export function viewMine(runtime: RosterRuntime, actor: Applicant, requested?: number) {
-  return rosterTransaction<RegistrationMine>(runtime, actor.event_id, async (tx) => {
+export function viewMine(runtime: RosterRuntime, prior: Applicant, requested?: number) {
+  return rosterTransaction<RegistrationMine>(runtime, prior.event_id, async (tx) => {
+    const actor = await lockedApplicant(runtime, tx, prior, "read");
     const current = await formAt(tx, actor.event_id);
     if (!current?.enabled && !actor.historyOnly) return { enabled: false, complete: true };
     // 本人只读历史时默认到最后一次已交版本，不展示未提交的新题、草稿或名单建议。
@@ -82,6 +84,22 @@ export function viewMine(runtime: RosterRuntime, actor: Applicant, requested?: n
   });
 }
 
+async function requireReader(runtime: RosterRuntime, reader: FormManager, tx: Transaction) {
+  await lockedManager(runtime, tx, {
+    eventId: reader.event_id,
+    userId: reader.user_id,
+    readOnly: true,
+  });
+  assertRetained(reader.deadline, runtime.clock());
+}
+
+export function viewForm(runtime: RosterRuntime, reader: FormManager, version?: number) {
+  return rosterTransaction(runtime, reader.event_id, async (tx) => {
+    await requireReader(runtime, reader, tx);
+    return { form: await formAt(tx, reader.event_id, version) };
+  });
+}
+
 export function viewSubmitted(
   runtime: RosterRuntime,
   reader: FormManager,
@@ -89,7 +107,7 @@ export function viewSubmitted(
 ): Promise<RegistrationSubmissions> {
   if (reader.role !== "organizer") throw new AppError("forbidden", "只有管理者可以查看报名答案");
   return rosterTransaction(runtime, reader.event_id, async (tx) => {
-    assertRetained(reader.deadline, runtime.clock());
+    await requireReader(runtime, reader, tx);
     const form = await formAt(tx, reader.event_id, filter.version);
     if (!form) return { form: null, items: [] };
     const rows = await tx

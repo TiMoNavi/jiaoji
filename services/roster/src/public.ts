@@ -3,7 +3,6 @@ import type { Db } from "@jiaoji/db";
 import { type InternalApi, type ROSTER_INTERNAL } from "@jiaoji/schema";
 import { eq } from "drizzle-orm";
 import {
-  accessLog,
   entries,
   rosterTotals,
   studentApplications,
@@ -25,12 +24,15 @@ export { eligibleUsers } from "./forms/eligibility";
 export { revokeClearance } from "./forms/clearance";
 export { createRosterService } from "./service";
 import { enrollment } from "./service/readiness";
+import { eraseClaimsAndLogs, verifyRegistration } from "./service/registration-proof";
+export { verifyRegistration };
 
 export function createRosterApi(
   db: Db,
   authority?: RosterAuthority,
-): InternalApi<typeof ROSTER_INTERNAL> {
+): InternalApi<typeof ROSTER_INTERNAL> & { verifyRegistration: typeof verifyRegistration } {
   return {
+    verifyRegistration,
     enrollment: ({ event_id }, tx?: Transaction) => enrollment(tx ?? db, event_id),
     registrationComplete: async ({ event_id, user_id }) => ({
       complete: await registrationComplete(db, event_id, user_id),
@@ -50,8 +52,7 @@ export async function eraseRosterUser(db: Pick<Db, "delete" | "update">, userId:
     .update(entries)
     .set({ legacyAdmissionUserId: null })
     .where(eq(entries.legacyAdmissionUserId, userId));
-  await db.delete(entries).where(eq(entries.claimedBy, userId));
-  await db.delete(accessLog).where(eq(accessLog.actorId, userId));
+  await eraseClaimsAndLogs(db, userId);
 }
 
 export async function removeEventRoster(db: Pick<Db, "delete">, eventId: string) {

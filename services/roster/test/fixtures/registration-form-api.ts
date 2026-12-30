@@ -27,7 +27,11 @@ function fakeEvent() {
   const gates = vi.fn<RosterDeps["events"]["gates"]>(async () => ({ events: [] }));
   return {
     event,
-    events: { brief, gates, lockedBrief: async () => event },
+    events: {
+      brief,
+      gates,
+      lockedBrief: vi.fn<RosterDeps["events"]["lockedBrief"]>(async () => event),
+    },
   };
 }
 

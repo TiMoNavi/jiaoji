@@ -12,9 +12,8 @@ import type { RosterRuntime } from "../service/runtime";
 import { draft, revise, submit } from "./operations";
 import { applicant, organizer } from "./permissions";
 import { reusable } from "./reusable";
-import { formAt } from "./storage";
 import { parseInput } from "./validation";
-import { viewMine, viewSubmitted } from "./views";
+import { viewForm, viewMine, viewSubmitted } from "./views";
 
 const base = "/events/:id/roster/form";
 type Guards = ReturnType<typeof httpGuards>;
@@ -39,7 +38,7 @@ function version(c: Context) {
 function registerManagement(api: Hono, runtime: RosterRuntime, guards: Guards) {
   api.get(base, async (c) => {
     const reader = await organizer(runtime, identity(c, await guards.signedIn(c)));
-    return c.json({ form: await formAt(runtime.db, reader.event_id, version(c)) });
+    return c.json(await viewForm(runtime, reader, version(c)));
   });
   api.put(base, async (c) => {
     const reader = await organizer(runtime, identity(c, await guards.writer(c)));

@@ -34,7 +34,11 @@ export function requireEvent(form: RegistrationForm, actor: FormActor) {
 export function editForm(current: RegistrationForm | null, actor: FormReader, input: unknown) {
   if (actor.role !== "organizer") throw new AppError("forbidden", "只有本场管理者可修改报名表");
   if (current) requireEvent(current, actor);
-  const change = parseInput(RegistrationFormChange, input, "请检查报名题、选项和编号");
+  const change = parseInput(
+    RegistrationFormChange.omit({ initial_setup: true }),
+    input,
+    "请检查报名题、选项和编号",
+  );
   requireVersion(current?.version ?? 0, change.version);
   return RegistrationForm.parse({
     ...change,

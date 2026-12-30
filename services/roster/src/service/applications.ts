@@ -3,7 +3,7 @@ import type { Db } from "@jiaoji/db";
 import { AppError } from "@jiaoji/server";
 import { and, eq, isNull, type SQL } from "drizzle-orm";
 import { entries, studentApplications as applications } from "../db";
-import { claimedBy, manager, settings } from "./access";
+import { claimedBy, lockedManager, manager, settings } from "./access";
 import { checkApplicant, grant } from "./grant";
 import { queueClaim, rosterTransaction } from "./locking";
 import type { RosterRuntime } from "./runtime";
@@ -93,7 +93,7 @@ export async function approve(
     if (!prior) throw new AppError("not_found", "活动不存在");
     await checkApplicant(runtime, prior, userId);
     await rosterTransaction(runtime, eventId, async (tx) => {
-      const event = await runtime.events.lockedBrief(tx, eventId);
+      const event = await lockedManager(runtime, tx, { userId: managerId, eventId });
       const state = await checkApplicant(runtime, event, userId, tx);
       const config = await settings(tx, eventId);
       if (!config?.methods.includes("student"))
@@ -126,6 +126,7 @@ export async function reject(
 ) {
   const deadline = await manager(runtime, managerId, eventId);
   await rosterTransaction(runtime, eventId, async (tx) => {
+    await lockedManager(runtime, tx, { userId: managerId, eventId });
     assertRetained(deadline, runtime.clock());
     await application(tx, eventId, applicationId);
     await tx

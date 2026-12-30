@@ -1,11 +1,12 @@
 import type { Db } from "@jiaoji/db";
 import type { InternalApi, ROSTER_INTERNAL } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
+import { isCreator } from "../service/access";
 import type { RosterDeps } from "../service/types";
 import { copyRegistrationForm } from "./storage";
 
 export interface CopyAuthority {
-  events: Pick<RosterDeps["events"], "brief">;
+  events: Pick<RosterDeps["events"], "brief"> & Partial<Pick<RosterDeps["events"], "lockedBrief">>;
   signups: Pick<RosterDeps["signups"], "membership">;
 }
 
@@ -30,7 +31,9 @@ async function ownedEvent(authority: CopyAuthority, eventId: string, userId: str
 }
 
 export async function copyToDraft(db: Db, authority: CopyAuthority | undefined, input: CopyInput) {
-  if (!authority) throw new AppError("unavailable", "暂时无法核对创建者身份，请稍后重试");
+  const lockedBrief = authority?.events.lockedBrief;
+  if (!authority || !lockedBrief)
+    throw new AppError("unavailable", "暂时无法核对创建者身份，请稍后重试");
   const sourceId = input.source_event_id.toLowerCase();
   const targetId = input.event_id.toLowerCase();
   const userId = input.user_id.toLowerCase();
@@ -40,6 +43,12 @@ export async function copyToDraft(db: Db, authority: CopyAuthority | undefined, 
     ownedEvent(authority, targetId, userId),
   ]);
   if (target.status !== "draft") throw new AppError("conflict", "只能向活动草稿复制报名题");
-  await copyRegistrationForm(db, sourceId, targetId);
+  await copyRegistrationForm(db, sourceId, targetId, async (tx) => {
+    const current = await lockedBrief(tx, targetId);
+    if (current.id.toLowerCase() !== targetId || current.status !== "draft")
+      throw new AppError("conflict", "目标草稿已变更，请回到原活动核对");
+    if (!(await isCreator(authority.signups, tx, targetId, userId)))
+      throw new AppError("forbidden", "只有创建者可以复制报名题");
+  });
   return {};
 }
