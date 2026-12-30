@@ -35,22 +35,30 @@ function Result({ row, config }: { row: ContestResult; config: ContestConfig }) 
     </li>
   );
 }
+export function tracksOf(results: ContestResult[]) {
+  const tracks = new Map<string, ContestResult[]>();
+  for (const row of results) {
+    const rows = tracks.get(row.track) ?? [];
+    rows.push(row);
+    tracks.set(row.track, rows);
+  }
+  return [...tracks];
+}
+
 export function Standings({ data, config }: { data: ContestData; config: ContestConfig }) {
   const results = data.results ?? [];
-  const tracks = [...new Set(results.map((row) => row.track))];
+  const tracks = tracksOf(results);
   if (!results.length) return <p className="act-hint">暂无名次。</p>;
   return (
     <div className="ac-ranking">
       <p className="act-hint">{explanation(config)}</p>
-      {tracks.map((track) => (
+      {tracks.map(([track, rows]) => (
         <section key={track}>
           {(track || tracks.length > 1) && <h3>{track || "未分赛道"}</h3>}
           <ol className="act-rows">
-            {results
-              .filter((row) => row.track === track)
-              .map((row) => (
-                <Result key={row.entry_id} row={row} config={config} />
-              ))}
+            {rows.map((row) => (
+              <Result key={row.entry_id} row={row} config={config} />
+            ))}
           </ol>
         </section>
       ))}

@@ -2,19 +2,16 @@ import type { Checkin, BlockProps } from "../../activity-types";
 import { displayTime, stageOf } from "../../activity-state";
 import { Heading } from "../../activity-controls";
 import { schedulesFor } from "../../manage/model";
-import { checkinSource } from "./receipt";
+import { attendance } from "./receipt";
+import { Success } from "./success";
 
 function checkinMessage(props: BlockProps<Checkin>) {
-  const { activity, ended, timeZone } = props;
-  const { source, checked_in_at } = activity.data;
+  const { activity, ended } = props;
   if (activity.data.historical)
     return ended
       ? "仅有待核实的历史签到，如有遗漏请联系主办方。"
       : "历史签到还未核实本次入场。请重新扫码，或联系现场工作人员。";
-  if (checked_in_at)
-    return [displayTime(checked_in_at, timeZone), source ? checkinSource(source) : "已签到"].join(
-      " · ",
-    );
+  if (activity.data.checked_in_at) return "暂时无法核对签到时间，请刷新后重试。";
   if (ended) return "本场没有签到记录。如有遗漏，请联系工作人员。";
   if (stageOf(activity, ended) === "upcoming") return "还没到签到时间，开放后再扫现场二维码。";
   return "请用手机扫主办方屏幕上的二维码。若二维码已过期，请扫最新的一个。";
@@ -29,50 +26,62 @@ function CheckinReference({ value }: { value?: string }) {
   );
 }
 
+function roomFor({ activity, items, timeZone }: BlockProps<Checkin>) {
+  const source = schedulesFor(items).find(
+    (item) => item.id === activity.links.sessions && item.open,
+  );
+  const room = source?.config.items.find((item) => item.id === activity.config.item_id);
+  const details = room
+    ? [displayTime(room.starts_at, timeZone), room.track, room.location].filter(Boolean).join(" · ")
+    : undefined;
+  return { session: room?.title ?? activity.data.session_label, details };
+}
+
 export function CheckinBlock(props: BlockProps<Checkin>) {
-  const { activity, items, ended, onsite, eventId, code } = props;
-  const related = checkinSession(activity, items);
-  const checked = !!activity.data.checked_in_at && !activity.data.historical;
+  const { activity, ended, onsite, eventId, code, timeZone } = props;
+  const { session, details } = roomFor(props);
+  const record = attendance(activity);
   const active = stageOf(activity, ended) === "active";
   const screen = `/organizer/${eventId}/checkin/${activity.id}?code=${encodeURIComponent(code)}`;
   return (
     <>
-      <Heading
-        {...props}
-        status={checked ? "已签到" : active ? "待签到" : undefined}
-        summary={checkinMessage(props)}
-      />
-      {!related && activity.data.session_label && <p>{activity.data.session_label}</p>}
-      {related && (
-        <div className="ac-card">
-          <h3>{related.title}</h3>
-          <p>
-            {[displayTime(related.starts_at, props.timeZone), related.track, related.location]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
+      {record ? (
+        <Success record={{ ...record, session }} code={code} zone={timeZone} details={details} />
+      ) : (
+        <>
+          <Heading
+            {...props}
+            status={active ? "待签到" : undefined}
+            summary={checkinMessage(props)}
+          />
+          <Room session={session} details={details} />
+          <CheckinReference value={activity.data.checkin_ref} />
+        </>
+      )}
+      {(onsite || (!record && active)) && (
+        <div className="ac-actions">
+          {!record && active && (
+            <button type="button" className="ac-secondary" onClick={() => void props.onChange()}>
+              刷新签到状态
+            </button>
+          )}
+          {onsite && (
+            <a className="ac-link" href={screen}>
+              打开签到大屏
+            </a>
+          )}
         </div>
       )}
-      <CheckinReference value={activity.data.checkin_ref} />
-      <div className="ac-actions">
-        {!checked && active && (
-          <button type="button" className="ac-secondary" onClick={() => void props.onChange()}>
-            刷新签到状态
-          </button>
-        )}
-        {onsite && (
-          <a className="ac-link" href={screen}>
-            打开签到大屏
-          </a>
-        )}
-      </div>
     </>
   );
 }
 
-function checkinSession(activity: Checkin, items: BlockProps<Checkin>["items"]) {
-  const source = schedulesFor(items).find(
-    (item) => item.id === activity.links.sessions && item.open,
+function Room({ session, details }: ReturnType<typeof roomFor>) {
+  if (!details) return session ? <p>{session}</p> : null;
+  return (
+    <div className="ac-card">
+      <h3>{session}</h3>
+      <p>{details}</p>
+    </div>
   );
-  return source?.config.items.find((item) => item.id === activity.config.item_id);
 }
