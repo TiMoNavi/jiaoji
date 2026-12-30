@@ -5,6 +5,7 @@
 import { invitationSource, type PosterProps } from "./invitation";
 import { descriptionFor, posterModel, type PosterSource, type PosterModel } from "./model";
 import { People } from "./people";
+import type { Portraits } from "./portraits";
 export type { PosterProps } from "./invitation";
 import qrcode from "qrcode-generator";
 import { fitTitle, textWidth, truncate, wrapText } from "./text-layout";
@@ -152,8 +153,10 @@ function KeywordTags({ tags, tagsTop }: PosterLayout) {
   );
 }
 
-function Details({ info, infoTop }: { info: PosterModel; infoTop: number }) {
-  if (info.description.info.layout === "people") return <People model={info} top={infoTop} />;
+type DetailsProps = { id: string; info: PosterModel; infoTop: number; portraits?: Portraits };
+function Details({ id, info, infoTop, portraits }: DetailsProps) {
+  if (info.description.info.layout === "people")
+    return <People id={id} model={info} top={infoTop} portraits={portraits} />;
   return (
     <g transform={`translate(${SIDE} ${infoTop})`}>
       <rect width={INNER} height="70" rx="13" fill="#fff" opacity=".7" />
@@ -217,8 +220,8 @@ export function Poster(props: PosterProps) {
   return <PosterGraphic id={props.id} source={invitationSource(props)} />;
 }
 
-type GraphicProps = { id: string; source: PosterSource; variant?: string };
-export function PosterGraphic({ id, source, variant }: GraphicProps) {
+type GraphicProps = { id: string; source: PosterSource; variant?: string; portraits?: Portraits };
+export function PosterGraphic({ id, source, variant, portraits }: GraphicProps) {
   const info = posterModel(source, descriptionFor(source.host, variant));
   const { background, url } = info;
   const layout = layoutPoster(info);
@@ -249,7 +252,7 @@ export function PosterGraphic({ id, source, variant }: GraphicProps) {
           {line}
         </text>
       ))}
-      <Details info={info} infoTop={infoTop} />
+      <Details id={id} info={info} infoTop={infoTop} portraits={portraits} />
       <Ticket stubTop={stubTop} info={info} qr={qr} />
     </svg>
   );

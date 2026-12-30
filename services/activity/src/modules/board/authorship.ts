@@ -116,7 +116,9 @@ export function authorship(context: Context, entry: Entry, people: Person[]) {
         ({ user_id: id }) => current?.[id] && current[id] === entry.posterMemberships?.[id],
       )
     : people;
-  const poster_members = context.open ? namesForPoster(context, entry, eligible) : [];
+  const reader = context.actor.userId;
+  const owns = entry.team_id ? !!current?.[reader] : reader === entry.owner;
+  const poster_members = context.open ? namesForPoster(context, entry, eligible, owns) : [];
   const contributions = context.actor.purpose
     ? []
     : people.flatMap(({ user_id }) => {

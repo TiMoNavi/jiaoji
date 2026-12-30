@@ -1,58 +1,22 @@
 "use client";
 
-import { posterBackground } from "@jiaoji/api-client";
 import { useEffect, useId, useRef, useState } from "react";
+import { posterFilename, saveImage, toPng } from "./download";
+import { preparePortraits, verifyPortraits, type Portraits } from "./portraits";
 import { posterChoices, posterText, type PosterSource } from "./model";
 import { PosterGraphic } from "./poster";
 import { usePosterBackground, PosterBackground } from "./poster-background";
-
-const WIDTH = 1080;
-const HEIGHT = 1920;
-
-/** 把页面上的海报 SVG 画成 PNG */
-async function toPng(svg: SVGSVGElement) {
-  const copy = svg.cloneNode(true) as SVGSVGElement;
-  copy.setAttribute("width", String(WIDTH));
-  copy.setAttribute("height", String(HEIGHT));
-  // SVG 作为图片解码时不会加载外部资源，导出前把背景嵌进 SVG。
-  const background = copy.querySelector("image");
-  const href = background?.getAttribute("href");
-  if (background && href) {
-    if (!href.startsWith("blob:") && !href.startsWith("/api/")) throw Error("请使用本次选择的背景");
-    const blob = await posterBackground(href);
-    const data = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
-      reader.onerror = () => reject(reader.error);
-      reader.readAsDataURL(blob);
-    });
-    background.setAttribute("href", data);
-  }
-  const source = new XMLSerializer().serializeToString(copy);
-  const url = URL.createObjectURL(new Blob([source], { type: "image/svg+xml;charset=utf-8" }));
-  try {
-    const image = new Image();
-    image.src = url;
-    await image.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = WIDTH;
-    canvas.height = HEIGHT;
-    canvas.getContext("2d")!.drawImage(image, 0, 0, WIDTH, HEIGHT);
-    return canvas.toDataURL("image/png");
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
 
 export type ReadPoster = (signal: AbortSignal) => Promise<PosterSource>;
 type Props = { title: string; label?: string; className?: string } & (
   { source: PosterSource; read?: never } | { read: ReadPoster; source?: never }
 );
-type Ready = { source: PosterSource; read?: ReadPoster };
+type Ready = { source: PosterSource; read?: ReadPoster; portraits?: Portraits };
 type Attempt = Ready & { attempt: number };
 type SheetProps = Ready & { close: () => void; retry: () => void };
 
-export async function verifyPoster({ source, read }: Ready, signal: AbortSignal) {
+export async function verifyPoster({ source, read, portraits }: Ready, signal: AbortSignal) {
+  if (portraits) await verifyPortraits(portraits, signal);
   if (!read) return;
   const latest = await read(signal);
   if (signal.aborted || JSON.stringify(latest) !== JSON.stringify(source))
@@ -78,7 +42,9 @@ function useSheet(props: Props) {
     active.current = task;
     try {
       const source = props.read ? await props.read(task.signal) : props.source;
-      if (!task.signal.aborted) setReady({ source, read: props.read, attempt: ++attempt.current });
+      const portraits = await preparePortraits(source, task.signal);
+      if (!task.signal.aborted)
+        setReady({ source, read: props.read, portraits, attempt: ++attempt.current });
     } catch (reason) {
       if (!task.signal.aborted) fail(message(reason));
     }
@@ -91,6 +57,32 @@ function message(reason: unknown) {
   return reason instanceof Error && !(reason instanceof DOMException)
     ? reason.message
     : "图片生成失败，请刷新后重试。";
+}
+
+/** 发布成功页直接保存当前邀请，无需先打开大图。 */
+export function useInvitationDownload(title: string) {
+  const preview = useRef<HTMLDivElement>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, fail] = useState("");
+  const [started, begin] = useState(false);
+  async function download() {
+    const element = preview.current?.querySelector("svg");
+    if (!element || saving) return;
+    setSaving(true);
+    begin(false);
+    fail("");
+    try {
+      const png = await toPng(element);
+      if (!preview.current?.contains(element)) return;
+      saveImage(posterFilename(title), png);
+      begin(true);
+    } catch (reason) {
+      if (preview.current) fail(message(reason));
+    } finally {
+      if (preview.current) setSaving(false);
+    }
+  }
+  return { preview, saving, error, download, started };
 }
 
 function useImage(sheet: SheetProps) {
@@ -134,13 +126,6 @@ function useImage(sheet: SheetProps) {
   return { svg, image, error, saving, download };
 }
 
-function saveImage(filename: string, image: string) {
-  const link = document.createElement("a");
-  link.href = image;
-  link.download = filename;
-  link.click();
-}
-
 function ImagePreview({
   sheet,
   variant,
@@ -155,12 +140,19 @@ function ImagePreview({
   const preview = useImage(sheet);
   const { image, error, svg } = preview;
   const id = useId().replace(/[^a-z0-9_-]/gi, "");
-  const filename = `${title || "活动"}-海报.png`;
+  const filename = posterFilename(title);
   const source = background ? { ...sheet.source, background } : sheet.source;
   return (
     <>
       <div ref={svg} hidden>
-        {!error && <PosterGraphic id={"sheet-" + id} source={source} variant={variant} />}
+        {!error && (
+          <PosterGraphic
+            id={"sheet-" + id}
+            source={source}
+            variant={variant}
+            portraits={sheet.portraits}
+          />
+        )}
       </div>
       {image ? (
         <img src={image} alt={title + "的海报"} />

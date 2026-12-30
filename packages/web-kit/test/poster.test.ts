@@ -77,7 +77,10 @@ it("同一绘制器只印授权成员，隐去联系方式和文字里的外链"
   expect(output).toContain("画图");
   expect(output).toContain("其他成员");
   expect(output).toContain("已做样机 · 演示折纸模型");
-  expect(output).not.toMatch(/abc567|不应显示|paper876|example.invalid|<image/);
+  expect(output).toContain("林未");
+  expect(output).toContain('href="/avatars/default-circle.png"');
+  expect(output.match(/<image/g)).toHaveLength(1);
+  expect(output).not.toMatch(/abc567|不应显示|paper876|example.invalid|>林<\/text>/);
   for (const value of [
     "微信号：p a p er",
     "WX:paper876",
@@ -90,6 +93,30 @@ it("同一绘制器只印授权成员，隐去联系方式和文字里的外链"
     "[CONTACT_PHONE_1]",
   ])
     expect(posterText(value)).toBe("");
+});
+
+it("邀请海报明确区分时间待定、手动推进和北京时区的具体时间", () => {
+  const sampleTime = {
+    ...EMPTY_EVENT_INFO,
+    starts_at: "2027-02-11T04:30:00Z",
+    ends_at: "2027-02-11T07:00:00Z",
+  };
+  const render = (flags = {}) =>
+    renderToStaticMarkup(
+      createElement(Poster, {
+        id: "invitation",
+        info: { ...sampleTime, ...flags },
+        code: "MAP234",
+        url: null,
+      }),
+    );
+  expect(render()).toContain("2月11日");
+  expect(render()).toContain("2027 · 12:30 – 15:00");
+  expect(render({ time_pending: true })).toContain("时间待定");
+  expect(render({ time_pending: true })).not.toMatch(/手动|2月11日/);
+  expect(render({ untimed: true })).toContain("不设时间");
+  expect(render({ untimed: true })).toContain("由主办方手动推进");
+  expect(render({ untimed: true })).not.toMatch(/时间待定|2月11日/);
 });
 
 it("新说明可复用现有宿主的字段和插画，不能越过宿主取材", () => {

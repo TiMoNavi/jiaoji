@@ -21,9 +21,18 @@ function backgroundImage({ preview, posterId, eventId, code }: PosterProps) {
     : `/api/events/${eventId}/poster/${posterId}`;
 }
 
+function printedTime(info: EventInfo) {
+  if (info.time_pending) return { date: "时间待定", time: "" };
+  if (info.untimed) return { date: "不设时间", time: "由主办方手动推进" };
+  const time = describeTime(info.starts_at, info.ends_at);
+  return {
+    date: time.date,
+    time: time.hours ? `${time.year.slice(0, 4)} · ${time.hours}` : time.year,
+  };
+}
+
 export function invitationSource(props: PosterProps): PosterSource {
   const { info, code, url } = props;
-  const time = describeTime(info.starts_at, info.ends_at);
   const [place = "地点待定", ...floor] = wrapText(posterText(info.location), 14.4, 132, 2);
   const facts = [
     info.capacity ? `限 ${info.capacity} 人` : "",
@@ -36,8 +45,7 @@ export function invitationSource(props: PosterProps): PosterSource {
       organizer_name: info.organizer_name,
       subtitle: info.subtitle,
       description: info.description,
-      date: time.date,
-      time: time.hours ? `${time.year.slice(0, 4)} · ${time.hours}` : time.year,
+      ...printedTime(info),
       place,
       floor: floor.join(""),
       details: ["邀请码", ...facts].join(" · "),
