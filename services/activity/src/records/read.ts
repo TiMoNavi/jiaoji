@@ -34,7 +34,7 @@ export function recordsView(description: Description, context: Context): RecordD
   const manager = actor.role === "organizer" && !actor.purpose;
   if (!permitted(context))
     return manager && admissions.has(actor.userId)
-      ? { mine: [], count: rows.length }
+      ? { mine: [], count: rows.length, sealed: state.sealed }
       : { mine: [] };
   const readable = collection.cardinality === "none";
   if (actor.purpose) {
@@ -50,6 +50,7 @@ export function recordsView(description: Description, context: Context): RecordD
   const data: RecordData = {
     mine,
     count: rows.length,
+    ...(manager ? { sealed: state.sealed } : {}),
     content: {
       body: config.body,
       capacity: config.capacity,
