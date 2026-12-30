@@ -45,6 +45,26 @@ function supportedCopy(field: DraftFieldSpec, value: string) {
 const privateText = /(?:私密|隐私|不公开|仅供|不要写|仅本人|口令|密码|证件|不外传)/u;
 const terminal = (line: string) => line.replace(/。$/u, "").trim();
 
+/** 只用宽松比较来拒绝截取，不用它证明原话成立。 */
+const comparison = (text: string) =>
+  text
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\s\p{Cf}\p{P}\p{S}]+/gu, "");
+function truncated(field: DraftFieldSpec, source: string, value: string) {
+  const original = comparison(source);
+  const candidate = comparison(value);
+  if (!candidate) return true;
+  if (
+    /(?:不|未|拒绝|禁止|取消|暂停|无法).{0,8}(?:欢迎|参加|参与|加入|开放|邀请|报名|入场)/u.test(
+      original,
+    ) &&
+    /(?:欢迎|参加|参与|加入|邀请|报名|入场)/u.test(candidate)
+  )
+    return true;
+  return !field.required && field.control !== "tags" && original.includes(candidate);
+}
+
 function literal(field: DraftFieldSpec, source: string, value: string) {
   const lines = (source.match(/[^。！？!?]+[。！？!?]?/gu) ?? []).map((s) => s.trim());
   const matches = (s: string) => s === value || terminal(s) === value;
@@ -61,7 +81,7 @@ function literal(field: DraftFieldSpec, source: string, value: string) {
     if (field.policy === "suggest" && value)
       return field.control === "text" ? original : terminal(original);
     // 已识别到截取的成分时宁可略过，不能从条件或否定句中挑出一截。
-    if (value && terminal(original).includes(terminal(value))) return false;
+    if (value && truncated(field, original, value)) return false;
     if (field.control === "text" && (value || field.policy === "verbatim")) return original;
   }
   if (labelled.length) return false;
@@ -69,7 +89,7 @@ function literal(field: DraftFieldSpec, source: string, value: string) {
   const plain = [source, ...lines].filter((s) => !/[\p{Script=Han}]{1,24}\s*[:：]/u.test(s));
   if (plain.some(matches)) return value;
   if (plain.some((s) => terminal(s) === terminal(value))) return terminal(value);
-  if (!field.required && field.control !== "tags" && source.includes(terminal(value))) return false;
+  if (truncated(field, source, value)) return false;
 }
 
 function rawText(value: unknown, field: DraftFieldSpec) {

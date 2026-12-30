@@ -234,6 +234,16 @@ it("有本人标签时否定原句优先，截断后不能作为新邀请通过"
   expect(ambiguous.fields.some((f) => f.key === "description")).toBe(false);
 });
 
+it.each(["欢迎大家参与！", "欢迎大家参与!", "欢迎大家参与。", "欢迎大家参与", "欢迎 大家参与！"])(
+  "普通口述中的否定不能通过改标点或空格变成邀请 %s",
+  async (description) => {
+    const { run } = model({ title: "星灯工坊", description, subtitle: description });
+    const idea = "暂 不 欢迎 大家 参与。";
+    const draft = await run({ id: "event", idea });
+    expect(draft.fields).toEqual([{ key: "title", value: "星灯工坊", origin: "ai" }]);
+  },
+);
+
 it("同一宿主新增说明可仅采用新声明的字段，手填字段和旁支字段不写入", () => {
   const spec: DraftDescription = {
     id: "sample_intro",
