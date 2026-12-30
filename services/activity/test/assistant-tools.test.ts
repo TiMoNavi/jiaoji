@@ -108,10 +108,12 @@ it("只开比赛时，不从已关闭作品中取本人记录、项目或名次�
       const output = await read(tool, sources);
       expect(JSON.stringify(output)).not.toMatch(/栈桥方案|秘密摘要|纸桥选手|原作者/);
       if (tool === activityPerson) expect(output).toMatchObject({ results: [], projects: [] });
-      if (tool === activityContest)
+      if (tool === activityContest) {
         expect(output).toMatchObject({
-          contests: [{ entry_count: 0, results: null, open: false }],
+          contests: [{ name: "纸桥评选", results: null, open: false }],
         });
+        expect(output).not.toHaveProperty("contests.0.entry_count");
+      }
     }
   }
 });
@@ -136,9 +138,9 @@ it("不同板块的同号作品、手录同号和链接类型错误，都不能�
   contest.config.source = "teams";
   contest.links.teams = project.id;
   expect(await read(activityPerson, sources)).toMatchObject({ results: [] });
-  expect(await read(activityContest, sources)).toMatchObject({
-    contests: [{ entry_count: 0, results: null }],
-  });
+  const mismatched = await read(activityContest, sources);
+  expect(mismatched).toMatchObject({ contests: [{ name: "纸桥评选", results: null }] });
+  expect(mismatched).not.toHaveProperty("contests.0.entry_count");
 });
 
 it("列表被裁剪为空时采用已授权的总数，成员人数不公开时不报成零", async () => {
@@ -153,6 +155,20 @@ it("列表被裁剪为空时采用已授权的总数，成员人数不公开时�
   });
   delete contest.data.entry_count;
   const hidden = await read(activityContest, ["contest"]);
-  expect(hidden).toEqual({ contests: [], note: expect.stringContaining("无法核对") });
+  expect(hidden).toMatchObject({
+    contests: [{ name: "纸桥评选", results: null }],
+    note: expect.stringContaining("无法核对"),
+  });
   expect(JSON.stringify(hidden)).not.toContain("entry_count");
+});
+
+it("比赛未到开放时间时只保留预告，不拿历史人数或名次作答", async () => {
+  const { contest, read } = setup();
+  contest.config.opens_at = "2100-01-01T00:00:00Z";
+  contest.data.entry_count = 7;
+  const sources: ActivityKind[] = ["contest", "board"];
+  const preview = await read(activityContest, sources);
+  expect(preview).toMatchObject({ contests: [{ name: "纸桥评选", open: false, results: null }] });
+  expect(preview).not.toHaveProperty("contests.0.entry_count");
+  expect(await read(activityPerson, sources)).toMatchObject({ results: [] });
 });

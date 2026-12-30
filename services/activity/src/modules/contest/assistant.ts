@@ -23,26 +23,28 @@ function placing(view: View, query: AssistantQuery) {
 
 function overview(view: View, query: AssistantQuery) {
   const { config, data, title } = view;
-  const available = sourceOpen(view, query);
+  const available = sourceOpen(view, query) && !isUpcoming(config, query.now);
   const source = contestSource(config);
   const linked = source === "entries" || source === "teams";
-  // 报名和手录来源的参赛名单、名次都不能交给助手。未授权人数不等于无人参赛。
-  if (!linked && data.entry_count === undefined) return;
-  const publicResults = available && data.published_at && linked && !isUpcoming(config, query.now);
+  // 助手视图会移除所有名单。只有服务明确核准的零才表示无人参赛。
+  const count = available ? data.entry_count : undefined;
+  const publicResults = available && data.published_at && linked && data.results;
   const scoring = contestScoring(config);
   return {
     name: title,
     open:
-      available && !data.published_at && !contestTiming(config, query.now) && scoring !== "manual",
+      count !== undefined &&
+      !data.published_at &&
+      !contestTiming(config, query.now) &&
+      scoring !== "manual",
     closes_at: config.closes_at,
     tracks: config.tracks,
     criteria: config.criteria.map((item) => `${item.name}（满分 ${item.max}）`),
     votes_per_person: scoring === "jury" || scoring === "manual" ? 0 : config.audience_votes,
-    entry_count:
-      available && !isUpcoming(config, query.now) ? (data.entry_count ?? data.entries.length) : 0,
+    ...(count === undefined ? {} : { entry_count: count }),
     // 管理者视图还可能包含评委分和手填草稿。只取已公布摘要，不把手填名单当作公开作品。
     results: publicResults
-      ? (data.results ?? []).map(({ title, by, track, rank, votes }) => ({
+      ? publicResults.map(({ title, by, track, rank, votes }) => ({
           title,
           by,
           track,
@@ -58,11 +60,13 @@ export default {
     const boards = query.views.filter((view) => view.kind === "contest");
     if (query.tool === activityPerson.name)
       return { results: boards.flatMap((view) => placing(view, query)) };
-    const contests = boards.map((view) => overview(view, query)).filter((row) => row !== undefined);
+    const contests = boards.map((view) => overview(view, query));
     if (!boards.length) return { contests, note: "这场活动没有开比赛" };
     return {
       contests,
-      ...(contests.length === boards.length ? {} : { note: "部分比赛的参赛人数暂时无法核对" }),
+      ...(contests.some((row) => row.entry_count === undefined)
+        ? { note: "部分比赛的参赛人数暂时无法核对" }
+        : {}),
     };
   },
 } satisfies AssistantReader;
