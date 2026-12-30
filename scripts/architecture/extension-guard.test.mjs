@@ -152,6 +152,38 @@ test("时间线、计划与 EventPhase 类型都不能固定步骤名单、顺�
   expect(home, 'const item = timeline.find(({ id: key }) => key === "demo")', "demo");
 });
 
+test("沿迭代来源、数组类型和索引识别步骤编号，读取首项本身可以", () => {
+  expect(home, 'for (const p of event.phases) { if (p.id === "signup") show() }', "signup");
+  expect(
+    service,
+    'function first(flow: EventPhase[]) { return flow.some(p => p.id === "demo") }',
+    "demo",
+  );
+  expect(app, 'if (phases[0].id === "signup") show()', "signup");
+  expect(app, 'if (kinds.some(kind => kind === "sundial")) show()', "sundial");
+  expect(
+    site,
+    'const ordered = event.phases; for (const {id: key} of ordered) if (key === "demo") show()',
+    "demo",
+  );
+  expect(feature, 'const first = event.phases[0]; if (first?.id === "signup") draw()', "signup");
+  expect(
+    feature,
+    'function open(plan: readonly EventPhase[]) { const flow = plan; return flow.find(({id}) => id === "demo") }',
+    "demo",
+  );
+  assert.deepEqual(
+    violations({
+      [home]: "const first = phases[0]; if (first) show(first.id)",
+      [app]: "if (event.phases[0]?.id === selected) show()",
+      [site]: 'for (const p of customers) { if (p.id === "signup") show() }',
+      [service]: 'function first(flow: Customer[]) { return flow.some(p => p.id === "demo") }',
+      [feature]: 'if (form.steps[0].id === "signup" || customers[0].id === "demo") show()',
+    }),
+    [],
+  );
+});
+
 test("普通用户编号、非活动元组和表单导航继续可用", () => {
   assert.deepEqual(
     violations({

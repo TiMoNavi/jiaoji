@@ -2,7 +2,8 @@ import ts from "typescript";
 
 const step =
   /(?:^|\.)(?:(?:current|active|manual|selected|next|initial|event)?(?:phase|step)(?:id|index|number|no)?|(?:phases|steps)\.length)$/;
-const stepPath = /(?:phase|step)(?:s?\.\[\])?\.(?:id|index|number|no)$/;
+const stepPath =
+  /(?:(?:phase|step)|(?:phases|steps|timeline)\.(?:\[\]|\d+))\.(?:id|index|number|no)$/;
 const phaseType =
   /\b(?:EventPhase|EventStep|ActivityPhase|ActivityStep|PhaseId|StepId|EventPhaseId)\b/;
 const timeline = /(?:^|\.)(?:event|activity)?(?:phases?|timeline)(?:ids?|keys?|names?)?$/i;
@@ -23,7 +24,11 @@ function typedDomain(description) {
 }
 
 function stepSelector(name, description) {
-  if (navigation.test(name) && /(?:^|\.)step(?:\.(?:id|index|number|no))?$/.test(name)) return;
+  if (
+    navigation.test(name) &&
+    /(?:^|\.)step(?:s\.(?:\[\]|\d+))?(?:\.(?:id|index|number|no))?$/.test(name)
+  )
+    return;
   if (phaseType.test(description) && /\.(?:id|index|number|no)$/.test(name)) return "step";
   if (/^(?:event)?(?:phase|step)id\.\w+$/.test(name)) return "step";
   if (/(?:^|\.)steps?$/.test(name) && !/eventstep|activitystep|phase/.test(name)) return "stepId";

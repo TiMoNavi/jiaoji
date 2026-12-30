@@ -43,31 +43,37 @@ function memberType(type, name) {
   return type.members.find((entry) => entry.name?.text === name)?.type?.getText() ?? "";
 }
 
-function pattern(bindings, parent, node, prefix = "") {
+function pattern(bindings, parent, node, collection, prefix = "") {
   const names = node.elements.map((item) => item.propertyName?.text ?? item.name?.text);
   const navigation = names.includes("index") && names.includes("advance");
   for (const item of node.elements) {
     if (!ts.isBindingElement(item)) continue;
     const key = item.propertyName ?? item.name;
     if (!ts.isIdentifier(item.name)) {
-      pattern(bindings, parent, item.name, prefix + key.text + ".");
+      pattern(bindings, parent, item.name, collection, prefix + key.text + ".");
       continue;
     }
     const member = memberType(parent.type, key.text);
     const type = (navigation ? "navigation." : "") + prefix + member;
-    bind(bindings, item.name, { init: parent.initializer, type, key });
+    bind(bindings, item.name, { init: parent.initializer, type, key, collection });
   }
 }
 
-function callbackType(node) {
-  if (!ts.isParameter(node) || node.parent.parameters[0] !== node) return "";
+// 记录迭代的来源，等全部声明入表后再跟随局部别名和类型。
+function collectionOf(node) {
+  if (ts.isVariableDeclaration(node) && ts.isVariableDeclarationList(node.parent)) {
+    const loop = node.parent.parent;
+    if (ts.isForOfStatement(loop)) return loop.expression;
+  }
+  if (!ts.isParameter(node) || node.parent.parameters[0] !== node) return;
   const call = node.parent.parent;
-  if (!ts.isCallExpression(call) || !ts.isPropertyAccessExpression(call.expression)) return "";
-  if (!/^(?:map|find|filter|some|every|forEach|findIndex)$/.test(call.expression.name.text))
-    return "";
-  const list = call.expression.expression;
-  const key = ts.isIdentifier(list) ? list.text : list.name?.text;
-  return /^(?:phases|timeline)$/i.test(key) ? "EventPhase" : "";
+  if (!ts.isCallExpression(call) || !ts.isPropertyAccessExpression(call.expression)) return;
+  if (
+    /^(?:map|flatMap|find|findLast|filter|some|every|forEach|findIndex|findLastIndex)$/.test(
+      call.expression.name.text,
+    )
+  )
+    return call.expression.expression;
 }
 
 function collect(tree) {
@@ -75,9 +81,10 @@ function collect(tree) {
   function visit(node) {
     if (ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isEnumDeclaration(node)) {
       const init = ts.isEnumDeclaration(node) ? node : node.initializer;
-      const type = node.type?.getText() ?? callbackType(node);
-      if (ts.isIdentifier(node.name)) bind(bindings, node.name, { init, type });
-      else pattern(bindings, node, node.name, type && !node.type ? type + "." : "");
+      const type = node.type?.getText() ?? "";
+      const collection = collectionOf(node);
+      if (ts.isIdentifier(node.name)) bind(bindings, node.name, { init, type, collection });
+      else pattern(bindings, node, node.name, collection);
     }
     if (ts.isImportSpecifier(node)) {
       const path = node.parent.parent.parent.moduleSpecifier.text;
@@ -176,8 +183,12 @@ export class Values {
     const next = (part) => this.describe(part, depth + 1);
     if (ts.isIdentifier(node)) {
       const bound = this.lookup(node);
-      if (bound?.key) return [bound.type, next(bound.init), this.key(bound.key)].join(".");
-      const original = bound?.init && next(bound.init);
+      const collection = next(bound?.collection);
+      const original =
+        /(?:^|\.)(?:phases|steps|timeline)$|\b(?:Event|Activity)(?:Phase|Step)\b/i.test(collection)
+          ? collection + ".[]"
+          : next(bound?.init);
+      if (bound?.key) return [bound.type, original, this.key(bound.key)].join(".");
       return [bound?.type, original || node.text].join(".");
     }
     if (ts.isPropertyAccessExpression(node)) return next(node.expression) + "." + node.name.text;
