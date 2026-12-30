@@ -106,10 +106,11 @@ function phaseEvidence(focus: ReturnType<typeof phaseFocus>, fact: CardFact, quo
   if (!normalizeQuote(fact.text).includes(normalizeQuote(quote))) return false;
   if (/不会|不能|不愿|不想|没做|没有|并非|暂不|拒绝|不考虑|不再|无意|不打算|谢绝/u.test(fact.text))
     return false;
-  if (focus === "team") return fact.role === "offer" && invitesCollaboration(fact.text, quote);
+  if (focus === "recruiting")
+    return fact.role === "offer" && invitesCollaboration(fact.text, quote);
   if (fact.role !== "evidence") return false;
-  if (focus === "build") return /调试|定位.*问题|排查|诊断|修复|解决|优化|排障/u.test(quote);
-  if (focus === "demo")
+  if (focus === "workshop") return /调试|定位.*问题|排查|诊断|修复|解决|优化|排障/u.test(quote);
+  if (focus === "showcase")
     return (
       fact.block === "本场项目" ||
       /(?:本场|本次).*(?:作品|项目).*(?:作者|负责|开发|演示|提交)/u.test(quote)

@@ -1,0 +1,77 @@
+{
+  "id": "event",
+  "host": "event",
+  "name": "活动邀请",
+  "badge": "活动邀请",
+  "fields": {
+    "organizer": "organizer_name",
+    "title": "title",
+    "subtitle": "subtitle",
+    "tags": "keywords",
+    "body": ["description"]
+  },
+  "info": {
+    "layout": "columns",
+    "columns": [
+      {
+        "label": "时间",
+        "main": "date",
+        "sub": "time"
+      },
+      {
+        "label": "地点",
+        "main": "place",
+        "sub": "floor"
+      }
+    ]
+  },
+  "ticket": {
+    "destination": "invite",
+    "scan": "扫码报名参加",
+    "meta": "details",
+    "large": "code",
+    "size": 27,
+    "spacing": 2.2
+  },
+  "art": [
+    {
+      "shape": "circle",
+      "cx": 272,
+      "cy": 118,
+      "r": 49,
+      "fill": "orb"
+    },
+    {
+      "shape": "ellipse",
+      "cx": 272,
+      "cy": 118,
+      "rx": 78,
+      "ry": 21,
+      "fill": "none",
+      "stroke": "#5b3df5",
+      "strokeOpacity": 0.55,
+      "strokeWidth": 1.3,
+      "transform": "rotate(-22 272 118)"
+    },
+    {
+      "shape": "circle",
+      "cx": 342,
+      "cy": 84,
+      "r": 5,
+      "fill": "#5b3df5"
+    },
+    {
+      "shape": "circle",
+      "cx": 150,
+      "cy": 112,
+      "r": 17,
+      "fill": "peach"
+    },
+    {
+      "shape": "path",
+      "d": "M180 62 a22 22 0 0 1 44 0 z",
+      "fill": "aqua",
+      "transform": "rotate(-28 202 62)"
+    }
+  ]
+}

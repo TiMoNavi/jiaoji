@@ -52,6 +52,7 @@ export function useCommand() {
     body: unknown,
     accept: (value: T) => void,
     success = "",
+    handleFailure?: (failure: unknown) => boolean,
   ) {
     if (active.current) return;
     const controller = new AbortController();
@@ -66,7 +67,7 @@ export function useCommand() {
         setNotice(success);
       }
     } catch (failure) {
-      if (!controller.signal.aborted) setIssue(errorText(failure));
+      if (!controller.signal.aborted && !handleFailure?.(failure)) setIssue(errorText(failure));
     } finally {
       active.current = null;
       if (!controller.signal.aborted) setBusy(false);

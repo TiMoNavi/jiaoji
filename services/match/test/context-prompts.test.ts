@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { answerFromCards, createPresenter } from "../src/models";
 import { present } from "../src/present";
-import { matchContext } from "../src/types";
+import { matchContext, phaseFocus, matchContextKey } from "../src/types";
 import {
   author,
   eventId,
@@ -127,4 +127,24 @@ it("评分只看被核验的引用，同张卡里没有被引用的招募信息�
   expect(picks.flatMap((item) => item.verified.fits.flatMap((fit) => fit.facts))).not.toContain(
     uncited.id,
   );
+});
+
+it("按本场配置和步骤布局取证，自定编号可用，改目标直接反映在推荐上下文", () => {
+  const event = happening(scenes[1]!);
+  const phase = event.profile.phases[1]!;
+  phase.id = "day-2";
+  phase.goal = "寻找愿意一起设计夜间导览的人";
+  phase.layout = "showcase";
+  phase.period = "live";
+  event.current_phase = phase.id;
+  const context = matchContext(event);
+  expect(context.phase?.goal).toBe(phase.goal);
+  expect(phaseFocus(context)).toBe("showcase");
+  phase.layout = "workshop";
+  expect(phaseFocus(matchContext(event))).toBe("workshop");
+  expect(matchContextKey(matchContext(event))).not.toBe(matchContextKey(context));
+  phase.period = "after";
+  expect(phaseFocus(matchContext(event))).toBeUndefined();
+  expect(phaseFocus({ ...context, phaseGap: true })).toBeUndefined();
+  expect(phaseFocus({ ...context, template: "forum" })).toBeUndefined();
 });

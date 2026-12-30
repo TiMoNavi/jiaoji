@@ -2,7 +2,7 @@
 
 import { useId } from "react";
 import { missingForPublish, type OwnedEvent } from "@jiaoji/schema";
-import { previewInfo } from "./form-state";
+import { previewInfo, timingChange } from "./form-state";
 import { AdmissionPreview } from "./enrollment-rules";
 import { PosterBackground } from "./poster-background";
 import { Poster } from "./poster";
@@ -41,7 +41,18 @@ function SaveSteps() {
   );
 }
 
-function Basics({ editor }: { editor: EventEditor }) {
+function TimingChange({ event, editor }: SectionProps) {
+  const change = timingChange(event, editor.form);
+  if (!change || !event) return null;
+  return (
+    <label key={change + event.member_count} className="host-consent">
+      <input type="checkbox" required />
+      我确认{change}。当前和后续步骤的时间会受影响，{event.member_count} 位参加者会看到更新。
+    </label>
+  );
+}
+
+function Basics({ editor, event }: SectionProps) {
   const fields = { form: editor.form, set: editor.set };
   return (
     <section className="host-group">
@@ -49,7 +60,12 @@ function Basics({ editor }: { editor: EventEditor }) {
       <EventTitle {...fields} />
       <DescriptionField {...fields} />
       <EventTime {...fields} />
-      <p className="ap-hint">按北京时间填写。保存草稿时可以先留空。</p>
+      <TimingChange editor={editor} event={event} />
+      <p className="ap-hint">
+        {editor.form.untimed
+          ? "活动发布后就能参加。由你在管理页切换步骤和结束活动。"
+          : "按北京时间填写。保存草稿时可以先留空。"}
+      </p>
       <TextField
         {...fields}
         label="地点"
@@ -180,7 +196,7 @@ function Editor(props: EventFormProps) {
         <fieldset className="ap-card host-fields" disabled={editor.busy}>
           {!props.event && <TemplatePicker editor={editor} />}
           {!editor.published && <Suggestion editor={editor} creating={!props.event} />}
-          <Basics editor={editor} />
+          <Basics editor={editor} event={props.event} />
           <Admissions editor={editor} admits={props.roster?.overview?.admits !== false} />
           <ManagementStep event={props.event} />
         </fieldset>

@@ -41,7 +41,18 @@ function useTeamList(props: TeamProps) {
   const priority = (team: TeamView) =>
     team.id === my_team_id ? 0 : applied.includes(team.id) ? 1 : team.recruitment_open ? 2 : 3;
   const sorted = teams.toSorted((a, b) => priority(a) - priority(b));
-  return { props, ...mutation, own, leading, active, creating, setCreating, sorted, account };
+  return {
+    props,
+    ...mutation,
+    own,
+    leading,
+    active,
+    creating,
+    setCreating,
+    sorted,
+    account,
+    following: nextLinks(props.items, activity.id),
+  };
 }
 export type TeamState = ReturnType<typeof useTeamList>;
 export type CardProps = { state: TeamState; team: TeamView };
@@ -63,7 +74,7 @@ export function TeamBlock(props: TeamProps) {
   return (
     <>
       <Heading {...props} summary={hint} />
-      <Related {...props} />
+      <FollowingLinks code={props.code} links={state.following} />
       {!own && active && <Creation state={state} />}
       {alert}
       {account === "unavailable" && (
@@ -82,8 +93,7 @@ export function TeamBlock(props: TeamProps) {
     </>
   );
 }
-function Related({ activity, items, code }: TeamProps) {
-  const links = nextLinks(items, activity.id);
+function FollowingLinks({ code, links }: { code: string; links: TeamState["following"] }) {
   if (!links.length) return null;
   return (
     <div className="ac-actions">
@@ -176,7 +186,7 @@ function Membership({ state, team }: CardProps) {
         />
       )}
       <div className="ac-actions">
-        <Related {...state.props} />
+        <MemberLinks state={state} />
         {active && leading && !editing && (
           <button type="button" className="ac-link" onClick={() => edit(true)}>
             编辑招募
@@ -189,8 +199,12 @@ function Membership({ state, team }: CardProps) {
   );
 }
 
-function Related({ items, activity, code }: TeamProps) {
-  const links = items.filter((item) => item.open && item.links.teams === activity.id);
+function MemberLinks({ state }: { state: TeamState }) {
+  const { items, activity, code } = state.props;
+  const shown = new Set(state.following.map(({ item }) => item.id));
+  const links = items.filter(
+    (item) => item.open && item.links.teams === activity.id && !shown.has(item.id),
+  );
   return (
     <>
       {" "}

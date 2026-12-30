@@ -64,14 +64,7 @@
               },
               "template_id": {
                 "type": "string",
-                "enum": [
-                  "hackathon",
-                  "academic",
-                  "casual",
-                  "forum",
-                  "custom",
-                  "academy"
-                ]
+                "pattern": "^[a-z][a-z0-9_]{1,31}$"
               },
               "current_phase": {
                 "type": "string"

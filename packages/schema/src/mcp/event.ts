@@ -54,7 +54,7 @@ export const EventDraftOp = z.object({
     .any()
     .describe(
       "字段的新值。title/subtitle/description/audience/location/organizer_name/fee 是字符串；" +
-        "keywords 是最多 4 个字符串的数组；kind 是 hackathon|academic|casual|forum|custom；" +
+        "keywords 是最多 4 个字符串的数组；kind 使用活动起始配置中登记的类型代号；" +
         "starts_at/ends_at 是带时区的 ISO 时间，例如 2027-03-20T09:30:00+08:00；capacity 是整数；" +
         "join_policy 是 open（凭码直接加入）、approval（需审批）或 roster（仅限名单，需先设置可用核验方式才能发布）；" +
         "highlights 是最多 4 项 {title, text}；agenda 是最多 12 项 {time, title}；notes 是最多 8 条字符串。" +

@@ -159,6 +159,9 @@ function DraftManagement({ event }: { event: OwnedEvent }) {
     <div className="ec-bar">
       <strong>草稿已保存，尚未公开</strong>
       {missing.length > 0 && <p>发布前还缺{missing.join("、")}。</p>}
+      {!event.info.untimed && !event.info.starts_at && !event.info.ends_at && (
+        <p>时间未定也可以办。在活动资料里勾选“不设时间，手动推进”即可。</p>
+      )}
       {event.join_policy === "roster" && <p>请先导入名单并设置核验方式。</p>}
       <p>在管理页开启需要的板块，准备好日程和报名题。创建者本人发布后可拿到海报二维码。</p>
       <Link className="ev-primary" href={home}>

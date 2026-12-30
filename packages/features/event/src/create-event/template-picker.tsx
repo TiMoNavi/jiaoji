@@ -1,18 +1,21 @@
 import { useId } from "react";
-import type { EventTemplateId } from "@jiaoji/schema";
+import { eventTemplate, startingTemplates } from "@jiaoji/schema";
 import { policyLabels } from "../enrollment-rules";
 import { templates } from "./builder";
 import type { EventEditor } from "./editor";
 
-const choices = Object.keys(templates) as EventTemplateId[];
-
 function TemplateSummary({ editor }: { editor: EventEditor }) {
   const match = templates[editor.template];
-  const { join_policy } = editor.form;
+  const { join_policy, untimed } = editor.form;
+  const { phases } = eventTemplate(editor.template);
   return (
     <div className="host-plan" aria-live="polite">
       <strong>{match.boards}</strong>
       <p>{match.prepare}</p>
+      <p>
+        {untimed ? "先安排一个现场步骤" : phases.map((phase) => phase.label).join(" → ")}
+        。保存草稿后可以增删、改名或重新排序。
+      </p>
       <p>
         {join_policy !== match.policy && "沿用你选的报名方式 · "}
         {policyLabels[join_policy]}
@@ -31,7 +34,7 @@ export function TemplatePicker({ editor }: { editor: EventEditor }) {
     <fieldset className="host-templates" disabled={editor.locked}>
       <legend>选择活动模板</legend>
       <div className="host-options">
-        {choices.map((id) => (
+        {startingTemplates.map(({ id }) => (
           <label key={id} data-selected={editor.template === id}>
             <input
               type="radio"

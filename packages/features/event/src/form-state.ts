@@ -1,11 +1,12 @@
-/** 表单里的值都是字符串，保存时转成接口需要的结构 */
-import { EMPTY_EVENT_INFO, EventEdit } from "@jiaoji/schema";
+/** 时间和数字保留输入格式，保存时转成接口需要的结构 */
+import { defaultEventKind, EMPTY_EVENT_INFO, EventEdit } from "@jiaoji/schema";
 import type { EventInfo, EventKind, JoinPolicy, OwnedEvent } from "@jiaoji/schema";
 import { fromInputTime, toInputTime } from "@jiaoji/web-kit/event/format";
 
 export type FormState = {
   title: string;
   description: string;
+  untimed: boolean;
   starts: string;
   ends: string;
   location: string;
@@ -27,10 +28,11 @@ export function toFormState(event: OwnedEvent | null): FormState {
   return {
     title: info.title,
     description: info.description,
+    untimed: !!info.untimed,
     starts: toInputTime(info.starts_at),
     ends: toInputTime(info.ends_at),
     location: info.location,
-    kind: event?.kind ?? "custom",
+    kind: event?.kind ?? defaultEventKind,
     join_policy: event?.join_policy ?? "open",
     subtitle: info.subtitle,
     keywords: info.keywords.join(" "),
@@ -44,6 +46,11 @@ export function toFormState(event: OwnedEvent | null): FormState {
   };
 }
 
+export function timingChange(event: OwnedEvent | null, form: FormState) {
+  if (event?.status !== "published" || !!event.info.untimed === form.untimed) return;
+  return form.untimed ? "改为手动推进" : "恢复按时间推进";
+}
+
 export function splitKeywords(value: string) {
   return [...new Set(value.split(/[\s,，、#]+/).filter(Boolean))];
 }
@@ -53,8 +60,9 @@ export function toEdit(form: FormState) {
   return {
     title: form.title.trim(),
     description: form.description.trim(),
-    starts_at: fromInputTime(form.starts),
-    ends_at: fromInputTime(form.ends),
+    untimed: form.untimed,
+    starts_at: form.untimed ? null : fromInputTime(form.starts),
+    ends_at: form.untimed ? null : fromInputTime(form.ends),
     location: form.location.trim(),
     kind: form.kind,
     join_policy: form.join_policy,
@@ -114,6 +122,7 @@ export function previewInfo(form: FormState): EventInfo {
     subtitle: edit.subtitle,
     keywords: edit.keywords.slice(0, 4).map((word) => word.slice(0, 10)),
     description: edit.description,
+    untimed: edit.untimed,
     starts_at: edit.starts_at,
     ends_at: edit.ends_at,
     location: edit.location,

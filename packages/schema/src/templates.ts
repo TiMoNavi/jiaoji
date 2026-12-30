@@ -79,7 +79,7 @@ export function phaseAttributes(
   template: EventTemplateId,
   phase: { id: string; period?: z.infer<typeof PhasePeriod>; layout?: z.infer<typeof PhaseLayout> },
 ) {
-  const preset = templatePhase(template, phase.id);
+  const preset = phase.period || phase.layout ? undefined : templatePhase(template, phase.id);
   const period = phase.period ?? preset?.period ?? "live";
   const layout =
     phase.layout ??

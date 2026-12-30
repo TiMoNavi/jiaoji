@@ -5,6 +5,7 @@
  * 校验只管“引用是真的”，不规定哪一类事实能证明哪一类判断：需求不同，能证明它的事实也不同
  * （找队友看奖项和成果，找玩伴看兴趣）。“依据有多可信”由模型另给一项实力可信度，代码再按它计分。
  */
+import { omitCommercialIntent } from "./types";
 import { looksLikeInstruction, redactForModel } from "./safety";
 import type {
   Archetype,
@@ -24,9 +25,9 @@ const ELIGIBLE_ROLES = new Set(["offer", "evidence", "interest", "style", "ident
 const PROCUREMENT =
   /采购|求购|询价|招标|购买意向|下单|买入|购入|购置|采买|供应商|(?:想|要|准备|计划|打算|考虑|希望|拟)买|purchase intent|procurement/iu;
 
-/** 论坛里的采购线索不转述。外部文本在拼提示词前遮住联系方式，数据和标记分开。 */
+/** 按本场约定过滤采购线索。外部文本在拼提示词前遮住联系方式，数据和标记分开。 */
 export function modelText(text: string, context?: MatchContext): string {
-  if (context?.template === "forum" && PROCUREMENT.test(text)) return "";
+  if (omitCommercialIntent(context) && PROCUREMENT.test(text)) return "";
   return redactForModel(text);
 }
 
