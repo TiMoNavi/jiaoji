@@ -374,3 +374,11 @@ it("评价等锁时关闭或换成另一次入场，不得落库", async () => {
   expect(await forms(room.id)).toEqual([]);
   expect(await totals(room.id)).toEqual([]);
 });
+
+it("汇总期间被关闭的入口不能继续交付已有汇总", async () => {
+  const room = separateForms();
+  let checked = 0;
+  room.runtime.events.widgetEntries = async () =>
+    ++checked === 1 ? room.entries : [room.original];
+  await expect(room.sections()).rejects.toMatchObject({ code: "conflict" });
+});

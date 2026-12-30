@@ -101,3 +101,23 @@ it("打开前只出现举报入口，不复制内容和实名", () => {
   expect(html).not.toContain(targetId);
   expect(read).not.toHaveBeenCalled();
 });
+
+it("广场举报和断流核对使用同一入口，旧件或错误实例回执不作数", async () => {
+  const instanceId = randomUUID();
+  const target = { ...post, kind: "post" as const, instanceId };
+  const saved = { ...record(post), instance_id: instanceId };
+  read.mockRejectedValueOnce(new ApiFailure("network", "超时"));
+  read.mockResolvedValueOnce({ items: [saved], next_cursor: null });
+  expect(await sendReport(target, "personal_data", reportRequestId())).toEqual(saved);
+  const root = "/events/" + eventId + "/content-reports";
+  expect(read.mock.calls.map((args) => args[0])).toEqual([
+    root + "?instance_id=" + instanceId,
+    root + "?scope=mine&instance_id=" + instanceId,
+  ]);
+  for (const row of [record(post), { ...saved, instance_id: randomUUID() }]) {
+    read.mockResolvedValueOnce(row);
+    await expect(sendReport(target, "personal_data", reportRequestId())).rejects.toThrow(
+      "未能确认",
+    );
+  }
+});

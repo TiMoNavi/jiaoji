@@ -1,4 +1,10 @@
-import { blockDefinition, phaseAttributes, widgetEntries } from "@jiaoji/schema";
+import {
+  blockDefinition,
+  phaseAttributes,
+  widgetEntries,
+  widgetByInstance,
+  sourceWidgetId,
+} from "@jiaoji/schema";
 import type {
   ACTIVITY_CARD_QUERIES,
   ActivityHome,
@@ -162,7 +168,7 @@ function visibleWidgets(event: HomeEvent, activity: ActivityHome | null) {
   });
   return valid.filter((item) => {
     const dependency = blockDefinition(item.kind).integration?.dependsOn;
-    return !dependency || valid.some((peer) => peer.kind === dependency && peer.open);
+    return !dependency || widgetByInstance(valid, dependency, sourceWidgetId(item))?.open;
   });
 }
 

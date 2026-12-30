@@ -6,6 +6,18 @@ export { POST_BODY_MAX, COMMENT_BODY_MAX, POST_IMAGES_MAX } from "@jiaoji/schema
 
 export type Filter = "all" | "announcement" | "mine";
 
+export function instancePath(path: string, instanceId?: string, viaAlbum = false) {
+  const scope = new URLSearchParams();
+  if (instanceId !== undefined) scope.set("instance_id", instanceId);
+  if (viaAlbum) scope.set("via_album", "1");
+  return scope.size ? path + (path.includes("?") ? "&" : "?") + scope : path;
+}
+
+export function postAction(path: string, action: string) {
+  const end = path.indexOf("?");
+  return end === -1 ? path + "/" + action : path.slice(0, end) + "/" + action + path.slice(end);
+}
+
 export function postsPath(eventId: string, filter: Filter, cursor?: string) {
   const query = new URLSearchParams();
   if (filter === "mine") query.set("mine", "1");
@@ -48,8 +60,8 @@ export async function plazaRequest<T>(
 
 export { prepareImage } from "@jiaoji/web-kit/poster/prepare-image";
 
-export const imageUrl = (eventId: string, imageId: string) =>
-  `/api/events/${eventId}/images/${imageId}`;
+export const imageUrl = (eventId: string, imageId: string, instanceId?: string, viaAlbum = false) =>
+  instancePath(`/api/events/${eventId}/images/${imageId}`, instanceId, viaAlbum);
 
 /** “刚刚 / 5 分钟前 / 3 小时前 / 2 天前 / 12月3日” */
 export function timeAgo(iso: string, now = Date.now()) {

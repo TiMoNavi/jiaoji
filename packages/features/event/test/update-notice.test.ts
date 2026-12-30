@@ -84,3 +84,47 @@ it("跨场、已关闭、原编号消失和未声明更新的来源均不代选"
   }
   expect(await open([slot(activity)], randomUUID())).not.toHaveProperty("destination");
 });
+
+function openWidget(kind: "announcement" | "report_result", instance_id: string, report?: object) {
+  const target = { ...notice, kind, instance_id };
+  const request = vi.fn().mockResolvedValueOnce(Response.json({ status: "available", target }));
+  if (report) request.mockResolvedValueOnce(Response.json(report));
+  request.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", request);
+  const result = actOnNotification(
+    event_id,
+    { ...action, item: { ...item, kind } },
+    new AbortController().signal,
+  );
+  return { request, result, target };
+}
+it("公告点击使用经服务端核过的实例", async () => {
+  const id = randomUUID();
+  const { target, result } = openWidget("announcement", id);
+  expect(await result).toMatchObject({ destination: "plaza", notice: target });
+});
+it("举报结果按通知实例读取，其他实例或缺少编号时不冒充成功", async () => {
+  const id = randomUUID();
+  const row = {
+    id: activity,
+    event_id,
+    version: notice.version,
+    target_kind: "post",
+    target_id: randomUUID(),
+    activity_id: null,
+    reason: "harassment",
+    status: "hidden",
+    created_at: item.occurred_at,
+    resolved_at: item.occurred_at,
+  };
+  const { request, result } = openWidget("report_result", id, { ...row, instance_id: id });
+  expect((await result).message).toContain("撤下");
+  expect(request.mock.calls[1]![0]).toBe(
+    "/api/events/" + event_id + "/content-reports/" + activity + "?instance_id=" + id,
+  );
+  for (const other of [row, { ...row, instance_id: randomUUID() }]) {
+    const wrong = openWidget("report_result", id, other);
+    await expect(wrong.result).rejects.toThrow("举报结果有变化");
+    expect(wrong.request).toHaveBeenCalledTimes(2);
+  }
+});

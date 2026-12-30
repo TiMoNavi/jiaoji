@@ -8,6 +8,7 @@ import { checkPost, savePost, type Submission } from "./post-write";
 
 export type EditorProps = {
   eventId: string;
+  instanceId?: string;
   organizer: boolean;
   post?: EventPost;
   kind?: PostKind;
@@ -17,7 +18,7 @@ export type EditorProps = {
 
 function useEditorFields(props: EditorProps) {
   const draft = usePostDraft(props);
-  const images = usePostImages(props.eventId, props.post);
+  const images = usePostImages(props.eventId, props.post, props.instanceId);
   const dialog = useRef<HTMLDialogElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -118,6 +119,7 @@ async function submitPost(
   setError("");
   const request = pending ?? {
     eventId: props.eventId,
+    instanceId: props.instanceId,
     original: props.post?.id,
     payload: { body: body.trim(), image_ids: status.ready, kind },
   };

@@ -9,7 +9,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { errorText } from "@jiaoji/api-client";
 import { Lightbox } from "./lightbox";
 import { ReportHistory } from "./moderation";
-import { mergePosts, plazaRequest, postsPath, type Filter } from "./plaza-api";
+import {
+  instancePath,
+  mergePosts,
+  plazaRequest,
+  postsPath,
+  removed,
+  type Filter,
+} from "./plaza-api";
 import { usePlazaRefresh } from "./plaza-refresh";
 import { PostCard } from "./post-card";
 import { PostDetail } from "./post-detail";
@@ -31,6 +38,7 @@ type Editor = { post?: EventPost; kind?: PostKind } | null;
 
 type PlazaProps = {
   eventId: string;
+  instanceId?: string;
   organizer: boolean;
   /** 本次访问者是否能发布普通帖子。 */
   canPost: boolean;
@@ -80,7 +88,7 @@ function clearPage(view: PlazaState, error?: string) {
   view.setState(error ? "error" : "loading");
 }
 
-function usePostPage(eventId: string, view: PlazaState) {
+function usePostPage(eventId: string, view: PlazaState, instanceId?: string) {
   const { setItems, setCursor, setState, filter, setMore } = view;
   const request = useRef<AbortController | null>(null);
   const load = useCallback(
@@ -91,7 +99,7 @@ function usePostPage(eventId: string, view: PlazaState) {
       setMore(!!from);
       if (!from) clearPage(view);
       try {
-        const path = postsPath(eventId, which, from);
+        const path = instancePath(postsPath(eventId, which, from), instanceId);
         const page = await plazaRequest<PostPage>(path, "GET", undefined, controller.signal);
         if (controller.signal.aborted) return;
         setItems((current) => mergePosts(from ? current : [], page.items));
@@ -99,12 +107,17 @@ function usePostPage(eventId: string, view: PlazaState) {
         setState("ready");
       } catch (failure) {
         if (controller.signal.aborted) return;
+        if (removed(failure)) {
+          view.setEditor(null);
+          view.setDetailId(null);
+          view.setViewing({ images: [], index: 0 });
+        }
         clearPage(view, errorText(failure));
       } finally {
         if (!controller.signal.aborted) setMore(false);
       }
     },
-    [eventId],
+    [eventId, instanceId],
   );
 
   useEffect(() => {
@@ -154,9 +167,9 @@ function postActions({ setItems, setState, filter, setFilter, setDetailId }: Pla
   return { replace, remove, saved };
 }
 
-function usePlaza(eventId: string) {
+function usePlaza(eventId: string, instanceId?: string) {
   const view = usePlazaState();
-  const load = usePostPage(eventId, view);
+  const load = usePostPage(eventId, view, instanceId);
   usePlazaRefresh(eventId, (accountChanged) => {
     if (accountChanged) view.setEditor(null);
     view.setDetailId(null);
@@ -164,7 +177,7 @@ function usePlaza(eventId: string) {
     void load(view.filter);
   });
   useMenuDismissal();
-  return { ...view, ...postActions(view), load, eventId };
+  return { ...view, ...postActions(view), load, eventId, instanceId };
 }
 
 type Feed = ReturnType<typeof usePlaza>;
@@ -203,7 +216,7 @@ function Toolbar({ feed, canPost, organizer }: ToolbarProps & { organizer: boole
             ? "仅本场可见，图文不用于 AI 推荐。"
             : "仅主办方能发帖和上传图片。你可以评论、点赞。"}
         </span>
-        <ReportHistory eventId={feed.eventId} />
+        <ReportHistory instanceId={feed.instanceId} eventId={feed.eventId} />
       </div>
     </div>
   );
@@ -246,6 +259,7 @@ function PostList({ feed }: { feed: Feed }) {
         <li key={post.id}>
           <PostCard
             eventId={eventId}
+            instanceId={feed.instanceId}
             post={post}
             onChange={replace}
             onRemove={() => remove(post.id)}
@@ -285,6 +299,7 @@ function OpenPost({ feed }: { feed: Feed }) {
       {detail && (
         <PostDetail
           eventId={eventId}
+          instanceId={feed.instanceId}
           post={detail}
           onChange={replace}
           onRemove={() => remove(detail.id)}
@@ -297,8 +312,8 @@ function OpenPost({ feed }: { feed: Feed }) {
   );
 }
 
-function PlazaContent({ eventId, organizer, canPost }: PlazaProps) {
-  const feed = usePlaza(eventId);
+function PlazaContent({ eventId, instanceId, organizer, canPost }: PlazaProps) {
+  const feed = usePlaza(eventId, instanceId);
   const { editor, setEditor, saved, viewing, setViewing } = feed;
   return (
     <div className="pz">
@@ -311,6 +326,7 @@ function PlazaContent({ eventId, organizer, canPost }: PlazaProps) {
       {editor && (
         <PostEditor
           eventId={eventId}
+          instanceId={feed.instanceId}
           organizer={organizer}
           kind={editor.kind}
           post={editor.post}
@@ -331,6 +347,9 @@ function PlazaContent({ eventId, organizer, canPost }: PlazaProps) {
 
 export function Plaza(props: PlazaProps) {
   return (
-    <PlazaContent key={[props.eventId, props.organizer, props.canPost].join("/")} {...props} />
+    <PlazaContent
+      key={[props.eventId, props.instanceId, props.organizer, props.canPost].join("/")}
+      {...props}
+    />
   );
 }

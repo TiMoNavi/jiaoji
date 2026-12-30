@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
-import { type MemberHome, type MemberHomeSlot, resolveEventSettings } from "@jiaoji/schema";
+import {
+  type MemberHome,
+  type MemberHomeSlot,
+  originalWidgetId,
+  resolveEventSettings,
+} from "@jiaoji/schema";
 import { splitSlots } from "../src/member/tools";
 import { destination } from "../src/member/destination";
 import { panelPath, external, panelTitle, titleFor } from "../src/member/navigation";
@@ -162,4 +167,29 @@ it("即使已结束，下一段回顾的时间仍会触发刷新", () => {
   };
   page.schedule = { mode: "recap", previous: null, agenda: [] };
   expect(refreshDelay(page)).toBe(4250);
+});
+
+it("公告打开原广场编号，删除或重复编号后拒绝，旧链接不落到第一个同类入口", () => {
+  const id = randomUUID(),
+    original = originalWidgetId("plaza");
+  const row = { ...slot("另一个广场"), kind: "plaza" as const, instance_id: id, activity: null };
+  const page = home(row);
+  expect(destination(page, "plaza", "")).toEqual({ status: "closed" });
+  expect(destination(page, "plaza", "?activity=" + original)).toEqual({ status: "closed" });
+  expect(destination(page, "plaza", "?activity=" + id + "&activity=" + original)).toEqual({
+    status: "closed",
+  });
+  const target = {
+    kind: "announcement" as const,
+    event_id: page.event_id,
+    target_id: randomUUID(),
+    version: 1,
+    instance_id: id,
+  };
+  const search = new URL(panelPath(address, "plaza", target), address).search;
+  expect(destination(page, "plaza", search)).toEqual({ status: "widget", kind: "plaza", id });
+  page.slots.push({ ...row, label: "原广场", instance_id: original });
+  expect(destination(page, "plaza", "")).toEqual({ status: "widget", kind: "plaza", id: original });
+  page.slots.shift();
+  expect(destination(page, "plaza", search)).toEqual({ status: "closed" });
 });

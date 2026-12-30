@@ -8,7 +8,7 @@ import type { EventPost } from "@jiaoji/schema";
 import { useState } from "react";
 import { errorText } from "@jiaoji/api-client";
 import { ReportContent } from "@jiaoji/web-kit/event/report-content";
-import { imageUrl, plazaRequest, removed, timeAgo } from "./plaza-api";
+import { imageUrl, instancePath, postAction, plazaRequest, removed, timeAgo } from "./plaza-api";
 
 import { Comments } from "./post-comments";
 import { changePost, togglePostLike } from "./post-write";
@@ -19,6 +19,7 @@ const CLAMP_LINES = 6;
 
 type PostCardProps = {
   eventId: string;
+  instanceId?: string;
   post: EventPost;
   detail?: boolean;
   onChange: (post: EventPost) => void;
@@ -55,9 +56,9 @@ type PostControls = { card: PostCardProps; actions: Actions };
 function PinButton({ card, actions }: PostControls) {
   const { post, eventId, onChange } = card;
   const { busy, act } = actions;
-  const path = `/events/${eventId}/posts/${post.id}`;
+  const path = instancePath(`/events/${eventId}/posts/${post.id}`, card.instanceId);
   const toggle = () =>
-    plazaRequest<{ pinned: boolean }>(path + "/pin", "PUT", { pinned: !post.pinned });
+    plazaRequest<{ pinned: boolean }>(postAction(path, "pin"), "PUT", { pinned: !post.pinned });
   return (
     <button
       type="button"
@@ -79,7 +80,7 @@ function PinButton({ card, actions }: PostControls) {
 function DeleteButton({ card, actions }: PostControls) {
   const { post, eventId, onRemove } = card;
   const { busy, act } = actions;
-  const path = `/events/${eventId}/posts/${post.id}`;
+  const path = instancePath(`/events/${eventId}/posts/${post.id}`, card.instanceId);
   const remove = () => plazaRequest<void>(path, "DELETE");
   const present = () => {
     throw new Error("帖子还在，删除未确认，请核对后重试。");
@@ -175,8 +176,8 @@ function PostText({ post, detail, onOpen }: PostCardProps) {
   );
 }
 
-function PostImages({ eventId, post, onView }: PostCardProps) {
-  const urls = post.images.map((image) => imageUrl(eventId, image.id));
+function PostImages({ eventId, instanceId, post, onView }: PostCardProps) {
+  const urls = post.images.map((image) => imageUrl(eventId, image.id, instanceId));
   return (
     <>
       {post.images.length > 0 && (
@@ -212,7 +213,7 @@ function PostImages({ eventId, post, onView }: PostCardProps) {
 function PostFooter({ card, actions }: PostControls) {
   const { post, eventId, onChange, onOpen } = card;
   const { busy, act, commentsOpen, setCommentsOpen } = actions;
-  const path = `/events/${eventId}/posts/${post.id}`;
+  const path = instancePath(`/events/${eventId}/posts/${post.id}`, card.instanceId);
   return (
     <footer>
       <button
@@ -237,7 +238,14 @@ function PostFooter({ card, actions }: PostControls) {
       >
         评论 {post.comment_count > 0 && <em>{post.comment_count}</em>}
       </button>
-      {!post.can_edit && <ReportContent eventId={eventId} kind="post" targetId={post.id} />}
+      {!post.can_edit && (
+        <ReportContent
+          instanceId={card.instanceId}
+          eventId={eventId}
+          kind="post"
+          targetId={post.id}
+        />
+      )}
     </footer>
   );
 }
@@ -266,6 +274,7 @@ export function PostCard(card: PostCardProps) {
       {commentsOpen && (
         <Comments
           eventId={eventId}
+          instanceId={card.instanceId}
           post={post}
           onRemove={card.onRemove}
           onCount={(count) => onChange({ ...post, comment_count: count })}

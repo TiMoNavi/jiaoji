@@ -1,6 +1,7 @@
 import { api, ApiFailure } from "@jiaoji/api-client";
 import {
   ContentReport,
+  originalWidgetId,
   ContentReportPage,
   type ContentReportQuery,
   type ContentReportReason,
@@ -9,7 +10,7 @@ import {
 } from "@jiaoji/schema";
 
 export type ReportTarget = { eventId: string; targetId: string } & (
-  { kind: "post" } | { kind: "project" | "team"; activityId: string }
+  { kind: "post"; instanceId?: string } | { kind: "project" | "team"; activityId: string }
 );
 
 export const targetNames: Record<ContentReportTargetKind, string> = {
@@ -44,13 +45,21 @@ export function reportPath(eventId: string, kind: ContentReportTargetKind) {
   return `/events/${encodeURIComponent(eventId)}${board}/content-reports`;
 }
 
+export function reportScopeMatches(row: ContentReport, instanceId?: string) {
+  if (row.target_kind !== "post") return row.instance_id === undefined && instanceId === undefined;
+  const base = originalWidgetId("plaza");
+  return (row.instance_id ?? base).toLowerCase() === (instanceId ?? base).toLowerCase();
+}
+
 export async function listReports(
   eventId: string,
   kind: ContentReportTargetKind,
   scope: ContentReportQuery["scope"],
   cursor?: string,
+  instanceId?: string,
 ) {
   const query = new URLSearchParams({ scope });
+  if (instanceId !== undefined) query.set("instance_id", instanceId);
   if (cursor) query.set("cursor", cursor);
   const path = reportPath(eventId, kind) + "?" + query;
   const data = await api(path, "GET", undefined, AbortSignal.timeout(12_000));
@@ -58,7 +67,10 @@ export async function listReports(
   if (
     !page.success ||
     page.data.items.some(
-      (item) => item.event_id !== eventId || (item.target_kind === "post") !== (kind === "post"),
+      (item) =>
+        !reportScopeMatches(item, instanceId) ||
+        item.event_id !== eventId ||
+        (item.target_kind === "post") !== (kind === "post"),
     )
   )
     throw new Error("无法核对本场举报记录，请刷新重试");
@@ -67,6 +79,7 @@ export async function listReports(
 
 function matches(row: ContentReport, target: ReportTarget, reason: ContentReportReason) {
   return (
+    reportScopeMatches(row, target.kind === "post" ? target.instanceId : undefined) &&
     row.event_id === target.eventId &&
     row.target_id === target.targetId &&
     row.target_kind === target.kind &&
@@ -81,7 +94,13 @@ async function recover(target: ReportTarget, reason: ContentReportReason, error:
     !["network", "unavailable", "internal", "conflict"].includes(error.code)
   )
     throw error;
-  const page = await listReports(target.eventId, target.kind, "mine");
+  const page = await listReports(
+    target.eventId,
+    target.kind,
+    "mine",
+    undefined,
+    target.kind === "post" ? target.instanceId : undefined,
+  );
   const saved = page.items.find((row) => row.status === "pending" && matches(row, target, reason));
   if (!saved) throw error;
   return saved;
@@ -93,7 +112,11 @@ export async function sendReport(target: ReportTarget, reason: ContentReportReas
     target.kind === "post"
       ? { ...fields, target_kind: "post" }
       : { ...fields, target_kind: target.kind, activity_id: target.activityId };
-  const path = reportPath(target.eventId, target.kind);
+  const scope =
+    target.kind === "post" && target.instanceId !== undefined
+      ? "?instance_id=" + encodeURIComponent(target.instanceId)
+      : "";
+  const path = reportPath(target.eventId, target.kind) + scope;
   try {
     const result = await api(path, "POST", body, AbortSignal.timeout(12_000));
     const saved = ContentReport.safeParse(result);
