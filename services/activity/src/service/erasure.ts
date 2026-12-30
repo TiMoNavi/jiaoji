@@ -1,5 +1,5 @@
 import type { Db } from "@jiaoji/db";
-import { activities, activityActions, contentReports } from "../db";
+import { activities, activityActions, contentReports, draftBudgets } from "../db";
 import { asc, eq, sql } from "drizzle-orm";
 import { recordActivityChange } from "./updates";
 import { moduleOf } from "./states";
@@ -46,6 +46,7 @@ export async function eraseActivityData(
 /** 活动删掉了（只有草稿能删）：它的板块一起清掉 */
 export async function removeEventActivities(db: Pick<Db, "delete">, eventId: string) {
   await removeEventFeedback(db, eventId);
+  await db.delete(draftBudgets).where(eq(draftBudgets.eventId, eventId));
   await db.delete(contentReports).where(eq(contentReports.eventId, eventId));
   // 动作记录随板块级联删除
   await db.delete(activities).where(eq(activities.eventId, eventId));

@@ -141,3 +141,17 @@ export const feedbackTotals = activitySchema.table(
     ),
   ],
 );
+
+/** 同场同类的所有实例共用。关闭、移除或重新添加板块都不能重置已经预留的费用。 */
+export const draftBudgets = activitySchema.table(
+  "draft_budgets",
+  {
+    eventId: uuid("event_id").notNull(),
+    kind: text("kind").notNull(),
+    reservedFen: integer("reserved_fen").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.kind] }),
+    check("nonnegative_draft_budget", sql`${t.reservedFen} >= 0`),
+  ],
+);
