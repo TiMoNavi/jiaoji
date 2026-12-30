@@ -158,6 +158,28 @@ it("文案中不能夹带承诺、他人分工或把团队原型升格为个人�
   });
 });
 
+it("一句话、简介与进展都不能从否定、条件和时间里截出肯定说法", async () => {
+  for (const [idea, claim] of [
+    ["尚未投入使用", "投入使用"],
+    ["尚未\n投入使用", "投入使用"],
+    ["周末如果通过测试才会投入使用。", "投入使用"],
+    ["进展和效果：下周计划试用", "计划试用"],
+    ["这是团队的原型", "客户正在使用"],
+    ["已经做出模型", "用户遍布全国"],
+    ["街角项目", "欢迎体验，客户正在使用"],
+  ] as const) {
+    const { run } = model({ title: "街角模型", tagline: claim, summary: claim, progress: claim });
+    const draft = await run({ id: "project", idea });
+    expect(draft.fields).toEqual([{ key: "title", value: "街角模型", origin: "ai" }]);
+  }
+  const { run } = model({ title: "街角模型", summary: "欢迎大家参与", progress: "下周计划试用" });
+  const draft = await run({ id: "project", idea: "进展和效果：下周计划试用。" });
+  expect(draft.fields.slice(1)).toEqual([
+    { key: "summary", value: "欢迎大家参与", origin: "ai" },
+    { key: "progress", value: "下周计划试用", quote: "下周计划试用", origin: "said" },
+  ]);
+});
+
 it("同一宿主新增说明可仅采用新声明的字段，手填字段和旁支字段不写入", () => {
   const spec: DraftDescription = {
     id: "sample_intro",

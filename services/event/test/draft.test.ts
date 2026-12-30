@@ -45,6 +45,9 @@ it("模型额外承诺时只允许照录本人明确的办场原句，不能包�
   const run = drafter(JSON.stringify({ title: "纸桥交流会", description: "提供食宿，举办两天。" }));
   const result = await run("办一场纸桥交流会，联系我 13800000000");
   expect(result.description).toBe("办一场纸桥交流会");
+  await expect(run("办一场纸桥交流会，如果场地能批下来")).rejects.toMatchObject({
+    code: "upstream_failed",
+  });
   await expect(run("这句只给你看，别写到页面")).rejects.toMatchObject({ code: "upstream_failed" });
   await expect(run("办一场，联系人和密码不公开")).rejects.toMatchObject({
     code: "upstream_failed",

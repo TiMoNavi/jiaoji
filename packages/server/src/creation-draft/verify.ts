@@ -19,32 +19,40 @@ const credit =
 const commitment =
   /(?:提供|赠送|安排|补贴|配备|配有|食宿|住宿|餐食|包餐|餐饮|用餐|午餐|晚餐|报销|保证|承诺|颁发|证书|设有|设立|奖品|福利|门票|交通费|礼物|礼品|物料|赞助|包车|接送|includes?|provided|sponsor)/iu;
 
-// 简介一类长句只允许核对得到的内容和意向、邀请文案，其他陈述留给本人填写。
+// 只有名称、短标签可用名词短语；一句话、正文等不能凭字段长度或开头一个动词放行。
+const predicate =
+  /(?:正在|目前|已经|遍布|投入|使用|覆盖|入驻|签约|销售|销量|用户量|客户|合作方|研发了|做出|拥有|来自|坐落|位于|取得|验证|得到|达到|超过|拿下|售罄|配套|包食|包住|成果|承办|授课|讲授|指导|限时|仅限|全国|全球|他人|团队成员|了|在用|active|currently|customers?|inuse)/iu;
+const phrase = /^[\p{L}·—-]{1,24}$/u;
 const invitation =
-  /^(?:一起|让|想|希望|欢迎|邀请|探索|分享|交流|聊聊|招募|寻找|期待|尝试|计划|准备|试着|学习|讨论|体验|围绕|来|用|把|携手|通过|为)/u;
+  /^(?:(?:欢迎|邀请|期待)(?:大家|你|您)?(?:前来|来|一起|一同|共同)?(?:参加|参与|交流|讨论|体验|分享|加入|见面|来玩)|(?:一起|一同|共同)?(?:交流|体验|探索|分享|讨论|学习)[\p{L}]{1,10})(?:吧|呀)?[。！!]?$/u;
+const intention =
+  /^用(?!户|量|于|过)[\p{L}]{1,6}(?:提示|探索|表达|描绘|讲述|呈现)[\p{L}]{1,6}[。！!]?$/u;
 
-function supportedCopy(field: DraftFieldSpec, value: string, source: string) {
+function supportedCopy(field: DraftFieldSpec, value: string) {
   const compact = value.normalize("NFKC").replace(/[\s\p{Cf}]+/gu, "");
-  if ([credit, quantity, arrangement, achievement, commitment].some((test) => test.test(compact)))
+  if (
+    [credit, quantity, arrangement, achievement, commitment, predicate].some((test) =>
+      test.test(compact),
+    )
+  )
     return false;
-  if (field.control !== "text") return true;
-  return value
-    .split(/[，,。；;！!\r\n]/u)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .every((line) => invitation.test(line) || source.includes(line));
+  if (field.control === "choice") return true;
+  if (field.control === "tags") return compact.split(/[、，,]/u).every((term) => phrase.test(term));
+  if (field.control === "line" && field.required) return phrase.test(compact);
+  return invitation.test(value) || intention.test(value);
 }
 
 function verbatim(value: string, source: string, field: DraftFieldSpec) {
-  if (!source.includes(value) || value.length > 500 || credit.test(value)) return false;
+  if (value.length > 500 || credit.test(value)) return false;
   const segments = source
-    .split(/[。；;！!\r\n]/u)
+    .split(/[。！!]/u)
     .map((s) => s.trim())
     .filter(Boolean);
   return [source, ...segments].some((line) => {
     if (line === value) return true;
     if (!line.startsWith(field.label)) return false;
-    return line.slice(field.label.length).replace(/^[：:\s]+/u, "") === value;
+    const remainder = line.slice(field.label.length);
+    return /^\s*[:：]/u.test(remainder) && remainder.replace(/^\s*[:：]\s*/u, "") === value;
   });
 }
 
@@ -73,7 +81,7 @@ function checked(
     return;
   }
   if (policy === "verbatim" || value.length > length) return;
-  if (!supportedCopy(field, value, source)) return;
+  if (!supportedCopy(field, value)) return;
   return { key, value, origin: "ai" };
 }
 

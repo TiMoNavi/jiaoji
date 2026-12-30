@@ -4,6 +4,7 @@ import {
   AppError,
   createCreationDrafter,
   draftReference,
+  maskDraftContacts,
   type CreationOptions,
 } from "@jiaoji/server";
 
@@ -11,11 +12,12 @@ export type EventDrafter = (idea: string) => Promise<EventSuggestion>;
 
 /** 模型擅自增加事实时，只能退回本人明确说要举办的活动，不拼接或重写其他材料。 */
 function ownIntroduction(idea: string) {
-  const clause = idea
-    .trim()
-    .split(/[，,。；;！!\r\n]/u)[0]!
-    .trim();
+  const source = idea.trim();
+  const clause = source.split(/[，,。；;！!\r\n]/u)[0]!.trim();
+  // 只能省掉末尾单列的联系方式，不截断否定、条件、时间或归属。
+  const tail = maskDraftContacts(source.slice(clause.length)).replace(/[\s，,。；;！!：:]/gu, "");
   if (
+    (tail && !/^(?:联系我|电话|手机|邮箱|微信|咨询)?\[(?:手机号|邮箱|微信号)\]$/u.test(tail)) ||
     !/^(?:想|打算|计划|准备)?(?:办一场|办个|举办|组织|开展)[\p{Script=Han}a-zA-Z]{2,28}$/u.test(
       clause,
     ) ||
