@@ -14,6 +14,11 @@ export function definitions(blocks = readBlocks(), settings = readSettings()) {
   return {
     blocks: new Set(blocks.map((block) => block.kind)),
     templates: new Set(templates.flatMap((template) => [template.id, template.kind])),
+    creation: new Set(
+      templates.flatMap(({ name, display, creation }) =>
+        [name, display?.title, creation?.group, creation?.label, creation?.variant].filter(Boolean),
+      ),
+    ),
     steps: new Set(steps),
     descriptions: new Set(Object.values(settings).flatMap((items) => Object.keys(items))),
   };

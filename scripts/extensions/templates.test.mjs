@@ -1,6 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readSettings, readBlocks, validateToolSources } from "./catalog.mjs";
+import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
+import {
+  readSettings,
+  readBlocks,
+  validateToolSources,
+  root,
+  blocksRoot,
+  settingsRoot,
+} from "./catalog.mjs";
+import { generate } from "./generate.mjs";
 import { checkTemplates } from "./templates.mjs";
 import { tsImport } from "tsx/esm/api";
 
@@ -10,6 +21,8 @@ const demo = () => {
   const example = structuredClone(template.custom);
   delete example.default;
   example.id = example.kind = "art_walk";
+  example.name = "街区漫游";
+  example.creation = { ...example.creation, group: "walking", label: "街区漫游", order: 70 };
   example.phases = example.phases.slice(1, 2);
   example.phases[0].id = "greeting";
   example.phases[0].guide.steps = [];
@@ -25,6 +38,128 @@ test("同一目录的单段新模板与旧起始配置并存，允许零小步",
   }
   extra.phases.push(extra.phases[0]);
   assert.throws(() => checkTemplates({ art_walk: extra }, blocks), /重复/);
+});
+
+function isolatedSources(t) {
+  const schema = join(root, "packages/schema");
+  const base = mkdtempSync(join(schema, ".template-test-"));
+  t.after(() => {
+    assert.equal(dirname(realpathSync(base)), realpathSync(schema));
+    rmSync(base, { recursive: true });
+  });
+  for (const path of [
+    blocksRoot,
+    settingsRoot,
+    "packages/schema/package.json",
+    "packages/schema/src",
+  ]) {
+    cpSync(join(root, path), join(base, path), {
+      recursive: true,
+      filter: (source) => source !== join(schema, "src/generated"),
+    });
+  }
+  return base;
+}
+
+test("只增加一个含 template.json 的目录，重新生成后新类型进入实际契约和建场分组", async (t) => {
+  const base = isolatedSources(t);
+  const extra = demo();
+  const directory = join(base, settingsRoot, extra.id);
+  mkdirSync(directory);
+  writeFileSync(join(directory, "template.json"), JSON.stringify(extra));
+  const summary = generate(base);
+  assert.equal(summary.settings[0], Object.keys(template).length + 1);
+  const url = pathToFileURL(join(base, "packages/schema/src/templates.ts")).href;
+  const schema = await tsImport(url, import.meta.url);
+  const added = schema.eventTemplate(extra.id);
+  assert.deepEqual(added, extra);
+  const group = schema.creationGroups().find(({ card }) => card.group === extra.creation.group);
+  assert.deepEqual(group.templates, [extra]);
+  assert.equal(group.card.label, "街区漫游");
+  assert.equal(schema.startingTemplates.length, summary.settings[0]);
+});
+
+test("类型卡校验图标、颜色、文案、排序、参赛开关和谁能来，旧的无分组扩展仍可用", () => {
+  const item = demo();
+  const check = (extra) => checkTemplates({ [item.id]: extra }, blocks);
+  for (const fields of [
+    { group: "bad id" },
+    { label: "" },
+    { hint: " " },
+    { example: "长".repeat(41) },
+    { variant: " " },
+    { mark: "html" },
+    { order: 1.2 },
+    { competition: "yes" },
+    { colors: ["#112233"] },
+    { colors: ["#aabbcc", "invalid"] },
+    { unknown: true },
+  ]) {
+    assert.throws(() => check({ ...item, creation: { ...item.creation, ...fields } }), /creation/);
+  }
+  assert.throws(() => check({ ...item, setup: { ...item.setup, join: "anything" } }), /谁能来/);
+  delete item.creation;
+  assert.doesNotThrow(() => check(item));
+});
+
+test("同组模板的选项名和顺序需唯一，卡片与默认谁能来一致", () => {
+  const item = demo();
+  item.creation.variant = "走读";
+  const second = structuredClone(item);
+  second.id = second.kind = "art_ride";
+  second.creation.variant = "骑行";
+  second.order++;
+  const check = (extra) => checkTemplates({ [item.id]: item, [second.id]: extra }, blocks);
+  assert.doesNotThrow(() => check(second));
+  for (const fields of [
+    { variant: undefined },
+    { variant: "走读" },
+    { hint: "骑车" },
+    { competition: true },
+    { group: "biking" },
+  ]) {
+    assert.throws(
+      () => check({ ...second, creation: { ...second.creation, ...fields } }),
+      /重复|不一致/,
+    );
+  }
+  assert.throws(() => check({ ...second, order: item.order }), /排序/);
+  assert.throws(() => check({ ...second, setup: { ...second.setup, join: "roster" } }), /不一致/);
+});
+
+test("参赛选项不能导致接入已略过的上游、后续板块或错误资源", () => {
+  const item = demo();
+  const check = () => checkTemplates({ [item.id]: item }, blocks);
+  const upstream = { kind: "team" };
+  const downstream = { kind: "board", links: { teams: "team" } };
+  item.initial = [upstream, downstream, { kind: "contest", links: { entries: "board" } }];
+  item.creation.competition = true;
+  for (const entry of ["individual", "team", "either"]) {
+    upstream.by_entry = { [entry]: { omit: true } };
+    delete downstream.by_entry;
+    assert.throws(check, /未知的上游/);
+    downstream.by_entry = { [entry]: { links: {} } };
+    assert.doesNotThrow(check);
+    delete upstream.by_entry;
+    for (const links of [{ teams: "contest" }, { unknown: "team" }, { teams: "unknown" }]) {
+      downstream.by_entry = { [entry]: { links } };
+      assert.throws(check, /未知的上游/);
+    }
+  }
+  downstream.by_entry = { solo: { links: {} } };
+  assert.throws(check, /未知字段/);
+  for (const change of [
+    { omit: false },
+    { omit: true, config: {} },
+    { config: [] },
+    { config: { "bad name": 1 } },
+    { links: null },
+  ]) {
+    downstream.by_entry = { individual: change };
+    assert.throws(check, /略过|对象|字段名/);
+  }
+  item.creation.competition = false;
+  assert.throws(check, /参赛方式/);
 });
 
 test("拒绝未开启的上游和不匹配的资源", () => {

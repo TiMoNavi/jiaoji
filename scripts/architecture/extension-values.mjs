@@ -134,6 +134,15 @@ export function constantId(file, name) {
   return "\0" + file.replace(/\.[cm]?[jt]sx?$/, "").replace(/\/index$/, "") + ":" + name;
 }
 
+function trackedCollection(description) {
+  return (
+    /(?:^|\.)(?:phases|steps|timeline)$|\b(?:Event|Activity)(?:Phase|Step)\b/i.test(description) ||
+    /(?:^|\.)(?:startingTemplates|templates|creationGroups\(\))(?:\.\w+\(\))*$|\b(?:StartingTemplate|CreationCard)\b/.test(
+      description,
+    )
+  );
+}
+
 export class Values {
   constructor(tree) {
     this.lookup = collect(tree);
@@ -184,10 +193,7 @@ export class Values {
     if (ts.isIdentifier(node)) {
       const bound = this.lookup(node);
       const collection = next(bound?.collection);
-      const original =
-        /(?:^|\.)(?:phases|steps|timeline)$|\b(?:Event|Activity)(?:Phase|Step)\b/i.test(collection)
-          ? collection + ".[]"
-          : next(bound?.init);
+      const original = trackedCollection(collection) ? collection + ".[]" : next(bound?.init);
       if (bound?.key) return [bound.type, original, this.key(bound.key)].join(".");
       return [bound?.type, original || node.text].join(".");
     }

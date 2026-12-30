@@ -1,0 +1,190 @@
+{
+  "id": "sharing_session",
+  "kind": "sharing_session",
+  "order": 45,
+  "creation": {
+    "group": "talk",
+    "label": "分享讲座",
+    "hint": "讲座、读书会",
+    "example": "城市声音分享会",
+    "order": 30,
+    "mark": "screen",
+    "colors": ["#0f9d8a", "#2457c9"]
+  },
+  "name": "分享讲座",
+  "hint": "现场可以扫码签到。听众在广场发问题，讲者和听众都能回复。",
+  "display": {
+    "title": "分享讲座",
+    "boards": "签到、广场提问",
+    "prepare": "可以先在广场介绍分享主题，请听众留下想问的问题。",
+    "visibility": "成员可查看成员列表、在广场发帖。相册开启。"
+  },
+  "setup": {
+    "join": "open",
+    "visibility": "members",
+    "posting": "members",
+    "album": true,
+    "roster": "none",
+    "needs_visibility": "members"
+  },
+  "initial": [
+    {
+      "kind": "checkin"
+    }
+  ],
+  "lens": "pro",
+  "matchGoals": ["认识关注相同话题的听众", "找有实践经验的人请教", "会后继续讨论"],
+  "facets": ["interests"],
+  "phases": [
+    {
+      "id": "pre",
+      "label": "报名",
+      "goal": "了解大家对主题的兴趣",
+      "period": "before",
+      "layout": "welcome",
+      "guide": {
+        "headline": "带着一个问题来听分享",
+        "steps": [
+          {
+            "label": "确认报名信息",
+            "target": "registration"
+          },
+          {
+            "label": "查看分享主题",
+            "target": "info"
+          },
+          {
+            "label": "介绍自己关注的话题",
+            "target": "profile"
+          }
+        ],
+        "button": {
+          "label": "查看活动介绍",
+          "target": "info"
+        },
+        "focus": ["plaza"],
+        "via": "discover"
+      }
+    },
+    {
+      "id": "checkin",
+      "label": "签到",
+      "goal": "认识身边关心相同话题的听众",
+      "period": "live",
+      "layout": "welcome",
+      "guide": {
+        "headline": "到场后先签到",
+        "steps": [
+          {
+            "label": "确认活动地点",
+            "target": "info"
+          },
+          {
+            "label": "扫码签到",
+            "target": "checkin"
+          },
+          {
+            "label": "看看大家想聊什么",
+            "target": "plaza"
+          }
+        ],
+        "button": {
+          "label": "去签到",
+          "target": "checkin"
+        },
+        "focus": ["checkin"],
+        "via": "discover"
+      }
+    },
+    {
+      "id": "share",
+      "label": "分享",
+      "goal": "找到有相关实践经验的人",
+      "period": "live",
+      "layout": "workshop",
+      "guide": {
+        "headline": "听分享，记下想进一步了解的地方",
+        "steps": [
+          {
+            "label": "查看本场介绍",
+            "target": "info"
+          },
+          {
+            "label": "看看其他听众的想法",
+            "target": "plaza"
+          },
+          {
+            "label": "在广场分享自己的经验",
+            "target": "plaza"
+          }
+        ],
+        "button": {
+          "label": "去广场交流",
+          "target": "plaza"
+        },
+        "focus": ["plaza"],
+        "via": "discover"
+      }
+    },
+    {
+      "id": "questions",
+      "label": "提问",
+      "goal": "请教具体问题，交流不同做法",
+      "period": "live",
+      "layout": "workshop",
+      "guide": {
+        "headline": "在广场向讲者和听众提问",
+        "steps": [
+          {
+            "label": "看看大家问了什么",
+            "target": "plaza"
+          },
+          {
+            "label": "发帖写下你的问题",
+            "target": "plaza"
+          },
+          {
+            "label": "参与感兴趣的讨论",
+            "target": "plaza"
+          }
+        ],
+        "button": {
+          "label": "去广场提问",
+          "target": "plaza"
+        },
+        "focus": ["plaza"],
+        "via": "talk"
+      }
+    },
+    {
+      "id": "after",
+      "label": "回顾",
+      "goal": "会后继续交流和互相学习",
+      "period": "after",
+      "layout": "review",
+      "guide": {
+        "headline": "回看讨论，和新认识的人保持联系",
+        "steps": [
+          {
+            "label": "回看提问和回复",
+            "target": "plaza"
+          },
+          {
+            "label": "回应想认识你的人",
+            "target": "inbox"
+          },
+          {
+            "label": "与新朋友保持联系",
+            "target": "connections"
+          }
+        ],
+        "button": {
+          "label": "回看讨论",
+          "target": "plaza"
+        },
+        "focus": ["plaza"],
+        "via": "discover"
+      }
+    }
+  ]
+}

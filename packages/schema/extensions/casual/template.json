@@ -2,12 +2,21 @@
   "id": "casual",
   "kind": "casual",
   "order": 50,
+  "creation": {
+    "group": "casual",
+    "label": "休闲局",
+    "hint": "桌游、徒步、聚餐",
+    "example": "周六河边桌游局",
+    "order": 10,
+    "mark": "circles",
+    "colors": ["#ff8a5c", "#d9348a"]
+  },
   "name": "休闲局",
-  "hint": "用双人问答破冰。开了抽奖时，记得核对签到、打卡和奖品。",
+  "hint": "可以直接办。到场后扫码签到，和新朋友玩双人问答。",
   "display": {
-    "title": "休闲活动",
-    "boards": "签到 + 打卡 → 抽奖",
-    "prepare": "添加打卡任务和奖项，设定参加抽奖的条件。",
+    "title": "休闲局",
+    "boards": "签到",
+    "prepare": "现场可以扫码签到，用双人问答破冰。",
     "visibility": "成员可查看成员列表、在广场发帖。相册开启。"
   },
   "setup": {
@@ -21,16 +30,6 @@
   "initial": [
     {
       "kind": "checkin"
-    },
-    {
-      "kind": "tasks"
-    },
-    {
-      "kind": "lottery",
-      "links": {
-        "attendees": "checkin",
-        "completions": "tasks"
-      }
     }
   ],
   "lens": "casual",

@@ -2,6 +2,16 @@
   "id": "academic",
   "kind": "academic",
   "order": 30,
+  "creation": {
+    "group": "forum",
+    "label": "会议论坛",
+    "hint": "行业会、学术会",
+    "example": "低碳出行论坛",
+    "order": 40,
+    "mark": "columns",
+    "colors": ["#24357a", "#7a4ff0"],
+    "variant": "学术"
+  },
   "name": "学术会议",
   "hint": "核对分场日程、会场和签到关联，时间变动后再发通知。",
   "display": {
@@ -11,7 +21,7 @@
     "visibility": "成员可查看成员列表，只有管理者能发帖。相册开启。"
   },
   "setup": {
-    "join": "open",
+    "join": "approval",
     "visibility": "members",
     "posting": "organizer",
     "album": true,

@@ -2,6 +2,15 @@
   "id": "academy",
   "kind": "custom",
   "order": 20,
+  "creation": {
+    "group": "class",
+    "label": "课程培训",
+    "hint": "工作坊、班级活动",
+    "example": "陶艺入门工作坊",
+    "order": 50,
+    "mark": "cap",
+    "colors": ["#e8a317", "#e2553d"]
+  },
   "name": "学院活动",
   "hint": "核对班级名单和入场凭证，再安排报到和课后反馈。",
   "display": {

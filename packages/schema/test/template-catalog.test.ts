@@ -8,6 +8,8 @@ import {
   startingTemplates,
   SavePhaseSchedule,
   eventTemplate,
+  creationGroups,
+  initialBoards,
   phaseAttributes,
 } from "../src/index";
 
@@ -71,4 +73,84 @@ it("注明时段属性时，不会因编号恰好和旧安排相同取到另一�
     layout: "welcome",
   });
   expect(phaseAttributes(template.id, { id }).period).toBe("after");
+});
+
+it("六张卡按样稿排序，先选学术或行业都沿用同一张会议论坛卡", () => {
+  const ids = [
+    "custom",
+    "academy",
+    "forum",
+    "academic",
+    "sharing_session",
+    "hackathon",
+    "casual",
+  ] as const;
+  const groups = creationGroups(ids.map(eventTemplate));
+  expect(
+    groups.map(({ card, templates }) => [
+      card.label,
+      card.hint,
+      card.example,
+      templates.map((t) => t.id),
+      templates[0]!.setup.join,
+    ]),
+  ).toEqual([
+    ["休闲局", "桌游、徒步、聚餐", "周六河边桌游局", ["casual"], "open"],
+    ["比赛", "黑客松、球赛", "智能硬件挑战赛", ["hackathon"], "approval"],
+    ["分享讲座", "讲座、读书会", "城市声音分享会", ["sharing_session"], "open"],
+    ["会议论坛", "行业会、学术会", "低碳出行论坛", ["academic", "forum"], "approval"],
+    ["课程培训", "工作坊、班级活动", "陶艺入门工作坊", ["academy"], "roster"],
+    ["其他活动", "上面都不像", "周六见一面", ["custom"], "open"],
+  ]);
+  expect(groups.filter(({ card }) => card.competition).map(({ card }) => card.label)).toEqual([
+    "比赛",
+  ]);
+  expect(groups[3]!.templates.map((t) => t.creation?.variant)).toEqual(["学术", "行业"]);
+});
+
+it("会议论坛共用谁能来，但访谈镜头、额外字段、找人目标和需要的可见范围各自保留", () => {
+  expect(eventTemplate("academic")).toMatchObject({
+    lens: "academic",
+    facets: ["research", "publications"],
+    matchGoals: ["同方向交流", "方法互补", "找合作者"],
+    setup: { join: "approval", needs_visibility: "members" },
+    sessionsRequired: true,
+  });
+  expect(eventTemplate("forum")).toMatchObject({
+    lens: "pro",
+    facets: ["company", "resources"],
+    matchGoals: ["业务合作", "招聘", "投资"],
+    setup: { join: "approval", needs_visibility: "private" },
+    omitCommercialIntent: true,
+  });
+});
+
+it("同一比赛模板可个人、组队或两者都行，未选择时保留旧连接", () => {
+  const competition = eventTemplate("hackathon");
+  const individual = initialBoards(competition, "individual");
+  expect(individual.map((item) => item.kind)).toEqual(["schedule", "checkin", "board", "contest"]);
+  expect(individual.find((item) => item.kind === "board")?.links).toEqual({});
+  const mixed = initialBoards(competition, "either");
+  expect(mixed.find((item) => item.kind === "board")).toEqual({
+    kind: "board",
+    links: { teams: "team" },
+    config: { allow_solo: true },
+  });
+  const original = initialBoards(competition);
+  expect(original).toEqual(initialBoards(competition, "team"));
+  expect(original.find((item) => item.kind === "board")).toStrictEqual({
+    kind: "board",
+    links: { teams: "team" },
+    config: undefined,
+  });
+  for (const boards of [individual, mixed, original])
+    expect(boards.find((item) => item.kind === "contest")?.links).toEqual({ entries: "board" });
+});
+
+it("讲座经广场收集问题，普通听众可以发帖", () => {
+  const lecture = eventTemplate("sharing_session");
+  const live = lecture.phases.filter((phase) => phase.period === "live");
+  expect(live.map((phase) => phase.label)).toEqual(["签到", "分享", "提问"]);
+  expect(live.at(-1)?.guide.button.target).toBe("plaza");
+  expect(lecture.setup.posting).toBe("members");
 });

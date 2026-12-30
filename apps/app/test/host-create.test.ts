@@ -15,9 +15,10 @@ import { saved } from "./host-create-sample";
 const samples = [
   ["hackathon", "hackathon", "approval", "日程、签到、组队 → 项目看板 → 比赛"],
   ["academy", "custom", "roster", "日程、签到"],
-  ["academic", "academic", "open", "日程 → 分场签到"],
+  ["sharing_session", "sharing_session", "open", "签到、广场提问"],
+  ["academic", "academic", "approval", "日程 → 分场签到"],
   ["forum", "forum", "approval", "日程、签到"],
-  ["casual", "casual", "open", "签到 + 打卡 → 抽奖"],
+  ["casual", "casual", "open", "签到"],
   ["custom", "custom", "open", "自选现场板块"],
 ] as const;
 
@@ -39,7 +40,7 @@ function intercept() {
 
 afterEach(() => vi.unstubAllGlobals());
 
-it("六种模板都能选，学院和自定义不混用", () => {
+it("每份模板都能选，学院和自定义不混用", () => {
   expect(Object.keys(templates).sort()).toEqual([...EventTemplateId.options].sort());
 });
 
