@@ -14,7 +14,12 @@ export async function membership(
   tx?: Transaction,
 ) {
   const row = await memberRow(tx ?? runtime.db, eventId, userId, tx !== undefined);
-  return row ? present(row) : null;
+  if (!row) return null;
+  const member = present(row);
+  // 只供同进程的通知判别申请轮次，普通名册和跨进程成员契约不携带这个值。
+  return row.firstDecisionVersion === null
+    ? member
+    : { ...member, first_decision_version: row.firstDecisionVersion };
 }
 
 export async function memberships(runtime: SignupRuntime, userId: string) {
