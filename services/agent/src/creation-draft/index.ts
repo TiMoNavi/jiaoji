@@ -78,8 +78,8 @@ async function generate(c: Context, options: CreationRoutesOptions, user: string
   });
   return write(input, references, {
     signal,
-    beforeAttempt: () => allowance(options, user, verify, signal),
-    afterAttempt: verify,
+    beforeAttempt: () => allowance(options, user, () => verify(true), signal),
+    afterAttempt: () => verify(),
   });
 }
 

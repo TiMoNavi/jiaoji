@@ -102,6 +102,10 @@ export interface RecordData {
   can_withdraw?: boolean;
 }
 
+export type AutomationView = {
+  [K in AutomationKind]: { kind: K; config: Record<string, never>; data: Record<string, never> };
+}[AutomationKind];
+
 export type RecordView = {
   [K in RecordKind]: { kind: K; config: RecordConfig; data: RecordData };
 }[RecordKind];

@@ -15,7 +15,7 @@ const windows = new Set([
   "notify.request",
   "theme",
 ]);
-const summary = new Set(["event.title", "event.description", "organizer.notes"]);
+const summary = new Set(["organizer.notes"]);
 
 function fields(item, keys, name) {
   assert(item && typeof item === "object" && !Array.isArray(item), name + " 缺少说明");
@@ -70,8 +70,8 @@ function inspectAutomation(block) {
     name + " 仅支持主办方手动起草并确认的总结",
   );
   assert(
-    Number.isSafeInteger(spec.maximumFen) && spec.maximumFen > 0 && spec.maximumFen <= 10000,
-    name + " 每场上限为 1 到 10000 分",
+    Number.isSafeInteger(spec.maximumFen) && spec.maximumFen >= 10 && spec.maximumFen <= 10000,
+    name + " 每场上限为 10 到 10000 分",
   );
   assert(
     !block.collection &&
@@ -89,6 +89,34 @@ function inspectAutomation(block) {
     Object.values(block.actions).every((roles) => roles.length === 1 && roles[0] === "organizer"),
     name + " 仅主办方可操作",
   );
+}
+/** 从板块来源与权限直接生成设置页草稿，不允许额外的取材或执行目标。 */
+export function addAutomationDrafts(blocks, drafts) {
+  for (const block of blocks) {
+    if (block.engine !== "automation") continue;
+    inspectAutomation(block);
+    const id = block.kind;
+    assert(!Object.hasOwn(drafts, id), id + " 与起草类型重名");
+    drafts[id] = {
+      id,
+      host: "automation",
+      title: block.title,
+      target: "prepare_summary",
+      sources: ["idea"],
+      fields: [
+        {
+          key: "summary",
+          label: "活动总结",
+          length: 500,
+          control: "text",
+          required: true,
+          policy: "suggest",
+        },
+      ],
+      questions: [],
+      next: "核对无误后可以复制，只有你能看到这次草稿",
+    };
+  }
 }
 export function inspectIsolation(block) {
   if (block.engine === "external") return inspectWindow(block);

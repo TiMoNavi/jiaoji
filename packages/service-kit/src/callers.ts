@@ -49,7 +49,7 @@ const rights: Record<ServiceHost | "api", Outgoing> = {
     identity,
     event: ["gates", "retentionDue", "chatAccess", "createChatDraft", "chat"],
     signup: ["matchEvent", "currentEvent", "standing"],
-    activity: ["enabledKinds", "creationSource"],
+    activity: ["enabledKinds", "creationSource", "automationAccess"],
     material: ["avatarImage"],
     profile: ["interviewSelection", "storySources", "publishedUserIds", "ownDraftExcerpt"],
     match: ["sessionVisible", "applicationFacts", "skillChart"],

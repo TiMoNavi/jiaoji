@@ -82,6 +82,23 @@ function body(
   });
 }
 
+/** 按每次 10 分预留。压住输入字节和输出上限，模型或计费方式变化后须先重新核算。 */
+function checkBudget(
+  spec: DraftDescription,
+  options: CreationOptions,
+  payload: string,
+  checks: CreationChecks,
+) {
+  if (spec.host !== "automation") return;
+  if (
+    !checks.beforeAttempt ||
+    !checks.afterAttempt ||
+    options.model !== "deepseek-flash" ||
+    Buffer.byteLength(payload) > 24000
+  )
+    throw new AppError("unavailable", "暂时不能确认这次起草的费用，可以自己填写。");
+}
+
 /** 单次建议，无工具、对话历史和写操作。只对未通过结构核对的结果重试一次。 */
 export function createCreationDrafter(options: CreationOptions) {
   return async (
@@ -92,6 +109,7 @@ export function createCreationDrafter(options: CreationOptions) {
     const input = CreationDraftInput.parse(raw);
     const spec = creationSpec(input);
     const payload = body(options, spec, input, references, checks.requireText);
+    checkBudget(spec, options, payload, checks);
     const timeout = AbortSignal.timeout(39000);
     const signal = checks.signal ? AbortSignal.any([checks.signal, timeout]) : timeout;
     for (let attempt = 0; attempt < 2; attempt++) {

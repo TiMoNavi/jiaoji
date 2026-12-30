@@ -35,6 +35,7 @@ function draftInput(spec: DraftDescription, data: InputState, scope?: DraftScope
     use_own_profile: data.own,
     event_id: scope?.eventId,
     activity_id: scope?.activityId,
+    activity_version: scope?.version,
     choices: Object.entries(data.selected)
       .filter(([, v]) => !!v)
       .map(([key, value]) => ({ key, value })),
@@ -172,11 +173,15 @@ function Proposal({ spec, props }: Panel) {
 
 /** 宿主只负责把本人核对过的字段填进原表，选择其他说明不会执行任何写操作。 */
 export function CreationPanel(props: Props) {
-  const specs = draftsFor(props.host);
+  const specs = draftsFor(props.host).filter(
+    (d) => !props.scope?.draftId || d.id === props.scope.draftId,
+  );
   const [id, select] = useState("");
   const spec = specs.find((d) => d.id === id) ?? specs.find((d) => d.id === props.host) ?? specs[0];
   if (!spec) return null;
-  const key = [spec.id, props.scope?.eventId, props.scope?.activityId].join("/");
+  const key = [spec.id, props.scope?.eventId, props.scope?.activityId, props.scope?.version].join(
+    "/",
+  );
   return (
     <div className="creation-panel">
       {specs.length > 1 && (

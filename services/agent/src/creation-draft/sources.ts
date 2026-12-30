@@ -7,13 +7,15 @@ import {
   type CreationDraftInput,
   type DraftDescription,
   CreationSource,
+  AutomationPermit,
   OwnDraftExcerpt,
 } from "@jiaoji/schema";
 import { AppError, type Authenticate, type CreationReferences } from "@jiaoji/server";
 
 export type Readers = {
   authenticate: Authenticate;
-  activities: Pick<InternalApi<typeof ACTIVITY_INTERNAL>, "creationSource">;
+  activities: Pick<InternalApi<typeof ACTIVITY_INTERNAL>, "creationSource"> &
+    Partial<Pick<InternalApi<typeof ACTIVITY_INTERNAL>, "automationAccess">>;
   signups: Pick<InternalApi<typeof SIGNUP_INTERNAL>, "standing">;
   profiles?: Pick<InternalApi<typeof PROFILE_INTERNAL>, "ownDraftExcerpt">;
 };
@@ -55,7 +57,7 @@ async function read(ctx: Context) {
     if (event_id || activity_id) throw changed();
     return { references };
   }
-  if (!event_id || !activity_id) throw changed();
+  if (!event_id || !activity_id || operation === "prepare_summary") throw changed();
   const material = CreationSource.parse(
     await sources.activities.creationSource({
       event_id,
@@ -76,7 +78,38 @@ async function read(ctx: Context) {
   };
 }
 
+async function summaryContext({ input, sources, user, request }: Context) {
+  const { event_id, activity_id, activity_version: version, expected_user_id } = input;
+  const access = sources.activities.automationAccess;
+  if (
+    !access ||
+    !event_id ||
+    !activity_id ||
+    version === undefined ||
+    expected_user_id?.toLowerCase() !== user
+  )
+    throw changed();
+  const target = {
+    event_id: event_id.toLowerCase(),
+    activity_id: activity_id.toLowerCase(),
+    version,
+    user_id: user,
+    kind: input.id,
+  };
+  const { revision } = AutomationPermit.parse(await access({ ...target, charge: false }));
+  async function verify(charge = false) {
+    const current = await sources.authenticate(request);
+    if (current?.toLowerCase() !== user) throw changed();
+    const next = AutomationPermit.parse(
+      await access({ ...target, charge, expected_revision: revision }),
+    );
+    if (next.revision !== revision) throw changed();
+  }
+  return { verify, references: {} };
+}
+
 export async function creationContext(ctx: Context) {
+  if (ctx.spec.target === "prepare_summary") return summaryContext(ctx);
   const snapshot = structuredClone(await read(ctx));
   async function verify() {
     const current = await ctx.sources.authenticate(ctx.request);

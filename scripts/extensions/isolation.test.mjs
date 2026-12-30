@@ -97,6 +97,8 @@ test("可选起草限定来源、操作者、读者和费用且不得自动发�
   for (const extra of [
     { actor: "member" },
     { sources: ["contact"] },
+    { sources: ["event.description"] },
+    { maximumFen: 9 },
     { maximumFen: 0 },
     { audience: "member" },
     { publish: "auto" },

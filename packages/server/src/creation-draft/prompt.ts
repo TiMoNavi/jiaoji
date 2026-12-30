@@ -15,6 +15,7 @@ export function creationSpec(input: CreationDraftInput) {
   const choices = input.choices ?? [];
   if (
     !spec ||
+    (spec.host === "automation") !== (input.activity_version !== undefined) ||
     (input.use_own_profile && !spec.sources.includes("own_publication")) ||
     choices.length !== new Set(choices.map((c) => c.key)).size ||
     choices.some((c) => !spec.questions.some((q) => q.key === c.key && q.options.includes(c.value)))

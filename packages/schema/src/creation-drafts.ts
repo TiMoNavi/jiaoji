@@ -4,7 +4,7 @@ import { draftData } from "./generated/extensions/catalog";
 
 /** 一次填表只生成一份候选，不能传对话、工具、成员名单或外部给出的画像。 */
 export const creationDraftPath = "/conversations/drafts/compose";
-export const CreationHost = z.enum(["event", "team", "project"]);
+export const CreationHost = z.enum(["event", "team", "project", "automation"]);
 export type CreationHost = z.infer<typeof CreationHost>;
 const key = z.string().regex(/^[a-z][a-z0-9_]{0,31}$/);
 export const CreationDraftInput = z
@@ -13,6 +13,7 @@ export const CreationDraftInput = z
     idea: z.string().trim().min(2).max(500),
     event_id: Uuid.optional(),
     activity_id: Uuid.optional(),
+    activity_version: z.int().nonnegative().optional(),
     /** 从已登录表单带回，不代替服务端会话鉴权。 */
     expected_user_id: Uuid.optional(),
     use_own_profile: z.boolean().optional(),
@@ -59,7 +60,7 @@ export interface DraftDescription {
   host: CreationHost;
   title: string;
   /** 宿主绑定的原有操作。只准修改待确认的本地表单。 */
-  target: "prepare_event" | "create_team" | "submit_project";
+  target: "prepare_event" | "create_team" | "submit_project" | "prepare_summary";
   sources: readonly DraftSource[];
   fields: readonly DraftFieldSpec[];
   questions: readonly { key: string; label: string; options: readonly string[] }[];

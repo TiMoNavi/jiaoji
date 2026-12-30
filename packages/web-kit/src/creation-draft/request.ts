@@ -9,7 +9,12 @@ import {
 import { matchesPageAccount } from "../lib/session";
 
 export type DraftValues = Readonly<Record<string, string>>;
-export type DraftScope = { eventId: string; activityId: string };
+export type DraftScope = {
+  eventId: string;
+  activityId: string;
+  version?: number;
+  draftId?: string;
+};
 export type LegacyRequest = (idea: string, signal: AbortSignal) => Promise<CreationDraft>;
 
 export function verifiedFields(spec: DraftDescription, input: CreationDraftInput, raw: unknown) {

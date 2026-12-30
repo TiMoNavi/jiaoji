@@ -4,7 +4,7 @@ import { mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { blocksRoot, readBlocks, readSettings, root } from "./catalog.mjs";
-import { readWindow } from "./isolation.mjs";
+import { readWindow, addAutomationDrafts } from "./isolation.mjs";
 
 const schema = "packages/schema";
 const activity = "services/activity";
@@ -201,6 +201,7 @@ function pages(blocks) {
 export function generate(base = root, target = base) {
   const blocks = readBlocks(base);
   const settings = readSettings(base);
+  addAutomationDrafts(blocks, settings.draft);
   checkTemplates(settings.template, blocks);
   if (Object.values(settings.template).filter((t) => t.default === true).length !== 1)
     throw new Error("应有且仅有一份默认活动类型");

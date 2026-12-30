@@ -70,7 +70,7 @@ const requiresNamedCaller: Partial<Record<ServiceName, readonly string[]>> = {
     "notificationTarget",
   ],
   notify: ["summary", "targets", "settleDelivery", "deliveryCandidate", "page", "open"],
-  activity: ["publicationTargets", "cards", "teamContext", "creationSource"],
+  activity: ["publicationTargets", "cards", "teamContext", "creationSource", "automationAccess"],
   profile: ["publishedSummary", "interviewSelection", "storySources", "ownDraftExcerpt"],
   match: ["applicationFacts", "skillChart", "recommendationSource"],
   agent: ["unbindEvent"],
