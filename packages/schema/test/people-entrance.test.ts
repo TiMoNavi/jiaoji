@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { closedEntrances } from "../src/extension-contracts";
 import { canUsePublishedProfile } from "../src/member-home";
 
 describe("本场找人入口", () => {
@@ -25,4 +26,16 @@ describe("本场找人入口", () => {
       false,
     );
   });
+});
+
+it("跨服务只传关闭的入口，不转发活动设置", () => {
+  const config = {
+    profile: false,
+    people: false,
+    widgets: [{ title: "还没发布" }],
+    order: ["other"],
+  };
+  expect(closedEntrances(config)).toEqual({ entrances: { profile: false, people: false } });
+  expect(closedEntrances({ profile: true })).toEqual({});
+  expect(closedEntrances()).toEqual({});
 });
