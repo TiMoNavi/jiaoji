@@ -3,10 +3,10 @@ import { eventPostComments, eventPostImages, eventPostLikes, eventPosts } from "
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { EventPost, EventRole, PlazaAuthor, PostKind } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
-import { canPublish, type PlazaAccess } from "./access";
+import { access, canPublish, type PlazaAccess } from "./access";
 import type { PostRow } from "./types";
 
-async function postDetails(runtime: PlazaRuntime, ids: string[]) {
+async function postDetails(runtime: PlazaRuntime, ids: string[], instanceId: string) {
   const { db } = runtime;
 
   const images = await db
@@ -17,7 +17,7 @@ async function postDetails(runtime: PlazaRuntime, ids: string[]) {
       height: eventPostImages.height,
     })
     .from(eventPostImages)
-    .where(inArray(eventPostImages.postId, ids))
+    .where(and(inArray(eventPostImages.postId, ids), eq(eventPostImages.instanceId, instanceId)))
     .orderBy(asc(eventPostImages.position));
   const commentCounts = await db
     .select({ postId: eventPostComments.postId, n: sql<number>`count(*)::int` })
@@ -51,13 +51,19 @@ export async function authorsOf(runtime: PlazaRuntime, eventId: string, ids: str
 }
 
 /** 跨服务读取作者可能耗时。返回前再核对，避免把已撤下或已替换的内容带回。 */
-async function visibleRows(runtime: PlazaRuntime, eventId: string, rows: PostRow[]) {
+async function visibleRows(
+  runtime: PlazaRuntime,
+  eventId: string,
+  rows: PostRow[],
+  instanceId: string,
+) {
   const current = await runtime.db
     .select({ id: eventPosts.id, version: eventPosts.version })
     .from(eventPosts)
     .where(
       and(
         eq(eventPosts.eventId, eventId),
+        eq(eventPosts.instanceId, instanceId),
         isNull(eventPosts.hiddenAt),
         inArray(
           eventPosts.id,
@@ -94,8 +100,9 @@ export async function present(
   if (!rows.length) return [];
   const ids = rows.map((row) => row.id);
   const authors = await authorsOf(runtime, eventId, [...new Set(rows.map((row) => row.authorId))]);
-  const { images, commentCounts, likes } = await postDetails(runtime, ids);
-  const current = await visibleRows(runtime, eventId, rows);
+  const { images, commentCounts, likes } = await postDetails(runtime, ids, rights.instanceId);
+  const current = await visibleRows(runtime, eventId, rows, rights.instanceId);
+  const latest = await access(runtime, eventId, viewerId);
   return current.map((row) => ({
     id: row.id,
     kind: row.kind as PostKind,
@@ -110,8 +117,8 @@ export async function present(
     comment_count: commentCounts.find((count) => count.postId === row.id)?.n ?? 0,
     like_count: likes.filter((like) => like.postId === row.id).length,
     liked: likes.some((like) => like.postId === row.id && like.userId === viewerId),
-    can_edit: row.authorId === viewerId && canPublish(rights, row.kind),
-    can_delete: rights.organizer || row.authorId === viewerId,
-    can_pin: rights.organizer,
+    can_edit: row.authorId === viewerId && canPublish(latest, row.kind),
+    can_delete: latest.organizer || row.authorId === viewerId,
+    can_pin: latest.organizer,
   }));
 }

@@ -1,11 +1,12 @@
 import { createPlazaRuntime, type PlazaRuntime } from "./runtime";
 import { reportPost, report, reports, resolveReport } from "./moderation";
-import { notificationAvailable } from "./notifications";
+import { notificationAvailable, notificationTarget } from "./notifications";
 import { getPost, posts } from "./read";
 import { createPost, deletePost, pin, updatePost } from "./write";
 import { addComment, comments, deleteComment, like } from "./responses";
 import { image, photos, uploadImage } from "./media";
 import type { Db } from "@jiaoji/db";
+export { removeInstancePosts } from "./remove";
 import type { CardReader, ObjectStore } from "@jiaoji/server";
 import type { EventSignups } from "../service";
 
@@ -15,6 +16,7 @@ function expose(runtime: PlazaRuntime) {
     report: report.bind(null, runtime),
     reports: reports.bind(null, runtime),
     resolveReport: resolveReport.bind(null, runtime),
+    notificationTarget: notificationTarget.bind(null, runtime),
     notificationAvailable: notificationAvailable.bind(null, runtime),
     posts: posts.bind(null, runtime),
     getPost: getPost.bind(null, runtime),
@@ -48,5 +50,10 @@ export function createPlazaService(
     signups: EventSignups;
   },
 ) {
-  return expose(createPlazaRuntime(db, { clock, objects, cards: cardsOf, signups }));
+  const runtime = createPlazaRuntime(db, { clock, objects, cards: cardsOf, signups });
+  return {
+    ...expose(runtime),
+    forInstance: (instanceId?: string, viaAlbum = false) =>
+      expose({ ...runtime, instanceId, viaAlbum }),
+  };
 }

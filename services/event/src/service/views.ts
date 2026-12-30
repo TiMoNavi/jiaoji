@@ -5,6 +5,7 @@ import {
   EventContext,
   PublicEventSettings,
   resolveEventSettings,
+  findWidgetEntry,
   type EventGate,
   type EventStatus,
   type EventSummary,
@@ -81,6 +82,21 @@ export async function mine(runtime: EventRuntime, userId: string): Promise<MyEve
   };
 }
 
+/** 无编号的旧邀请链接仅进入原件，不把新入口名称、管理顺序或权限配置带给访客。 */
+function invitationSettings(row: EventRow) {
+  const settings = resolveEventSettings(row.settings);
+  const original = findWidgetEntry(settings, "plaza");
+  const linked = findWidgetEntry(settings, "album");
+  return PublicEventSettings.parse({
+    ...settings,
+    plaza: {
+      enabled: original?.open ?? false,
+      posting: original?.posting ?? settings.plaza.posting,
+    },
+    album: { enabled: linked?.open ?? false },
+  });
+}
+
 /** 邀请页上活动这一侧的内容；报名情况归报名服务，由分享服务拼 */
 export async function invite(runtime: EventRuntime, code: string) {
   const { db, clock } = runtime;
@@ -96,7 +112,7 @@ export async function invite(runtime: EventRuntime, code: string) {
     join_policy: row.joinPolicy as JoinPolicy,
     people_visibility: row.peopleVisibility as PeopleVisibility,
     announcement: row.announcement,
-    settings: PublicEventSettings.parse(resolveEventSettings(row.settings)),
+    settings: invitationSettings(row),
     registration: registrationState(gateOf(row), clock()),
     join_deadline: row.joinDeadline?.toISOString() ?? null,
     info: row.info,
