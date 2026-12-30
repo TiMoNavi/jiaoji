@@ -119,7 +119,7 @@ export async function endNow(runtime: EventRuntime, userId: string, eventId: str
       .where(eq(events.id, eventId))
       .returning();
     const profile = await latestProfile(tx, row!.id);
-    return profile ? settle(tx, row!, profile, now, { revised: true }) : row!;
+    return profile ? settle(tx, row!, profile, now, { revised: true, originalEnd: end }) : row!;
   });
   return present(signups, ended, userId);
 }

@@ -148,9 +148,10 @@ async function alignProfile(tx: Transaction, current: EventRow, row: EventRow, n
     return { ...row, phaseRevision };
   }
   const profile = await saveProfile(tx, row);
+  const manual = row.info.untimed ? row.activePhase : row.manualPhase;
   return settle(tx, row, profile, now, {
     revised: true,
-    manual: row.kind !== current.kind ? null : row.info.untimed ? row.activePhase : row.manualPhase,
+    manual: profile.phases.some((phase) => phase.id === manual) ? manual : null,
   });
 }
 

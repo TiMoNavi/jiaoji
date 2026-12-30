@@ -196,3 +196,16 @@ it("手动场重排后仍显示当前步骤，保存后立即读到按实例突�
   expect(home?.current_phase).toBe(plan.current_phase);
   expect(home?.phases[1]?.guide).toEqual(guide);
 });
+
+it("普通场发布后改类型不删除当前步骤、不清空手动切换，新镜头仍生效", async () => {
+  const draft = await server.service.create(owner, riverStudio);
+  await server.service.publish(owner, draft.id);
+  const initial = await server.service.phases(owner, draft.id);
+  const before = await jump(initial, initial.phases[1]!.id);
+  await server.service.update(owner, draft.id, { kind: "casual" });
+  const updated = await server.service.phases(peer, draft.id);
+  expect(updated.current_phase).toBe(before.current_phase);
+  expect(updated.manual_phase).toBe(before.manual_phase);
+  expect(updated.phases).toEqual(before.phases);
+  expect((await server.service.context(draft.id))?.profile.lens.lens).toBe("casual");
+});

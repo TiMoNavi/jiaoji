@@ -3,7 +3,13 @@ import type { Db } from "@jiaoji/db";
 import { eventProfiles, events } from "../db";
 import { desc, eq } from "drizzle-orm";
 import { buildEventProfile } from "../defaults";
-import type { EventKind, EventProfile, EventTemplateId } from "@jiaoji/schema";
+import {
+  phaseAttributes,
+  type EventKind,
+  type EventProfile,
+  type EventTemplateId,
+} from "@jiaoji/schema";
+import { currentGuides } from "../guides";
 import { AppError } from "@jiaoji/server";
 import { validateSchedule } from "../phases/clock";
 
@@ -62,15 +68,24 @@ export async function appendProfile(tx: Transaction, row: EventRow, profile: Eve
   return profile;
 }
 
+function updateKind(row: EventRow, previous: EventProfile) {
+  if (previous.phase_source !== "default")
+    throw new AppError("conflict", "这场活动有原有时段，请保留原类型，或另建一场");
+  const next = proposed(row, previous.version + 1);
+  if (row.status !== "published") return next;
+  // 已发布的普通场仍可更新镜头，不能绕过时段确认删掉当前安排。
+  const template = previous.template_id ?? previous.kind;
+  const phases = currentGuides(template, previous.phases).map((phase) => ({
+    ...phase,
+    ...phaseAttributes(template, phase),
+  }));
+  return { ...next, phases, phase_source: "organizer" as const, time_zone: previous.time_zone };
+}
+
 function revise(row: EventRow, previous: EventProfile | undefined) {
   if (!previous) return proposed(row, 1);
   const version = previous.version + 1;
-  if (row.kind !== previous.kind) {
-    if (previous.phase_source !== "default") {
-      throw new AppError("conflict", "这场活动有原有时段，请保留原类型，或另建一场");
-    }
-    return proposed(row, version);
-  }
+  if (row.kind !== previous.kind) return updateKind(row, previous);
   const defaults = proposed(row, version, previous.template_id);
   // 已开场改成手动时，保留正在显示的步骤和后续安排。
   if (

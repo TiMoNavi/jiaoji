@@ -1,5 +1,5 @@
 import { memberCan } from "@jiaoji/policy";
-import { eventTemplate, PhaseSchedule, type EventProfile } from "@jiaoji/schema";
+import { eventTemplate, phaseAttributes, PhaseSchedule, type EventProfile } from "@jiaoji/schema";
 import type { EventRow } from "../service/types";
 import type { EventRuntime } from "../service/runtime";
 import { notFound } from "../service/access";
@@ -7,12 +7,15 @@ import { proposed } from "../service/profile";
 import { endedAt } from "../service/presentation";
 import { memberOf } from "../service/members";
 import { currentSchedule } from "./advance";
+import { activeGap } from "./clock";
 import { currentGuides } from "../guides";
 
 export function gapAt(row: EventRow, profile: EventProfile, now: Date) {
-  if (!row.activePhase || row.manualPhase || endedAt(row.info, now)) return false;
-  const until = profile.phases.find((p) => p.id === row.activePhase)?.until;
-  return !!until && Date.parse(until) <= now.getTime();
+  if (!row.activePhase || row.manualPhase) return false;
+  const active = profile.phases.find((p) => p.id === row.activePhase);
+  if (!active) return false;
+  const step = { ...active, ...phaseAttributes(profile.template_id ?? profile.kind, active) };
+  return activeGap(step, now, endedAt(row.info, now), row.nextPhaseAt);
 }
 
 function upgrade(row: EventRow, profile: EventProfile) {
