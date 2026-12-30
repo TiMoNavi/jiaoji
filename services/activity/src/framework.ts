@@ -101,6 +101,8 @@ export interface ModuleAction<Config, State> {
   ) => boolean;
   /** 仅供退出已撤下内容。仍须有效活动，锁定板块后复验，仅本人可退出。 */
   mayExitAfterClosure?: (state: State, userId: string, input: unknown) => boolean;
+  /** 本人撤回授权或分工不受截止时间限制，仍在锁内核对本人、入场与所属对象。 */
+  mayWithdraw?: (input: unknown) => boolean;
   /** 手动关闭后默认留给获准的现场人员和管理者 */
   whenClosed?: "nobody" | "managers";
   /** 返回新状态；没有变化时原样返回传入的 state */

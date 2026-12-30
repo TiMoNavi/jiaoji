@@ -1,4 +1,5 @@
 import type { Transaction, Row, Viewer } from "./types";
+import { createHash } from "node:crypto";
 import { outbox } from "@jiaoji/db";
 import { type ActivityAction, outboxMessage, Uuid } from "@jiaoji/schema";
 import type { ActionNotice } from "../framework";
@@ -76,8 +77,9 @@ function receipt(input: unknown, exitAdmission?: string): Record<string, string>
   return target.success ? { user_id: target.data.toLowerCase() } : {};
 }
 
-function previouslyRecorded(done: Receipt, action: string, input: unknown) {
+function previouslyRecorded(done: Receipt, action: string, input: unknown, personal?: string) {
   if (done?.action !== action) return false;
+  if (personal) return done.input.personal === personal;
   if (action !== "mark") return true;
   const target = receipt(input).user_id;
   return Boolean(target && done.input.user_id === target);
@@ -88,14 +90,13 @@ async function saveAction(
   id: string,
   userId: string,
   request: ActivityAction,
-  input: unknown,
-  exitAdmission?: string,
+  input: Record<string, string>,
 ) {
   await tx.insert(activityActions).values({
     activityId: id,
     actorId: userId,
     action: request.action,
-    input: receipt(input, exitAdmission),
+    input,
     requestId: request.request_id,
   });
 }
@@ -132,6 +133,10 @@ async function authorizeAction(
   admissionId?: string,
 ) {
   const action = permittedAction(row, actor, request);
+  if (action.mayWithdraw?.(request.input)) {
+    await publishedEvent(runtime, row.eventId);
+    return { action, deadline: null, exitOnly: false, withdrawal: true };
+  }
   const canExit = action.mayExitAfterClosure;
   if (
     canExit &&
@@ -168,9 +173,20 @@ function checkWindow(
     action.mayModerate?.(current, input as never, replaying)
   )
     return;
-  assertOpen(row, current.actor, action);
-  assertBeforeEnd(deadline, current.now);
+  if (scope.withdrawal) {
+    if (!action.mayWithdraw?.(input) || !action.checkAvailability)
+      throw new AppError("forbidden", "撤回请求已变化，请刷新后重试");
+  } else {
+    assertOpen(row, current.actor, action);
+    assertBeforeEnd(deadline, current.now);
+  }
   action.checkAvailability?.(current, input as never, replaying);
+}
+
+// 同一请求号不能改成另一个对象或另一次入场，也不能把撤回改为授权。回执不存分工原文。
+function personalKey(input: unknown, admission?: string) {
+  if (!admission) throw new AppError("forbidden", "本次入场已变化，请刷新后重试");
+  return createHash("sha256").update(admission).update(JSON.stringify(input)).digest("hex");
 }
 
 export async function act(
@@ -194,7 +210,8 @@ export async function act(
     const input = parse(action.input, request.input ?? {});
     const snapshot = { actor, rows: await listRows(tx, eventId), members };
     const current = await context(runtime, row, snapshot);
-    const replaying = previouslyRecorded(done, request.action, input);
+    const personal = action.mayWithdraw ? personalKey(input, admission) : undefined;
+    const replaying = previouslyRecorded(done, request.action, input, personal);
     checkWindow(row, scope, current, input, replaying);
     if (replaying && (!exitOnly || sameExit(done, request, admission))) return row;
     if (done) throw new AppError("conflict", "请求编号已使用，请刷新后重试");
@@ -202,7 +219,8 @@ export async function act(
       throw new AppError("not_found", "本次退出已失效，请刷新后查看");
     }
     const state = await action.apply(current, input as never);
-    await saveAction(tx, id, userId, request, input, exitOnly ? admission : undefined);
+    const fields = personal ? { personal } : receipt(input, exitOnly ? admission : undefined);
+    await saveAction(tx, id, userId, request, fields);
     if (state === row.state) return row;
     const notice = action.notification?.(current, state, input as never);
     await queueUpdates(tx, row, notice, current.now);

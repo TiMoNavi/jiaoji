@@ -5,6 +5,9 @@ import type { ModuleContext } from "../framework";
 export interface Team {
   hidden?: boolean;
   name: string;
+  idea?: string;
+  progress?: string;
+  posterAdmissions?: Record<string, string>;
   recruiting: string;
   gaps?: string[];
   leader: string;
@@ -52,7 +55,10 @@ function retain(team: Team, keep: (userId: string) => boolean): Team | null {
   const applications = Object.fromEntries(
     Object.entries(team.applications ?? {}).filter(([userId]) => keep(userId)),
   );
-  return { ...team, leader, members, applicants, admissions, applications };
+  const posterAdmissions = Object.fromEntries(
+    Object.entries(team.posterAdmissions ?? {}).filter(([id]) => members.includes(id)),
+  );
+  return { ...team, leader, members, applicants, admissions, applications, posterAdmissions };
 }
 
 export function without(team: Team, userId: string) {

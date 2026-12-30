@@ -8,12 +8,17 @@ import type { RecordRow } from "../../moderation/records";
 import { AppError } from "@jiaoji/server";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { authorship, poster, contribution, retained } from "./authorship";
 import { projectCards } from "../../cards/modules/board";
 import type { ActivityModule, ModuleContext } from "../../framework";
 import { rejectContacts } from "../../text";
 import { assertOpened, isUpcoming } from "../../opening";
 
 interface Entry {
+  tagline?: string;
+  progress?: string;
+  posterAdmissions?: Record<string, string>;
+  contributions?: Record<string, { admission: string; description: string }>;
   title: string;
   summary: string;
   gaps?: string[];
@@ -31,7 +36,9 @@ export interface BoardState {
   entries: Record<string, Entry>;
 }
 
-const submit = z.object({
+const submit = z.strictObject({
+  tagline: z.string().trim().max(80).optional(),
+  progress: z.string().trim().max(200).optional(),
   title: z.string().trim().min(1).max(40),
   summary: z.string().trim().max(500),
   gaps: z.array(z.string().trim().min(1).max(30)).max(8).optional(),
@@ -171,6 +178,8 @@ const board: ActivityModule<BoardConfig, BoardState> = {
     },
   },
   actions: {
+    poster,
+    contribution,
     submit: {
       input: submit,
       roles: ["organizer", "member"],
@@ -178,7 +187,13 @@ const board: ActivityModule<BoardConfig, BoardState> = {
       whenClosed: "nobody",
       checkAvailability: requireOpen,
       apply({ state, actor, now, upstream, admissions }, input: z.infer<typeof submit>) {
-        rejectContacts(input.title, input.summary, ...(input.gaps ?? []));
+        rejectContacts(
+          input.title,
+          input.tagline ?? "",
+          input.progress ?? "",
+          input.summary,
+          ...(input.gaps ?? []),
+        );
         const team = upstream.teams?.find((t) => t.members.includes(actor.userId));
         if (upstream.teams && !team) {
           throw new AppError("conflict", "按队伍提交：先建队或加入一支队伍");
@@ -189,6 +204,9 @@ const board: ActivityModule<BoardConfig, BoardState> = {
         const members = team?.members ?? [actor.userId];
         const entry: Entry = {
           ...input,
+          tagline: input.tagline ?? existing?.[1].tagline,
+          progress: input.progress ?? existing?.[1].progress,
+          ...retained(existing?.[1], members, admissions),
           gaps: input.gaps ? [...new Set(input.gaps)] : (existing?.[1].gaps ?? []),
           owner: actor.userId,
           team_id: team?.id ?? null,
@@ -244,17 +262,8 @@ const board: ActivityModule<BoardConfig, BoardState> = {
       },
     };
   },
-  async view({
-    state,
-    actor,
-    names,
-    upstream,
-    members,
-    admissions,
-    open,
-    config,
-    now,
-  }): Promise<BoardData> {
+  async view(context): Promise<BoardData> {
+    const { state, actor, names, upstream, members, admissions, open, config, now } = context;
     if ((!open || isUpcoming(config, now)) && (actor.role !== "organizer" || actor.purpose))
       return { entries: [], by_team: Boolean(upstream.teams) };
     const mine = upstream.teams?.find((t) => t.members.includes(actor.userId));
@@ -263,21 +272,27 @@ const board: ActivityModule<BoardConfig, BoardState> = {
     return {
       by_team: Boolean(upstream.teams),
       entries: entries
-        .map(([id, entry]) => ({
-          id,
-          title: entry.title,
-          summary: entry.summary,
-          gaps: entry.gaps ?? [],
-          url: entry.url,
-          by: entry.team_name ?? cards.get(entry.owner) ?? "已注销",
-          team_id: entry.team_name ? entry.team_id : null,
-          members: entry.members.map((userId) => ({
-            user_id: userId,
-            display_name: cards.get(userId) ?? "已注销",
-          })),
-          updated_at: entry.updated_at,
-          mine: entry.members.length > 0 && owns(entry, actor.userId, mine?.id, admissions),
-        }))
+        .map(([id, entry]) => {
+          const people = entry.members.map((user_id) => ({
+            user_id,
+            display_name: cards.get(user_id) ?? "已注销",
+          }));
+          return {
+            id,
+            tagline: entry.tagline,
+            progress: entry.progress,
+            title: entry.title,
+            summary: entry.summary,
+            gaps: entry.gaps ?? [],
+            url: entry.url,
+            by: entry.team_name ?? cards.get(entry.owner) ?? "已注销",
+            team_id: entry.team_name ? entry.team_id : null,
+            members: people,
+            ...authorship(context, entry, people),
+            updated_at: entry.updated_at,
+            mine: entry.members.length > 0 && owns(entry, actor.userId, mine?.id, admissions),
+          };
+        })
         .sort((a, b) => b.updated_at.localeCompare(a.updated_at)),
     };
   },
@@ -310,6 +325,7 @@ const board: ActivityModule<BoardConfig, BoardState> = {
         ...entry,
         members,
         admissions,
+        ...retained(entry, members, new Map(Object.entries(admissions))),
         owner: entry.owner === userId ? members[0]! : entry.owner,
         formerAuthors: entry.formerAuthors?.filter((id) => id !== userId),
       };

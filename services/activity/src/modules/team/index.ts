@@ -27,6 +27,7 @@ import {
   type Team,
 } from "../../team/state";
 import { teamView } from "../../team/view";
+import { poster } from "./poster";
 import { pendingId, processed, requestNotice, resultNotice, submit } from "../../team/applications";
 
 function assertLeader(team: Team, actor: Context["actor"], organizerToo = false) {
@@ -40,14 +41,19 @@ const gaps = z
   .array(z.string().trim().min(1).max(30))
   .max(8)
   .transform((items) => [...new Set(items)]);
-const create = z.object({ name, recruiting, gaps: gaps.optional() });
+const create = z.strictObject({
+  name,
+  recruiting,
+  gaps: gaps.optional(),
+  idea: z.string().trim().max(200).optional(),
+  progress: z.string().trim().max(200).optional(),
+});
 const update = create
   .partial()
   .extend({ team_id: Uuid })
   .refine(
-    (fields) =>
-      fields.name !== undefined || fields.recruiting !== undefined || fields.gaps !== undefined,
-    { message: "请填写队名、招募说明或缺口" },
+    ({ team_id: _id, ...fields }) => Object.values(fields).some((value) => value !== undefined),
+    { message: "请填写队名、想法、进展、招募说明或缺口" },
   );
 const apply = z.object({ team_id: Uuid, note: z.string().trim().max(100) });
 const byTeam = z.object({ team_id: Uuid });
@@ -119,13 +125,20 @@ const team: ActivityModule<TeamConfig, State> = {
     }
   },
   actions: {
+    poster,
     create: {
       input: create,
       ...memberAction,
       async apply(context, input: z.infer<typeof create>) {
         const state = await current(context);
         const { userId } = context.actor;
-        rejectContacts(input.name, input.recruiting, ...(input.gaps ?? []));
+        rejectContacts(
+          input.name,
+          input.idea ?? "",
+          input.progress ?? "",
+          input.recruiting,
+          ...(input.gaps ?? []),
+        );
         if (teamOf(state, userId)) throw new AppError("conflict", "你已经在一支队伍里了");
         const created = { ...input, leader: userId, members: [userId], applicants: {} };
         return put(withdrawAll(state, userId), randomUUID(), remember(created, userId, context));
@@ -138,10 +151,18 @@ const team: ActivityModule<TeamConfig, State> = {
         const state = await current(context);
         const target = get(state, team_id);
         assertLeader(target, context.actor);
-        rejectContacts(fields.name ?? "", fields.recruiting ?? "", ...(fields.gaps ?? []));
+        rejectContacts(
+          fields.name ?? "",
+          fields.idea ?? "",
+          fields.progress ?? "",
+          fields.recruiting ?? "",
+          ...(fields.gaps ?? []),
+        );
         return put(state, team_id, {
           ...target,
           name: fields.name ?? target.name,
+          idea: fields.idea ?? target.idea,
+          progress: fields.progress ?? target.progress,
           recruiting: fields.recruiting ?? target.recruiting,
           gaps: fields.gaps ?? target.gaps ?? [],
         });
