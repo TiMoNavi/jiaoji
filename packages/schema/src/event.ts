@@ -185,6 +185,8 @@ export const EventEdit = EventInfo.extend({
   announcement: text(500),
   /** 同步到邀请页需由主办方选择。 */
   announcement_public: z.boolean(),
+  /** 保存时用来核对上次看到的版本，不能由页面指定下一版。 */
+  announcement_revision: z.int().nonnegative(),
   /** 板块设置：广场、相册开不开，谁能发帖 */
   settings: EventSettingsEdit,
 }).partial();
@@ -220,6 +222,9 @@ export const OwnedEvent = z.object({
   pending_count: z.int().nonnegative(),
   waitlisted_count: z.int().nonnegative().optional(),
   announcement_public: z.boolean().optional(),
+  announcement_revision: z.int().nonnegative().optional(),
+  /** 站内公告的收件人数，不含本次发送者。 */
+  announcement_recipient_count: z.int().nonnegative().optional(),
   cancellation: EventCancellation.optional(),
   template_id: EventTemplateId.nullish(),
   /** 看这页的人是不是创建者：删除、结束、复制和任免管理员只有创建者能做 */

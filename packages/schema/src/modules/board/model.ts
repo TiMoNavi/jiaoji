@@ -33,6 +33,8 @@ export interface EntryView {
 }
 
 export interface BoardData {
+  /** 仅管理者可见。确有历史交件时，即使作品已隐藏也不能切换提交方式。 */
+  submissions_locked?: boolean;
   entries: EntryView[];
   /** 接了组队板块时按队伍提交 */
   by_team: boolean;
