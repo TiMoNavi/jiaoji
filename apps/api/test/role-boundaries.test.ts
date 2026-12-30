@@ -5,7 +5,7 @@ import { users } from "@jiaoji/identity/db";
 import type { ActivityView } from "@jiaoji/schema";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createActivityModule } from "./support/local/activity";
-import { createEventModule, createSignupApi } from "./support/local/events";
+import { createEventApi, createEventModule, createSignupApi } from "./support/local/events";
 
 const origin = "https://roles.test";
 const clock = () => new Date("2027-05-18T12:00:00+08:00");
@@ -230,29 +230,51 @@ it("重复报名、更新其他职责不会换掉任命，客户端看不到入�
   expect(JSON.stringify(await events.members(owner, id))).not.toContain("admission_id");
 });
 
-it("旧报名服务没有入场标识，不返回评分或开放打分", async () => {
-  const { id } = await workshop();
-  const { match, entry, score } = await competition(id, [judge]);
-  await score(judge);
-  const older = createActivityModule(database.db as unknown as Db, async () => null, origin, {
+function withoutAdmissions(merged: boolean, onLockedRead: () => void) {
+  const db = database.db as unknown as Db;
+  const { gates, hosts } = createEventApi(db);
+  type Options = NonNullable<Parameters<typeof createActivityModule>[3]>;
+  const directory: NonNullable<Options["signups"]> = signups;
+  return createActivityModule(db, async () => null, origin, {
     clock,
+    // 旧接口只读场次，同进程装配还会在锁内复查入场记录。
+    ...(merged ? {} : { events: { gates, hosts } }),
     signups: {
       ...signups,
-      roster: async (input) => {
-        const { members } = await signups.roster(input);
+      roster: async (input, tx) => {
+        const { members } = await directory.roster(input, tx);
+        if (tx) onLockedRead();
         return { members: members.map(({ id, role }) => ({ id, role })) };
       },
     },
   }).service;
+}
+
+it.each([
+  { mode: "旧场次接口", merged: false, code: "forbidden" },
+  { mode: "同进程锁内核对", merged: true, code: "not_found" },
+])("旧报名服务没有入场标识，不返回评分或开放打分 · $mode", async ({ merged, code }) => {
+  const { id } = await workshop();
+  const { match, entry, score } = await competition(id, [judge]);
+  await score(judge);
+  const saved = (await view(judge, id, match.id)).data.my_scores;
+  expect(saved).toEqual({ [entry.id]: { [criteria[0]!.id]: 8 } });
+  let lockedRead = false;
+  const older = withoutAdmissions(merged, () => {
+    lockedRead = true;
+  });
   const seen = (await older.list(judge, id)).items.find((item) => item.id === match.id);
-  expect(seen).toMatchObject({ config: { judges: [] }, data: { is_judge: false, my_scores: {} } });
+  expect(seen).toMatchObject({ config: { judges: [] }, data: { is_judge: false } });
+  expect(contest(seen).data.my_scores).toEqual({});
   await expect(
     older.act(judge, id, match.id, {
       action: "score",
       input: { entry_id: entry.id, scores: { [criteria[0]!.id]: 9 } },
       request_id: randomUUID(),
     }),
-  ).rejects.toMatchObject({ code: "forbidden" });
+  ).rejects.toMatchObject({ code });
+  expect(lockedRead).toBe(merged);
+  expect((await view(judge, id, match.id)).data.my_scores).toEqual(saved);
 });
 
 it("评委离场不改已公布的结果", async () => {
