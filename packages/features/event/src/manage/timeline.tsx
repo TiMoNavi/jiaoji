@@ -86,15 +86,16 @@ export function useTimeline(event: OwnedEvent) {
   return { ...state, editing, edit, notice, announce, saved };
 }
 
-type NowProps = { event: OwnedEvent; state: ReturnType<typeof useTimeline> };
+type NowProps = { event: OwnedEvent; state: ReturnType<typeof useTimeline>; compact?: boolean };
 type ToolProps = NowProps & { ended: boolean; setup?: Setup; hideNow?: boolean };
 
-export function TimelineNow({ event, state }: NowProps) {
+export function TimelineNow({ event, state, compact }: NowProps) {
   const plan = state.data;
   if (!plan || event.status !== "published" || plan.legacy || plan.ended) return null;
   return (
     <SwitchPhase
       key={plan.revision}
+      compact={compact}
       plan={plan}
       count={event.member_count}
       disabled={state.editing || !!state.loading}
@@ -150,7 +151,7 @@ export function Timeline(props: ToolProps) {
   return (
     <section id="event-timeline" className="ap-card org-stack" tabIndex={-1}>
       <div className="org-heading">
-        <h2>活动时段{plan && <small> · {plan.phases.length} 步</small>}</h2>
+        <h2>活动步骤{plan && <small> · {plan.phases.length} 步</small>}</h2>
         <button
           type="button"
           className="ap-link"

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useReload } from "./live";
 import { EVENT_DUTIES } from "@jiaoji/schema";
 import type { EventDuty, EventMember, OwnedEvent } from "@jiaoji/schema";
 import { ReviewAnswers } from "../enrollment/review";
@@ -25,7 +26,7 @@ const DUTY_LABELS: Record<EventDuty, string> = {
   guest: "嘉宾",
 };
 
-type MembersProps = { event: OwnedEvent; onChange: () => void };
+type MembersProps = { event: OwnedEvent; onChange: () => void; revision?: number };
 type FilterProps = { list: MemberList; counts: ReturnType<typeof visibleMembers>["counts"] };
 function MemberFilter({ list, counts }: FilterProps) {
   const { filter, setFilter } = list;
@@ -326,8 +327,9 @@ export function Members(props: MembersProps) {
   return <CurrentMembers key={props.event.id} {...props} />;
 }
 
-function CurrentMembers({ event, onChange }: MembersProps) {
+function CurrentMembers({ event, onChange, revision = 0 }: MembersProps) {
   const list = useMemberList(event);
+  useReload(revision, list.load);
   const actions = memberActions(list, onChange);
   const { counts, shown } = visibleMembers(list);
   return (

@@ -1,0 +1,132 @@
+.organizer .desk-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "now" "work" "assistant";
+  align-items: start;
+}
+.desk-now {
+  grid-area: now;
+}
+.desk-assistant {
+  grid-area: assistant;
+  min-width: 0;
+}
+.organizer .desk-work {
+  grid-area: work;
+  gap: 16px;
+}
+.organizer .desk-now {
+  gap: 12px;
+}
+.organizer .desk-now-tag {
+  display: inline-flex;
+  align-items: center;
+  color: #394c10;
+  background: #e3f5ad;
+  border-radius: 99px;
+  padding: 5px 11px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.desk-status {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--org-muted);
+}
+.desk-status::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #8471c2;
+}
+.desk-status[data-status="live"]::before {
+  background: #309541;
+}
+.desk-status[data-status="degraded"]::before {
+  background: #cc7000;
+}
+.organizer .desk-step h2 {
+  font-size: 23px;
+  line-height: 1.4;
+  margin: 0;
+}
+.desk-totals {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.desk-totals dt {
+  font-size: 13px;
+  color: var(--org-muted);
+}
+.desk-totals dd {
+  margin: 5px 0 0;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--org-violet);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.desk-totals > div:first-child dd {
+  font-size: 25px;
+  line-height: 1.1;
+}
+.desk-now .timeline-now {
+  background: none;
+  padding: 0;
+  gap: 10px;
+}
+.desk-now .timeline-actions {
+  display: flex;
+  gap: 8px;
+}
+.desk-now .timeline-actions .ev-primary {
+  width: 100%;
+  min-height: 44px;
+}
+.desk-now .timeline-actions > label {
+  min-width: 0;
+  max-width: 100%;
+}
+.desk-now .timeline-actions select {
+  max-width: 100%;
+}
+.desk-now a.desk-task {
+  justify-self: stretch;
+  display: block;
+  color: #84380b;
+  padding: 12px;
+  background: #fff1e2;
+  font-size: 14px;
+  border-radius: 12px;
+}
+.desk-assistant .org-capabilities {
+  margin: 0;
+  min-width: 0;
+}
+.desk-assistant .org-permission {
+  gap: 8px;
+}
+.organizer {
+  container: organizer / inline-size;
+}
+@container organizer (min-width: 810px) {
+  .organizer .desk-grid {
+    grid-template-columns: minmax(0, 1.9fr) minmax(298px, 1fr);
+    grid-template-areas: "work now" "work assistant";
+    grid-template-rows: auto 1fr;
+  }
+}
+@media (max-width: 480px) {
+  .organizer .desk-grid {
+    gap: 12px;
+  }
+  .desk-now .timeline-actions > button:not(.ev-primary) {
+    max-width: 100%;
+  }
+}

@@ -1,5 +1,6 @@
 import { SaveAssistant, type AssistantConfig, type EventAssistants } from "@jiaoji/schema";
 import { useState, type FormEvent } from "react";
+import { useReload } from "./live";
 import { useCommand, useResource } from "./resources";
 import "./assistant.css";
 
@@ -163,8 +164,8 @@ function AssistantEditor(props: EditorProps) {
   const { submit, busy, invalid, issue, notice } = editor;
   return (
     <form onSubmit={submit} className="org-inputs org-stack" inert={busy} aria-busy={busy}>
-      <AssistantFields editor={editor} />
       <Options items={choices(props.config, props.options)} editor={editor} />
+      <AssistantFields editor={editor} />
       {(issue || invalid) && (
         <p className="ev-error" role="alert">
           {issue || invalid}
@@ -182,9 +183,10 @@ function AssistantEditor(props: EditorProps) {
   );
 }
 
-export function AssistantPanel({ eventId }: { eventId: string }) {
+export function AssistantPanel({ eventId, revision = 0 }: { eventId: string; revision?: number }) {
   const path = "/assistants/events/" + eventId;
-  const { data: loaded, loading, load, error } = useResource<EventAssistants>(path);
+  const { data: loaded, loading, load, error, refresh } = useResource<EventAssistants>(path);
+  useReload(revision, refresh);
   const data = loaded?.event_id === eventId ? loaded : undefined;
   const [message, setMessage] = useState("");
   function reread(saved = false) {
@@ -194,7 +196,7 @@ export function AssistantPanel({ eventId }: { eventId: string }) {
   return (
     <section id="event-assistant" className="ap-card org-stack">
       <div className="org-heading">
-        <h2>活动助手</h2>
+        <h2>活动助手能读什么</h2>
         <button type="button" className="ap-link" disabled={loading} onClick={() => reread()}>
           {loading ? "读取中…" : error ? "重试" : "刷新设置"}
         </button>

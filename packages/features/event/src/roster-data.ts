@@ -134,7 +134,8 @@ export function useRoster(eventId: string) {
     setError("");
     return load();
   };
-  return { ...state, base, run, retry };
+  const refresh = useCallback(() => load(false), [load]);
+  return { ...state, base, run, retry, refresh };
 }
 
 export type RosterState = ReturnType<typeof useRoster>;
