@@ -20,9 +20,19 @@ export function connectedTo(
 }
 
 export function nextLinks(items: ActivityView[], sourceId: string) {
+  const source = items.find((item) => item.id === sourceId && item.open);
+  if (!source) return [];
+  const provided = blockDefinition(source.kind).provides;
   const links = items.flatMap((item) => {
-    const link = blockDefinition(item.kind).home.followLink;
-    return item.open && link && item.links[link.slot] === sourceId
+    const definition = blockDefinition(item.kind);
+    const link = definition.home.followLink;
+    if (!item.open || !link) return [];
+    const slot =
+      "source" in item.config && typeof item.config.source === "string"
+        ? item.config.source
+        : link.slot;
+    const resource = definition.needs[slot];
+    return resource && provided.includes(resource) && item.links[slot] === sourceId
       ? [{ item, label: link.label }]
       : [];
   });

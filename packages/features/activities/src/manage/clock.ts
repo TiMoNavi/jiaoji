@@ -1,4 +1,4 @@
-import type { ActivityView } from "@jiaoji/schema";
+import { blockDefinition, type ActivityView } from "@jiaoji/schema";
 
 export type EventClock = {
   now: number;
@@ -44,8 +44,9 @@ export function isoValue(value: string, zone: string, previous?: string | null) 
 }
 
 export function boundaries(item: ActivityView) {
-  const start = item.kind !== "schedule" && item.kind !== "team";
-  const end = "closes_at" in item.config;
+  const settings = blockDefinition(item.kind).settings;
+  const start = settings.some((field) => field.key === "opens_at");
+  const end = settings.some((field) => field.key === "closes_at");
   return {
     start,
     end,

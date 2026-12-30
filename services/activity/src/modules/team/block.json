@@ -22,6 +22,7 @@
   "actions": {
     "create": ["organizer", "member"],
     "update": ["organizer", "member"],
+    "poster": ["organizer", "member"],
     "apply": ["organizer", "member"],
     "withdraw": ["organizer", "member"],
     "accept": ["organizer", "member"],

@@ -39,8 +39,31 @@ function participants() {
   return { host, eventId, judge, reviewer, visitor, makers, admissions, signups };
 }
 
-function activity(db: Db) {
+function participantCards(
+  people: ReturnType<typeof participants>,
+  showNames: boolean,
+): Parameters<typeof createActivityService>[2] {
+  return async (ids) =>
+    new Map(
+      showNames
+        ? ids.map((id) => [
+            id,
+            {
+              id,
+              status: "active" as const,
+              displayName: "参赛人" + [...people.admissions.keys()].indexOf(id),
+              handle: null,
+              avatarUpdatedAt: null,
+            },
+          ])
+        : [],
+    );
+}
+
+export function activity(db: Db, showNames = false) {
   const people = participants();
+  const cards = participantCards(people, showNames);
+  const hooks: { duringNames?: () => void } = {};
   const { eventId, signups } = people;
   const now = new Date("2031-05-21T03:00:00Z");
   const gate: EventGate = {
@@ -59,7 +82,11 @@ function activity(db: Db) {
   const service = createActivityService(
     db,
     () => new Date(now),
-    async () => new Map(),
+    async (ids) => {
+      const result = await cards(ids);
+      hooks.duringNames?.();
+      return result;
+    },
     signups,
     {
       gates: async ({ event_ids }) => ({ events: event_ids?.includes(eventId) ? [gate] : [] }),
@@ -72,7 +99,7 @@ function activity(db: Db) {
     input: unknown = {},
     request_id: string = randomUUID(),
   ) => service.act(user, eventId, id, { action: name, input, request_id });
-  return { ...people, service, action, now, gate };
+  return { ...people, service, action, now, gate, hooks };
 }
 
 type Room = ReturnType<typeof activity>;

@@ -1,4 +1,5 @@
 import { AppError } from "@jiaoji/server";
+import { findBlock } from "@jiaoji/schema";
 
 /** 旧配置没有开放时间。只信服务时钟，损坏的时间与未到时间一样不放行。 */
 export function isUpcoming(config: unknown, now: Date) {
@@ -21,5 +22,5 @@ export function openingChanged(before?: string | null, after?: string | null) {
 
 /** 比赛工具本身能说明尚未开放，其余板块的操作指引只在到点后提供。 */
 export function availableToAssistant(kind: string, config: unknown, now: Date) {
-  return kind === "contest" || !isUpcoming(config, now);
+  return findBlock(kind)?.assistantBeforeOpening === true || !isUpcoming(config, now);
 }

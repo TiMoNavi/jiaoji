@@ -1,15 +1,16 @@
 "use client";
 import { useEffect, useState } from "react";
-import type { TeamView } from "@jiaoji/schema";
+import { blockDefinition, type TeamView } from "@jiaoji/schema";
 import { api } from "@jiaoji/api-client";
 import { ReportContent } from "@jiaoji/web-kit/event/report-content";
-import { useAct } from "./teams/actions";
-import { TeamForm, ApplyForm } from "./teams/forms";
-import { activityHref, stageOf, teammateLink, myTeam } from "./activity-state";
-import { Confirm, Gaps, Heading } from "./activity-controls";
-import type { Team, BlockProps } from "./activity-types";
-
-export { BoardBlock } from "./teams/project-board";
+import { useAct } from "../../teams/actions";
+import { Application, ApplicationResult, Applicants } from "./applications";
+import { TeamForm } from "../../teams/forms";
+import { activityHref, stageOf } from "../../activity-state";
+import { nextLinks } from "../../resource-links";
+import { teammateLink, myTeam } from "./state";
+import { Confirm, Gaps, Heading } from "../../activity-controls";
+import type { Team, BlockProps } from "../../activity-types";
 
 type TeamProps = BlockProps<Team> & { applicationId?: string; onHandled?: () => void };
 
@@ -42,8 +43,8 @@ function useTeamList(props: TeamProps) {
   const sorted = teams.toSorted((a, b) => priority(a) - priority(b));
   return { props, ...mutation, own, leading, active, creating, setCreating, sorted, account };
 }
-type TeamState = ReturnType<typeof useTeamList>;
-type CardProps = { state: TeamState; team: TeamView };
+export type TeamState = ReturnType<typeof useTeamList>;
+export type CardProps = { state: TeamState; team: TeamView };
 
 export function TeamBlock(props: TeamProps) {
   const state = useTeamList(props);
@@ -62,6 +63,7 @@ export function TeamBlock(props: TeamProps) {
   return (
     <>
       <Heading {...props} summary={hint} />
+      <Related {...props} />
       {!own && active && <Creation state={state} />}
       {alert}
       {account === "unavailable" && (
@@ -80,6 +82,19 @@ export function TeamBlock(props: TeamProps) {
     </>
   );
 }
+function Related({ activity, items, code }: TeamProps) {
+  const links = nextLinks(items, activity.id);
+  if (!links.length) return null;
+  return (
+    <div className="ac-actions">
+      {links.map(({ item, label }) => (
+        <a key={item.id} className="ac-link" href={activityHref(code, item)}>
+          {label}
+        </a>
+      ))}
+    </div>
+  );
+}
 function Hidden({ state, team }: CardProps) {
   return (
     <article className="ac-card" data-mine="true">
@@ -93,29 +108,13 @@ function TeamCard({ state, team }: CardProps) {
   const {
     props: { eventId, activity, ended },
     own,
-    active,
   } = state;
   const mine = team.id === own?.id;
   const find = teammateLink(eventId, activity, team, ended);
   if (team.hidden) return mine ? <Hidden team={team} state={state} /> : null;
-  const recruiting = active && team.recruitment_open && team.remaining > 0;
   return (
     <article className="ac-card" data-mine={mine} data-ac-target={team.id} tabIndex={-1}>
-      <div className="ac-title">
-        <h3>{team.name}</h3>
-        {mine && (
-          <span className="ac-badge" data-active="true">
-            我的队伍
-          </span>
-        )}
-      </div>
-      <p className="ac-meta">
-        {team.members.length} / {activity.config.max_size} 人 ·{" "}
-        {recruiting ? `还缺 ${team.remaining} 人` : team.remaining <= 0 ? "已满员" : "已停止招募"}
-      </p>
-      {team.recruiting && <p>{team.recruiting}</p>}
-      <Gaps gaps={team.gaps} />
-      <Members team={team} />
+      <TeamDetails team={team} state={state} />
       <ApplicationResult state={state} team={team} />
       {find && (
         <a className={team.applicants?.length ? "ac-secondary" : "ac-primary"} href={find}>
@@ -130,83 +129,54 @@ function TeamCard({ state, team }: CardProps) {
   );
 }
 
-function focusApplication(node: HTMLElement | null) {
-  node?.focus({ preventScroll: true });
-  node?.scrollIntoView({ block: "center" });
-}
-
-// 兼任管理员的队长需要等待身份确认，申请行真正出现时再定位。
-function applicationTarget(state: TeamState, id?: string) {
-  if (!id || id !== state.props.applicationId) return {};
-  return { "data-ac-target": id, tabIndex: -1, ref: focusApplication };
-}
-
-function ApplicationResult({ state, team }: CardProps) {
-  const result = team.my_application;
-  if (!result || result.status === "pending") return null;
-  return (
-    <p className="ac-muted" {...applicationTarget(state, result.id)}>
-      {result.status === "accepted" ? "入队申请已通过。" : "本次入队申请未通过。"}
-    </p>
-  );
-}
-
-function Application({ state, team }: CardProps) {
-  const [show, toggle] = useState(false);
+function TeamDetails({ team, state }: CardProps) {
   const {
-    own,
-    act,
-    busy,
     active,
     props: { activity },
   } = state;
-  if (own) return null;
-  const pending = activity.data.applied.includes(team.id);
-  const rejected = team.my_application?.status === "rejected";
-  if (pending) return <Pending state={state} team={team} />;
-  const available = active && team.recruitment_open && team.remaining > 0;
+  const mine = team.id === state.own?.id;
+  const recruiting = active && team.recruitment_open && team.remaining > 0;
   return (
     <>
-      {available &&
-        (show ? (
-          <ApplyForm initial={team} act={act} busy={busy} close={() => toggle(false)} />
-        ) : (
-          <button
-            type="button"
-            className="ac-secondary"
-            disabled={busy}
-            onClick={() => toggle(true)}
-          >
-            {rejected ? "重新申请" : "申请加入"}
-          </button>
-        ))}
+      {" "}
+      <div className="ac-title">
+        <h3>{team.name}</h3>
+        {mine && (
+          <span className="ac-badge" data-active="true">
+            我的队伍
+          </span>
+        )}
+      </div>
+      <p className="ac-meta">
+        {team.members.length} / {activity.config.max_size} 人 ·{" "}
+        {recruiting ? `还缺 ${team.remaining} 人` : team.remaining <= 0 ? "已满员" : "已停止招募"}
+      </p>
+      {team.idea && <p className="ac-copy">{team.idea}</p>}
+      {team.progress && <p className="ac-muted">进展 · {team.progress}</p>}
+      {team.recruiting && <p>{team.recruiting}</p>}
+      <Gaps gaps={team.gaps} />
+      <Members team={team} />
     </>
   );
 }
 function Membership({ state, team }: CardProps) {
   const [editing, edit] = useState(false);
-  const {
-    leading,
-    active,
-    busy,
-    act,
-    props: { items, activity },
-  } = state;
-  const board = items.find(
-    (item) => item.open && item.kind === "board" && item.links.teams === activity.id,
-  );
+  const { leading, active, busy, act } = state;
   return (
     <>
       {leading && <Applicants state={state} team={team} />}
       {leading && editing && active && (
-        <TeamForm initial={team} act={act} busy={busy} close={() => edit(false)} />
+        <TeamForm
+          eventId={state.props.eventId}
+          activityId={state.props.activity.id}
+          initial={team}
+          act={act}
+          busy={busy}
+          close={() => edit(false)}
+        />
       )}
       <div className="ac-actions">
-        {board && (
-          <a className="ac-secondary" href={activityHref(state.props.code, board)}>
-            查看团队作品
-          </a>
-        )}
+        <Related {...state.props} />
         {active && leading && !editing && (
           <button type="button" className="ac-link" onClick={() => edit(true)}>
             编辑招募
@@ -219,6 +189,21 @@ function Membership({ state, team }: CardProps) {
   );
 }
 
+function Related({ items, activity, code }: TeamProps) {
+  const links = items.filter((item) => item.open && item.links.teams === activity.id);
+  return (
+    <>
+      {" "}
+      {links.map((item, index) => (
+        <a className="ac-secondary" key={item.id} href={activityHref(code, item)}>
+          {links.length > 1
+            ? item.title + " · " + (index + 1)
+            : blockDefinition(item.kind).home.detail}
+        </a>
+      ))}
+    </>
+  );
+}
 function Leave({ state, team }: CardProps) {
   const next =
     state.leading && !team.hidden
@@ -240,61 +225,6 @@ function Leave({ state, team }: CardProps) {
     />
   );
 }
-function Applicants({ state, team }: CardProps) {
-  if (!team.applicants?.length) return null;
-  return (
-    <section className="ac-applicants">
-      <h4>入队申请 · {team.applicants.length}</h4>
-      {team.applicants.map((person) => (
-        <Applicant
-          key={person.application_id ?? person.user_id}
-          state={state}
-          team={team}
-          person={person}
-        />
-      ))}
-    </section>
-  );
-}
-
-type ApplicantProps = CardProps & { person: NonNullable<TeamView["applicants"]>[number] };
-
-function Applicant({ state, team, person }: ApplicantProps) {
-  const { act, busy, active, props } = state;
-  async function decide(action: "accept" | "reject") {
-    const message = action === "accept" ? "已同意入队" : "已拒绝申请";
-    const success = await act(action, decision(team.id, person), message);
-    if (success && props.applicationId && props.applicationId === person.application_id)
-      props.onHandled?.();
-  }
-  return (
-    <div {...applicationTarget(state, person.application_id)}>
-      <b>{person.display_name}</b>
-      {person.note && <p>{person.note}</p>}
-      {active && (
-        <div className="ac-actions">
-          <button
-            type="button"
-            className="ac-primary"
-            disabled={busy || !team.recruitment_open || team.remaining <= 0}
-            onClick={() => void decide("accept")}
-          >
-            同意入队
-          </button>
-          <button
-            type="button"
-            className="ac-link"
-            disabled={busy}
-            onClick={() => void decide("reject")}
-          >
-            拒绝
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
 function TeamOptions({ state, team }: CardProps) {
   const { act, busy } = state;
   return (
@@ -330,7 +260,13 @@ function Creation({ state }: { state: TeamState }) {
   const pending = state.props.activity.data.applied.length;
   return creating ? (
     <>
-      <TeamForm act={act} busy={busy} close={() => setCreating(false)} />
+      <TeamForm
+        eventId={state.props.eventId}
+        activityId={state.props.activity.id}
+        act={act}
+        busy={busy}
+        close={() => setCreating(false)}
+      />
       {pending > 0 && <p className="ac-warning">建队后将撤回你发出的 {pending} 条入队申请。</p>}
     </>
   ) : (
@@ -353,29 +289,4 @@ function Members({ team }: { team: TeamView }) {
         .join("、")}
     </p>
   );
-}
-
-function Pending({ state: { active, busy, act }, team }: CardProps) {
-  return (
-    <div className="ac-actions">
-      <span>已申请 · {active ? "待队长处理" : "组队已截止"}</span>
-      {active && (
-        <button
-          type="button"
-          className="ac-link"
-          disabled={busy}
-          onClick={() => void act("withdraw", { team_id: team.id }, "已撤回申请")}
-        >
-          撤回申请
-        </button>
-      )}
-    </div>
-  );
-}
-
-function decision(
-  team_id: string,
-  { user_id, application_id }: NonNullable<TeamView["applicants"]>[number],
-) {
-  return { team_id, user_id, application_id };
 }

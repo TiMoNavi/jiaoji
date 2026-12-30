@@ -21,6 +21,8 @@
   ],
   "actions": {
     "submit": ["organizer", "member"],
+    "poster": ["organizer", "member"],
+    "contribution": ["organizer", "member"],
     "remove": ["organizer", "member"]
   },
   "access": {

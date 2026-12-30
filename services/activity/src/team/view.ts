@@ -1,5 +1,6 @@
 import type { Person, TeamData, TeamView } from "@jiaoji/schema";
 import { active, ended, teamOf, type Context, type Team } from "./state";
+import { namesForPoster } from "./credits";
 
 const canReview = (team: Team, actor: Context["actor"]) =>
   team.leader === actor.userId || actor.role === "organizer";
@@ -19,6 +20,9 @@ function teamCard(
     id,
     ...(team.hidden ? { hidden: true } : {}),
     name: team.hidden ? "已撤下队伍" : team.name,
+    ...(!team.hidden && context.open && { idea: team.idea, progress: team.progress }),
+    poster_members:
+      team.hidden || !context.open ? [] : namesForPoster(context, team, team.members.map(person)),
     recruiting: !team.hidden && details ? team.recruiting : "",
     gaps: !team.hidden && details ? (team.gaps ?? []) : [],
     remaining: team.hidden ? 0 : remaining,
