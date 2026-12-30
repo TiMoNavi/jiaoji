@@ -1,5 +1,6 @@
 import { outbox, type Db } from "@jiaoji/db";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
+import { events } from "../src/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { EVENT_INTERNAL } from "@jiaoji/schema";
 import { afterAll, beforeAll, it, expect, vi } from "vitest";
@@ -142,6 +143,40 @@ it("邀请码失效或规则变化后，首次读取的旧门槛不能用于写�
   expect(await locked()).toMatchObject({ id, join_policy: "roster" });
   await service.resetCode(owner, id);
   await expect(locked()).rejects.toMatchObject({ code: "not_found" });
+});
+
+it("注销只暂停本人已发活动，另一位创建者的公开活动和本人的草稿不变也不广播", async () => {
+  const { create, publish, api } = studio();
+  const mine = await create("open");
+  await publish(mine.id);
+  const draft = await create("open");
+  const other = phaseServer(db, () => new Date(times.before), {
+    membership: async ({ event_id, user_id }) => ({
+      member:
+        user_id === admin
+          ? { event_id, role: "organizer", state: "active", joined_at: null, duties: [] }
+          : null,
+    }),
+  });
+  const outside = await other.service.create(admin, { ...riverStudio, join_policy: "open" });
+  await other.service.publish(admin, outside.id);
+  const protectedIds = [draft.id, outside.id];
+  const untouched = async () => ({
+    rows: await db.select().from(events).where(inArray(events.id, protectedIds)).orderBy(events.id),
+    notifications: await db
+      .select()
+      .from(outbox)
+      .where(inArray(outbox.key, protectedIds))
+      .orderBy(outbox.id),
+  });
+  const before = await untouched();
+  expect(before.rows).toHaveLength(2);
+  await db.transaction((tx) => eraseEventContent(tx, null, owner));
+  expect(await untouched()).toEqual(before);
+  expect((await api.gates({ event_ids: [mine.id] })).events[0]).toMatchObject({
+    registration_paused: true,
+    admissions_closed: true,
+  });
 });
 
 it("因主办方注销暂停入场，只发送一次不含身份信息的设置变化提醒", async () => {

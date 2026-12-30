@@ -51,7 +51,7 @@ export async function eraseEventContent(
   await db.delete(eventPosts).where(eq(eventPosts.authorId, userId));
   // 普通暂停仍允许名单直通。内部开关只由注销写入，不随公开设置返回或复制。
   const published = and(eq(events.createdBy, userId), eq(events.status, "published"));
-  const open = sql`not ${events.registrationPaused} or coalesce(${events.settings}->>'admissions_closed','') <> 'true'`;
+  const open = sql`(not ${events.registrationPaused} or coalesce(${events.settings}->>'admissions_closed','') <> 'true')`;
   const settings = sql`${events.settings} || '{"admissions_closed":true}'::jsonb`;
   const rows = await db
     .update(events)
