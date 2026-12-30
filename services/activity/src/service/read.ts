@@ -1,6 +1,7 @@
 import type { ActivityRuntime } from "./runtime";
 import { attendanceOverview } from "../attendance/boards";
 import { feedbackSections } from "../feedback";
+import { hasMemberPage } from "../opening";
 import type { OnsiteQuery } from "../framework";
 import type { Row, Snapshot, Viewer } from "./types";
 import { confirmViewer, type Participants } from "./authority";
@@ -28,8 +29,10 @@ export async function list(
 
   const actor = { ...(await viewer(runtime, eventId, userId)), purpose };
   const members = await membersOf(runtime, eventId);
-  const snapshot = { actor, members, rows: await listRows(db, eventId) };
-  const items = await Promise.all(snapshot.rows.map((row) => present(runtime, row, snapshot)));
+  const managing = actor.role === "organizer" && !purpose && members.admissions.has(userId);
+  const rows = (await listRows(db, eventId)).filter((row) => managing || hasMemberPage(row.kind));
+  const snapshot = { actor, members, rows };
+  const items = await Promise.all(rows.map((row) => present(runtime, row, snapshot)));
   await confirmViewer(runtime, eventId, snapshot);
   const { role, participant, onsite } = snapshot.actor;
   return { role, participant, onsite, items };

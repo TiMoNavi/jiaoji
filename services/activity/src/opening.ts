@@ -20,7 +20,16 @@ export function openingChanged(before?: string | null, after?: string | null) {
   return time(before) !== time(after);
 }
 
+/** 后台专用板块不出现在参加者入口、首页或助手的可用清单中。 */
+export function hasMemberPage(kind: string) {
+  const block = findBlock(kind);
+  return !!block && block.engine !== "automation" && block.pages.includes("member");
+}
+
 /** 比赛工具本身能说明尚未开放，其余板块的操作指引只在到点后提供。 */
 export function availableToAssistant(kind: string, config: unknown, now: Date) {
-  return findBlock(kind)?.assistantBeforeOpening === true || !isUpcoming(config, now);
+  return (
+    hasMemberPage(kind) &&
+    (findBlock(kind)?.assistantBeforeOpening === true || !isUpcoming(config, now))
+  );
 }
