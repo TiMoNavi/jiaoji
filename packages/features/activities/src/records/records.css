@@ -1,0 +1,141 @@
+.record-stack,
+.record-inputs:not([hidden]),
+.record-choices,
+.record-values,
+.record-reminder,
+.record-question,
+.record-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow-wrap: anywhere;
+}
+.record-field,
+.record-reminder,
+.record-choices {
+  gap: 7px;
+}
+.record-toggle,
+.record-choices label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  min-height: 36px;
+}
+.record-choices legend,
+.record-question legend,
+.record-icons legend {
+  font-weight: 700;
+  padding: 0 0 6px;
+}
+.record-choices label {
+  border: 1px solid var(--ac-line, #dcd7ee);
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+.record-choices label:has(input:checked),
+.record-icons button[aria-pressed="true"] {
+  background: #efecff;
+  color: #3c21c2;
+  border-color: #6d53eb;
+}
+.record-choices input,
+.record-toggle input[type="checkbox"] {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #5234de;
+}
+.record-icons {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  gap: 6px;
+  min-width: 0;
+}
+.record-icons button {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 58px;
+  padding: 8px;
+  color: inherit;
+  background: white;
+  border: 1px solid #dcd7ee;
+  border-radius: 12px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.record-question,
+.record-reminder {
+  padding: 14px;
+  background: #f7f6fc;
+  border-radius: 14px;
+}
+.record-question legend {
+  float: left;
+}
+.record-field :is(textarea, input),
+.record-question select {
+  max-width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  font: inherit;
+  font-size: 16px;
+  color: #17142e;
+  border: 1px solid #d8d5ea;
+  border-radius: 10px;
+  padding: 10px;
+  background: white;
+}
+.record-question select {
+  padding: 6px;
+}
+.record-field textarea {
+  resize: vertical;
+}
+.record-image {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 64vh;
+  object-fit: contain;
+  justify-self: center;
+  border-radius: 14px;
+}
+.record-body,
+.record-values dd {
+  margin: 0;
+  white-space: pre-wrap;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.record-values dt,
+.record-stack small {
+  color: #5b5775;
+  font-size: 13px;
+}
+.record-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+}
+.record-result progress,
+.ac-card progress {
+  grid-column: 1/-1;
+  appearance: auto;
+  max-width: 100%;
+  width: 100%;
+  accent-color: var(--ac-accent, #5234de);
+}
+.record-result strong {
+  font-variant-numeric: tabular-nums;
+}

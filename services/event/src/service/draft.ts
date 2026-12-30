@@ -1,4 +1,5 @@
 import { outbox } from "@jiaoji/db";
+import { retiredWidgets } from "./widget-instances";
 import { outboxMessage } from "@jiaoji/schema";
 import { createFromTemplate, setup } from "../setup/service";
 import type { EventCreate } from "@jiaoji/schema";
@@ -11,6 +12,7 @@ import { events } from "../db";
 import { eq } from "drizzle-orm";
 import { saveProfile, latestProfile, reviseArchive } from "./profile";
 import { settle } from "../phases/advance";
+import { recordSettings } from "../updates/record";
 import { resetReminders } from "../retention/window";
 import { endedAt } from "./presentation";
 import { AppError } from "@jiaoji/server";
@@ -73,6 +75,7 @@ function eventChanges(current: EventRow, edit: EventEdit, now: Date) {
     throw new AppError("conflict", "更换模板请另建活动，现有板块会保留");
   const info = EventInfo.parse({ ...current.info, ...changes });
   checkInfo(current, info, now);
+  const nextSettings = changedSettings(current, settings);
   return {
     info,
     kind,
@@ -83,7 +86,8 @@ function eventChanges(current: EventRow, edit: EventEdit, now: Date) {
     // null 表示清掉截止时间，undefined 表示不改
     joinDeadline: toDate(joinDeadline),
     announcement,
-    settings: changedSettings(current, settings),
+    settings: nextSettings,
+    retiredWidgetIds: retiredWidgets(current, nextSettings),
   };
 }
 
@@ -143,15 +147,15 @@ async function alignProfile(tx: Transaction, current: EventRow, row: EventRow, n
     row.kind !== current.kind ||
     row.audience !== current.audience ||
     row.info.capacity !== current.info.capacity;
-  if (!changed) return row;
+  if (!changed) return recordSettings(tx, row);
   if (row.status === "draft" && !(await latestProfile(tx, row.id))) {
     const phaseRevision = row.phaseRevision + 1;
     await tx.update(events).set({ phaseRevision }).where(eq(events.id, row.id));
-    return { ...row, phaseRevision };
+    return recordSettings(tx, { ...row, phaseRevision });
   }
   if (current.status === "published" && endedAt(current.info, now)) {
     await reviseArchive(tx, row);
-    return row;
+    return recordSettings(tx, row);
   }
   const profile = await saveProfile(tx, row, retime);
   const manual = row.info.untimed ? row.activePhase : row.manualPhase;

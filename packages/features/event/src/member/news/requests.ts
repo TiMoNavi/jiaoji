@@ -1,6 +1,8 @@
 import { api, ApiFailure } from "@jiaoji/api-client";
 import {
   ContentReport,
+  findBlock,
+  MemberHome,
   NotificationOpen,
   NotificationPage,
   isExportReminder,
@@ -8,8 +10,8 @@ import {
   type NotificationKind,
   type NotificationTarget,
 } from "@jiaoji/schema";
-import type { HomeDestination } from "../types";
-import { noticeFor, publicMessage, reportTitle } from "../entries";
+import type { HomeDestination, SlotUpdate } from "../types";
+import { noticeFor, publicMessage, reportTitle, visibleSlot } from "../entries";
 
 export type NewsAction = "all" | { item: NotificationItem; mode: "read" | "open" };
 type Result = {
@@ -17,6 +19,7 @@ type Result = {
   grantId?: string;
   notice?: NotificationTarget;
   message?: string;
+  confirmed?: SlotUpdate;
 };
 
 const root = (eventId: string) => `/events/${eventId}/notifications`;
@@ -58,6 +61,23 @@ async function decision(target: NotificationTarget, signal: AbortSignal) {
   return { message: `主办方已${outcome}你举报的${reportTitle(report.target_kind)}。` };
 }
 
+/** 更新通知指向本场的一个实例，不能按通知名挑选首个同类板块。 */
+async function opening(target: NotificationTarget, signal: AbortSignal): Promise<Result> {
+  const path = "/events/" + target.event_id + "/home";
+  const home = MemberHome.pick({ event_id: true, slots: true })
+    .strip()
+    .parse(await api(path, "GET", undefined, signal));
+  const slot = home.slots.find((s) => s.activity?.activity_id === target.target_id);
+  if (
+    home.event_id !== target.event_id ||
+    !slot ||
+    !visibleSlot(slot) ||
+    !findBlock(slot.kind)?.notifications.includes(target.kind)
+  )
+    return { message: "内容已失效，请回活动查看最新信息。" };
+  return { destination: slot.kind, notice: target, confirmed: home };
+}
+
 async function resolve(
   eventId: string,
   item: NotificationItem,
@@ -82,6 +102,7 @@ async function resolve(
     return { destination: "inbox" };
   if (target.kind === "introduction" || target.kind === "introduction_result")
     return { destination: "inbox", grantId: target.target_id };
+  if (target.kind === "activity_update") return opening(target, signal);
   const route = noticeFor(target.kind);
   if (route) return { destination: route.destination, notice: target };
   if (target.kind === "report_result") return decision(target, signal);

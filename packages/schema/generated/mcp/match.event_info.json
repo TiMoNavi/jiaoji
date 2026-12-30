@@ -66,8 +66,7 @@
     "required": [
       "title",
       "description",
-      "registered_count",
-      "discoverable_count"
+      "registered_count"
     ],
     "additionalProperties": false
   }

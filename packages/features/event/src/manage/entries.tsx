@@ -13,6 +13,7 @@ import {
   type EntryChoice,
 } from "./entries-model";
 import { collision, saveEntries, type EntryEdit } from "./entries-save";
+import { entryLabels } from "./timeline-options";
 import "./entries.css";
 
 type EntriesProps = EventEditorProps & { activities: readonly EntryActivity[] };
@@ -177,10 +178,10 @@ function Order(state: State) {
       </p>
       {rows.length ? (
         <ol className="entry-order" aria-label="首页入口排序">
-          {rows.map((row, index) => (
+          {entryLabels(rows).map((row, index) => (
             <EntryRow
               key={entryKey(row)}
-              row={row}
+              row={{ ...row, title: row.caption }}
               index={index}
               count={rows.length}
               saving={saving}

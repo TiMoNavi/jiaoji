@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { blockDefinition } from "@jiaoji/schema";
 import { ComponentPage, moduleFor, secondaryEntries } from "./entries";
 import { finishAdmission } from "../invite-route";
+import { rememberPoster } from "../poster-route";
 import { memberAccess } from "./access";
 import { useHome } from "./data";
 import { Hero } from "./hero";
@@ -31,7 +32,11 @@ function Waiting({ error, login, refresh, code }: ReturnType<typeof useHome> & {
           <h1>暂时打不开活动主页</h1>
           <p>{error}</p>
           {login ? (
-            <a className="ev-primary" href={loginUrl(`/e/${code}`)}>
+            <a
+              className="ev-primary"
+              href={loginUrl(`/e/${code}`)}
+              onClick={() => rememberPoster(code)}
+            >
               重新登录
             </a>
           ) : (
@@ -95,7 +100,7 @@ function Dashboard(props: MemberPageProps & HomeActions) {
           <Tools home={home} open={open} />
         </div>
         <div className="mh-aside">
-          <HomeNews home={home} open={open} refresh={refresh} />
+          <HomeNews home={home} open={open} refresh={refresh} reconcile={props.reconcile} />
           <ScheduleCard home={home} open={open} />
           {home.issues.length > 0 && (
             <div role="status" className="mh-warning">
@@ -125,7 +130,7 @@ export function MemberHomePage(props: MemberPageProps) {
     if (panel && home) document.getElementById("mh-view-title")?.focus();
   }, [panel, search, !!home]);
   if (!home) return <Waiting {...state} code={props.event.code} />;
-  const shared = { ...props, home, open, refresh };
+  const shared = { ...props, home, open, refresh, reconcile: state.reconcile };
   return (
     <main className="ev mh" data-event-id={home.event_id}>
       <div className="mh-shell">

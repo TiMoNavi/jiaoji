@@ -14,6 +14,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import { originalWidgetId } from "@jiaoji/schema";
 import type {
   ContentReportReason,
   ContentReportStatus,
@@ -102,6 +103,7 @@ export const contentReports = activitySchema.table(
 export const activityFeedback = activitySchema.table(
   "activity_feedback",
   {
+    instanceId: uuid("instance_id").notNull().default(originalWidgetId("feedback")),
     eventId: uuid("event_id").notNull(),
     userId: uuid("user_id").notNull(),
     admissionId: uuid("admission_id").notNull(),
@@ -110,7 +112,7 @@ export const activityFeedback = activitySchema.table(
     topic: text("topic").$type<FeedbackTopic>(),
   },
   (t) => [
-    primaryKey({ columns: [t.eventId, t.userId] }),
+    primaryKey({ columns: [t.eventId, t.userId, t.instanceId] }),
     index("feedback_user_idx").on(t.userId),
     check("feedback_version", sql`${t.version} > 0`),
     check("feedback_opinion", sql`${t.opinion} IN ('again','okay','improve')`),
@@ -122,7 +124,8 @@ export const activityFeedback = activitySchema.table(
 export const feedbackTotals = activitySchema.table(
   "feedback_totals",
   {
-    eventId: uuid("event_id").primaryKey(),
+    eventId: uuid("event_id").notNull(),
+    instanceId: uuid("instance_id").notNull().default(originalWidgetId("feedback")),
     again: integer("again").notNull().default(0),
     okay: integer("okay").notNull().default(0),
     improve: integer("improve").notNull().default(0),
@@ -131,6 +134,7 @@ export const feedbackTotals = activitySchema.table(
     people: integer("people").notNull().default(0),
   },
   (t) => [
+    primaryKey({ columns: [t.eventId, t.instanceId] }),
     check(
       "feedback_nonnegative",
       sql`least(${t.again},${t.okay},${t.improve},${t.process},${t.venue},${t.people})>=0`,

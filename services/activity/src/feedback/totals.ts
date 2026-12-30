@@ -41,7 +41,10 @@ export async function replaceCounts(
   await tx
     .insert(feedbackTotals)
     .values(counts)
-    .onConflictDoUpdate({ target: feedbackTotals.eventId, set: counts });
+    .onConflictDoUpdate({
+      target: [feedbackTotals.eventId, feedbackTotals.instanceId],
+      set: counts,
+    });
 }
 
 function small(value: number) {

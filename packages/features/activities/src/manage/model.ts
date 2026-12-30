@@ -1,6 +1,14 @@
 import { displayOf } from "../module-view";
-import { activityMap, type ActivityView, type ScheduleItem } from "@jiaoji/schema";
-import type { Checkin, Schedule, Tasks } from "../activity-types";
+import { sourcesFor } from "../resource-links";
+import {
+  ACTIVITY_KINDS,
+  activityMap,
+  blockDefinition,
+  type ActivityKind,
+  type ActivityView,
+  type ScheduleItem,
+} from "@jiaoji/schema";
+import type { Checkin, Schedule } from "../activity-types";
 import { boundaries, type EventClock } from "./clock";
 
 export const labels = activityMap((item) => item.title);
@@ -40,12 +48,54 @@ export function checkinPlan(gates: Checkin[], schedule: Schedule, session: Sched
   return { kind: "new" } as const;
 }
 
-export function deskAccess(activity: Checkin | Tasks, clock: EventClock, manager: boolean) {
-  if (clock.draft || (!manager && statusOf(activity, clock) !== "已开放")) return "blocked";
-  const opening = activity.config.opens_at;
+export function schedulesFor(items: ActivityView[]): Schedule[] {
+  return sourcesFor(items, "sessions").filter(
+    (item): item is Schedule =>
+      "items" in item.config && Array.isArray(item.config.items) && "favorites" in item.data,
+  );
+}
+
+function acceptsSessions(kind: ActivityKind) {
+  const block = blockDefinition(kind);
+  return (
+    block.needs.sessions === "sessions" &&
+    block.provides.includes("attendees") &&
+    block.settings.some((field) => field.key === "item_id") &&
+    !!deskFor(kind)
+  );
+}
+
+export function gatesFor(items: ActivityView[]): Checkin[] {
+  return items.filter(
+    (item): item is Checkin =>
+      acceptsSessions(item.kind) && "item_id" in item.config && "checked_in_at" in item.data,
+  );
+}
+
+/** 存在多种接收者时不代选，已有连接仍按原实例进入。 */
+export function sessionGateKind() {
+  const kinds = ACTIVITY_KINDS.filter(acceptsSessions);
+  return kinds.length === 1 ? kinds[0] : undefined;
+}
+
+export function deskFor(kind: ActivityKind) {
+  const block = blockDefinition(kind);
+  const desk = displayOf(kind).desk;
+  if (!block.home.checkInDesk || !desk) return;
+  const actions = Object.keys(block.actions).filter((name) =>
+    block.actions[name]?.includes("onsite"),
+  );
+  const action = actions[0];
+  if (actions.length === 1 && action) return { ...desk, action };
+}
+
+export function deskAccess(activity: ActivityView, clock: EventClock, manager: boolean) {
+  const desk = deskFor(activity.kind);
+  if (!desk || clock.draft || (!manager && statusOf(activity, clock) !== "已开放"))
+    return "blocked";
+  const { opening } = boundaries(activity);
   if (opening && !(Date.parse(opening) <= clock.now)) {
-    const records = activity.kind === "tasks" ? activity.data.progress : activity.data.present;
-    return manager && records?.length ? "corrections" : "blocked";
+    return manager && desk.read(activity).hasRecords ? "corrections" : "blocked";
   }
   return "open";
 }

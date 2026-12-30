@@ -1,4 +1,5 @@
 import { api, ApiFailure, errorText } from "@jiaoji/api-client";
+import type { SlotUpdate } from "./types";
 import type { MemberHome } from "@jiaoji/schema";
 import { useEffect, useState, useCallback } from "react";
 import { refreshDelay } from "./time";
@@ -62,5 +63,14 @@ export function useHome(eventId: string) {
     bump((value) => value + 1);
   }, []);
   useEffect(() => subscribe(eventId, setState), [eventId, version]);
-  return { ...state, refresh };
+  function reconcile(current: SlotUpdate) {
+    if (current.event_id !== eventId) return;
+    setState((prev) =>
+      prev.home?.event_id === eventId
+        ? { ...prev, home: { ...prev.home, slots: current.slots } }
+        : prev,
+    );
+    bump((value) => value + 1);
+  }
+  return { ...state, refresh, reconcile };
 }

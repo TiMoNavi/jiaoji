@@ -5,23 +5,11 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { ActivityView } from "@jiaoji/schema";
 import { actionSender } from "./manage/network";
-import { checkinUrl, receiptText, scanFrom } from "./manage/routes";
+import { scanReceipt, type Receipt } from "./modules/checkin/receipt";
+import { checkinUrl, scanFrom } from "./manage/routes";
 import "./checkin.css";
 
 type Target = NonNullable<ReturnType<typeof scanFrom>>;
-type Receipt = { done: boolean; message: string; retry?: boolean; title?: string };
-
-function result(view: ActivityView): Receipt {
-  if (view.kind !== "checkin" || !view.data.checked_in_at || view.data.historical) {
-    return { done: false, message: "没有查到本次记录，请重新扫描现场的签到码。" };
-  }
-  return {
-    done: true,
-    title: [view.title, view.data.session_label].filter(Boolean).join(" · "),
-    message: receiptText(view.data.checked_in_at, view.data.source),
-  };
-}
-
 function rejection(error: unknown, target: Target): Receipt {
   if (error instanceof ApiFailure) {
     if (error.code === "unauthorized") {
@@ -56,7 +44,7 @@ function useScan(target: Target) {
     pending.current ??= send(eventId, activityId, "scan", { token });
     pending.current.then(
       (view) => {
-        if (!stopped) setReceipt(result(view));
+        if (!stopped) setReceipt(scanReceipt(view, activityId));
       },
       (error) => {
         if (!stopped) setReceipt(rejection(error, { eventId, activityId, token, code }));

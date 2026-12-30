@@ -8,6 +8,7 @@ import { meta, rowFor, touch, validateItem } from "../facts";
 import { place, seedLayout, unplace } from "../layout";
 import { lensFor, prefetchLens } from "../lens";
 import { touchesImage } from "../editor-policy";
+import { confirmSelection } from "../event";
 import type { ProfileRuntime } from "../runtime";
 import { OpError, type Draft, type DraftTransaction } from "../types";
 import { checkSources } from "./sources";
@@ -110,6 +111,7 @@ async function storeFirstStep(
     throw new AppError("not_found", "账号不可用，请重新登录");
   const ids = input.material_ids?.map((id) => id.toLowerCase());
   await checkSources(runtime, userId, ids);
+  if (ids?.length) await confirmSelection(runtime, prefetched);
   await runtime.db.transaction(async (tx) => {
     const transaction = tx as unknown as DraftTransaction;
     const session = await ensureSession(transaction, userId, true);

@@ -82,6 +82,11 @@ export interface PublicRecord {
 }
 
 export interface RecordData {
+  /** 仅用于辨认当前表单是否仍属同一场次、实例和同一次入场。 */
+  commit_scope?: string;
+  has_image?: boolean;
+  /** 仅管理者可见。产生记录后题意保持不变，即使参加者已撤回。 */
+  sealed?: boolean;
   mine: PublicRecord[];
   items?: PublicRecord[];
   count?: number;

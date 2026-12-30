@@ -3,6 +3,8 @@ import type { activities } from "../db";
 import type { ModuleContext } from "../framework";
 import type {
   EVENT_INTERNAL,
+  EventGate,
+  WidgetEntry,
   EventRole,
   FILE_INTERNAL,
   InternalApi,
@@ -36,7 +38,18 @@ export type ActivityFiles = Pick<
 >;
 
 /** 结束时间归 event 服务 */
-export type ActivityEvents = Pick<InternalApi<typeof EVENT_INTERNAL>, "gates">;
+export type ActivityEvents = Pick<InternalApi<typeof EVENT_INTERNAL>, "gates"> & {
+  /** 只由同进程的活动宿主提供，事务句柄不属于网络契约。 */
+  lockedGate?: (tx: Transaction, eventId: string) => Promise<EventGate>;
+  /** 用本场的实际配置核对评价来源，无需把管理设置传给别的宿主。 */
+  widgetEntries?: (eventId: string, tx?: Transaction) => Promise<WidgetEntry[]>;
+};
 
 /** 身份和名单归报名服务 */
-export type ActivitySignups = Pick<InternalApi<typeof SIGNUP_INTERNAL>, "standing" | "roster">;
+type SignupApi = InternalApi<typeof SIGNUP_INTERNAL>;
+export type ActivitySignups = {
+  [K in "standing" | "roster"]: (
+    input: Parameters<SignupApi[K]>[0],
+    tx?: Transaction,
+  ) => ReturnType<SignupApi[K]>;
+};

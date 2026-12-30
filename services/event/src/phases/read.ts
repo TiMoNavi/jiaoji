@@ -1,5 +1,11 @@
 import { memberCan } from "@jiaoji/policy";
-import { eventTemplate, phaseAttributes, PhaseSchedule, type EventProfile } from "@jiaoji/schema";
+import {
+  eventTemplate,
+  phaseAttributes,
+  PhaseSchedule,
+  type EventProfile,
+  type PhaseGuide,
+} from "@jiaoji/schema";
 import type { EventRow } from "../service/types";
 import type { EventRuntime } from "../service/runtime";
 import { notFound } from "../service/access";
@@ -33,6 +39,25 @@ function upgrade(row: EventRow, profile: EventProfile) {
   });
 }
 
+// 参加者直接查看时段也不能拿到已关闭的主按钮、跳转或找人目标。管理者保留完整编辑稿。
+function visibleSteps(row: EventRow, plan: EventProfile, manager: boolean) {
+  const phases = plan.phase_source
+    ? currentGuides(plan.template_id ?? plan.kind, plan.phases)
+    : plan.phases;
+  const flags = row.settings.entrances;
+  if (manager || !flags || (flags.profile !== false && flags.people !== false)) return phases;
+  const hidden = ({ target }: PhaseGuide["button"]) =>
+    (target === "profile" && flags.profile === false) ||
+    (target === "recommend" && flags.people === false);
+  return phases.map((phase) => {
+    const shown = { ...phase };
+    if (flags.people === false) shown.goal = "";
+    const guide = shown.guide;
+    if (guide && (hidden(guide.button) || guide.steps.some(hidden))) delete shown.guide;
+    return shown;
+  });
+}
+
 export function scheduleView(
   row: EventRow,
   saved: EventProfile | null,
@@ -56,7 +81,7 @@ export function scheduleView(
     profile_version: saved?.version ?? 0,
     template_id: template,
     time_zone: plan.time_zone ?? "Asia/Shanghai",
-    phases: legacy ? plan.phases : currentGuides(template, plan.phases),
+    phases: visibleSteps(row, plan, manager),
     legacy,
     ended,
     current_phase: row.activePhase,

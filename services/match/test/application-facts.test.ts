@@ -169,3 +169,83 @@ it.each([
   if (change === "活动结束") s.ended = true;
   await expect(read()).rejects.toMatchObject({ code: "conflict" });
 });
+
+it("关闭找人后，原推荐不能继续代写，独立主页申请仍按双方原有授权", async () => {
+  const { s, query, read, review, policy, reverse } = await setup();
+  s.entrances = { people: false, profile: false };
+  await expect(read()).rejects.toMatchObject({ code: "forbidden" });
+  expect(review).not.toHaveBeenCalled();
+  const ask = () =>
+    applicationFacts(
+      { ...policy, reviewExposure: review },
+      {
+        user_id: query.user_id,
+        event_id: query.event_id,
+        target_id: query.target_id,
+        origin: "profile",
+      },
+    );
+  expect(await ask()).toMatchObject({ mine: [reverse.extra.text] });
+  reverse.allowed = false;
+  await expect(ask()).rejects.toMatchObject({ code: "conflict" });
+});
+
+function duringLastNeeds(room: Awaited<ReturnType<typeof setup>>, change: () => void) {
+  const { s, policy, review } = room;
+  const access: DiscoveryOptions["needs"] = policy.needs;
+  const read = access.evidence;
+  const update = vi.fn(change);
+  access.evidence = async (actor, event, ids) => {
+    const facts = await read(actor, event, ids);
+    if (review.mock.calls.length && actor === s.target) update();
+    return facts;
+  };
+  return update;
+}
+
+function fromProfile({ policy, review, s }: Awaited<ReturnType<typeof setup>>) {
+  return applicationFacts(
+    { ...policy, reviewExposure: review },
+    {
+      event_id: s.eventId,
+      user_id: s.actor,
+      target_id: s.target,
+      origin: "profile",
+    },
+  );
+}
+
+const admissionChanges = [
+  { member: "申请人", index: 0, action: "退出" },
+  { member: "收件人", index: 1, action: "退出" },
+  { member: "申请人", index: 0, action: "重新入场" },
+  { member: "收件人", index: 1, action: "重新入场" },
+];
+it.each(
+  admissionChanges.flatMap((change) => ["主页", "推荐"].map((source) => ({ ...change, source }))),
+)(
+  "$source 申请最后读取需要时$member$action，不再交付此前取得的原话",
+  async ({ source, index, action }) => {
+    const room = await setup();
+    const { s } = room;
+    if (source === "主页") s.entrances = { people: false };
+    const change = duringLastNeeds(room, () => {
+      if (action === "退出") s.members.splice(index, 1);
+      else s.members[index]!.admission_id = randomUUID();
+    });
+    const result = source === "主页" ? fromProfile(room) : room.read();
+    await expect(result).rejects.toMatchObject({ code: "conflict" });
+    expect(change).toHaveBeenCalledTimes(1);
+  },
+);
+
+it.each(["主页", "推荐"])("%s 申请最后读取需要时关闭找人，只拦推荐来源", async (source) => {
+  const room = await setup();
+  const change = duringLastNeeds(room, () => {
+    room.s.entrances = { people: false };
+  });
+  if (source === "主页")
+    expect(await fromProfile(room)).toMatchObject({ mine: [room.reverse.extra.text] });
+  else await expect(room.read()).rejects.toMatchObject({ code: "forbidden" });
+  expect(change).toHaveBeenCalledTimes(1);
+});

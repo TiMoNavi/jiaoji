@@ -1,39 +1,81 @@
 import { api, ApiFailure, errorText } from "@jiaoji/api-client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type Snapshot<T> = { data?: T; error?: string; loading?: boolean; login?: boolean };
 
-/** 编辑成功后立即换成服务端返回的新版本。旧的读取结果不能盖过它。 */
-export function useResource<T>(path: string) {
-  const [state, show] = useState<Snapshot<T>>({ loading: true });
-  const request = useRef<AbortController | null>(null);
-  const replace = useCallback((data: T) => {
-    request.current?.abort();
-    show({ data });
-  }, []);
-  const load = useCallback(async () => {
-    request.current?.abort();
+function failed<T>(error: unknown, previous?: T): Snapshot<T> {
+  const reason = error instanceof ApiFailure ? error.code : "network";
+  const denied = ["unauthorized", "forbidden", "not_found", "gone"].includes(reason);
+  return {
+    data: denied ? undefined : previous,
+    error: errorText(error),
+    login: reason === "unauthorized",
+  };
+}
+
+type Source<T> = string | ((signal: AbortSignal) => Promise<T>);
+type Show<T> = React.Dispatch<React.SetStateAction<Snapshot<T>>>;
+
+function fetchResource<T>(source: Source<T>, request: AbortController, timeout: number) {
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(timeout)]);
+  return typeof source === "string" ? api<T>(source, "GET", undefined, signal) : source(signal);
+}
+
+/** 接连收到通知时先展示已完成的读取，再合并补读一次，避免活动高峰一直读不到数据。 */
+export function resourceReader<T>(source: Source<T>, show: Show<T>, timeout = 15_000) {
+  let request: AbortController | undefined;
+  let again = false;
+  function stop() {
+    request?.abort();
+    request = undefined;
+    again = false;
+  }
+  async function read(quiet: boolean) {
+    if (quiet && request) {
+      again = true;
+      return;
+    }
+    stop();
     const controller = new AbortController();
-    request.current = controller;
-    show((previous) => ({ data: previous.data, loading: true }));
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]);
+    request = controller;
+    if (!quiet) show((previous) => ({ data: previous.data, loading: true }));
     try {
-      const data = await api<T>(path, "GET", undefined, signal);
-      if (!controller.signal.aborted) show({ data });
+      const data = await fetchResource(source, controller, timeout);
+      if (request === controller) show({ data });
     } catch (error) {
-      if (!controller.signal.aborted) {
-        show({
-          error: errorText(error),
-          login: error instanceof ApiFailure && error.code === "unauthorized",
-        });
+      if (request === controller) show((previous) => failed(error, previous.data));
+    } finally {
+      if (request === controller) {
+        request = undefined;
+        if (again) void read(true);
       }
     }
-  }, [path]);
+  }
+  function replace(data: T) {
+    // 已发出的读请求可能包含别处更新。丢掉旧响应，保留这一次补读。
+    const interrupted = !!request;
+    stop();
+    show({ data });
+    if (interrupted) void read(true);
+  }
+  return { load: () => read(false), refresh: () => read(true), stop, replace };
+}
+
+export function useResource<T>(source: Source<T>, timeout = 15_000) {
+  const [state, show] = useState<Snapshot<T>>({ loading: true });
+  const reader = useMemo(() => resourceReader(source, show, timeout), [source, timeout]);
   useEffect(() => {
-    void load();
-    return () => request.current?.abort();
-  }, [load]);
-  return { ...state, load, replace };
+    void reader.load();
+    return reader.stop;
+  }, [reader]);
+  const deny = useCallback(
+    (error: string) => {
+      reader.stop();
+      show({ error });
+    },
+    [reader],
+  );
+  return { ...state, ...reader, deny };
 }
 
 export function useCommand() {

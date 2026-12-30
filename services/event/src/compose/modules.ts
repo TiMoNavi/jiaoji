@@ -8,6 +8,7 @@ import { createShareModule } from "@jiaoji/share";
 import { createNotifyModule } from "@jiaoji/notify";
 import { targetResolver } from "@jiaoji/notify/compose";
 import { memoryRateLimiter } from "@jiaoji/service-kit";
+import { UpdateFeed } from "../updates/feed";
 import { createEventModule } from "../index";
 import { createEventApi, createEventChatApi, eventAccess, eventHosts } from "../public";
 import type { Clients, EventServiceOptions } from "./clients";
@@ -31,7 +32,12 @@ function participants(options: EventServiceOptions, clients: Clients) {
   const directory = createRosterService(db, { ...common, identity, onboarding, attempts });
   const roster = createRosterModule(directory, session, origin);
   const activity = createActivityModule(db, session, origin, {
-    events: { gates: access.gates, hosts: eventHosts(db, cards, signups) },
+    events: {
+      gates: access.gates,
+      lockedGate: access.lockedGate,
+      widgetEntries: access.widgetEntries,
+      hosts: eventHosts(db, cards, signups),
+    },
     files,
     cards,
     clock,
@@ -43,7 +49,8 @@ function participants(options: EventServiceOptions, clients: Clients) {
 
 export function modules(options: EventServiceOptions, clients: Clients) {
   const { db, clock, origin, drafts, drafter, objects, introductionWindowMs } = options;
-  const setup = { clock, drafts, drafter, objects };
+  const updates = new UpdateFeed();
+  const setup = { clock, drafts, drafter, objects, updates };
   const { cards, session, identity } = clients;
   const { signup, signups, roster, rosters, activity, activities } = participants(options, clients);
   const event = createEventModule(db, session, origin, {
@@ -68,6 +75,7 @@ export function modules(options: EventServiceOptions, clients: Clients) {
   };
   const notify = createNotifyModule(db, session, origin, sources);
   return {
+    updates,
     routes: [share, signup, roster, activity, notify, event].map((module) => module.register),
     tools: [...event.tools, ...activity.tools],
     events: { ...events, ...createEventChatApi(event.service) },

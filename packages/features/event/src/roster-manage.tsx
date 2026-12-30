@@ -332,7 +332,7 @@ export function RosterManager({ event, roster }: { event: OwnedEvent; roster: Ro
         上传 Excel 或 CSV，最多 2,000 行、5 MB。请先核对列名、重复提示和名单用途。
       </p>
       {overview && <RosterFile roster={roster} />}
-      {!overview && roster.error && (
+      {roster.readError && (
         <button type="button" className="ev-ghost" onClick={() => void roster.retry()}>
           重试读取名单
         </button>

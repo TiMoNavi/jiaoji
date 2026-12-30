@@ -1,3 +1,5 @@
+import { outbox } from "@jiaoji/db";
+import { outboxMessage } from "@jiaoji/schema";
 import { notifyDecisions } from "./decisions";
 import type { SignupRuntime } from "./runtime";
 import { eventMembers } from "../db";
@@ -205,10 +207,19 @@ export async function setDuties(
     if (touchesAdmin && !owner) {
       throw new AppError("forbidden", "只有创建者能任免管理员");
     }
+    const next = [...new Set(duties)];
+    if (
+      next.length === target.duties.length &&
+      next.every((value, i) => value === target.duties[i])
+    )
+      return;
     await tx
       .update(eventMembers)
-      .set({ duties: [...new Set(duties)] })
+      .set({ duties: next })
       .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.userId, targetId)));
+    await tx
+      .insert(outbox)
+      .values(outboxMessage("event.duties.changed", eventId, { event_id: eventId }));
   });
 }
 

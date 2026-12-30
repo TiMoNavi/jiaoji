@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { Db } from "@jiaoji/db";
 import { MatchFindOutput, UiDirective } from "@jiaoji/schema";
 import { createTestDb } from "@jiaoji/db/testing";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { confirmDialogue, openDialogue } from "../src/dialogue/access";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { MatchError } from "../src/service";
 import { guarded, query } from "./fixtures/authorized-dialogue";
 import { createMatchTools } from "../src/tools";
@@ -192,4 +193,97 @@ it("没画像也能回答本场基本事实，不向模型提供成员名单", a
   expect(chat).not.toHaveBeenCalled();
   s.members.shift();
   await expect(match.eventInfo(owner)).rejects.toBeInstanceOf(MatchError);
+});
+
+it.each(["会话", "日志", "需要", "项目"])(
+  "复查旧会话%s时关闭找人，不得再交付历史记录",
+  async (change) => {
+    const { s, visible, browse, sessions, journal, evidence, policy } = guarded(db);
+    await browse();
+    expect(await visible()).toBe(true);
+    function close() {
+      s.entrances = { people: false };
+    }
+    if (change === "会话") {
+      const get = sessions.get.bind(sessions);
+      vi.spyOn(sessions, "get").mockImplementationOnce(async (key) => {
+        const state = await get(key);
+        close();
+        return state;
+      });
+    }
+    if (change === "日志") {
+      const session = journal.session.bind(journal);
+      vi.spyOn(journal, "session").mockImplementationOnce(async (...args) => {
+        const rows = await session(...args);
+        close();
+        return rows;
+      });
+    }
+    if (change === "需要")
+      evidence.mockImplementationOnce(async () => {
+        close();
+        return s.needs;
+      });
+    if (change === "项目")
+      policy.sources.activities.projects = async () => {
+        close();
+        return { items: [] };
+      };
+    expect(await visible()).toBe(false);
+    expect(s.entrances?.people).toBe(false);
+  },
+);
+
+it("模型取证结束前关闭找人，工具不再获得这份授权", async () => {
+  const { s, browse, sessions, policy, owner, defaults } = guarded(db);
+  await browse();
+  const scope = await openDialogue(
+    policy,
+    { sessions, resolveEvent: defaults },
+    owner,
+    [s.target],
+    true,
+  );
+  policy.sources.activities.projects = async () => {
+    s.entrances = { people: false };
+    return { items: [] };
+  };
+  await expect(confirmDialogue(scope)).rejects.toMatchObject({ code: "forbidden" });
+});
+
+it("保存工具会话期间关闭找人，不回传卡片或名单，旧记录也不再可见", async () => {
+  const { s, sessions, match, owner, visible } = guarded(db);
+  const save = sessions.set.bind(sessions);
+  vi.spyOn(sessions, "set").mockImplementationOnce(async (key, state) => {
+    await save(key, state);
+    s.entrances = { people: false };
+  });
+  const emitUi = vi.fn(async () => randomUUID());
+  const tool = createMatchTools(match).find((t) => t.auditName === "match.find")!;
+  const result = await tool.run({ ...owner, turn: 1 }, { query }, { emitUi });
+  expect(result).toEqual({ error: expect.stringContaining("找人") });
+  expect(emitUi).not.toHaveBeenCalled();
+  expect(await visible()).toBe(false);
+});
+
+it.each([0, 1])("读取旧会话证据时第 %i 位成员重新入场，不交付历史记录", async (index) => {
+  const { s, browse, visible, evidence } = guarded(db);
+  await browse();
+  evidence.mockImplementationOnce(async () => {
+    s.members[index]!.admission_id = randomUUID();
+    return s.needs;
+  });
+  expect(await visible()).toBe(false);
+});
+
+it.each([0, 1])("保存找人会话期间第 %i 位成员重新入场，不交付旧卡", async (index) => {
+  const { s, sessions, browse, visible } = guarded(db);
+  const save = sessions.set.bind(sessions);
+  vi.spyOn(sessions, "set").mockImplementationOnce(async (key, state) => {
+    await save(key, state);
+    s.members[index]!.admission_id = randomUUID();
+  });
+  await expect(browse()).rejects.toBeInstanceOf(MatchError);
+  expect(await visible()).toBe(false);
 });

@@ -12,6 +12,7 @@ export type Lottery = Extract<ActivityView, { kind: "lottery" }>;
 export type Run = (task: () => Promise<unknown>) => Promise<boolean>;
 
 export type MemberContext = {
+  peopleEnabled?: boolean;
   eventId: string;
   code: string;
   timeZone: string;

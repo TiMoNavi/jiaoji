@@ -2,7 +2,15 @@ import { createHash } from "node:crypto";
 import { MATCH_INTERNAL, type InternalApi } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import type { JournalRecord } from "../journal";
-import { readFrame, requireOpen, stale, type Frame } from "./access";
+import {
+  confirmAdmissions,
+  confirmDelivery,
+  contactFrame,
+  readFrame,
+  requireOpen,
+  stale,
+  type Frame,
+} from "./access";
 import { applicationSide, chooseTopics, material } from "./application-topics";
 import { currentEvidence } from "./delivery";
 import { gather, previous } from "./direction";
@@ -81,9 +89,13 @@ function version(frame: Frame) {
 
 async function readPair(options: DiscoveryOptions, query: Query, row?: JournalRecord) {
   const { user_id, event_id, target_id } = query;
+  const frame = (actor: string, other: string) =>
+    query.origin === "profile"
+      ? contactFrame(options.sources, options.clock, actor, event_id, other)
+      : readFrame(options.sources, options.clock, actor, event_id, [other]);
   const [sender, recipient] = await Promise.all([
-    readFrame(options.sources, options.clock, user_id, event_id, [target_id]),
-    readFrame(options.sources, options.clock, target_id, event_id, [user_id]),
+    frame(user_id, target_id),
+    frame(target_id, user_id),
   ]);
   const myProfile = forReader(recipient, sender);
   const theirProfile = forReader(sender, recipient);
@@ -114,8 +126,10 @@ export async function applicationFacts(options: DiscoveryOptions, query: Query) 
     checkAvailability(options, query.target_id),
     row && checkRecord(options, before.sender, row),
   ]);
-  // 排队期间任一方可能退场或收回引用授权。最后一次双向读取后不再等待其他服务。
+  // 排队期间双方都可能退场或收回引用授权。推荐卡来源还需核对本场是否继续开放找人。
   const latest = await readPair(options, query, row);
   if (before.data.revision !== latest.data.revision) throw stale();
+  const confirm = row ? confirmDelivery : confirmAdmissions;
+  await confirm(options.sources, latest.sender, [query.target_id]);
   return latest.data;
 }

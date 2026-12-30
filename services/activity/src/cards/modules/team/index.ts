@@ -51,6 +51,7 @@ export function canFindTeammates(
 ) {
   return Boolean(
     team &&
+    snapshot.event.entrances?.people !== false &&
     team.id === mine &&
     !team.hidden &&
     team.recruitment_open &&

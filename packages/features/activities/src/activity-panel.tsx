@@ -1,5 +1,7 @@
 "use client";
 import type { ActivityKind, ActivityView } from "@jiaoji/schema";
+import { parsePosterTarget } from "@jiaoji/web-kit/poster";
+import { PosterDestination } from "./poster/target";
 import { loginUrl } from "@jiaoji/api-client";
 import { useEffect, useState, useRef, type ReactNode } from "react";
 import { useActivities } from "./activity-api";
@@ -12,6 +14,7 @@ import "./activity-member.css";
 import "./activity-member-cards.css";
 
 type PanelProps = {
+  peopleEnabled?: boolean;
   eventId: string;
   code: string;
   kind?: ActivityKind;
@@ -33,7 +36,11 @@ function Feedback({ data, code }: { data: Loaded; code: string }) {
   return (
     <div role="alert" className="ac-error ac-actions">
       <span>{data.error}</span>
-      {data.login ? (
+      {data.login && parsePosterTarget(window.location) !== undefined ? (
+        <button className="ac-link" type="button" onClick={() => window.location.reload()}>
+          返回活动介绍重新登录
+        </button>
+      ) : data.login ? (
         <a className="ac-link" href={loginUrl("/e/" + code + window.location.hash)}>
           重新登录
         </a>
@@ -74,13 +81,15 @@ export function ActivityPanel(props: PanelProps) {
   const { eventId, code, timeZone = "Asia/Shanghai", ended } = props;
   const data = useActivities(eventId, 30_000);
   const reached = useClock(data.items, props.endsAt);
-  if (!data.items)
+  const poster = typeof window === "undefined" ? undefined : parsePosterTarget(window.location);
+  if (!data.items || (poster !== undefined && data.error))
     return (
       <div className="ac-member">
         <Feedback data={data} code={code} />
       </div>
     );
   const context = {
+    peopleEnabled: props.peopleEnabled,
     eventId,
     code,
     timeZone,
@@ -94,13 +103,17 @@ export function ActivityPanel(props: PanelProps) {
   return (
     <div className="ac-member">
       {data.error && <Feedback data={data} code={code} />}
-      <ActivityPicker
-        key={[eventId, props.kind, props.preferredId].join("/")}
-        context={context}
-        preferred={props.preferredId}
-        kind={props.kind}
-        exitOnly={props.exitOnly}
-      />
+      {poster !== undefined ? (
+        <PosterDestination context={context} poster={poster} {...props} />
+      ) : (
+        <ActivityPicker
+          key={[eventId, props.kind, props.preferredId].join("/")}
+          context={context}
+          preferred={props.preferredId}
+          kind={props.kind}
+          exitOnly={props.exitOnly}
+        />
+      )}
     </div>
   );
 }

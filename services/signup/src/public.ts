@@ -1,5 +1,6 @@
 /** signup 对其他服务开放的接口。其他服务不直接查它的表。 */
-import type { Db } from "@jiaoji/db";
+import { outbox, type Db } from "@jiaoji/db";
+import { outboxMessage } from "@jiaoji/schema";
 import type { InternalApi, SIGNUP_DIRECTORY, SIGNUP_INTERNAL } from "@jiaoji/schema";
 import { and, eq, ne } from "drizzle-orm";
 import { eventMembers } from "./db";
@@ -43,10 +44,12 @@ export function createSignupApi(
     sharedEvent: async ({ a, b }) => ({ event_id: await service.sharedEvent(a, b) }),
     activeMembers: async ({ event_id }) => ({ ids: await service.activeIds(event_id) }),
     role: async ({ event_id, user_id }) => ({ role: await service.role(event_id, user_id) }),
-    standing: async ({ event_id, user_id, verify_event }) => ({
-      standing: await service.standing(event_id, user_id, verify_event),
+    standing: async ({ event_id, user_id, verify_event }, tx?: Transaction) => ({
+      standing: await service.standing(event_id, user_id, verify_event, tx),
     }),
-    roster: async ({ event_id }) => ({ members: await service.roster(event_id) }),
+    roster: async ({ event_id }, tx?: Transaction) => ({
+      members: await service.roster(event_id, tx),
+    }),
     matchEvent: async ({ user_id }) => ({ event_id: await service.matchEventId(user_id) }),
     currentEvent: async ({ user_id }) => ({ event_id: await service.currentEventId(user_id) }),
     report: ({ event_id }) => service.report(event_id),
@@ -63,8 +66,13 @@ export function createSignupApi(
 }
 
 /** 账号注销：参加别人活动的记录删掉。自己主办的活动不随账号删除（13 第 12 节，待定） */
-export async function eraseSignups(db: Pick<Db, "delete">, userId: string) {
-  await db
+export async function eraseSignups(db: Pick<Db, "delete" | "insert">, userId: string) {
+  const affected = await db
     .delete(eventMembers)
-    .where(and(eq(eventMembers.userId, userId), ne(eventMembers.role, "organizer")));
+    .where(and(eq(eventMembers.userId, userId), ne(eventMembers.role, "organizer")))
+    .returning({ event_id: eventMembers.eventId });
+  const changes = affected.map(({ event_id }) =>
+    outboxMessage("event.duties.changed", event_id, { event_id }),
+  );
+  if (changes.length) await db.insert(outbox).values(changes);
 }

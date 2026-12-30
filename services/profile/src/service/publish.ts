@@ -3,6 +3,7 @@ import type { Draft, SessionRow, DraftTransaction } from "./types";
 import { builderSessions, profileHeads, publications } from "../db";
 import { and, desc, eq } from "drizzle-orm";
 import { outbox } from "@jiaoji/db";
+import { confirmSelection } from "./event";
 import type { ProfileRuntime } from "./runtime";
 import { lensFor, prefetchLens } from "./lens";
 import { ensureSession, loadDraft } from "./draft";
@@ -156,6 +157,7 @@ export async function publish(
   const prefetched = await prefetchLens(runtime, userId);
   if (prefetched.user?.status !== "active") throw new AppError("not_found", "账号不可用，无法发布");
   const checkPhotos = await verifyDraftPhotos(runtime, userId);
+  await confirmSelection(runtime, prefetched);
   const choice = { publicPage, requestId, draftVersion, summaries };
   const { replayed, ...result } = await runtime.db.transaction((tx) =>
     freezePage(runtime, tx as unknown as DraftTransaction, userId, prefetched, choice, checkPhotos),

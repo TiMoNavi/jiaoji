@@ -1,3 +1,5 @@
+import { createElement } from "react";
+import type { PosterArt } from "./model";
 export const WIDTH = 360;
 export const HEIGHT = 640;
 export const SIDE = 25;
@@ -32,7 +34,21 @@ function Sparkles() {
   );
 }
 
-function Decorations({ id }: { id: string }) {
+function illustration(id: string, item: PosterArt, key: number) {
+  const { shape, ...attributes } = item;
+  const paint = (value?: string) =>
+    value && !value.startsWith("#") && value !== "none" ? `url(#${id}-${value})` : value;
+  return createElement(shape, {
+    ...attributes,
+    key,
+    fill: paint(item.fill),
+    stroke: paint(item.stroke),
+    strokeOpacity: item.strokeOpacity?.toString().replace(/^0\./, "."),
+  });
+}
+
+type ArtProps = { id: string; art: readonly PosterArt[] };
+function Decorations({ id, art }: ArtProps) {
   return (
     <g aria-hidden="true">
       <g fill="none" stroke="#fff" strokeWidth="1.4">
@@ -41,25 +57,7 @@ function Decorations({ id }: { id: string }) {
         <circle cx="286" cy="112" r="122" strokeOpacity=".45" />
       </g>
       <rect x="26" y="70" width="86" height="64" fill={`url(#${id}-dots)`} />
-      <circle cx="272" cy="118" r="49" fill={`url(#${id}-orb)`} />
-      <ellipse
-        cx="272"
-        cy="118"
-        rx="78"
-        ry="21"
-        fill="none"
-        stroke={VIOLET}
-        strokeOpacity=".55"
-        strokeWidth="1.3"
-        transform="rotate(-22 272 118)"
-      />
-      <circle cx="342" cy="84" r="5" fill={VIOLET} />
-      <circle cx="150" cy="112" r="17" fill={`url(#${id}-peach)`} />
-      <path
-        d="M180 62 a22 22 0 0 1 44 0 z"
-        fill={`url(#${id}-aqua)`}
-        transform="rotate(-28 202 62)"
-      />
+      {art.map((item, index) => illustration(id, item, index))}
       <Sparkles />
     </g>
   );
@@ -67,6 +65,7 @@ function Decorations({ id }: { id: string }) {
 
 type BackgroundProps = {
   id: string;
+  art: readonly PosterArt[];
   background: string | null;
   titleTop: number;
   infoTop: number;
@@ -135,13 +134,13 @@ function PaintDefinitions({ id, titleTop }: BackgroundProps) {
   );
 }
 
-function DefaultArt({ id }: { id: string }) {
+function DefaultArt({ id, art }: ArtProps) {
   return (
     <>
       {GLOWS.map(([cx, cy, rx, ry], index) => (
         <ellipse key={index} cx={cx} cy={cy} rx={rx} ry={ry} fill={`url(#${id}-glow${index})`} />
       ))}
-      <Decorations id={id} />
+      <Decorations id={id} art={art} />
     </>
   );
 }
@@ -173,7 +172,7 @@ export function PosterBackdrop(props: BackgroundProps) {
           )}
         </>
       ) : (
-        <DefaultArt id={id} />
+        <DefaultArt id={id} art={props.art} />
       )}
     </>
   );

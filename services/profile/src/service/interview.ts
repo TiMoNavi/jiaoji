@@ -4,6 +4,7 @@ import type { LensConfig, ProfileStage } from "@jiaoji/schema";
 import type { Card, Draft, SessionRow, DraftTransaction } from "./types";
 import type { UserCard } from "@jiaoji/server";
 import { checklistFor, lensFor, prefetchLens } from "./lens";
+import { confirmSelection } from "./event";
 import type { ProfileRuntime } from "./runtime";
 import { pushCard } from "./cards";
 import { readinessOf, thinNotes } from "../model";
@@ -104,7 +105,6 @@ export async function setStage(
   input: { stage: ProfileStage; user_asked?: boolean },
 ) {
   const { db, clock } = runtime;
-
   if (input.stage === "publish") {
     return {
       ok: false as const,
@@ -113,6 +113,7 @@ export async function setStage(
   }
   const prefetched = await prefetchLens(runtime, userId);
   const active = await activeMaterialIds(runtime, userId);
+  await confirmSelection(runtime, prefetched);
   return db.transaction(async (tx) => {
     const transaction = tx as unknown as DraftTransaction;
     const session = await ensureSession(transaction, userId, true);

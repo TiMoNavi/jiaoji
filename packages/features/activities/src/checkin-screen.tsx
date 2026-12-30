@@ -1,16 +1,14 @@
 "use client";
 
 /** 公开大屏只显示二维码和人数。打开工作台后停止刷新二维码，再按授权加载名单。 */
-import type { OwnedEvent, PhaseSchedule } from "@jiaoji/schema";
+import type { ActivityView, OwnedEvent, PhaseSchedule } from "@jiaoji/schema";
 import { useSearchParams } from "next/navigation";
 import { useState, useRef } from "react";
 import { useActivities } from "./activity-api";
-import type { Checkin, Tasks } from "./activity-types";
-import { sessionInfo } from "./manage/checkin";
-import { signedCount } from "./modules/checkin/view";
+import { Projection, projectsAttendance } from "./modules/checkin/projection";
+import { deskFor } from "./manage/model";
 import { Feedback, useNow, useRead, useWrite } from "./manage/commands";
 import { StaffDesk } from "./manage/desk";
-import { RotatingQr } from "./manage/qr";
 import { inviteCode, validId } from "./manage/routes";
 import "./manage/forms.css";
 import "./checkin.css";
@@ -91,8 +89,7 @@ function ScreenContent({ eventId, activityId }: Screen) {
 
 function ScreenMode({ screen }: { screen: State }) {
   const { activity, desk, setDesk, eventId, manager, list, details } = screen;
-  if (activity?.kind !== "checkin" && activity?.kind !== "tasks")
-    return <p role="alert">未找到对应的签到或打卡板块。</p>;
+  if (!activity || !deskFor(activity.kind)) return <p role="alert">未找到对应的签到或打卡板块。</p>;
   if (manager && !details.value) return <p role="status">正在查看活动状态…</p>;
   if (details.value?.status === "draft")
     return <p role="status">活动还未发布。请回到管理页完成发布。</p>;
@@ -108,9 +105,7 @@ function ScreenMode({ screen }: { screen: State }) {
     );
   return (
     <>
-      {activity.kind === "checkin" ? (
-        <Projection screen={screen} activity={activity} />
-      ) : (
+      {projection(screen) ?? (
         <div>
           <h1>{activity.title}</h1>
           <p>确认成员已完成的任务，或撤销误记的打卡。</p>
@@ -121,41 +116,24 @@ function ScreenMode({ screen }: { screen: State }) {
   );
 }
 
-function Projection({ screen, activity }: { screen: State; activity: Checkin }) {
-  const { code, list, eventId, details } = screen;
-  const end = details.value?.info.ends_at;
-  const now = useNow();
-  const ended = !!end && Date.parse(end) <= now;
-  const schedules = list.items?.filter((item) => item.kind === "schedule") ?? [];
-  const { label, reason } = sessionInfo(activity, schedules);
-  const schedule = schedules.find((item) => item.id === activity.links.sessions);
-  const revision = [activity.version, schedule?.version, code].join("-");
+function projection(screen: State) {
+  const { eventId, code, details, activity, list } = screen;
+  if (!projectsAttendance(activity)) return null;
   return (
-    <div className="ec-projection">
-      <div className="ec-heading">
-        <small>{details.value?.info.title || "活动现场"}</small>
-        <h1>{activity.title}</h1>
-        <p>{label}</p>
-        <p className="act-count">
-          <b>{signedCount(activity)}</b> / {activity.data.expected ?? 0} 人已签到
-        </p>
-      </div>
-      {ended ? (
-        <p role="status">活动已结束，扫码签到已关闭。</p>
-      ) : !activity.open ? (
-        <p role="status">签到已经关闭。</p>
-      ) : reason ? (
-        <p role="status">{reason}</p>
-      ) : (
-        <RotatingQr key={revision} eventId={eventId} activityId={activity.id} code={code ?? ""} />
-      )}
-    </div>
+    <Projection
+      eventId={eventId}
+      code={code}
+      title={details.value?.info.title}
+      end={details.value?.info.ends_at}
+      activity={activity}
+      items={list.items ?? []}
+    />
   );
 }
 
 type DeskProps = {
   eventId: string;
-  activity: Checkin | Tasks;
+  activity: ActivityView;
   manager: boolean;
   refresh: () => Promise<unknown>;
   close: () => void;
@@ -235,7 +213,7 @@ function ScreenActions({ screen }: { screen: State }) {
   const { activity, projector, setDesk } = screen;
   return (
     <div className="ec-work">
-      {activity?.kind === "checkin" && (
+      {projectsAttendance(activity) && (
         <button
           type="button"
           className="ev-primary"
@@ -256,7 +234,7 @@ function ScreenActions({ screen }: { screen: State }) {
 
 /** 即使断网或被撤权，也留在投影层，避免自动露出工作台的账户与侧栏。 */
 function Projector({ screen }: { screen: State }) {
-  const { projector, activity, list, error, manager, details } = screen;
+  const { projector, list, error, manager, details } = screen;
   const allowed = list.onsite && !error && (!manager || details.value?.status === "published");
   return (
     <dialog
@@ -266,9 +244,7 @@ function Projector({ screen }: { screen: State }) {
       onClose={projector.reset}
     >
       {projector.active &&
-        (allowed && activity?.kind === "checkin" ? (
-          <Projection screen={screen} activity={activity} />
-        ) : (
+        ((allowed ? projection(screen) : null) ?? (
           <p role="status">签到投影已暂停，请联系现场工作人员。</p>
         ))}
       <button type="button" className="ev-ghost" onClick={() => projector.dialog.current?.close()}>

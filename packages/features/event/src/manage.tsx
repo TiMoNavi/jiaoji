@@ -13,10 +13,11 @@ import { Members, RegistrationFormManager } from "./manage/members";
 import { SharePanel, Visibility, Announcement } from "./manage/communication";
 import { Registration, Sections, type EventEditorProps } from "./manage/settings";
 import { MoreActions } from "./manage/actions";
-import { AssistantPanel } from "./manage/assistant";
 import { OrganizerOverview } from "./manage/overview";
 import { eventStage, type Setup } from "./manage/overview-model";
-import { Timeline, useTimeline } from "./manage/timeline";
+import { useTimeline } from "./manage/timeline";
+import { ControlDesk } from "./manage/desk";
+import { useOrganizerUpdates, useReload, useSetupChanges, type PanelSummary } from "./manage/live";
 import { useResource } from "./manage/resources";
 import "./manage/organizer.css";
 
@@ -44,6 +45,9 @@ type ManagerProps = {
     schedule?: PhaseSchedule;
     issues?: readonly Pick<ActivityPresetIssue, "activity_id" | "message">[];
     onChange?: () => void;
+    revision?: number;
+    enrollment?: number;
+    onSummary?: (rows: PanelSummary[]) => void;
   }>;
   ReportsManager?: ComponentType<{ eventId: string }>;
 };
@@ -149,9 +153,12 @@ function SettingsNav({ event, ended, ReportsManager }: Workspace) {
   const published = event.status === "published";
   return (
     <nav className="ap-settings-nav" aria-label="活动管理设置">
-      <a href="#event-top">总览</a>
-      <a href="#event-timeline">活动时段</a>
+      <a href="#event-now">现在</a>
+      <a href="#event-timeline">活动步骤</a>
       <a href="#event-activities">现场</a>
+      {!ended && <a href="#event-assistant">活动助手</a>}
+      {!ended && <a href="#event-entries">主页入口</a>}
+      <a href="#event-overview">总览</a>
       {published && <a href="#event-members">成员</a>}
       <a href="#event-roster">名单</a>
       <a href="#event-questions">报名问卷</a>
@@ -160,7 +167,6 @@ function SettingsNav({ event, ended, ReportsManager }: Workspace) {
       {event.code && <a href="#event-invite">邀请</a>}
       {!ended && <a href="#event-registration">报名</a>}
       {!ended && <a href="#event-content">广场与相册</a>}
-      {!ended && <a href="#event-assistant">活动助手</a>}
       {published && !ended && <a href="#event-announcement">公告</a>}
       {!ended && <a href="#event-visibility">名单权限</a>}
       {event.is_owner && <a href="#event-actions">复制与管理</a>}
@@ -192,32 +198,24 @@ function useWorkspace(props: DashboardProps) {
   const stage = timeline.data?.ended ? "已结束" : byTime;
   const ended = stage === "已结束";
   const pending = setup.data?.state === "pending";
-  return { ...props, setup, roster, timeline, stage, ended, pending };
+  const live = useOrganizerUpdates(event.id);
+  const versions = live.versions;
+  useReload(versions.event + versions.enrollment, props.load);
+  useReload(versions.event, timeline.refresh);
+  useReload(versions.event, setup.refresh);
+  useReload(versions.enrollment, roster.refresh);
+  useSetupChanges(live.boards, setup.refresh);
+  return { ...props, setup, roster, timeline, stage, ended, pending, live };
 }
 
-type Workspace = ReturnType<typeof useWorkspace>;
+export type Workspace = ReturnType<typeof useWorkspace>;
 
-function Operations({
-  event,
-  load,
-  ActivityManager,
-  ReportsManager,
-  setup,
-  timeline,
-  roster,
-}: Workspace) {
+function Operations({ event, load, ReportsManager, roster, live }: Workspace) {
   const published = event.status === "published";
-  const version = [event.member_count, event.pending_count, event.info.ends_at].join("-");
+  const { activity, enrollment, event: settings } = live.versions;
   return (
     <div className="act-list">
-      <ActivityManager
-        eventId={event.id}
-        event={event}
-        schedule={timeline.data}
-        issues={setup.data?.issues}
-        onChange={setup.load}
-      />
-      {published && <Members event={event} onChange={load} />}
+      {published && <Members event={event} onChange={load} revision={live.versions.enrollment} />}
       <RosterManager event={event} roster={roster} />
       <RegistrationFormManager event={event} />
       {published && ReportsManager && (
@@ -225,7 +223,7 @@ function Operations({
           <ReportsManager eventId={event.id} />
         </div>
       )}
-      {published && <ReportPanel eventId={event.id} version={version} />}
+      {published && <ReportPanel eventId={event.id} revision={activity + enrollment + settings} />}
     </div>
   );
 }
@@ -237,11 +235,10 @@ function OrganizerSettings({ event, roster, onChange, ended }: Workspace) {
       {event.code && <SharePanel {...edit} code={event.code} ended={ended} />}
       {!ended && (
         <>
-          <Registration key={event.info.capacity} {...edit} roster={roster} />
+          <Registration {...edit} roster={roster} />
           <Sections {...edit} />
           {event.status === "published" && <Announcement {...edit} />}
           <Visibility {...edit} />
-          <AssistantPanel eventId={event.id} />
         </>
       )}
     </aside>
@@ -313,16 +310,14 @@ function useInitialAnchor(ready: boolean) {
 
 function Dashboard(props: DashboardProps) {
   const state = useWorkspace(props);
-  const { event, onChange, stage, ended, timeline, pending } = state;
+  const { event, onChange, stage, ended, pending } = state;
   useInitialAnchor(!!state.setup.data || !!state.setup.error);
   return (
     <div className="ap-dash organizer">
       <EventHeading {...state} />
       {!pending && <SettingsNav {...state} />}
+      {!pending && <ControlDesk {...state} />}
       <OrganizerOverview {...state} />
-      {!pending && (
-        <Timeline event={event} ended={ended} state={timeline} setup={state.setup.data} />
-      )}
       {!pending && (
         <div className="ap-dash-grid">
           <Operations {...state} />
@@ -339,18 +334,37 @@ function Dashboard(props: DashboardProps) {
 }
 
 export function ManageEvent(props: ManagerProps) {
+  return <ManagedWorkspace key={props.id} {...props} />;
+}
+
+function ManagedWorkspace(props: ManagerProps) {
   const state = useResource<OwnedEvent>("/events/" + props.id);
   if (state.login) return <LoginPrompt returnTo={"/organizer/" + props.id} />;
-  if (state.error) return <Recovery error={state.error} retry={state.load} />;
+  if (state.error && !state.data) return <Recovery error={state.error} retry={state.load} />;
   const event = state.data;
-  if (!event)
+  if (!event || event.id.toLowerCase() !== props.id.toLowerCase())
     return (
       <p role="status" className="ap-loading">
         正在加载活动管理…
       </p>
     );
-  const identity = [event.id, event.status, event.info.starts_at, event.info.ends_at].join("-");
   return (
-    <Dashboard key={identity} {...props} event={event} onChange={state.replace} load={state.load} />
+    <>
+      {state.error && (
+        <p role="alert" className="ev-error">
+          暂未读到最新设置，{state.error}{" "}
+          <button className="ap-link" onClick={state.refresh}>
+            重新读取
+          </button>
+        </p>
+      )}
+      <Dashboard
+        key={event.id + String(event.is_owner)}
+        {...props}
+        event={event}
+        onChange={state.replace}
+        load={state.refresh}
+      />
+    </>
   );
 }

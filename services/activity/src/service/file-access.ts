@@ -30,10 +30,12 @@ export async function attachable(
   if (!members.roles.has(actor.userId)) throw new AppError("not_found", "活动不存在");
   const rows = await listRows(db, eventId);
   const row = rows.find((item) => item.id === id.toLowerCase());
-  if (!row || (!row.open && (actor.role !== "organizer" || row.kind === "schedule")))
-    throw new AppError("not_found", "没有这个板块");
+  if (!row) throw new AppError("not_found", "没有这个板块");
   const module = moduleOf(row.kind);
-  if (!module.attachments) throw new AppError("not_found", "这个板块不能传附件");
+  const policy = module.attachmentPolicy;
+  if (!row.open && (actor.role !== "organizer" || policy?.closeForManagers))
+    throw new AppError("not_found", "没有这个板块");
+  if (!module.attachments || !policy) throw new AppError("not_found", "这个板块不能传附件");
   const ctx = await context(runtime, row, { actor, members, rows });
   const slot = (entryId: string, writing = false) =>
     module.attachments!(ctx, entryId.toLowerCase(), members.roles, writing);
@@ -43,6 +45,7 @@ export async function attachable(
     row,
     actor,
     slot,
+    policy,
     names: ctx.names,
     admissionId,
     endsAt: event.ends_at,
@@ -65,24 +68,12 @@ function deadlines(found: Access, deadline: string | null) {
 
 export function uploadSlot(found: Access, entryId: string) {
   const slot = found.slot(entryId, true);
-  const handout = found.row.kind === "schedule";
-  if (!slot)
-    throw new AppError(
-      "not_found",
-      handout ? "该环节未开放资料或授权已撤下，请刷新日程" : "项目已撤下，请刷新看板",
-    );
+  const { policy } = found;
+  if (!slot) throw new AppError("not_found", policy.missing);
   const { now, open, first } = deadlines(found, slot.deadline);
-  if (!open)
-    throw new AppError(
-      "conflict",
-      handout ? "活动已结束，不能再上传讲者资料" : "活动或项目提交已截止，请联系主办方",
-    );
-  assertOpened({ config: found.row.config, now }, handout ? "讲者资料" : "项目提交");
-  if (!found.row.open || !slot.writable)
-    throw new AppError(
-      "forbidden",
-      handout ? "只有主办方能上传讲者资料" : "只有本人或当前队员可上传，请确认项目和组队状态",
-    );
+  if (!open) throw new AppError("conflict", policy.ended);
+  assertOpened({ config: found.row.config, now }, policy.label);
+  if (!found.row.open || !slot.writable) throw new AppError("forbidden", policy.forbidden);
   return { team_name: slot.team_name, deadline: first };
 }
 

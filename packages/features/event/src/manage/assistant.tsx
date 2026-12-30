@@ -1,5 +1,6 @@
 import { SaveAssistant, type AssistantConfig, type EventAssistants } from "@jiaoji/schema";
 import { useState, type FormEvent } from "react";
+import { useReload } from "./live";
 import { useCommand, useResource } from "./resources";
 import "./assistant.css";
 
@@ -16,13 +17,17 @@ export function choices(config: AssistantConfig, abilities: Capability[]) {
 }
 
 function useAssistant({ config, path, read }: EditorProps) {
-  const [form, update] = useState(config);
+  const [draft, update] = useState<AssistantConfig>();
+  const [committed, remember] = useState<AssistantConfig>();
+  const current = committed && committed.version > config.version ? committed : config;
+  const form = draft ?? current;
+  const stale = form.version !== current.version;
   const [invalid, reject] = useState("");
   const command = useCommand();
   function change(patch: Partial<SaveAssistant>) {
     reject("");
     command.clear();
-    update((prev) => ({ ...prev, ...patch }));
+    update((prev) => ({ ...(prev ?? current), ...patch }));
   }
   function toggle(key: string, enabled: boolean) {
     const selected = new Set(form.capabilities);
@@ -32,6 +37,7 @@ function useAssistant({ config, path, read }: EditorProps) {
   }
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (stale) return;
     const input = SaveAssistant.safeParse(form);
     if (!input.success) return reject("请填写助手名称，名称最多 20 字，说明最多 500 字。");
     void command.run<AssistantConfig>(
@@ -39,13 +45,15 @@ function useAssistant({ config, path, read }: EditorProps) {
       "PUT",
       input.data,
       (saved) => {
-        update({ ...saved });
+        remember(saved);
+        update(undefined);
         read();
       },
       "已保存，正在核对本场权限。",
     );
   }
-  return { form, change, toggle, submit, invalid, ...command };
+  const discard = () => update(undefined);
+  return { form, change, toggle, submit, invalid, stale, discard, ...command };
 }
 
 function unavailableReason(item: Capability, items: Capability[], selected: string[]) {
@@ -105,7 +113,7 @@ function Options({
         if (!group.length) return null;
         return (
           <fieldset className="org-capabilities" key={effect}>
-            <legend>{effect === "read" ? "活动助手能读什么" : "活动助手能帮什么忙"}</legend>
+            <legend>{effect === "read" ? "可读取的内容" : "活动助手能帮什么忙"}</legend>
             {group.map((item) => (
               <Permission key={item.name} item={item} items={items} editor={editor} />
             ))}
@@ -163,8 +171,8 @@ function AssistantEditor(props: EditorProps) {
   const { submit, busy, invalid, issue, notice } = editor;
   return (
     <form onSubmit={submit} className="org-inputs org-stack" inert={busy} aria-busy={busy}>
-      <AssistantFields editor={editor} />
       <Options items={choices(props.config, props.options)} editor={editor} />
+      <AssistantFields editor={editor} />
       {(issue || invalid) && (
         <p className="ev-error" role="alert">
           {issue || invalid}
@@ -175,16 +183,25 @@ function AssistantEditor(props: EditorProps) {
           {notice}
         </p>
       )}
-      <button className="ev-ghost" type="submit" disabled={busy}>
+      {editor.stale && (
+        <div role="alert" className="org-problems">
+          助手设置已在别处修改。这里保留了你的输入，请先核对。
+          <button type="button" className="ap-link" onClick={editor.discard}>
+            放弃草稿并查看最新设置
+          </button>
+        </div>
+      )}
+      <button className="ev-ghost" type="submit" disabled={busy || editor.stale}>
         {busy ? "保存中…" : "保存助手设置"}
       </button>
     </form>
   );
 }
 
-export function AssistantPanel({ eventId }: { eventId: string }) {
+export function AssistantPanel({ eventId, revision = 0 }: { eventId: string; revision?: number }) {
   const path = "/assistants/events/" + eventId;
-  const { data: loaded, loading, load, error } = useResource<EventAssistants>(path);
+  const { data: loaded, loading, load, error, refresh } = useResource<EventAssistants>(path);
+  useReload(revision, refresh);
   const data = loaded?.event_id === eventId ? loaded : undefined;
   const [message, setMessage] = useState("");
   function reread(saved = false) {
@@ -194,7 +211,7 @@ export function AssistantPanel({ eventId }: { eventId: string }) {
   return (
     <section id="event-assistant" className="ap-card org-stack">
       <div className="org-heading">
-        <h2>活动助手</h2>
+        <h2>活动助手能读什么</h2>
         <button type="button" className="ap-link" disabled={loading} onClick={() => reread()}>
           {loading ? "读取中…" : error ? "重试" : "刷新设置"}
         </button>
@@ -208,7 +225,7 @@ export function AssistantPanel({ eventId }: { eventId: string }) {
       {data && !data.assistants.length && <p>这场活动没有可配置的助手。</p>}
       {data?.assistants.map((config) => (
         <AssistantEditor
-          key={eventId + config.preset + config.version}
+          key={eventId + config.preset}
           path={path}
           config={config}
           options={data.capabilities}

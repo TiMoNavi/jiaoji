@@ -15,14 +15,16 @@ import {
   events,
 } from "./db";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
-import { type Db } from "@jiaoji/db";
+import { outbox, type Db } from "@jiaoji/db";
+import { outboxMessage, resolveEventSettings, widgetEntries } from "@jiaoji/schema";
+import type { Transaction } from "./service/types";
 
 /**
  * 删掉一个人在活动里留下的内容：帖子（连带其下的评论和图片）、评论、点赞、上传的图片。
  * 报名记录由 signup 服务删；他主办的活动保留，停止接收所有新报名（D66）。
  */
 export async function eraseEventContent(
-  db: Pick<Db, "select" | "delete" | "update">,
+  db: Pick<Db, "select" | "delete" | "update" | "insert">,
   objects: { delete: (keys: string[]) => Promise<unknown> } | null,
   userId: string,
 ) {
@@ -30,17 +32,14 @@ export async function eraseEventContent(
     .select({ id: eventPosts.id })
     .from(eventPosts)
     .where(eq(eventPosts.authorId, userId));
-  const images = await db
-    .select({ key: eventPostImages.storageKey })
-    .from(eventPostImages)
-    .where(or(eq(eventPostImages.uploaderId, userId), inArray(eventPostImages.postId, posts)));
+  const pictures = eventPostImages;
+  const owned = or(eq(pictures.uploaderId, userId), inArray(pictures.postId, posts));
+  const images = await db.select({ key: pictures.storageKey }).from(pictures).where(owned);
   if (images.length) {
     if (!objects) throw new Error("没有配置对象存储，广场图片删不掉");
     await objects.delete(images.map((image) => image.key));
   }
-  await db
-    .delete(eventPostImages)
-    .where(or(eq(eventPostImages.uploaderId, userId), inArray(eventPostImages.postId, posts)));
+  await db.delete(pictures).where(owned);
   // 隐藏状态保存在帖子本身。注销后不再保留举报人或处理人身份。
   await db.delete(eventPostReports).where(eq(eventPostReports.reporterId, userId));
   await db
@@ -52,13 +51,16 @@ export async function eraseEventContent(
   await db.delete(eventPostComments).where(eq(eventPostComments.authorId, userId));
   await db.delete(eventPosts).where(eq(eventPosts.authorId, userId));
   // 普通暂停仍允许名单直通。内部开关只由注销写入，不随公开设置返回或复制。
-  await db
+  const published = and(eq(events.createdBy, userId), eq(events.status, "published"));
+  const open = sql`(not ${events.registrationPaused} or coalesce(${events.settings}->>'admissions_closed','') <> 'true')`;
+  const settings = sql`${events.settings} || '{"admissions_closed":true}'::jsonb`;
+  const rows = await db
     .update(events)
-    .set({
-      registrationPaused: true,
-      settings: sql`${events.settings} || '{"admissions_closed":true}'::jsonb`,
-    })
-    .where(and(eq(events.createdBy, userId), eq(events.status, "published")));
+    .set({ registrationPaused: true, settings })
+    .where(and(published, open))
+    .returning({ event_id: events.id });
+  const changed = rows.map((item) => outboxMessage("event.settings.changed", item.event_id, item));
+  if (changed.length) await db.insert(outbox).values(changed);
 }
 
 /** 不依赖成员、名单或板块的底层活动读取。给同进程用例按需取值，无循环装配。 */
@@ -68,6 +70,13 @@ export function eventAccess(db: Db, cardsOf: CardReader) {
     brief: async (input: Parameters<typeof brief>[1]) => ({
       event: await brief({ db, cardsOf }, input),
     }),
+    async widgetEntries(eventId: string, tx?: Transaction) {
+      const [row] = await (tx ?? db)
+        .select({ settings: events.settings })
+        .from(events)
+        .where(and(eq(events.id, eventId), eq(events.status, "published")));
+      return row ? widgetEntries(resolveEventSettings(row.settings)) : [];
+    },
     lockedGate,
     lockedBrief,
   };
