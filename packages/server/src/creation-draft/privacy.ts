@@ -1,5 +1,5 @@
 import { isDraftSource } from "@jiaoji/schema";
-import { redactContacts, redactMaterial } from "../privacy";
+import { redactContacts, redactMaterial, redactionLabels } from "../privacy";
 
 const label = /\[(?:CONTACT_[A-Z_]+\d*|手机号\d*|邮箱\d*|微信号\d*|身份证号\d*)\]/giu;
 const address = /(?:https?:\/\/|www\.|mailto:|\/api\/)[^\s，。！？；]+/giu;
@@ -13,8 +13,46 @@ function normalize(text: string) {
     .replace(/[^\S\r\n]+/gu, " ");
 }
 
+/** 只在识别副本里接回断开的号码和邮箱，按原文位置替换，保留其他换行。 */
+function wrappedContacts(text: string) {
+  if (!/[\r\n\t]/u.test(text)) return text;
+  const indices: number[] = [];
+  const joined = text.replace(/\s+|\S+/gu, (part: string, offset: number) => {
+    if (/[\r\n\t]/u.test(part)) return "";
+    for (let n = 0; n < part.length; n++) indices.push(offset + n);
+    return part;
+  });
+  const spans: { start: number; end: number; label: string }[] = [];
+  const positions = { phone: 0, email: 0 };
+  redactMaterial(joined, (kind, value) => {
+    if (kind !== "phone" && kind !== "email") return value;
+    const index = joined.indexOf(value, positions[kind]);
+    if (index < 0) return value;
+    positions[kind] = index + value.length;
+    const start = indices[index]!;
+    const end = indices[index + value.length - 1]! + 1;
+    if (end - start > value.length)
+      spans.push({ start, end, label: "[" + redactionLabels[kind] + "]" });
+    return value;
+  });
+  let result = text;
+  for (const item of spans.sort((a, b) => b.start - a.start))
+    result = result.slice(0, item.start) + item.label + result.slice(item.end);
+  return result;
+}
+
+/** 短标签适用于有字数限制的表单，不能用来回填文案。 */
+export function maskDraftContacts(text: string) {
+  const masked = redactContacts(wrappedContacts(text));
+  return masked.items.reduce(
+    (value, { kind, placeholder }) =>
+      value.replaceAll(placeholder, "[" + redactionLabels[kind] + "]"),
+    masked.text,
+  );
+}
+
 function removeContacts(text: string) {
-  const masked = redactContacts(text).text.replace(label, " ");
+  const masked = maskDraftContacts(text).replace(label, " ");
   return redactMaterial(masked, () => " ")
     .replace(address, " ")
     .replace(channel, " ");
@@ -33,7 +71,7 @@ export function hasDraftContact(text: string) {
 /** 本人输入可保留联系方式以外的话。跨行拆分后仍有风险则整条不发。 */
 export function draftIdea(text: string) {
   if (!hasDraftContact(text)) return text.trim();
-  const clean = removeContacts(normalize(text)).trim();
+  const clean = removeContacts(text).trim();
   return hasDraftContact(clean) ? "" : clean;
 }
 
