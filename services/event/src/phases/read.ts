@@ -1,8 +1,7 @@
 import { memberCan } from "@jiaoji/policy";
 import {
-  ActivityKind,
+  EntranceKind,
   eventTemplate,
-  templatePhase,
   phaseAttributes,
   PhaseSchedule,
   type EventProfile,
@@ -41,22 +40,14 @@ function upgrade(row: EventRow, profile: EventProfile) {
   });
 }
 
-/** 具体入口由活动主页按可见实例拼装。时段接口只复用模板的通用提示，不能带出实例名称和编号。 */
-function referencesActivity(plan: EventProfile, stepId: string, guide: PhaseGuide) {
-  const prompts = [guide.button, ...guide.steps];
-  if (guide.focus_ids?.length || prompts.some((item) => item.activity_id)) return true;
-  // 已发布的普通场换类型后沿用原来的默认步骤，不能按新模板把旧版通用提示当作自定义名称。
-  if (plan.phase_source === "default") return false;
-  const preset = templatePhase(plan.template_id ?? plan.kind, stepId)?.guide;
-  const actions = preset ? [preset.button, ...preset.steps] : [];
+/** 时段表不知道哪些实例已配好。涉及板块的引导（包括标题）只由主页按可见入口拼装。 */
+function referencesEntrance(guide: PhaseGuide) {
   return (
-    prompts.some(
-      ({ target, label }) =>
-        ActivityKind.safeParse(target).success &&
-        !actions.some((item) => item.target === target && item.label === label),
-    ) ||
-    guide.focus.some(
-      (target) => ActivityKind.safeParse(target).success && !preset?.focus.includes(target),
+    guide.focus.length > 0 ||
+    !!guide.focus_ids?.length ||
+    EntranceKind.safeParse(guide.via).success ||
+    [guide.button, ...guide.steps].some(
+      (item) => item.activity_id || EntranceKind.safeParse(item.target).success,
     )
   );
 }
@@ -75,12 +66,7 @@ function visibleSteps(row: EventRow, plan: EventProfile, manager: boolean) {
     const shown = { ...phase };
     if (flags?.people === false) shown.goal = "";
     const guide = shown.guide;
-    if (
-      guide &&
-      (hidden(guide.button) ||
-        guide.steps.some(hidden) ||
-        referencesActivity(plan, phase.id, guide))
-    )
+    if (guide && (hidden(guide.button) || guide.steps.some(hidden) || referencesEntrance(guide)))
       delete shown.guide;
     return shown;
   });

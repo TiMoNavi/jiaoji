@@ -9,6 +9,7 @@ export function definitions(blocks = readBlocks(), settings = readSettings()) {
   const templates = Object.values(settings.template);
   const steps = templates.flatMap((template) => [
     ...template.phases.map((phase) => phase.id),
+    ...(template.competitionPlan?.phases ?? []).map((phase) => phase.id),
     ...Object.keys(template.legacyNotes ?? {}),
   ]);
   return {

@@ -14,6 +14,7 @@ const settings = {
       display: { title: "轻装徒步" },
       creation: { group: "outdoor", label: "户外活动", variant: "徒步" },
       phases: [{ id: "summit" }, { id: "after" }, { id: "signup" }, { id: "demo" }],
+      competitionPlan: { phases: [{ id: "finish_line" }] },
     },
     casual: { id: "casual", kind: "casual", phases: [{ id: "team" }] },
   },
@@ -195,6 +196,8 @@ test("固定名单、手写表、单项查表和板块间调用", () => {
 
 test("步骤按声明和编号识别，可用首项、期间、活动长度及主办方设置", () => {
   expect(service, 'if (phase.id === "summit") start()', "summit");
+  expect(service, 'if (phase.id === "finish_line") stop()', "finish_line");
+  expect(app, 'if (event.current_phase === "finish_line") show()', "finish_line");
   expect(home, 'switch (plan.current_phase) { case "after": end() }', "after");
   expect(site, 'const labels = ["summit"]; labels.includes(step.id)', "summit");
   expect(feature, "const step = phases[4]", "4");

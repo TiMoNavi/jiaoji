@@ -181,7 +181,10 @@ it.each(["academic", "custom"] as const)("旧 %s 保留原版，主办方确认�
   expect(plan.legacy).toBe(true);
   expect(plan.phases).toEqual(old);
   expect(plan.upgrade_preview).toHaveLength(5);
-  expect((await read(id, peer)).upgrade_preview).toBeUndefined();
+  const member = await read(id, peer);
+  expect(member.upgrade_preview).toBeUndefined();
+  expect(member.phases.every((phase) => !phase.guide)).toBe(true);
+  expect(member.phases.map((phase) => phase.id)).toEqual(old.map((phase) => phase.id));
   expect((await save(id, plan, { phases: plan.upgrade_preview })).status).toBe(409);
   expect(
     (await save(id, plan, { phases: plan.upgrade_preview, confirm_upgrade: true })).status,
@@ -279,7 +282,10 @@ it("旧休闲局沿用主办方的时间与主线，破冰按钮和原广场步�
   now = times.opens;
   const home = await server.service.memberHome(peer, id);
   expect(home?.current_phase).toBe("icebreak");
-  expect(home?.phases).toEqual((await read(id, peer)).phases);
+  expect(home?.phases).toEqual((await read(id)).phases);
+  const member = await read(id, peer);
+  expect(member.phases[1]?.guide).toBeUndefined();
+  expect(member.phases[1]).toEqual({ ...home?.phases[1], guide: undefined });
   const shown = home?.phases[1];
   expect(shown?.starts_at).toBe(phase.starts_at);
   expect(shown?.guide?.headline).toBe(guide.headline);
