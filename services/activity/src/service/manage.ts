@@ -1,4 +1,5 @@
 import { outbox } from "@jiaoji/db";
+import { recordActivityChange } from "./updates";
 import { initialOpening } from "./block-policy";
 import type { Row, Snapshot, Transaction } from "./types";
 import {
@@ -75,6 +76,7 @@ export async function create(
         state: appointedState(initial, members.admissions),
       })
       .returning();
+    await recordActivityChange(tx, row!);
     return row!;
   });
 }
@@ -143,6 +145,7 @@ export async function update(
         updatedAt: now,
       })
       .where(eq(activities.id, id));
+    await recordActivityChange(tx, next);
     return { ...next, state };
   });
 }
@@ -161,6 +164,7 @@ async function detachUsers(tx: Transaction, source: Row, snapshot: Snapshot, now
       .update(activities)
       .set({ ...change, open, version: row.version + 1, updatedAt: now })
       .where(eq(activities.id, row.id));
+    await recordActivityChange(tx, row);
   }
 }
 
@@ -187,6 +191,7 @@ export async function remove(
     if (!current) throw notFound();
     await detachUsers(tx, current, { rows, members, actor }, runtime.clock());
     await tx.delete(activities).where(eq(activities.id, id));
+    await recordActivityChange(tx, current);
   });
   // 板块没了，附件跟着删。删不掉只记日志：没有板块就拿不到下载地址
   await files?.removeScope({ scope: id }).catch((error: unknown) => {
