@@ -82,6 +82,7 @@ export interface PublicRecord {
 }
 
 export interface RecordData {
+  has_image?: boolean;
   mine: PublicRecord[];
   items?: PublicRecord[];
   count?: number;

@@ -9,7 +9,7 @@ export function closed(open: boolean, closesAt: string | null, now = Date.now())
 export function stageOf(activity: ActivityView, ended: boolean, now = Date.now()): Stage {
   const { open, config } = activity;
   if (!open) return "closed";
-  if ("closes_at" in config && closed(true, config.closes_at, now)) return "past";
+  if ("closes_at" in config && closed(true, config.closes_at ?? null, now)) return "past";
   if (ended && !blockDefinition(activity.kind).home.activeAfterEnd) return "ended";
   if ("opens_at" in config && config.opens_at != null && !(now >= Date.parse(config.opens_at)))
     return "upcoming";
