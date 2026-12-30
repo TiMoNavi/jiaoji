@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { lockEvent } from "@jiaoji/db";
 import type { RosterRuntime } from "./runtime";
 import type { Transaction } from "./types";
 
@@ -9,7 +9,7 @@ export function rosterTransaction<T>(
   action: (tx: Transaction) => Promise<T>,
 ) {
   return runtime.db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${eventId.toLowerCase()}))`);
+    await lockEvent(tx, eventId);
     return action(tx);
   });
 }

@@ -1,17 +1,15 @@
 import type { Row, Snapshot, Transaction, Viewer } from "./types";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import type { ActivityRuntime } from "./runtime";
 import { membersOf, moduleOf, present } from "./states";
 import { authority, confirmViewer, type Authority, type Participants } from "./authority";
-import type { Db } from "@jiaoji/db";
+import { lockEvent, type Db } from "@jiaoji/db";
 import { activities } from "../db";
 import { notFound } from "./permissions";
 import type { AnyModule } from "../framework";
 import { AppError } from "@jiaoji/server";
 
-/** 同一场的板块增删改排队，数量上限和接线检查才作数 */
-export const lockEvent = (tx: Transaction, eventId: string) =>
-  tx.execute(sql`select pg_advisory_xact_lock(hashtext(${eventId.toLowerCase()}))`);
+export { lockEvent };
 
 export async function withEventLock<T>(
   runtime: ActivityRuntime,

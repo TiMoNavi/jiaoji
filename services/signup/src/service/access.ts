@@ -5,7 +5,6 @@ import { outbox, type Db } from "@jiaoji/db";
 import type { Transaction } from "./types";
 import { memberCan } from "@jiaoji/policy";
 import { activeCount, memberRow, notFound } from "./members";
-import { sql } from "drizzle-orm";
 
 export async function gate(
   runtime: SignupRuntime,
@@ -39,9 +38,7 @@ export async function requireManager(tx: Db | Transaction, userId: string, event
   if (!memberCan(await memberRow(tx, eventId, userId), "manage")) throw notFound();
 }
 
-/** 报名、审批、退出和改职责共用活动锁。编号与 PostgreSQL 返回的 UUID 统一为小写。 */
-export const lockEvent = (tx: Transaction, eventId: string) =>
-  tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${eventId.toLowerCase()}))`);
+export { lockEvent } from "@jiaoji/db";
 
 export async function assertSeat(tx: Transaction, event: EventGate) {
   const { capacity, id } = event;
