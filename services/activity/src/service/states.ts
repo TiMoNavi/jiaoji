@@ -149,11 +149,13 @@ export async function present(
   snapshot: Snapshot,
   // 首页按普通成员显示，复核时仍须比对最初查得的实际身份。
   readerRole = snapshot.actor.role,
+  // 首页的快照时间固定，授权交付时要重新读取真实时钟。
+  liveClock = runtime.clock,
 ): Promise<ActivityView> {
   const visible = await context(runtime, row, snapshot);
   visible.canViewMembers = () => verifyReader(runtime, row.eventId, snapshot, readerRole);
   visible.verifyInstance = async () => {
-    const current = await verifyInstance(runtime, row, snapshot, readerRole);
+    const current = await verifyInstance(runtime, row, snapshot, readerRole, liveClock);
     return current && { state: current.state as never, now: current.now };
   };
   const module = moduleOf(row.kind);

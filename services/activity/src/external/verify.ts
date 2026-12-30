@@ -10,6 +10,7 @@ export async function verifyInstance(
   row: Row,
   snapshot: Snapshot,
   readerRole: Viewer["role"],
+  liveClock = runtime.clock,
 ) {
   const { eventId, id, kind, kindVersion, version } = row;
   const { members, actor: reader } = snapshot;
@@ -17,7 +18,7 @@ export async function verifyInstance(
   if (readerRole !== actor.role || actor.participant !== reader.participant) return;
   return withEventLock(runtime, eventId, { actor, members }, async (tx, { event }) => {
     const latest = await find(tx, eventId, id);
-    const now = runtime.clock();
+    const now = liveClock();
     if (
       event?.status !== "published" ||
       event.id.toLowerCase() !== eventId.toLowerCase() ||
