@@ -1,6 +1,4 @@
-import { outbox } from "@jiaoji/db";
 import { checkBaseline, retiredWidgets, retireContents, discardImages } from "./widget-instances";
-import { outboxMessage } from "@jiaoji/schema";
 import { createFromTemplate, setup } from "../setup/service";
 import type { EventCreate } from "@jiaoji/schema";
 import { verifyEnrollment } from "./enrollment";
@@ -16,15 +14,21 @@ import { recordSettings } from "../updates/record";
 import { resetReminders } from "../retention/window";
 import { endedAt } from "./presentation";
 import { AppError } from "@jiaoji/server";
-import { lockedRow, notFound, requireManager } from "./access";
+import { lockedRow, notFound, requireEditable, requireManager } from "./access";
 import { present } from "./presentation";
-import { admitPending } from "./lifecycle";
+import {
+  timeChanged,
+  nextRevision,
+  updateEnrollment,
+  verifiedCreator,
+  type VerifiedCreator,
+} from "./changes";
 
 function checkEnrollmentChanges(current: EventRow, edit: EventEdit) {
   if (!current.settings.admissions_closed) return;
   const changed = edit.join_policy !== undefined && edit.join_policy !== current.joinPolicy;
   if (edit.registration_paused === false || changed)
-    throw new AppError("conflict", "本场活动已停止报名，不能再更改入场方式或恢复报名");
+    throw new AppError("conflict", "本场活动已停止报名，不能再更改谁能来或恢复报名");
 }
 
 /** 主办方每次只提交改动项。后台字段和未编辑的设置都要保留。 */
@@ -44,13 +48,7 @@ function changedSettings(current: EventRow, settings: EventEdit["settings"]) {
 function checkInfo(current: EventRow, info: EventInfo, now: Date) {
   const published = current.status === "published";
   const manualEnd = published && current.info.untimed && endedAt(current.info, now);
-  if (
-    published &&
-    endedAt(current.info, now) &&
-    (info.ends_at !== current.info.ends_at ||
-      info.starts_at !== current.info.starts_at ||
-      !!info.untimed !== !!current.info.untimed)
-  )
+  if (published && endedAt(current.info, now) && timeChanged(current.info, info))
     throw new AppError("conflict", "活动已结束，请复制为新的活动再安排时间");
   // 手动结束落下的时间是记录，其他资料仍按未定时活动校验。
   const entered = manualEnd ? { ...info, ends_at: null } : info;
@@ -59,6 +57,7 @@ function checkInfo(current: EventRow, info: EventInfo, now: Date) {
 }
 
 function eventChanges(current: EventRow, edit: EventEdit, now: Date) {
+  requireEditable(current);
   checkEnrollmentChanges(current, edit);
   const {
     kind,
@@ -98,26 +97,12 @@ function homeAnnouncementVersion(current: EventRow, announcement?: string) {
   return current.announcementRevision + (changed && current.status === "published" ? 1 : 0);
 }
 
-async function notifyHomeChange(tx: Transaction, current: EventRow, row: EventRow) {
-  if (current.announcementRevision === row.announcementRevision || !row.announcement.trim()) return;
-  await tx.insert(outbox).values(
-    outboxMessage("notification.requested", row.id, {
-      event_id: row.id,
-      kind: "announcement",
-      target_id: row.id,
-      version: row.announcementRevision,
-      occurred_at: row.updatedAt.toISOString(),
-      recipient_ids: "active",
-    }),
-  );
-}
-
 export async function save(
   runtime: EventRuntime,
   tx: Transaction,
   current: EventRow,
   edit: EventEdit,
-  removedObjects?: string[],
+  options: { removedObjects?: string[]; creator?: VerifiedCreator } = {},
 ) {
   const { clock } = runtime;
 
@@ -131,20 +116,19 @@ export async function save(
       ...patch,
       ...resetReminders(current, patch.info.ends_at),
       announcementRevision: homeAnnouncementVersion(current, patch.announcement),
+      changeRevision: nextRevision(current, patch.info),
       updatedAt: clock(),
     })
     .where(eq(events.id, eventId))
     .returning();
-  await retireContents(runtime, tx, current, row!, removedObjects);
-  await notifyHomeChange(tx, current, row!);
-  return alignProfile(tx, current, row!, clock());
+  await retireContents(runtime, tx, current, row!, options.removedObjects);
+  const result = await alignProfile(tx, current, row!, clock());
+  await updateEnrollment(runtime.signups, tx, current, result, options.creator);
+  return result;
 }
 
 async function alignProfile(tx: Transaction, current: EventRow, row: EventRow, now: Date) {
-  const retime =
-    !!row.info.untimed !== !!current.info.untimed ||
-    row.info.starts_at !== current.info.starts_at ||
-    row.info.ends_at !== current.info.ends_at;
+  const retime = timeChanged(current.info, row.info);
   const changed =
     retime ||
     row.kind !== current.kind ||
@@ -160,10 +144,18 @@ async function alignProfile(tx: Transaction, current: EventRow, row: EventRow, n
     await reviseArchive(tx, row);
     return recordSettings(tx, row);
   }
-  const profile = await saveProfile(tx, row, retime);
-  const manual = row.info.untimed ? row.activePhase : row.manualPhase;
+  const confirmed = current.info.time_pending && row.info.starts_at && row.info.ends_at;
+  const profile = await saveProfile(
+    tx,
+    row,
+    confirmed ? "confirmed" : retime ? "changed" : undefined,
+  );
+  let manual = row.info.untimed ? row.activePhase : row.manualPhase;
+  if (current.info.time_pending && row.info.untimed)
+    manual = profile.phases.find((step) => step.period === "live")?.id ?? null;
   return settle(tx, row, profile, now, {
     revised: true,
+    silent: current.changeRevision !== row.changeRevision,
     manual: profile.phases.some((phase) => phase.id === manual) ? manual : null,
   });
 }
@@ -240,6 +232,7 @@ export async function update(
 ) {
   const { signups, db } = runtime;
 
+  const creator = await verifiedCreator(runtime, userId, eventId, edit);
   const removedObjects: string[] = [];
   const items = edit.settings?.entrances?.widgets;
   const activities = items?.length ? (await setup(runtime, userId, eventId)).activities : [];
@@ -247,10 +240,8 @@ export async function update(
     const current = await lockedRow(tx, eventId);
     await requireManager(signups, userId, eventId, "manage", tx);
     checkEntries(edit, activities);
-    return save(runtime, tx, current, edit, removedObjects);
+    return save(runtime, tx, current, edit, { removedObjects, creator });
   });
   await discardImages(runtime, removedObjects);
-  if (edit.join_policy === "open" && row.status === "published" && !row.settings.admissions_closed)
-    await admitPending(runtime, eventId);
   return present(signups, row, userId);
 }

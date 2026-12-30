@@ -1,6 +1,7 @@
 import type { Counts, EventRow, EventSignups } from "./types";
 import {
   resolveEventSettings,
+  waitlistEnabled,
   closedEntrances,
   type EventGate,
   type EventKind,
@@ -10,11 +11,22 @@ import {
   type PeopleVisibility,
 } from "@jiaoji/schema";
 import { countsOf } from "./members";
+import { templateOf } from "../setup/reservation";
+
+export function publication(row: EventRow) {
+  const status = row.status as EventStatus;
+  if (status !== "cancelled" || !row.cancelledAt) return { status };
+  return {
+    status,
+    cancellation: { at: row.cancelledAt.toISOString(), reason: row.cancellationReason ?? "" },
+  };
+}
 
 export function owned(row: EventRow, count: Counts, userId: string): OwnedEvent {
   return {
     id: row.id,
-    status: row.status as EventStatus,
+    ...publication(row),
+    template_id: templateOf(row),
     code: row.inviteCode,
     kind: row.kind as EventKind,
     audience: row.audience,
@@ -27,6 +39,7 @@ export function owned(row: EventRow, count: Counts, userId: string): OwnedEvent 
     info: row.info,
     member_count: count.active,
     pending_count: count.pending,
+    waitlisted_count: count.waitlisted ?? 0,
     is_owner: row.createdBy === userId,
   };
 }
@@ -48,10 +61,21 @@ export const gateOf = (row: EventRow): EventGate => ({
   join_policy: row.joinPolicy,
   people_visibility: row.peopleVisibility,
   registration_paused: row.registrationPaused,
-  ...closedEntrances(row.settings.entrances),
-  ...(row.settings.admissions_closed ? { admissions_closed: true } : {}),
+  ...closedEntrances(
+    row.status === "cancelled"
+      ? { ...row.settings.entrances, people: false }
+      : row.settings.entrances,
+  ),
+  ...(row.settings.admissions_closed || row.status === "cancelled"
+    ? { admissions_closed: true }
+    : {}),
   join_deadline: row.joinDeadline?.toISOString() ?? null,
   capacity: row.info.capacity,
+  starts_at: row.info.starts_at,
+  time_pending: Boolean(row.info.time_pending),
+  untimed: Boolean(row.info.untimed),
+  waitlist_enabled: waitlistEnabled(row.info),
+  template_id: templateOf(row),
   ends_at: row.info.ends_at,
   created_at: row.createdAt.toISOString(),
 });

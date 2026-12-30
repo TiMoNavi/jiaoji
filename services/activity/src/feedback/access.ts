@@ -65,7 +65,8 @@ async function access(
       ? (await runtime.signups.standing({ event_id: eventId, user_id: userId }, tx)).standing
       : await (report ? manager : viewer)(runtime, eventId, userId);
     if (!actor) throw new AppError("not_found", "活动不存在");
-    if (report && event?.status === "draft") return { endsAt: null, members: [] };
+    if (report && (event?.status === "draft" || event?.status === "cancelled"))
+      return { endsAt: null, members: [] };
     if (event?.status !== "published") throw new AppError("not_found", "活动不存在");
     if (!report && !actor.participant)
       throw new AppError("forbidden", "活动评价只供参加者填写，主办方可看活动统计");

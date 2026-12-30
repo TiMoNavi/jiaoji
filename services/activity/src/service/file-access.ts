@@ -4,6 +4,7 @@ import { viewer } from "./permissions";
 import { assertOpened } from "../opening";
 import { context, membersOf, moduleOf } from "./states";
 import { listRows } from "./store";
+import { assertConfigured } from "../presets/status";
 
 async function activeEvent(runtime: ActivityRuntime, eventId: string) {
   const { events } = await runtime.events.gates({ event_ids: [eventId] });
@@ -31,6 +32,7 @@ export async function attachable(
   const rows = await listRows(db, eventId);
   const row = rows.find((item) => item.id === id.toLowerCase());
   if (!row) throw new AppError("not_found", "没有这个板块");
+  assertConfigured(row, rows, event, members.admissions);
   const module = moduleOf(row.kind);
   const policy = module.attachmentPolicy;
   if (!row.open && (actor.role !== "organizer" || policy?.closeForManagers))

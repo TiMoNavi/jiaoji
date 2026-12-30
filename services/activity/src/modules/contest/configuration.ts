@@ -4,6 +4,7 @@ import { AppError } from "@jiaoji/server";
 import { previous, copyLabel } from "../../copy/labels";
 import type { InspectSettings, SetupIssue } from "../../integration";
 import { rejectContacts } from "../../text";
+import { appointed } from "./appointments";
 import { currentBallot, type ContestState } from "./results";
 
 function copyTracks(tracks: string[]) {
@@ -30,7 +31,7 @@ export function copySettings(value: unknown): ContestConfig {
   };
 }
 
-export function setupIssues({ row }: InspectSettings): SetupIssue[] {
+export function setupIssues({ row, admissions }: InspectSettings): SetupIssue[] {
   const issues: SetupIssue[] = [];
   const config = ContestConfig.parse(row.config);
   const source = contestSource(config);
@@ -41,7 +42,10 @@ export function setupIssues({ row }: InspectSettings): SetupIssue[] {
     issues.push({ field: "links", action: "请选择组队来源" });
   if (source === "manual" && !config.entrants?.length)
     issues.push({ field: "config", action: "请录入参赛名单" });
-  if ((method === "jury" || method === "combined") && !config.judges.length) {
+  const state = row.state as ContestState | undefined;
+  const ready =
+    state?.published || config.judges.some((id) => !admissions || appointed(id, state, admissions));
+  if ((method === "jury" || method === "combined") && !ready) {
     issues.push({ field: "judges", action: "请从本场成员中指定评委" });
   }
   return issues;

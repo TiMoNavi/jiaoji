@@ -1,8 +1,10 @@
 import type { EventInfo } from "@jiaoji/schema";
-import { missingForPublish } from "@jiaoji/schema";
+import { missingForPublish, pendingTimeConflict } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 
 export function checkTimes(info: EventInfo) {
+  if (pendingTimeConflict(info))
+    throw new AppError("validation_failed", "时间待定不能同时填写起止时间或选择手动推进");
   if (info.untimed && (info.starts_at || info.ends_at))
     throw new AppError("validation_failed", "选择手动推进时，请清空活动开始和结束时间");
   if (info.starts_at && info.ends_at && Date.parse(info.ends_at) <= Date.parse(info.starts_at)) {

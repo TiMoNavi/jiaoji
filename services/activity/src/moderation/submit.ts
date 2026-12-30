@@ -3,9 +3,9 @@ import type { CreateContentReport } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { contentReports as reports } from "../db";
 import { membersOf, moduleOf } from "../service/states";
-import { find, lockEvent } from "../service/store";
+import { find } from "../service/store";
 import type { Row, Snapshot, Transaction } from "../service/types";
-import { missing, present, type Access, type Moderation } from "./records";
+import { lockPublished, missing, present, type Access, type Moderation } from "./records";
 
 type Target = Exclude<CreateContentReport, { target_kind: "post" }>;
 
@@ -55,7 +55,7 @@ export async function submit(runtime: Moderation, access: Access, input: CreateC
   const members = await membersOf(runtime, eventId);
   if (!members.roles.has(userId)) throw missing();
   return runtime.db.transaction(async (tx) => {
-    await lockEvent(tx, eventId);
+    await lockPublished(runtime, tx, eventId);
     const prior = await replay(tx, access, input);
     if (prior) return prior;
     const row = await find(tx, eventId, input.activity_id, true);

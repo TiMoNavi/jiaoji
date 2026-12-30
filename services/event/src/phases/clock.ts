@@ -7,11 +7,13 @@ export function validateSchedule(
   start: Date | null,
   end: Date | null,
   untimed = false,
+  timePending = false,
 ) {
   const issue = scheduleIssue(phases, template, {
     starts_at: start?.toISOString() ?? null,
     ends_at: end?.toISOString() ?? null,
     untimed,
+    time_pending: timePending,
   });
   if (issue) throw new AppError("validation_failed", issue);
 }

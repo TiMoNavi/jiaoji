@@ -202,6 +202,23 @@ it("手动场重排后仍显示当前步骤，保存后立即读到按实例突�
   expect(home?.phases[1]?.guide).toEqual(guide);
 });
 
+it("成员直接看步骤不返回实例编号和自定义入口名称，管理者保留原稿", async () => {
+  const plan = await publish();
+  const input: EventPhase[] = steps(plan, 3);
+  const named = { label: "临时签到台", target: "checkin" as const };
+  const signed = { ...named, activity_id: activity.id };
+  input[0]!.guide!.button = signed;
+  input[1]!.guide!.steps = [named];
+  input[2]!.guide!.focus_ids = [activity.id];
+  expect((await save(plan, input, plan.current_phase!)).status).toBe(200);
+  const visible = await server.call(peer, "GET", plan.event_id + "/phases");
+  expect(visible.status).toBe(200);
+  const body = await visible.text();
+  expect(body).not.toContain(activity.id);
+  expect(body).not.toContain(named.label);
+  expect((await server.service.phases(owner, plan.event_id)).phases).toEqual(input);
+});
+
 it("普通场发布后改类型不删除当前步骤、不清空手动切换，新镜头仍生效", async () => {
   const draft = await server.service.create(owner, riverStudio);
   await server.service.publish(owner, draft.id);

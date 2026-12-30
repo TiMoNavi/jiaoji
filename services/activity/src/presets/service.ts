@@ -6,7 +6,7 @@ import { manager } from "../service/permissions";
 import { listRows, lockEvent } from "../service/store";
 import type { ActivitySignups } from "../service/types";
 import { presetRows } from "./definitions";
-import { summarizePreset } from "./status";
+import { setupAdmissions, summarizePreset } from "./status";
 
 async function authorize(signups: ActivitySignups, input: ActivityPresetInput) {
   const request = ActivityPresetInput.safeParse(input);
@@ -36,7 +36,8 @@ export function createActivityPresets(
     },
     async presetStatus(input) {
       const { eventId, template } = await authorize(signups, input);
-      return summarizePreset(template, await listRows(db, eventId), false);
+      const rows = await listRows(db, eventId);
+      return summarizePreset(template, rows, false, await setupAdmissions(signups, eventId, rows));
     },
   };
 }

@@ -2,6 +2,7 @@ import type { ActivityRuntime } from "./runtime";
 import { attendanceOverview } from "../attendance/boards";
 import { feedbackSections } from "../feedback";
 import { hasMemberPage } from "../opening";
+import { assertConfigured, configuredRows } from "../presets/status";
 import type { OnsiteQuery } from "../framework";
 import type { Row, Snapshot, Viewer } from "./types";
 import { confirmViewer, type Participants } from "./authority";
@@ -10,7 +11,7 @@ import {
   assertBeforeEnd,
   assertOpen,
   deadlineOf,
-  eventDeadline,
+  readGate,
   manager,
   permits,
   viewer,
@@ -30,7 +31,12 @@ export async function list(
   const actor = { ...(await viewer(runtime, eventId, userId)), purpose };
   const members = await membersOf(runtime, eventId);
   const managing = actor.role === "organizer" && !purpose && members.admissions.has(userId);
-  const rows = (await listRows(db, eventId)).filter((row) => managing || hasMemberPage(row.kind));
+  const event = managing ? undefined : await readGate(runtime, eventId);
+  if (event?.status === "cancelled") throw new AppError("not_found", "活动已取消");
+  const all = await listRows(db, eventId);
+  const rows = managing
+    ? all
+    : configuredRows(all, event, members.admissions).filter((row) => hasMemberPage(row.kind));
   const snapshot = { actor, members, rows };
   const items = await Promise.all(rows.map((row) => present(runtime, row, snapshot)));
   await confirmViewer(runtime, eventId, snapshot);
@@ -82,6 +88,7 @@ async function latestView(runtime: ActivityRuntime, row: Row, before: Participan
       current.open !== row.open
     )
       throw expiredView();
+    assertConfigured(current, rows, access.event, access.members.admissions);
     return { ...access, rows, current };
   });
 }
@@ -119,9 +126,11 @@ async function onsitePeople(
   query: OnsiteQuery<never, never>,
 ): Promise<OnsitePeople> {
   checkOnsite(actor, row, query);
-  const end = await eventDeadline(runtime, row.eventId);
+  const event = await readGate(runtime, row.eventId);
+  const end = deadlineOf(event);
   const members = await membersOf(runtime, row.eventId);
   const before = { actor, members, rows: await listRows(runtime.db, row.eventId) };
+  assertConfigured(row, before.rows, event, members.admissions);
   const ids = await onsiteTargets(runtime, row, before, query, end);
   const cards = await runtime.cards(ids);
   const latest = await latestView(runtime, row, before);

@@ -1,9 +1,10 @@
 import { EventInfo, type EventEdit, type OwnedEvent } from "@jiaoji/schema";
 import type { EventRuntime } from "./runtime";
 import type { Transaction } from "./types";
-import { lockedRow, notFound, requireManager } from "./access";
+import { lockedRow, notFound, requireEditable, requireManager } from "./access";
 import { eventChatEdits } from "../db";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
+import { verifiedCreator, type VerifiedCreator } from "./changes";
 import { owned } from "./presentation";
 import { AppError } from "@jiaoji/server";
 import { isDeepStrictEqual } from "node:util";
@@ -11,7 +12,6 @@ import { save } from "./draft";
 import { randomUUID } from "node:crypto";
 import { checkComplete, checkTimes } from "./validation";
 import { countsOf } from "./members";
-import { admitPending } from "./lifecycle";
 
 type ProposedEdit = { propose: EventEdit };
 
@@ -49,6 +49,7 @@ async function lockedConversation(
   // 活动行的锁同时挡住对待确认修改的并发读写
   const row = await lockedRow(tx, eventId);
   await requireManager(runtime.signups, userId, eventId, "manage", tx);
+  requireEditable(row);
   const count = await countsOf(runtime.signups, eventId, tx);
   const state = await boundState(tx, eventId, userId, conversationId);
   const setState = async (next: typeof state) => {
@@ -72,8 +73,9 @@ type Conversation = Awaited<ReturnType<typeof lockedConversation>>;
 
 async function answerEdit(
   runtime: EventRuntime,
-  { tx, row, current, state, base, setState, count, userId }: Conversation,
+  { tx, row, current, state, base, setState, userId }: Conversation,
   action: EditAnswer,
+  creator: VerifiedCreator,
 ) {
   const { pending } = state;
   if (!pending || pending.id !== action.id)
@@ -82,7 +84,9 @@ async function answerEdit(
     throw new AppError("conflict", "活动已在其他页面修改，请放弃这次修改后重新提出");
   }
   await setState({ ...state, pending: null });
-  return action.apply ? owned(await save(runtime, tx, row, pending.edit), count, userId) : current;
+  if (!action.apply) return current;
+  const saved = await save(runtime, tx, row, pending.edit, { creator });
+  return owned(saved, await countsOf(runtime.signups, row.id, tx), userId);
 }
 
 function previewDraft(current: OwnedEvent, pending: Conversation["state"]["pending"]): OwnedEvent {
@@ -152,6 +156,28 @@ async function proposeLive(
   };
 }
 
+async function verifyPendingCreator(
+  runtime: EventRuntime,
+  userId: string,
+  eventId: string,
+  conversationId: string,
+  action: EditAnswer,
+) {
+  if (!action.apply) return;
+  const [request] = await runtime.db
+    .select({ state: eventChatEdits.state })
+    .from(eventChatEdits)
+    .where(
+      and(
+        eq(eventChatEdits.conversationId, conversationId),
+        eq(eventChatEdits.eventId, eventId),
+        eq(eventChatEdits.userId, userId),
+      ),
+    );
+  const pending = request?.state.pending;
+  if (pending?.id === action.id) return verifiedCreator(runtime, userId, eventId, pending.edit);
+}
+
 /** 草稿可直接写，已发布的活动只把改动保存在本段对话里。确认时锁住同一场活动和对话。 */
 export async function chat(
   runtime: EventRuntime,
@@ -161,15 +187,14 @@ export async function chat(
   action?: { propose: EventEdit } | { id: string; apply: boolean },
 ): Promise<OwnedEvent> {
   const { db } = runtime;
-  const result = await db.transaction(async (tx): Promise<OwnedEvent> => {
+  const creator =
+    action && "id" in action
+      ? await verifyPendingCreator(runtime, userId, eventId, conversationId, action)
+      : undefined;
+  return db.transaction(async (tx): Promise<OwnedEvent> => {
     const conversation = await lockedConversation(runtime, tx, eventId, conversationId, userId);
-    if (action && "id" in action) return answerEdit(runtime, conversation, action);
+    if (action && "id" in action) return answerEdit(runtime, conversation, action, creator);
     if (conversation.row.status === "draft") return proposeDraft(runtime, conversation, action);
     return proposeLive(conversation, action);
   });
-  const applied = action && "id" in action && action.apply;
-  if (applied && result.status === "published" && result.join_policy === "open") {
-    await admitPending(runtime, eventId);
-  }
-  return result;
 }

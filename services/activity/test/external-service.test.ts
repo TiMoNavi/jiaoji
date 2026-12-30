@@ -22,6 +22,7 @@ import {
 import {
   admin,
   conference,
+  drawing,
   endsAt,
   guest,
   opensAt,
@@ -92,7 +93,7 @@ it("双重同意只对当前窗口生效，平台默认关闭，其他板块仍�
   expect(await room.view(guest, draft.id)).toMatchObject({ window: approval });
   vi.stubEnv(allowlist, "*");
   expect(await room.view(guest, draft.id)).toEqual(unavailable);
-  expect((await room.schedule([])).open).toBe(true);
+  expect((await room.schedule([drawing])).open).toBe(true);
   await service.update(owner, id, draft.id, { version: 2, open: false });
   await service.remove(owner, id, draft.id);
   expect((await service.list(guest, id)).items.map((item) => item.kind)).toEqual(["schedule"]);
@@ -292,7 +293,7 @@ it("首页不暴露记录，主办和现场人员也须按真实职责编号复�
 
 it("以锁内最新场次复核发布与截止，确认失败不阻断其他板块", async () => {
   const room = await opened();
-  await room.schedule([]);
+  await room.schedule([drawing]);
   const lockedGate = vi.fn(async () => ({ ...room.gate, status: "draft" as const }));
   const service = createActivityService(
     db,

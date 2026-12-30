@@ -4,6 +4,7 @@ import { editSchedule } from "../phases/manage";
 import { createEventRuntime, type EventRuntime } from "./runtime";
 import { create, get, update } from "./draft";
 import { chat } from "./conversation";
+import { cancel } from "./cancel";
 import { readPoster, setPoster } from "./poster";
 import { memberHome } from "./member-home";
 import { duplicate, setup, resume } from "../setup/service";
@@ -37,6 +38,7 @@ function expose(runtime: EventRuntime) {
     duplicate: duplicate.bind(null, runtime),
     remove: remove.bind(null, runtime),
     endNow: endNow.bind(null, runtime),
+    cancel: cancel.bind(null, runtime),
     mine: mine.bind(null, runtime),
     invite: invite.bind(null, runtime),
     hosts: hosts.bind(null, runtime),

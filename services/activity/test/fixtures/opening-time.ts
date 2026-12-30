@@ -5,7 +5,7 @@ import { createActivityApi } from "../../src/public";
 import { participantRoom } from "./participant-room";
 import { admin, guest, owner } from "./conference";
 import { bridgeTasks, prizes } from "./paper-bridge";
-import { at, cardRoom, submitted, task } from "./activity-cards";
+import { at, audienceContest, cardRoom, submitted, task } from "./activity-cards";
 
 export const opens_at = "2037-03-20T09:00:01+08:00";
 export const opening = Date.parse(opens_at);
@@ -44,7 +44,7 @@ export async function delayedCards(db: Db) {
   const tasks = await room.add("tasks", { tasks: [task("code")], closes_at: null });
   const checkin = await room.add("checkin");
   await room.act(room.host, checkin.id, "mark", { user_id: room.leader, present: true });
-  const contest = await room.add("contest", undefined, { entries: board.id });
+  const contest = await room.add("contest", audienceContest, { entries: board.id });
   const before = await room.reader.cards(room.viewer());
   const next = at(room, 1);
   for (const row of [tasks, board, checkin]) {

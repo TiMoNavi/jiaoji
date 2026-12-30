@@ -6,7 +6,7 @@ import { afterAll, beforeAll, it, expect } from "vitest";
 import { eq } from "drizzle-orm";
 import { activities } from "../src/db";
 import type { BoardState } from "../src/board";
-import { cardRoom, submitted, at } from "./fixtures/activity-cards";
+import { audienceContest, cardRoom, submitted, at } from "./fixtures/activity-cards";
 import { recruitment, project } from "./fixtures/moderation";
 
 let memory: Awaited<ReturnType<typeof createTestDb>>;
@@ -146,7 +146,11 @@ async function checkPublicFields(room: ReturnType<typeof cardRoom>, result: unkn
 it("比赛公布前不给名次，公布后只附在对应项目，关闭比赛清除标注", async () => {
   const room = cardRoom(db);
   const { board } = await submitted(room);
-  const contest = await room.add("contest", undefined, { entries: board.id });
+  const contest = await room.add(
+    "contest",
+    { ...audienceContest, scoring: "combined", judges: [room.staff] },
+    { entries: board.id },
+  );
   const before = await room.reader.cards(room.viewer());
   expect(before.items.find((item) => item.kind === "project")?.placements).toEqual([]);
   await room.act(room.host, contest.id, "publish");

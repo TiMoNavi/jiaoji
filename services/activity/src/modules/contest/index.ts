@@ -53,6 +53,7 @@ const contest: ActivityModule<ContestConfig, ContestState> = {
   initialState: () => ({ scores: {}, votes: {}, tracks: {}, published: null }),
   validate,
   setupIssues,
+  setupMembership: { assignments: "judgeAdmissions", snapshot: "published" },
   copySettings,
   checkChange,
   linksLocked,

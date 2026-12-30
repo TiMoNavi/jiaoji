@@ -43,6 +43,10 @@ export default function makeRecords(kind: RecordKind): ActivityModule<RecordConf
     mergeSettings,
     checkChange,
     validate: (config) => validateSettings(description, config),
+    setupIssues({ row }) {
+      const action = missing(description, RecordConfig.parse(row.config));
+      return action ? [{ field: "config", action }] : [];
+    },
     onEdit({ state, after }) {
       const issue = missing(description, after.config);
       if (after.open && issue) throw new AppError("validation_failed", issue);

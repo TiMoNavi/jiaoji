@@ -7,7 +7,7 @@ import {
   type EventProfile,
 } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
-import { lockedRow, requireManager } from "../service/access";
+import { lockedRow, requireEditable, requireManager } from "../service/access";
 import { endedAt } from "../service/presentation";
 import { latestProfile, proposed, appendProfile } from "../service/profile";
 import type { EventRow, Transaction } from "../service/types";
@@ -104,6 +104,8 @@ async function apply(
   if (row.status !== "published" || !previous?.phase_source) {
     throw new AppError("conflict", "请先发布活动并确认步骤安排");
   }
+  if (row.info.time_pending)
+    throw new AppError("conflict", "时间待定，先确定活动时间或改为手动推进，再切换步骤");
   if (input.phase_id && !previous.phases.some((p) => p.id === input.phase_id)) {
     throw new AppError("validation_failed", "请从本场时段中选择");
   }
@@ -115,6 +117,7 @@ export async function editSchedule(runtime: EventRuntime, userId: string, id: st
   const result = await runtime.db.transaction(async (tx) => {
     const row = await lockedRow(tx, id);
     await requireManager(runtime.signups, userId, id, "manage", tx);
+    requireEditable(row);
     const now = runtime.clock();
     if (row.nextPhaseAt && row.nextPhaseAt <= now) {
       const profile = await latestProfile(tx, id);

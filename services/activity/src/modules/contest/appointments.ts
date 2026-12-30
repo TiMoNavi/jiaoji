@@ -5,14 +5,19 @@ import type { Row } from "../../service/types";
 
 type Admissions = ReadonlyMap<string, string>;
 
+export function appointed(
+  id: string,
+  state: Pick<ContestState, "judgeAdmissions"> | undefined,
+  admissions: Admissions,
+) {
+  const assigned = state?.judgeAdmissions?.[id];
+  return assigned !== undefined && assigned === admissions.get(id);
+}
+
 /** 旧比赛没有入场标识，或成员重新入场时，必须由管理者重新指定。 */
 export function currentAppointments(row: Row, admissions: Admissions): Row {
   const config = row.config as ContestConfig;
-  const { judgeAdmissions } = row.state as ContestState;
-  const judges = config.judges.filter((id) => {
-    const assigned = judgeAdmissions?.[id];
-    return assigned !== undefined && assigned === admissions.get(id);
-  });
+  const judges = config.judges.filter((id) => appointed(id, row.state as ContestState, admissions));
   const expired = config.judges.length - judges.length;
   if (!expired) return row;
   // 离场会改变可见名单。旧表单不能在改标题时顺带重新任命已失效的评委。

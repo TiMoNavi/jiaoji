@@ -30,11 +30,20 @@ export function choice(
       step.starts_at = now.toISOString();
     return step;
   });
+  if (row.info.time_pending) {
+    const before = phases.find((step) => step.period === "before");
+    return { id: before?.id ?? null, next: null, manual: null };
+  }
   const end = row.info.ends_at ? new Date(row.info.ends_at) : null;
   return { ...phaseAt(phases, now, manual, end), manual: endedAt(row.info, now) ? null : manual };
 }
 
-type Options = { manual?: string | null; revised?: boolean; originalEnd?: string | null };
+type Options = {
+  silent?: boolean;
+  manual?: string | null;
+  revised?: boolean;
+  originalEnd?: string | null;
+};
 
 /** 调用方先锁定同一场。只有当前时段编号真的改变才投递，改文案或恢复自动不会重发。 */
 export async function settle(
@@ -67,6 +76,7 @@ export async function settle(
       event_id: row.id,
       phase_id: selected.id,
       phase_version: phaseRevision,
+      ...(options.silent && { silent: true }),
     });
     await tx.insert(outbox).values(message);
   } else {

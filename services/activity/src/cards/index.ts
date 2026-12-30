@@ -1,4 +1,3 @@
-import { eq, and } from "drizzle-orm";
 import type { Db } from "@jiaoji/db";
 import {
   ACTIVITY_KINDS,
@@ -9,16 +8,11 @@ import {
   type ActivityCards,
   type ActivityTeamContext,
 } from "@jiaoji/schema";
-import { activities } from "../db";
+import { listSettings } from "../service/store";
+import { configuredRows, setupAdmissions } from "../presets/status";
 import type { ActivityEvents, ActivitySignups } from "../service/types";
 import { moduleOf } from "../service/states";
-import {
-  cardReader,
-  snapshot,
-  openingTime,
-  publicationTargets,
-  type CardSnapshot,
-} from "./snapshot";
+import { cardReader, snapshot, publicationTargets, type CardSnapshot } from "./snapshot";
 import { availableToAssistant } from "../opening";
 import { currentCards } from "./source";
 import { cards } from "./entry";
@@ -33,20 +27,25 @@ function items(snapshot: CardSnapshot) {
   });
 }
 
-/** 只取本场开放的种类和关闭的入口标志，不读取名单、画像或板块记录。 */
-async function enabled(db: Db, events: ActivityEvents, eventId: string, now: Date) {
-  const rows = await db
-    .select({ kind: activities.kind, opens_at: openingTime })
-    .from(activities)
-    .where(and(eq(activities.eventId, eventId), eq(activities.open, true)));
-  const active = new Set(
-    rows.filter((row) => availableToAssistant(row.kind, row, now)).map((row) => row.kind),
-  );
+/** 只返回本场开放的种类和关闭的入口标志。需要任命的板块额外核对入场编号。 */
+async function enabled(
+  { db, events, signups }: ReturnType<typeof cardReader>,
+  eventId: string,
+  now: Date,
+) {
   const { events: gates } = await events.gates({ event_ids: [eventId] });
+  const rows = await listSettings(db, eventId, true);
   if (!gates.length && !rows.length) return { kinds: [] };
   const [gate] = gates;
   if (gates.length !== 1 || !gate || gate.id.toLowerCase() !== eventId)
     throw new AppError("unavailable", "暂时无法核对活动入口，请刷新后重试");
+  if (gate.status === "cancelled")
+    return { kinds: [], entrances: { people: false, profile: false } };
+  const active = new Set(
+    configuredRows(rows, gate, await setupAdmissions(signups, eventId, rows))
+      .filter((row) => row.open && availableToAssistant(row.kind, row.config, now))
+      .map((row) => row.kind),
+  );
   return {
     kinds: ACTIVITY_KINDS.filter((kind) => active.has(kind)),
     ...closedEntrances(gate.entrances),
@@ -63,7 +62,7 @@ export function createActivityCards(
   return {
     publicationTargets: (input: ActivityHomeRequest) => publicationTargets(reader, input),
     enabledKinds: ({ event_id }: { event_id: string }) =>
-      enabled(db, events, event_id.toLowerCase(), clock()),
+      enabled(reader, event_id.toLowerCase(), clock()),
     async home(input: ActivityHomeRequest) {
       return activityHome(await snapshot(reader, input, "home"));
     },

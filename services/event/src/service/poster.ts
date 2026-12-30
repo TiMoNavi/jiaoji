@@ -1,6 +1,6 @@
 import { recordSettings } from "../updates/record";
 import type { EventRuntime } from "./runtime";
-import { lockedRow, notFound, requireManager } from "./access";
+import { lockedRow, notFound, requireEditable, requireManager } from "./access";
 import { memberCan } from "@jiaoji/policy";
 import { memberOf } from "./members";
 import { events } from "../db";
@@ -14,7 +14,7 @@ export async function readPoster(runtime: EventRuntime, userId: string, eventId:
     .select({ status: events.status, settings: events.settings })
     .from(events)
     .where(eq(events.id, eventId));
-  if (!row || (row.status !== "published" && !memberCan(member, "manage"))) throw notFound();
+  if (!row || (row.status === "draft" && !memberCan(member, "manage"))) throw notFound();
   return row.settings.poster_id ?? null;
 }
 
@@ -30,6 +30,8 @@ export async function setPoster(
   await requireManager(signups, userId, eventId);
   const result = await db.transaction(async (tx) => {
     const current = await lockedRow(tx, eventId);
+    await requireManager(signups, userId, eventId, "manage", tx);
+    requireEditable(current);
     const [next] = await tx
       .update(events)
       .set({

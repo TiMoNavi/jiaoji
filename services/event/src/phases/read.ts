@@ -1,6 +1,8 @@
 import { memberCan } from "@jiaoji/policy";
 import {
+  ActivityKind,
   eventTemplate,
+  templatePhase,
   phaseAttributes,
   PhaseSchedule,
   type EventProfile,
@@ -39,21 +41,47 @@ function upgrade(row: EventRow, profile: EventProfile) {
   });
 }
 
+/** 具体入口由活动主页按可见实例拼装。时段接口只复用模板的通用提示，不能带出实例名称和编号。 */
+function referencesActivity(plan: EventProfile, stepId: string, guide: PhaseGuide) {
+  const prompts = [guide.button, ...guide.steps];
+  if (guide.focus_ids?.length || prompts.some((item) => item.activity_id)) return true;
+  // 已发布的普通场换类型后沿用原来的默认步骤，不能按新模板把旧版通用提示当作自定义名称。
+  if (plan.phase_source === "default") return false;
+  const preset = templatePhase(plan.template_id ?? plan.kind, stepId)?.guide;
+  const actions = preset ? [preset.button, ...preset.steps] : [];
+  return (
+    prompts.some(
+      ({ target, label }) =>
+        ActivityKind.safeParse(target).success &&
+        !actions.some((item) => item.target === target && item.label === label),
+    ) ||
+    guide.focus.some(
+      (target) => ActivityKind.safeParse(target).success && !preset?.focus.includes(target),
+    )
+  );
+}
+
 // 参加者直接查看时段也不能拿到已关闭的主按钮、跳转或找人目标。管理者保留完整编辑稿。
 function visibleSteps(row: EventRow, plan: EventProfile, manager: boolean) {
   const phases = plan.phase_source
     ? currentGuides(plan.template_id ?? plan.kind, plan.phases)
     : plan.phases;
+  if (manager) return phases;
   const flags = row.settings.entrances;
-  if (manager || !flags || (flags.profile !== false && flags.people !== false)) return phases;
   const hidden = ({ target }: PhaseGuide["button"]) =>
-    (target === "profile" && flags.profile === false) ||
-    (target === "recommend" && flags.people === false);
+    (target === "profile" && flags?.profile === false) ||
+    (target === "recommend" && flags?.people === false);
   return phases.map((phase) => {
     const shown = { ...phase };
-    if (flags.people === false) shown.goal = "";
+    if (flags?.people === false) shown.goal = "";
     const guide = shown.guide;
-    if (guide && (hidden(guide.button) || guide.steps.some(hidden))) delete shown.guide;
+    if (
+      guide &&
+      (hidden(guide.button) ||
+        guide.steps.some(hidden) ||
+        referencesActivity(plan, phase.id, guide))
+    )
+      delete shown.guide;
     return shown;
   });
 }
@@ -67,7 +95,8 @@ export function scheduleView(
   const plan = saved ?? proposed(row, 1);
   const template = plan.template_id ?? plan.kind;
   const legacy = !!saved && !plan.phase_source;
-  const ended = row.status === "published" && endedAt(row.info, now);
+  const ended =
+    row.status === "cancelled" || (row.status === "published" && endedAt(row.info, now));
   const preview = legacy && manager && !ended;
   const notes = eventTemplate(template).legacyNotes;
   const note =

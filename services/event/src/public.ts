@@ -1,3 +1,4 @@
+import { requireEditable } from "./service/access";
 import { lockedBrief, lockedGate } from "./service/enrollment";
 import { brief, gates, hosts } from "./service/views";
 import type { CardReader } from "@jiaoji/server";
@@ -135,7 +136,7 @@ export function createEventChatApi(
 ): InternalApi<typeof EVENT_CHAT_INTERNAL> {
   return {
     async chatAccess({ user_id, event_id }) {
-      await service.get(user_id, event_id);
+      requireEditable(await service.get(user_id, event_id));
       return {};
     },
     async createChatDraft({ user_id }) {

@@ -15,13 +15,14 @@
 | `GET /api/events/:id` | 主办方 | 读活动（含面向人群） |
 | `PATCH /api/events/:id` | 主办方 | 改活动，只传要改的字段 |
 | `POST /api/events/:id/publish` | 创建者本人 | 发布，生成邀请码和活动档案。重复提交返回当前版本 |
+| `POST /api/events/:id/cancel` | 创建者本人 | 传 `confirm: true`，可附 `reason`。已发布的活动只能取消一次，重试返回原结果 |
 | `POST /api/events/:id/code` | 主办方 | 换邀请码，旧码立即失效 |
 | `GET /api/events/:id/members` | 主办方 | 成员列表 |
 | `PATCH /api/events/:id/members/:userId` | 主办方 | `action`：`approve`、`reject`、`remove` |
 | `GET /api/events/:id/context` | 主办方 | AI 读到的活动上下文 |
 | `POST /api/events/:id/leave` | 成员 | 退出 |
 | `GET /api/invites/:code` | 任何人 | 公开的活动信息，**不含面向人群** |
-| `POST /api/invites/:code/join` | 登录用户 | 报名，返回 `active` 或 `pending` |
+| `POST /api/invites/:code/join` | 登录用户 | 报名，返回 `active`、`pending` 或 `waitlisted` |
 
 ## 功能模块（决定 D60，[16](../../../docs/design/16-activity-plan.md)）
 
@@ -38,6 +39,8 @@
 
 ## 发布与邀请
 
+- 选 `time_pending` 后仍在报名，不能同时选手动推进或填起止时间。活动改期或改地点后，已报名的人收到一条站内通知。取消活动还会通知待审核和候补的人，邀请页与活动主页保留取消原因。取消后可导出原记录。
+- 只限名单的场次要先备好入场名单。空日程、未设奖品等不会挡住发布，配置齐全后参加者和助手才看得到。
 - 表单可以独立建场。起草服务不可用时仍能手动编辑并保存，草稿没有公开链接。创建者确认发布后，`/e/<邀请码>` 和海报背景都按同一个码读取，换码会同时停用旧邀请与旧图片地址。
 - 迁移 `0006` 把已有活动的当前码记入 `event.issued_invite_codes`。新码和活动在同一事务写入，换码保留原码，碰到已用码自动重抽。这张表只有码，不关联个人或活动。升级前已被替换的码没有历史记录，无法补录。
 - 虚构样例见[创建者与管理员](../test/publish.test.ts)及[河岸纸桥夜和原型黑客松](../../../apps/api/test/publish-invite.test.ts)。
@@ -106,4 +109,4 @@
 
 ## 入场方式
 
-普通报名可以直接进、待审批，或仅名单。选择仅名单时，已发布活动须先处理待审。草稿能先保存，发布会询问名单服务是否有可用方式。只填资料和仅名单不能同时选择。入口见 `service/enrollment.ts` 和 `service/join-checks.ts`。名单修改取得短时占用，成功或失败均释放。并发的普通报名各有独立编号，切换规则时若有新进度，请管理者刷新核对。跨服务调用在本地事务外进行。
+普通报名可以直接进、待审批，或仅名单。已发布活动改为仅名单时，须先处理待审核和候补的人。草稿能先保存，发布时要核对名单和核验方式。只填资料和仅名单不能同时选择。增额、取消人数上限、改为直接加入或推迟至开场前，会重新检查能否递补。账号状态在锁外核实，名单、递补和通知在同一场次事务内处理。入口见 `service/enrollment.ts` 和 `service/changes.ts`。

@@ -15,7 +15,10 @@ const body = "虚构的展台改到长桌旁";
 
 beforeAll(async () => {
   memory = await createTestDb();
-  server = phaseServer(memory.db as unknown as Db, clock, { objects: createMemoryObjectStore() });
+  server = phaseServer(memory.db as unknown as Db, clock, {
+    objects: createMemoryObjectStore(),
+    noticeMembers: async () => [peer],
+  });
 }, 60000);
 beforeEach(async () => {
   eventId = (await server.service.create(owner, riverStudio)).id;
@@ -126,7 +129,7 @@ it("主页公告改动时只按版本通知入场者，关广场仍能看，清�
       kind: "announcement",
       event_id: eventId,
       target_id: eventId,
-      recipient_ids: "active",
+      recipient_ids: [peer],
       version,
       occurred_at: clock().toISOString(),
     })),
