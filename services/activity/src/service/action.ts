@@ -217,7 +217,8 @@ export async function act(
     const input = parse(action.input, request.input ?? {});
     const snapshot = { actor, rows: await listRows(tx, eventId), members };
     const current = await context(runtime, row, snapshot);
-    const personal = action.mayWithdraw ? personalKey(input, admission) : undefined;
+    const personal =
+      action.mayWithdraw || action.bindReceipt ? personalKey(input, admission) : undefined;
     const replaying = previouslyRecorded(done, request.action, input, personal);
     checkWindow(row, scope, current, input, replaying);
     if (replaying && (!exitOnly || sameExit(done, request, admission))) return row;

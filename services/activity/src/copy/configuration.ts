@@ -15,9 +15,13 @@ function taskSettings(value: unknown): TasksConfig {
   };
 }
 
-export function copySettings(kind: ActivityKind, value: unknown) {
+export function copySettings(
+  kind: ActivityKind,
+  value: unknown,
+  links: Readonly<Record<string, string>> = {},
+) {
   const item = moduleOf(kind);
-  if (item.copySettings) return item.copySettings(value);
+  if (item.copySettings) return item.copySettings(value, links);
   switch (kind) {
     case "schedule":
       // 每个环节必须有开始时间。新场日期未定，保留日程板块，等创建者重新安排环节。

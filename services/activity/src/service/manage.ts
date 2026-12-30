@@ -1,11 +1,11 @@
 import { outbox } from "@jiaoji/db";
+import { noticeBatches, openingNotice } from "../update-notice";
 import { recordActivityChange } from "./updates";
 import { initialOpening } from "./block-policy";
 import type { Row, Snapshot, Transaction } from "./types";
 import {
   ACTIVITY_LIMIT,
   blockDefinition,
-  outboxMessage,
   type CreateActivity,
   type UpdateActivity,
 } from "@jiaoji/schema";
@@ -26,7 +26,13 @@ function editedActivity(current: Row, input: UpdateActivity, members: Snapshot["
     throw new AppError("conflict", "这个板块刚被改过，请刷新后再试");
   }
   const module = moduleOf(current.kind);
-  const config = input.config === undefined ? current.config : parse(module.config, input.config);
+  const config =
+    input.config === undefined
+      ? current.config
+      : parse(
+          module.config,
+          module.mergeSettings ? module.mergeSettings(current.config, input.config) : input.config,
+        );
   const links = input.links ?? current.links;
   const relinked = JSON.stringify(links) !== JSON.stringify(current.links);
   if (relinked && module.linksLocked?.(current.state)) {
@@ -89,25 +95,20 @@ async function syncConfiguration(
   now: Date,
 ) {
   const edit = moduleOf(current.kind).onEdit;
-  if (!edit) return;
-  const { state, notification } = edit({
+  const edited = edit?.({
     state: current.state,
     before: current,
     after: next,
     version: next.version,
     members: members.roles,
   });
-  next.state = state;
+  if (edited) next.state = edited.state;
+  // 实例只提出开放请求。接收人、正文和目标都由平台决定，板块不能自行指定。
+  const notification = openingNotice(current, next, members.roles, now) ?? edited?.notification;
   if (!notification?.recipients.length) return;
-  const message = outboxMessage("notification.requested", next.eventId, {
-    event_id: next.eventId,
-    kind: notification.kind,
-    target_id: next.id,
-    version: next.version,
-    recipient_ids: notification.recipients,
-    occurred_at: now.toISOString(),
-  });
-  await tx.insert(outbox).values(message);
+  if (!blockDefinition(moduleOf(current.kind).kind).notifications.includes(notification.kind))
+    throw new AppError("validation_failed", "此板块没有登记这类通知");
+  await tx.insert(outbox).values(noticeBatches(next, notification, now));
 }
 
 export async function update(

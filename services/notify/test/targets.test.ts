@@ -30,6 +30,7 @@ async function inbox(kind: DirectNotificationKind, check: CheckTarget) {
 it.each([
   ["announcement", "event"],
   ["schedule", "activity"],
+  ["activity_update", "activity"],
   ["team_request", "activity"],
   ["team_result", "activity"],
   ["introduction", "contact"],

@@ -95,7 +95,9 @@ export function panelPath(
     params.set("notice", notice.kind);
     params.set("notice_event", notice.event_id);
     params.set("notice_version", String(notice.version));
-    params.set(noticeFor(notice.kind)?.param ?? "target", notice.target_id);
+    const key =
+      notice.kind === "activity_update" ? "activity" : (noticeFor(notice.kind)?.param ?? "target");
+    params.set(key, notice.target_id);
   } else if (panel && instanceId && findBlock(panel)) params.set("activity", instanceId);
   url.hash = panel ?? "";
   return url.pathname + url.search + url.hash;

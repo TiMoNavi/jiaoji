@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { blockDefinition } from "@jiaoji/schema";
 import { ComponentPage, moduleFor, secondaryEntries } from "./entries";
 import { finishAdmission } from "../invite-route";
+import { rememberPoster } from "../poster-route";
 import { memberAccess } from "./access";
 import { useHome } from "./data";
 import { Hero } from "./hero";
@@ -31,7 +32,11 @@ function Waiting({ error, login, refresh, code }: ReturnType<typeof useHome> & {
           <h1>暂时打不开活动主页</h1>
           <p>{error}</p>
           {login ? (
-            <a className="ev-primary" href={loginUrl(`/e/${code}`)}>
+            <a
+              className="ev-primary"
+              href={loginUrl(`/e/${code}`)}
+              onClick={() => rememberPoster(code)}
+            >
               重新登录
             </a>
           ) : (

@@ -1,0 +1,31 @@
+.ac-poster-tools {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 14px 0 4px;
+  margin-top: 4px;
+  border-top: 1px solid currentColor;
+  border-color: color-mix(in srgb, currentColor 12%, transparent);
+}
+.ac-poster-tools :is(h4, p) {
+  margin: 0;
+}
+.ac-poster-tools summary {
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.ac-poster-tools details p {
+  margin-top: 6px;
+}
+.ac-poster-tools .ev-poster-dialog {
+  overflow: auto;
+  max-height: 94dvh;
+}
+.ac-poster-tools .ev-poster-dialog img {
+  display: block;
+  max-width: 100%;
+  max-height: 56dvh;
+  width: auto;
+  margin: 0 auto;
+}

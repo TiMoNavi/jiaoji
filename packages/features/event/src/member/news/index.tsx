@@ -10,6 +10,7 @@ const hints: Partial<Record<NotificationKind, string>> = {
   approval: "查看本场报名信息",
   announcement: "查看主办方发布的公告",
   phase: "看看本场活动接下来的安排",
+  activity_update: "查看这次开放的内容",
   introduction: "去收件箱看看谁想认识你",
   introduction_result: "去收件箱查看进展",
   report_result: "查看主办方的处理结果",

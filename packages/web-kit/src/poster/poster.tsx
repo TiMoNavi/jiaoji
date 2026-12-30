@@ -2,9 +2,11 @@
  * 9:16 活动海报。整张是一个 SVG：页面上直接显示，下载时原样转成 1080×1920 图片。
  * 视觉来源：docs/design/mockups/event-page.html。
  */
-import type { EventInfo } from "@jiaoji/schema";
+import { invitationSource, type PosterProps } from "./invitation";
+import { descriptionFor, posterModel, type PosterSource, type PosterModel } from "./model";
+import { People } from "./people";
+export type { PosterProps } from "./invitation";
 import qrcode from "qrcode-generator";
-import { describeTime } from "../event/format";
 import { fitTitle, textWidth, truncate, wrapText } from "./text-layout";
 import { HEIGHT, WIDTH, SIDE, VIOLET, PosterBackdrop } from "./poster-art";
 
@@ -43,39 +45,15 @@ function layoutTags(keywords: string[]) {
   return { placed, height: placed.length ? (row + 1) * 28 - 6 : 0 };
 }
 
-export interface PosterProps {
-  /** 同一页面上有多张海报时用来区分内部引用 */
-  id: string;
-  info: EventInfo;
-  eventId?: string;
-  posterId?: string;
-  preview?: string | null;
-  /** 还没发布时为空，二维码位置显示占位 */
-  code: string | null;
-  url: string | null;
-}
-
-function backgroundImage({ preview, posterId, eventId, code }: PosterProps) {
-  const background =
-    preview !== undefined
-      ? preview
-      : posterId
-        ? code
-          ? `/api/invites/${code}/poster/${posterId}`
-          : `/api/events/${eventId}/poster/${posterId}`
-        : null;
-  return background;
-}
-
-function layoutPoster(info: EventInfo) {
+function layoutPoster(info: PosterModel) {
   const title = fitTitle(info.title || "活动名称", INNER, 54);
   const titleLine = title.size * 1.15;
   const subtitle = info.subtitle ? truncate(info.subtitle, 16, INNER) : "";
   const tags = layoutTags(info.keywords);
-  const intro = info.description ? wrapText(info.description, 12.6, INNER, 3) : [];
+  const intro = info.descriptionText ? wrapText(info.descriptionText, 12.6, INNER, 3) : [];
   // 从底部往上排，没填的内容整块省掉
   const stubTop = HEIGHT - 22 - 106;
-  const infoTop = stubTop - 12 - 70;
+  const infoTop = stubTop - 12 - (info.description.info.layout === "people" ? 84 : 70);
   let cursor = infoTop - 14;
   const introTop = (cursor -= intro.length * 22);
   if (intro.length) cursor -= 12;
@@ -100,7 +78,7 @@ function layoutPoster(info: EventInfo) {
 }
 
 type PosterLayout = ReturnType<typeof layoutPoster>;
-function Header({ id, info }: Pick<PosterProps, "id" | "info">) {
+function Header({ id, info }: { id: string; info: PosterModel }) {
   return (
     <>
       {info.organizer_name && (
@@ -113,7 +91,7 @@ function Header({ id, info }: Pick<PosterProps, "id" | "info">) {
       )}
       <rect x={WIDTH - SIDE - 74} y="23" width="74" height="22" rx="11" fill="#fff" opacity=".72" />
       <text x={WIDTH - SIDE - 37} y="38" fontSize="11" fontWeight="500" textAnchor="middle">
-        活动邀请
+        {info.description.badge}
       </text>
     </>
   );
@@ -174,23 +152,14 @@ function KeywordTags({ tags, tagsTop }: PosterLayout) {
   );
 }
 
-function Details({ info, infoTop }: { info: EventInfo; infoTop: number }) {
-  const time = describeTime(info.starts_at, info.ends_at);
-  const [place = "地点待定", ...rest] = wrapText(info.location, 14.4, 132, 2);
+function Details({ info, infoTop }: { info: PosterModel; infoTop: number }) {
+  if (info.description.info.layout === "people") return <People model={info} top={infoTop} />;
   return (
     <g transform={`translate(${SIDE} ${infoTop})`}>
       <rect width={INNER} height="70" rx="13" fill="#fff" opacity=".7" />
       <line x1={INNER / 2} y1="12" x2={INNER / 2} y2="58" stroke={VIOLET} strokeOpacity=".16" />
-      {[
-        {
-          x: 14,
-          label: "时间",
-          main: time.date,
-          sub: time.hours ? `${time.year.slice(0, 4)} · ${time.hours}` : time.year,
-        },
-        { x: INNER / 2 + 14, label: "地点", main: place, sub: rest.join("") },
-      ].map((item) => (
-        <g key={item.label} transform={`translate(${item.x} 0)`}>
+      {info.columns.map((item, index) => (
+        <g key={item.label} transform={`translate(${14 + (index * INNER) / 2} 0)`}>
           <text y="20" fontSize="10" fontWeight="700" letterSpacing="1.8" fill={VIOLET}>
             {item.label}
           </text>
@@ -208,12 +177,12 @@ function Details({ info, infoTop }: { info: EventInfo; infoTop: number }) {
 
 type TicketProps = {
   stubTop: number;
-  code: string | null;
+  info: PosterModel;
   qr: ReturnType<typeof qrPath> | null;
-  facts: string[];
 };
 
-function Ticket({ stubTop, code, qr, facts }: TicketProps) {
+function Ticket({ stubTop, info, qr }: TicketProps) {
+  const { scan, size, spacing } = info.description.ticket;
   return (
     <g transform={`translate(${SIDE} ${stubTop})`}>
       <rect width={INNER} height="106" rx="14" fill="#fff" />
@@ -231,13 +200,13 @@ function Ticket({ stubTop, code, qr, facts }: TicketProps) {
       )}
       <g transform="translate(110 0)">
         <text y="33" fontSize="15" fontWeight="900">
-          扫码报名参加
+          {scan}
         </text>
         <text y="52" fontSize="10.4" fill={SOFT}>
-          {["邀请码", ...facts].join(" · ")}
+          {info.meta}
         </text>
-        <text y="85" fontSize="27" fontWeight="800" letterSpacing="2.2" fill={VIOLET}>
-          {code ?? "······"}
+        <text y="85" fontSize={size} fontWeight="800" letterSpacing={spacing} fill={VIOLET}>
+          {truncate(info.large, size, 180)}
         </text>
       </g>
     </g>
@@ -245,14 +214,15 @@ function Ticket({ stubTop, code, qr, facts }: TicketProps) {
 }
 
 export function Poster(props: PosterProps) {
-  const { id, info, code, url } = props;
-  const background = backgroundImage(props);
+  return <PosterGraphic id={props.id} source={invitationSource(props)} />;
+}
+
+type GraphicProps = { id: string; source: PosterSource; variant?: string };
+export function PosterGraphic({ id, source, variant }: GraphicProps) {
+  const info = posterModel(source, descriptionFor(source.host, variant));
+  const { background, url } = info;
   const layout = layoutPoster(info);
   const { titleTop, infoTop, intro, introTop, stubTop } = layout;
-  const facts = [
-    info.capacity ? `限 ${info.capacity} 人` : "",
-    info.fee ? truncate(info.fee, 10.4, 70) : "",
-  ].filter(Boolean);
   const qr = url ? qrPath(url) : null;
   return (
     <svg
@@ -265,6 +235,7 @@ export function Poster(props: PosterProps) {
     >
       <PosterBackdrop
         id={id}
+        art={info.description.art}
         titleTop={titleTop}
         infoTop={infoTop}
         background={background}
@@ -279,7 +250,7 @@ export function Poster(props: PosterProps) {
         </text>
       ))}
       <Details info={info} infoTop={infoTop} />
-      <Ticket stubTop={stubTop} code={code} qr={qr} facts={facts} />
+      <Ticket stubTop={stubTop} info={info} qr={qr} />
     </svg>
   );
 }

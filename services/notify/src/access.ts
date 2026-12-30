@@ -75,6 +75,7 @@ const titles: Record<NotificationKind, string> = {
   approval: "你的报名状态有更新",
   announcement: "活动有新公告",
   schedule: "活动日程有调整",
+  activity_update: "主办方开放了新的活动内容",
   phase: "活动已切换时段",
   team_request: "你收到了一条入队申请",
   team_result: "你的入队申请有更新",
