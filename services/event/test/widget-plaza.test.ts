@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { createMemoryObjectStore } from "@jiaoji/server";
 import { ContentReport, EventPost, originalWidgetId, type WidgetInstance } from "@jiaoji/schema";
+import * as eventAccess from "../src/service/access";
 import { removeInstancePosts } from "../src/plaza/create";
 import { admin, owner, peer, phaseServer } from "./fixtures/phase-app";
 import { riverStudio, times } from "./fixtures/phase-samples";
@@ -41,11 +42,15 @@ function widgets() {
   };
   return { base, more, album, second };
 }
-async function setup() {
+async function setup(onCards?: () => Promise<void> | undefined) {
   const objects = createMemoryObjectStore();
   let onGet: (() => Promise<void>) | undefined;
   const status = async () => ({ created: true, activities: [], issues: [] });
   const server = phaseServer(db, clock, {
+    cards: async () => {
+      await onCards?.();
+      return new Map();
+    },
     activities: { applyPreset: status, presetStatus: status, copyConfiguration: status },
     objects: {
       ...objects,
@@ -67,8 +72,8 @@ async function setup() {
     },
   };
 }
-async function room() {
-  const { server, event, duringRead } = await setup();
+async function room(onCards?: () => Promise<void> | undefined) {
+  const { server, event, duringRead } = await setup(onCards);
   const { base, more, album, second } = widgets();
   const save = async (widgets = [base, more, album, second]) =>
     server.service.update(owner, event, { settings: { entrances: { widgets } } });
@@ -162,6 +167,27 @@ it("图片绑定上传处，禁止跨广场挂图，相册只看指定来源已�
   expect((await call("/photos")).status).toBe(200);
 });
 
+it("读原帖期间相册换源，即使新广场已开也不能返回旧广场正文和图片", async () => {
+  const reading: { change?: () => Promise<void> } = {};
+  const { save, base, more, second, call, create, upload } = await room(() => reading.change?.());
+  await save();
+  const image = await upload(more.id);
+  const post = await create(more.id, "post", [image.id]);
+  const path = "/posts/" + post.id + query(second.id) + "&via_album=1";
+  expect((await call(path)).status).toBe(200);
+  reading.change = async () => {
+    more.open = false;
+    second.source_id = base.id;
+    await save();
+  };
+  const result = await call(path);
+  expect(result.status).toBe(404);
+  const reply = await result.text();
+  expect(reply).not.toContain(post.body);
+  expect(reply).not.toContain(image.id);
+  expect((await call("/photos" + query(second.id))).status).toBe(200);
+});
+
 it("举报和决定不能越过所属实例，关闭后仍允许本人跟进已有举报", async () => {
   const { more, call, create, save } = await room();
   await save();
@@ -195,6 +221,47 @@ it("举报和决定不能越过所属实例，关闭后仍允许本人跟进已�
   more.open = true;
   await save();
   expect((await call("/posts/" + item.id + suffix)).status).toBe(404);
+});
+
+it("管理者等待场次锁时被撤职，不能核查旧举报或撤下原帖", async () => {
+  const { event, call, create } = await room();
+  const post = await create();
+  const input = {
+    target_id: post.id,
+    target_kind: "post",
+    request_id: randomUUID(),
+    reason: "advertising",
+  };
+  const path = "/content-reports";
+  const row = ContentReport.parse(await (await call(path, "POST", input, owner)).json());
+  let manager = true;
+  const { call: decide } = phaseServer(db, clock, {
+    membership: async ({ event_id }) => ({
+      member: {
+        event_id,
+        role: "member",
+        state: "active",
+        joined_at: null,
+        duties: manager ? ["admin"] : [],
+      },
+    }),
+  });
+  const lock = eventAccess.lockedRow;
+  const spy = vi.spyOn(eventAccess, "lockedRow").mockImplementationOnce(async (tx, id) => {
+    const current = await lock(tx, id);
+    manager = false;
+    return current;
+  });
+  try {
+    const data = { request_id: randomUUID(), decision: "hide", version: 1 };
+    const result = await decide(admin, "POST", event + path + "/" + row.id + "/decision", data);
+    expect(spy).toHaveBeenCalledWith(expect.anything(), event);
+    expect(result.status).toBe(403);
+  } finally {
+    spy.mockRestore();
+  }
+  expect((await call("/posts/" + post.id)).status).toBe(200);
+  expect(await (await call(path + "/" + row.id, "GET", undefined, owner)).json()).toEqual(row);
 });
 
 it("公告权限看原实例；清理仅删除指定场的指定广场及其待发图片", async () => {
@@ -246,4 +313,37 @@ it("未带实例的邀请页只给原入口开关，不带其他频道的名称�
   expect(current?.album.enabled).toBe(false);
   expect(current).not.toHaveProperty("entrances");
   expect(JSON.stringify(current)).not.toContain(more.id);
+});
+
+it("读取举报列表和详情期间失去管理权时，不返回别人的举报", async () => {
+  const { event, call, create } = await room();
+  const post = await create();
+  const input = {
+    target_id: post.id,
+    target_kind: "post",
+    request_id: randomUUID(),
+    reason: "advertising",
+  };
+  const path = "/content-reports";
+  const row = ContentReport.parse(await (await call(path, "POST", input, owner)).json());
+  for (const [suffix, status] of [
+    ["?scope=manage", 403],
+    ["/" + row.id, 404],
+  ] as const) {
+    let count = 0;
+    const server = phaseServer(db, clock, {
+      membership: async ({ event_id }) => ({
+        member: {
+          event_id,
+          role: "member",
+          state: "active",
+          joined_at: null,
+          duties: ++count === 1 ? ["admin"] : [],
+        },
+      }),
+    });
+    const response = await server.call(admin, "GET", event + path + suffix);
+    expect(response.status).toBe(status);
+    expect(await response.text()).not.toContain(post.id);
+  }
 });
