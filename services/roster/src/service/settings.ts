@@ -1,9 +1,10 @@
-import type { RosterEvent, RosterSettings } from "@jiaoji/schema";
+import type { InitialSetup, RosterEvent, RosterSettings } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { eq } from "drizzle-orm";
 import { accessLog, rosters, registrationClearances } from "../db";
 import { assertRetained, availableUntil } from "./retention";
-import { manager } from "./access";
+import { lockedManager, manager, record } from "./access";
+import { requireEmptyDraft } from "./registration-proof";
 import { rosterTransaction } from "./locking";
 import { enrollment } from "./readiness";
 import type { RosterRuntime } from "./runtime";
@@ -13,7 +14,7 @@ export function checkPurpose(event: RosterEvent, admits: boolean) {
   if (event.join_policy === "roster" && !admits) {
     throw new AppError(
       "conflict",
-      "仅名单活动必须允许核验后直接入场。请先修改活动的入场方式，再选只填资料",
+      "“只限名单”必须允许核验后直接入场。请先修改“谁能来”，再选只填资料",
     );
   }
 }
@@ -27,26 +28,27 @@ async function validateChange(tx: Transaction, event: RosterEvent, now: Date) {
   if (!state.ready)
     throw new AppError(
       "conflict",
-      "已发布的仅名单活动须保留有效名单和可用的核验方式，请先设置其他入场方式",
+      "已发布的“只限名单”活动须保留有效名单和可用的核验方式，请先修改“谁能来”",
     );
 }
 
-type Change = { eventId: string; userId: string; action: string };
+type Change = { eventId: string; userId: string; action: string; initial?: InitialSetup };
 
 export async function changeRoster<T>(
   runtime: RosterRuntime,
-  { eventId, userId, action }: Change,
-  write: (tx: Transaction) => Promise<T>,
+  change: Change,
+  write: (tx: Transaction, receipt: string) => Promise<T>,
 ) {
+  const { eventId, userId, action, initial } = change;
   return rosterTransaction(runtime, eventId, async (tx) => {
-    const event = await runtime.events.lockedBrief(tx, eventId);
+    const event = await lockedManager(runtime, tx, change);
+    if (initial) await requireEmptyDraft(tx, event, "roster");
     const deadline = availableUntil(event);
-    assertRetained(deadline, runtime.clock());
-    const result = await write(tx);
+    const [logged] = await record(tx, eventId, userId, action, runtime.clock()).returning({
+      id: accessLog.id,
+    });
+    const result = await write(tx, logged!.id);
     await validateChange(tx, event, runtime.clock());
-    await tx
-      .insert(accessLog)
-      .values({ eventId, actorId: userId, action, createdAt: runtime.clock() });
     assertRetained(deadline, runtime.clock());
     return result;
   });

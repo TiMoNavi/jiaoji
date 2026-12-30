@@ -160,8 +160,14 @@ export function registrationComplete(db: Db, eventId: string, userId: string) {
 }
 
 /** 供已验证创建者身份的活动复制流程调用。目标首版已存在时保留目标现场设置。 */
-export function copyRegistrationForm(db: Db, sourceId: string, targetId: string) {
+export function copyRegistrationForm(
+  db: Db,
+  sourceId: string,
+  targetId: string,
+  verifyTarget?: (tx: Transaction) => Promise<void>,
+) {
   return rosterTransaction({ db }, targetId, async (tx) => {
+    await verifyTarget?.(tx);
     const source = await formAt(tx, sourceId);
     if (!source?.enabled || (await formAt(tx, targetId))) return;
     const questions = source.questions.filter((q) => q.active);

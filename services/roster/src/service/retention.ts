@@ -1,11 +1,5 @@
 import type { Db } from "@jiaoji/db";
-import {
-  ROSTER_INTERNAL,
-  IsoDateTime,
-  type InternalApi,
-  type RosterEvent,
-  type SIGNUP_INTERNAL,
-} from "@jiaoji/schema";
+import { ROSTER_INTERNAL, IsoDateTime, type InternalApi, type RosterEvent } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { count, eq, sql } from "drizzle-orm";
 import {
@@ -18,11 +12,11 @@ import {
   registrationClearances,
 } from "../db";
 import type { CopyAuthority } from "../forms/copy";
+import type { LocalSignups } from "./types";
 import { rosterTransaction } from "./locking";
 
 export interface RosterAuthority extends CopyAuthority {
-  signups: CopyAuthority["signups"] &
-    Partial<Pick<InternalApi<typeof SIGNUP_INTERNAL>, "standing" | "roster">>;
+  signups: CopyAuthority["signups"] & Partial<Pick<LocalSignups, "standing" | "roster">>;
   clock?: () => Date;
 }
 

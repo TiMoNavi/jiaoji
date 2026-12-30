@@ -127,7 +127,10 @@ it("对账只有已认领的班级和交过答卷的当次入场编号，无电�
     form_enabled: true,
   });
   expect(ROSTER_INTERNAL.reconciliation.output.parse(result)).toEqual(result);
-  expect(roster).toHaveBeenCalledWith({ event_id: event.id });
+  expect(roster).toHaveBeenCalledWith(
+    { event_id: event.id },
+    expect.objectContaining({ select: expect.any(Function) }),
+  );
   const logs = await db.select().from(accessLog).where(eq(accessLog.eventId, event.id));
   expect(logs.some((row) => row.actorId === host && row.action === "export_reconciliation")).toBe(
     true,

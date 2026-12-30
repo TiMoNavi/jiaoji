@@ -7,9 +7,10 @@ import type {
   RegistrationSubmitResult,
 } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
-import { accessLog } from "../db";
+import { lockedManager, record } from "../service/access";
+import { requireEmptyDraft } from "../service/registration-proof";
 import { assertRetained } from "../service/retention";
-import { mayCorrect, type Applicant, type FormManager } from "./permissions";
+import { lockedApplicant, type Applicant, type FormManager } from "./permissions";
 import { rosterTransaction } from "../service/locking";
 import type { RosterRuntime } from "../service/runtime";
 import type { Transaction } from "../service/types";
@@ -39,21 +40,22 @@ export function revise(
   input: RegistrationFormChange,
 ): Promise<RegistrationFormResult> {
   const eventId = reader.event_id;
+  const { initial_setup: initial, ...change } = input;
   return rosterTransaction(runtime, eventId, async (tx) => {
+    const event = await lockedManager(runtime, tx, { eventId, userId: reader.user_id, initial });
     assertRetained(reader.deadline, runtime.clock());
-    const form = editForm(await formAt(tx, eventId), reader, input);
+    if (initial) await requireEmptyDraft(tx, event, "approval");
+    const form = editForm(await formAt(tx, eventId), reader, change);
+    if (initial && (!form.enabled || !form.questions.some((question) => question.active)))
+      throw new AppError("validation_failed", "请选好报名问题，或不添加问题直接发布");
     const [saved] = await tx
       .insert(registrationForms)
       .values(formRow(form))
       .onConflictDoNothing()
       .returning({ version: registrationForms.version });
     if (!saved) throw new AppError("version_conflict", "报名表已更新，请刷新后重新编辑");
-    await tx.insert(accessLog).values({
-      eventId,
-      actorId: reader.user_id,
-      action: "edit_registration_form",
-      createdAt: runtime.clock(),
-    });
+    const action = initial ? "initial_form" : "edit_registration_form";
+    await record(tx, eventId, reader.user_id, action, runtime.clock());
     assertRetained(reader.deadline, runtime.clock());
     return { form };
   }).catch(writeError);
@@ -61,10 +63,11 @@ export function revise(
 
 export function draft(
   runtime: RosterRuntime,
-  actor: FormActor,
+  actor: Applicant,
   input: RegistrationDraftInput,
 ): Promise<RegistrationDraftResult> {
   return rosterTransaction(runtime, actor.event_id, async (tx) => {
+    await lockedApplicant(runtime, tx, actor, "write");
     const form = await requireForm(tx, actor);
     const sheet = saveDraft(form, actor, input, await mySheet(tx, form, actor));
     await storeSheet(tx, sheet, runtime.clock());
@@ -74,10 +77,11 @@ export function draft(
 
 async function prepare(
   runtime: RosterRuntime,
-  actor: Applicant,
+  prior: Applicant,
   input: RegistrationSubmitInput,
 ): Promise<RegistrationSubmitResult> {
-  return rosterTransaction(runtime, actor.event_id, async (tx) => {
+  return rosterTransaction(runtime, prior.event_id, async (tx) => {
+    const actor = await lockedApplicant(runtime, tx, prior, "write");
     const form = await requireForm(tx, actor);
     const existing = await submissions(tx, actor, input);
     const now = runtime.clock();
@@ -92,12 +96,6 @@ async function prepare(
     });
     if (replayed) return { replayed };
     if (input.correction_of) {
-      const { member } = await runtime.signups.membership(
-        { event_id: actor.event_id, user_id: actor.user_id },
-        tx,
-      );
-      if (!mayCorrect(member, actor.event_id))
-        throw new AppError("forbidden", "当前报名状态不允许补正答卷，请刷新查看");
       await replaceSubmission(tx, sheet, input.correction_of, runtime.clock());
     } else await storeSheet(tx, sheet, now);
     return { replayed };

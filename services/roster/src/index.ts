@@ -63,7 +63,7 @@ function registerRosterOperations(
   api.post(`${BASE}/import`, async (c) => {
     const userId = await writer(c);
     return c.json(
-      await service.import(userId, uuidParam(c, "id"), await jsonBody(c, RosterImport)),
+      await service.import(userId, uuidParam(c, "id"), await jsonBody(c, RosterImport.strict())),
     );
   });
   api.post(`${BASE}/credentials`, async (c) => {

@@ -10,7 +10,7 @@ import { and, eq, inArray, type SQL } from "drizzle-orm";
 import { hasApplication, requestStudent, referenceFor } from "./applications";
 import { approvedStudent } from "../forms/clearance";
 import { entries } from "../db";
-import { assertRetained, checkRetention } from "./retention";
+import { assertRetained, availableUntil, checkRetention } from "./retention";
 import { claimedBy, eventByCode, settings } from "./access";
 import { sha } from "./credentials";
 import { checkApplicant, grant, memberState, type Ownership } from "./grant";
@@ -204,7 +204,18 @@ export async function confirm(
       .profile as Partial<RosterPrefill> | null;
     const keep = <T extends string | string[]>(old: T | undefined, next: T) =>
       old && old.length ? old : next;
-    assertRetained(deadline, runtime.clock());
+    // 账号服务在本地事务外调用。取回原资料后再核对本场，不能沿用等待前的认领。
+    await rosterTransaction(runtime, eventId, async (tx) => {
+      const event = await runtime.events.lockedBrief(tx, eventId);
+      if (event.id.toLowerCase() !== eventId.toLowerCase())
+        throw new AppError("not_found", "找不到对应活动，请刷新");
+      if (event.status === "cancelled")
+        throw new AppError("conflict", "活动已取消，不能再确认名单资料");
+      await memberState(runtime, eventId, userId, tx);
+      if ((await claimedBy(tx, eventId, userId))?.id !== entry.id)
+        throw new AppError("conflict", "名单已变化，请重新核验");
+      assertRetained(Math.min(deadline, availableUntil(event)), runtime.clock());
+    });
     await onboarding.saveOnboarding({
       user_id: userId,
       data: {

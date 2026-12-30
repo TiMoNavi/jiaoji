@@ -2,6 +2,7 @@ import type { Membership } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { manager } from "../service/access";
 import type { RosterRuntime } from "../service/runtime";
+import type { Transaction } from "../service/types";
 import type { FormActor, FormReader } from "./access";
 import { revokeClearance } from "./clearance";
 
@@ -21,6 +22,7 @@ function invitation(header?: string) {
 }
 
 export type Applicant = FormActor & {
+  invite?: string;
   historyOnly: boolean;
   mayCorrect: boolean;
   state: string | null;
@@ -41,28 +43,43 @@ export async function applicant(
   actor: FormActor,
   mode: "read" | "write",
   invite?: string,
+  locked?: { tx: Transaction; historyOnly: boolean },
 ): Promise<Applicant> {
-  const { member } = await runtime.signups.membership(actor);
+  const { member } = await runtime.signups.membership(actor, locked?.tx);
   if (member && member.event_id.toLowerCase() !== actor.event_id) throw invalidEvent();
   if (member?.state === "removed") {
-    await revokeClearance(runtime.db, actor.event_id, actor.user_id);
+    if (!locked) await revokeClearance(runtime.db, actor.event_id, actor.user_id);
     throw new AppError("forbidden", "主办方已经把你移出这场活动");
   }
-  const applied = member?.state === "active" || member?.state === "pending";
+  const applied = member && ["active", "pending", "waitlisted"].includes(member.state);
   if (member && !applied && member.state !== "left") throw invalidEvent();
-  const query = applied ? { event_id: actor.event_id } : invitation(invite);
-  const { event } = await runtime.events.brief({ ...query, admission: true });
+  const code = applied ? undefined : invitation(invite).invite_code;
+  const query = code ? { invite_code: code } : { event_id: actor.event_id };
+  const event = locked
+    ? await runtime.events.lockedBrief(locked.tx, actor.event_id, code)
+    : (await runtime.events.brief({ ...query, admission: true })).event;
   if (event?.id.toLowerCase() !== actor.event_id || event.status !== "published")
     throw invalidEvent();
   if (event.ends_at !== null && !(Date.parse(event.ends_at) > runtime.clock().getTime())) {
     throw new AppError("gone", "活动已经结束，请联系主办方");
   }
-  const historyOnly = event.admissions_closed === true;
+  const historyOnly = event.admissions_closed === true || locked?.historyOnly === true;
   if (historyOnly && mode === "write") throw stopped();
   return {
     ...actor,
+    invite: code,
     state: member?.state ?? null,
     historyOnly,
     mayCorrect: !historyOnly && mayCorrect(member, actor.event_id),
   };
+}
+
+// 等锁时可能已经取消、撤回、换掉邀请或被移出。外部账号核对得到的停报状态不能被本地快照解除。
+export function lockedApplicant(
+  runtime: RosterRuntime,
+  tx: Transaction,
+  { event_id, user_id, invite, historyOnly }: Applicant,
+  mode: "read" | "write",
+) {
+  return applicant(runtime, { event_id, user_id }, mode, invite, { tx, historyOnly });
 }

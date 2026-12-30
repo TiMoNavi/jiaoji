@@ -1,10 +1,11 @@
 import type { RosterApplication, RosterEntry, RosterMethod, RosterOverview } from "@jiaoji/schema";
 import { and, asc, eq, isNotNull } from "drizzle-orm";
 import { entries, studentApplications } from "../db";
-import { manager, record, settings } from "./access";
+import { lockedManager, manager, record, settings } from "./access";
 import { referenceFor } from "./applications";
 import { assertRetained } from "./retention";
 import { rosterTransaction } from "./locking";
+import { publishedReceipt } from "./registration-proof";
 import type { RosterRuntime } from "./runtime";
 import type { Entry } from "./types";
 
@@ -61,10 +62,13 @@ function describe(
 
 function snapshot(runtime: RosterRuntime, eventId: string, userId: string, deadline: number) {
   return rosterTransaction(runtime, eventId, async (tx) => {
+    const event = await lockedManager(runtime, tx, { userId, eventId, readOnly: true });
     assertRetained(deadline, runtime.clock());
     await record(tx, eventId, userId, "view", runtime.clock());
+    const config = await settings(tx, eventId);
     return {
-      config: await settings(tx, eventId),
+      config,
+      receipt: await publishedReceipt(runtime, tx, event, userId, config),
       rows: await tx
         .select()
         .from(entries)
@@ -87,11 +91,12 @@ export async function overview(
   eventId: string,
 ): Promise<RosterOverview> {
   const deadline = await manager(runtime, userId, eventId);
-  const { config, rows, pending } = await snapshot(runtime, eventId, userId, deadline);
+  const { config, rows, pending, receipt } = await snapshot(runtime, eventId, userId, deadline);
   const names = await claimantNames(runtime.identity, rows, pending);
   const groups = byEntry(pending, names);
   assertRetained(deadline, runtime.clock());
   return {
+    ...(receipt && { roster_receipt: receipt }),
     admits: config?.admits ?? true,
     methods: (config?.methods ?? []) as RosterMethod[],
     total: rows.length,

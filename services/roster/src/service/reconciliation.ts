@@ -4,7 +4,7 @@ import { AppError } from "@jiaoji/server";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { entries, registrationAnswers } from "../db";
 import { formAt } from "../forms/storage";
-import { manager, record, requireManager } from "./access";
+import { lockedManager, manager, record, requireManager } from "./access";
 import { validClassName } from "./class-name";
 import { rosterTransaction } from "./locking";
 import { assertRetained, type RosterAuthority } from "./retention";
@@ -73,17 +73,23 @@ export async function reconciliation(
   authority: RosterAuthority | undefined,
   input: Request,
 ) {
-  if (!authority?.signups.standing || !authority.signups.roster) {
+  if (!authority?.signups.standing || !authority.signups.roster || !authority.events.lockedBrief) {
     throw new AppError("unavailable", "暂时无法核对本场名单，请稍后重试");
   }
   const eventId = input.event_id.toLowerCase();
   const userId = input.user_id.toLowerCase();
   const clock = authority.clock ?? (() => new Date());
-  const signups = { standing: authority.signups.standing };
+  const signups = {
+    standing: authority.signups.standing,
+    membership: authority.signups.membership,
+  };
+  const events = { lockedBrief: authority.events.lockedBrief };
+  const roster = authority.signups.roster;
   const deadline = await manager({ events: authority.events, signups, clock }, userId, eventId);
-  const admissions = byAdmission(await authority.signups.roster({ event_id: eventId }));
-  await requireManager(signups, userId, eventId);
   return rosterTransaction({ db }, eventId, async (tx) => {
+    await lockedManager({ events, signups, clock }, tx, { userId, eventId, readOnly: true });
+    const admissions = byAdmission(await roster({ event_id: eventId }, tx));
+    await requireManager(signups, userId, eventId, tx);
     assertRetained(deadline, clock());
     const classes = await classLabels(tx, eventId, admissions);
     const submitted = await submittedAdmissions(tx, eventId, admissions);

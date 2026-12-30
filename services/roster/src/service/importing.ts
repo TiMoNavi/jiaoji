@@ -1,5 +1,5 @@
 import type { RosterRuntime } from "./runtime";
-import type { RosterImport } from "@jiaoji/schema";
+import { RosterImport } from "@jiaoji/schema";
 import { manager } from "./access";
 import { entries, rosters, studentApplications, registrationClearances } from "../db";
 import { and, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
@@ -130,6 +130,19 @@ async function saveRows(tx: Transaction, eventId: string, rows: IncomingRows) {
   return { added: writable.length - updated, updated, skipped: rows.length - writable.length };
 }
 
+function validateInitialImport(input: RosterImport) {
+  if (
+    !RosterImport.strict().safeParse(input).success ||
+    input.admits === false ||
+    input.methods.some((method) => method !== "phone" && method !== "student") ||
+    Object.values(input.mapping).some((field) => !["name", "phone", "student_id"].includes(field))
+  )
+    throw new AppError(
+      "validation_failed",
+      "请确认已告知名单上的人，仅填写姓名和手机号或学号，核验后直接入场",
+    );
+}
+
 export async function importRoster(
   runtime: RosterRuntime,
   userId: string,
@@ -137,10 +150,20 @@ export async function importRoster(
   input: RosterImport,
 ) {
   await manager(runtime, userId, eventId);
+  const initial = input.initial_setup;
+  if (initial !== undefined) validateInitialImport(input);
   const { good, issues } = await parse(runtime, input);
-  const counts = await changeRoster(runtime, { userId, eventId, action: "import" }, async (tx) => {
+  if (initial && (issues.length || !good.length)) {
+    const reason = issues[0] ? `第 ${issues[0].row} 行：${issues[0].message}` : "名单为空";
+    throw new AppError("validation_failed", reason + "，请核对后重新导入");
+  }
+  const action = initial ? "initial_import" : "import";
+  const change = { userId, eventId, action, initial };
+  return changeRoster(runtime, change, async (tx, receipt) => {
     await saveImportSettings(tx, eventId, userId, input, runtime.clock());
-    return saveRows(tx, eventId, good);
+    const counts = await saveRows(tx, eventId, good);
+    if (initial && counts.added !== good.length)
+      throw new AppError("conflict", "名单已变化，请回到原活动核对");
+    return { ...counts, issues: issues.slice(0, 100), ...(initial && { roster_receipt: receipt }) };
   });
-  return { ...counts, issues: issues.slice(0, 100) };
 }

@@ -47,7 +47,7 @@ export async function parse(runtime: RosterRuntime, input: RosterImport) {
     emails: read.map((cells) => (cells.email && cells.email.length <= 200 ? cells.email : "")),
   });
   const issues: RosterIssue[] = [];
-  const checks = { digests, issues, methods: input.methods };
+  const checks = { digests, issues, methods: input.methods, initial: Boolean(input.initial_setup) };
   const prepared = read.flatMap((cells, index) =>
     importRow(cells, index, checks).map((item) => ({ row: index + 2, item })),
   );
@@ -151,9 +151,29 @@ type RowChecks = {
   digests: Awaited<ReturnType<RosterDeps["identity"]["digest"]>>;
   issues: RosterIssue[];
   methods: RosterImport["methods"];
+  initial: boolean;
 };
 
-function importRow(cells: ImportedCells, index: number, { digests, issues, methods }: RowChecks) {
+function initialIdentity(cells: ImportedCells) {
+  const id = cells.student_id;
+  return (
+    cells.name &&
+    cells.name.length <= 40 &&
+    /\p{L}/u.test(cells.name) &&
+    !/\p{C}/u.test(cells.name) &&
+    (id ? /^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(id) && /\d/.test(id) : cells.phone)
+  );
+}
+
+function studentIdIssue(studentId: string | null) {
+  if (!studentId) return;
+  if (studentId.length > 40) return "学号超过 40 个字符，请核对后再导入";
+  if (/^\d+(\.\d+)?e[+-]?\d+$/i.test(studentId))
+    return "学号被表格改成了科学计数法，把这一列设成文本再导";
+}
+
+function importRow(cells: ImportedCells, index: number, checks: RowChecks) {
+  const { digests, issues, methods, initial } = checks;
   const row = index + 2;
   const fail = (message: string) => {
     issues.push({ row, message });
@@ -162,15 +182,14 @@ function importRow(cells: ImportedCells, index: number, { digests, issues, metho
   const phoneDigest = digests.phones[index] ?? null;
   const emailDigest = digests.emails[index] ?? null;
   if (!cells.name) return fail("没有姓名");
+  if (initial && !initialIdentity(cells)) return fail("请写姓名和正确的手机号或学号");
   if (cells.class_name && !validClassName(cells.class_name))
     return fail("班级请填写 80 字以内的名称，不要写联系方式、换行或公式");
   if (cells.phone && !phoneDigest) return fail("手机号格式不对");
   if (cells.email && !emailDigest) return fail("邮箱格式不对");
   const studentId = cells.student_id?.replace(/\.0$/, "") ?? null;
-  if (studentId && studentId.length > 40) return fail("学号超过 40 个字符，请核对后再导入");
-  if (studentId && /^\d+(\.\d+)?e[+-]?\d+$/i.test(studentId)) {
-    return fail("学号被表格改成了科学计数法，把这一列设成文本再导");
-  }
+  const problem = studentIdIssue(studentId);
+  if (problem) return fail(problem);
   const duties = list(cells.duty ?? "").filter((name) => !["成员", "参与者"].includes(name));
   const unknown = duties.find((name) => !Object.hasOwn(DUTY_NAMES, name.toLowerCase()));
   if (unknown) return fail(`角色“${unknown}”不能通过名单发放`);

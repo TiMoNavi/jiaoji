@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Db } from "@jiaoji/db";
 import type { Membership, RosterEvent } from "@jiaoji/schema";
 import { createApp } from "@jiaoji/server";
+import { vi } from "vitest";
 import { createRosterModule } from "../../src";
 import { createRosterApi } from "../../src/public";
 import type { RosterDeps } from "../../src/service";
@@ -70,7 +71,8 @@ export function copyFixture(db: Db, source: RosterEvent) {
   const brief: RosterDeps["events"]["brief"] = async ({ event_id }) => ({
     event: [source, target].find((event) => event.id === event_id) ?? null,
   });
-  const api = createRosterApi(db, { signups: { membership }, events: { brief } });
+  const lockedBrief = vi.fn<RosterDeps["events"]["lockedBrief"]>(async () => target);
+  const api = createRosterApi(db, { signups: { membership }, events: { brief, lockedBrief } });
   const request = { source_event_id: source.id, event_id: target.id, user_id: host };
-  return { target, memberships, api, request };
+  return { target, memberships, api, request, lockedBrief };
 }
