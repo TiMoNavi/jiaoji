@@ -143,7 +143,7 @@ export interface ActivityEdit<Config, State> {
 export interface OnsiteQuery<Config, State> {
   targetsOf: string;
   /** 需要同名消歧时，按本次入场号生成短号，不向现场人员提供入场号原值。 */
-  references?: (admissions: Map<string, string>) => ReadonlyMap<string, string>;
+  references?: (admissions: ReadonlyMap<string, string>) => ReadonlyMap<string, string>;
   includeSelf: boolean;
   checkAvailability: (context: ModuleContext<Config, State>) => void;
 }
