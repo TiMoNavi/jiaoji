@@ -66,19 +66,7 @@ export function activity(db: Db, showNames = false) {
   const hooks: { duringNames?: () => void } = {};
   const { eventId, signups } = people;
   const now = new Date("2031-05-21T03:00:00Z");
-  const gate: EventGate = {
-    id: eventId,
-    title: "街巷地图设计赛",
-    status: "published",
-    invite_code: "MAP2031",
-    join_policy: "open",
-    people_visibility: "members",
-    registration_paused: false,
-    join_deadline: null,
-    capacity: 200,
-    ends_at: null,
-    created_at: "2031-05-10T10:00:00Z",
-  };
+  const gate = eventGate(eventId);
   const service = createActivityService(
     db,
     () => new Date(now),
@@ -100,6 +88,22 @@ export function activity(db: Db, showNames = false) {
     request_id: string = randomUUID(),
   ) => service.act(user, eventId, id, { action: name, input, request_id });
   return { ...people, service, action, now, gate, hooks };
+}
+
+function eventGate(eventId: string): EventGate {
+  return {
+    id: eventId,
+    title: "街巷地图设计赛",
+    status: "published",
+    invite_code: "MAP2031",
+    join_policy: "open",
+    people_visibility: "members",
+    registration_paused: false,
+    join_deadline: null,
+    capacity: 200,
+    ends_at: null,
+    created_at: "2031-05-10T10:00:00Z",
+  };
 }
 
 type Room = ReturnType<typeof activity>;

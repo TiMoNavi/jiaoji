@@ -4,6 +4,7 @@ import { createTestDb } from "@jiaoji/db/testing";
 import type { ActivityView, ContestConfig } from "@jiaoji/schema";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { contest } from "../src/contest";
+import { createActivityCards } from "../src/cards";
 import { copySettings } from "../src/copy/configuration";
 import { activity } from "./fixtures/contest-room";
 let memory: Awaited<ReturnType<typeof createTestDb>>;
@@ -61,7 +62,36 @@ const conflict = { code: "conflict" };
 const denied = { code: "forbidden" };
 const invalid = { code: "validation_failed" };
 
-it.each(["退场", "重入", "撤销管理权限", "收回名单"])(
+it("创建者和兼任管理员读普通主页时按实际身份复核，不附管理字段或隐藏名单", async () => {
+  const { host, visitor, judge, eventId, create, signups, gate, now, admissions } = room();
+  const { id } = await create({ source: "members", scoring: "combined", judges: [judge] });
+  const standing = signups.standing;
+  signups.standing = async (input) =>
+    input.user_id === visitor
+      ? { standing: { role: "organizer", participant: true, onsite: true } }
+      : standing(input);
+  const reader = createActivityCards(
+    db,
+    signups,
+    { gates: async () => ({ events: [gate] }) },
+    () => now,
+  );
+  for (const user_id of [host, visitor]) {
+    const input = { event_id: eventId, user_id };
+    gate.people_visibility = "members";
+    const home = await reader.home(input);
+    const match = home.modules.find((row) => row.activity_id === id);
+    expect(match?.actions).toContain("vote");
+    expect(JSON.stringify(match)).not.toMatch(/judges|results|参赛人|admission_id|my_scores/);
+    gate.people_visibility = "organizer";
+    const limited = await reader.home(input);
+    expect(limited.modules.find((row) => row.activity_id === id)?.actions).toEqual(["view"]);
+    const published = [{ user_id, admission_id: admissions.get(user_id)! }];
+    expect((await reader.cards({ ...input, published })).items).toEqual([]);
+  }
+});
+
+it.each(["退场", "重入", "他人退场", "他人重入", "撤销管理权限", "收回名单"])(
   "查昵称期间%s不能把旧身份获准的参赛信息带出去",
   async (change) => {
     const { create, host, visitor, hooks, signups, admissions, gate } = room();
@@ -70,6 +100,9 @@ it.each(["退场", "重入", "撤销管理权限", "收回名单"])(
     hooks.duringNames = () => {
       if (change === "退场") admissions.delete(user);
       if (change === "重入") admissions.set(user, randomUUID());
+      const other = [...admissions.keys()].find((id) => id !== user && id !== host)!;
+      if (change === "他人退场") admissions.delete(other);
+      if (change === "他人重入") admissions.set(other, randomUUID());
       if (change === "撤销管理权限")
         signups.standing = async () => ({
           standing: { role: "member", participant: true, onsite: false },

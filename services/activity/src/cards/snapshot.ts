@@ -125,7 +125,7 @@ async function readViews(runtime: ActivityRuntime, access: Confirmed, rows: Row[
   const current = { ...runtime, clock: () => now };
   const open = rows.filter((row) => row.open);
   const views = await Promise.all(
-    open.map((row) => present(current, thisAdmission(row, access), state)),
+    open.map((row) => present(current, thisAdmission(row, access), state, access.actor.role)),
   );
   return new Map(views.map((view) => [view.id, view]));
 }

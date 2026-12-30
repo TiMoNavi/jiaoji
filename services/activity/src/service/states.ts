@@ -31,7 +31,21 @@ export async function canViewMembers(runtime: Pick<ActivityRuntime, "events">, e
   return event?.status === "published" && ["members", "public"].includes(event.people_visibility);
 }
 
-async function verifyReader(runtime: ActivityRuntime, eventId: string, snapshot: Snapshot) {
+function sameRoster(before: Snapshot["members"], current: Snapshot["members"]) {
+  if (before.roles.size !== current.roles.size) return false;
+  for (const [id, role] of before.roles) {
+    if (current.roles.get(id) !== role || before.admissions.get(id) !== current.admissions.get(id))
+      return false;
+  }
+  return true;
+}
+
+async function verifyReader(
+  runtime: ActivityRuntime,
+  eventId: string,
+  snapshot: Snapshot,
+  role: Snapshot["actor"]["role"],
+) {
   const { actor, members } = snapshot;
   const admission = members.admissions.get(actor.userId);
   const [current, latest] = await Promise.all([
@@ -41,8 +55,8 @@ async function verifyReader(runtime: ActivityRuntime, eventId: string, snapshot:
   if (
     !admission ||
     admission !== latest.admissions.get(actor.userId) ||
-    actor.role !== current.role ||
-    members.roles.get(actor.userId) !== latest.roles.get(actor.userId)
+    role !== current.role ||
+    !sameRoster(members, latest)
   )
     throw notFound();
   return (actor.role === "organizer" && !actor.purpose) || canViewMembers(runtime, eventId);
@@ -119,9 +133,11 @@ export async function present(
   runtime: ActivityRuntime,
   row: Row,
   snapshot: Snapshot,
+  // 首页按普通成员显示，复核时仍须比对最初查得的实际身份。
+  readerRole = snapshot.actor.role,
 ): Promise<ActivityView> {
   const visible = await context(runtime, row, snapshot);
-  visible.canViewMembers = () => verifyReader(runtime, row.eventId, snapshot);
+  visible.canViewMembers = () => verifyReader(runtime, row.eventId, snapshot, readerRole);
   const data = await moduleOf(row.kind).view(visible);
   if (
     row.kind === "checkin" &&
