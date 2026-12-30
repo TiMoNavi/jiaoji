@@ -138,3 +138,19 @@ export const MemberHome = z.strictObject({
   issues: z.array(z.enum(["profiles", "activities", "contacts", "assistants", "notifications"])),
 });
 export type MemberHome = z.infer<typeof MemberHome>;
+
+type FindAccess = {
+  entrances?: MemberHome["entrances"];
+  profile: Pick<MemberHome["profile"], "state">;
+  recommend: Pick<MemberHome["recommend"], "state">;
+};
+
+/** 本场可以只隐藏“我的画像”。此时找人或回顾的可用状态已经过后端对已发布画像的核对。 */
+export function canUsePublishedProfile({ entrances, profile, recommend }: FindAccess) {
+  if (entrances?.people === false) return false;
+  if (recommend.state !== "available" && recommend.state !== "history") return false;
+  return (
+    profile.state === "published" ||
+    (entrances?.profile === false && profile.state === "unavailable")
+  );
+}
