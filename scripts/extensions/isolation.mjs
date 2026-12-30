@@ -111,7 +111,7 @@ export function addAutomationDrafts(blocks, drafts) {
           length: 500,
           control: "text",
           required: true,
-          policy: "suggest",
+          policy: "verbatim",
         },
       ],
       questions: [],

@@ -50,7 +50,9 @@ function instruction(spec: DraftDescription, requireText: readonly string[]) {
     .map((f) => f.key)
     .join("、");
   const example = Object.fromEntries(
-    spec.fields.filter((f) => f.policy === "suggest").map((f) => [f.key, "<" + f.label + ">"]),
+    spec.fields
+      .filter((f) => f.policy === "suggest" || (f.required && f.policy === "verbatim"))
+      .map((f) => [f.key, "<" + f.label + ">"]),
   );
   return [
     "用中文起草" +
