@@ -188,33 +188,53 @@ function canDisplay(context: Context) {
   );
 }
 
+function hidden(): ContestData {
+  return {
+    entries: [],
+    is_judge: false,
+    my_scores: {},
+    my_votes: [],
+    published_at: null,
+    results: null,
+  };
+}
+
+async function forAssistant(context: Context, entries: EntryResource[]): Promise<ContestData> {
+  const { published } = context.state;
+  const view = { ...hidden(), entry_count: entries.length, published_at: published?.at ?? null };
+  const source = contestSource(context.config);
+  if (!published || source === "manual" || source === "members") return view;
+  const caption = await captions(context, [], published.results);
+  return { ...view, results: published.results.map((item) => publicResult(item, caption(item))) };
+}
+
 export async function view(context: Context): Promise<ContestData> {
   const { state, actor, upstream, config } = context;
   const manager = actor.role === "organizer" && !actor.purpose;
-  const visible = manager || canDisplay(context);
-  const personal = visible && !actor.purpose;
-  const entries = visible ? (upstream.entries ?? []) : [];
-  const placed = visible
-    ? (state.published?.results ?? (manager ? tally(context).results : null))
-    : null;
+  if (!manager && !canDisplay(context)) return hidden();
+  const restricted = !manager && contestSource(config) === "members";
+  if (restricted && !(await context.canViewMembers?.())) return hidden();
+  if (actor.purpose) return upstream.entries ? forAssistant(context, upstream.entries) : hidden();
+  const entries = upstream.entries ?? [];
+  const placed = state.published?.results ?? (manager ? tally(context).results : null);
   const caption = await captions(context, entries, placed ?? []);
+  // 查询昵称期间主办方也能收回名单范围。
+  if (restricted && !(await context.canViewMembers?.())) return hidden();
   const manual =
     manager && contestScoring(config) === "manual"
       ? entries.flatMap((entry) => state.manual?.[entry.id] ?? [])
       : undefined;
   return {
-    entries: personal
-      ? entries.map((entry) => ({
-          id: entry.id,
-          ...caption(entry),
-          track: trackOf(context, entry.id),
-          mine: entry.members.includes(actor.userId),
-        }))
-      : [],
-    is_judge: personal && isJudge(context, actor.userId),
-    my_scores: personal ? scored(context, actor.userId) : {},
-    my_votes: personal ? voted(context, actor.userId) : [],
-    published_at: visible ? (state.published?.at ?? null) : null,
+    entries: entries.map((entry) => ({
+      id: entry.id,
+      ...caption(entry),
+      track: trackOf(context, entry.id),
+      mine: entry.members.includes(actor.userId),
+    })),
+    is_judge: isJudge(context, actor.userId),
+    my_scores: scored(context, actor.userId),
+    my_votes: voted(context, actor.userId),
+    published_at: state.published?.at ?? null,
     results: placed?.map((item) => publicResult(item, caption(item))) ?? null,
     ...(manual && { manual }),
   };

@@ -15,7 +15,7 @@ import {
   permits,
   viewer,
 } from "./permissions";
-import { context, membersOf, moduleOf, parse } from "./states";
+import { canViewMembers, context, membersOf, moduleOf, parse } from "./states";
 import { change, find, listRows } from "./store";
 import { AppError } from "@jiaoji/server";
 
@@ -156,7 +156,10 @@ async function authorizeAction(
   const deadline = action.afterEnd
     ? null
     : await assertRunning(runtime, row.eventId, actor, action.afterEnd === false);
-  return { action, deadline, exitOnly: false };
+  const roster =
+    actor.role === "organizer" ||
+    (action.requiresMemberList?.(row.config) && (await canViewMembers(runtime, row.eventId)));
+  return { action, deadline, exitOnly: false, roster };
 }
 
 function checkWindow(
@@ -167,6 +170,8 @@ function checkWindow(
   replaying: boolean,
 ) {
   const { action, deadline, exitOnly } = scope;
+  if (action.requiresMemberList?.(current.config) && !scope.roster)
+    throw new AppError("forbidden", "当前无法查看参赛名单，请联系主办方");
   if (exitOnly) return;
   if (
     current.actor.role === "organizer" &&

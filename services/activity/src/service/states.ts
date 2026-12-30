@@ -25,6 +25,12 @@ export async function membersOf(
   return { roles, admissions };
 }
 
+export async function canViewMembers(runtime: Pick<ActivityRuntime, "events">, eventId: string) {
+  const { events } = await runtime.events.gates({ event_ids: [eventId] });
+  const event = events.find((item) => item.id.toLowerCase() === eventId.toLowerCase());
+  return event?.status === "published" && ["members", "public"].includes(event.people_visibility);
+}
+
 function participantContext(runtime: ActivityRuntime, snapshot: Snapshot) {
   const { clock, cards } = runtime;
 
@@ -98,6 +104,7 @@ export async function present(
   snapshot: Snapshot,
 ): Promise<ActivityView> {
   const visible = await context(runtime, row, snapshot);
+  visible.canViewMembers = () => canViewMembers(runtime, row.eventId);
   const data = await moduleOf(row.kind).view(visible);
   if (
     row.kind === "checkin" &&

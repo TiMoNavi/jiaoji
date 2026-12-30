@@ -2,6 +2,7 @@
 import {
   blockDefinition,
   ContestConfig,
+  contestSource,
   contestScoring,
   Uuid,
   type EventRole,
@@ -32,6 +33,7 @@ const vote = z.object({ entry_id: Uuid, on: z.boolean() });
 const assign = z.object({ entry_id: Uuid, track: z.string().max(20) });
 const nothing = z.object({});
 const everyone: EventRole[] = ["organizer", "member"];
+const requiresMemberList = (config: ContestConfig) => contestSource(config) === "members";
 
 const details = blockDefinition("contest");
 const contest: ActivityModule<ContestConfig, ContestState> = {
@@ -63,6 +65,7 @@ const contest: ActivityModule<ContestConfig, ContestState> = {
     record,
     score: {
       input: score,
+      requiresMemberList,
       roles: everyone,
       afterEnd: true,
       whenClosed: "nobody",
@@ -90,6 +93,7 @@ const contest: ActivityModule<ContestConfig, ContestState> = {
     },
     vote: {
       input: vote,
+      requiresMemberList,
       roles: everyone,
       afterEnd: false,
       whenClosed: "nobody",

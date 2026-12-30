@@ -89,6 +89,11 @@ it("篮球赛只接指定的队伍，不开作品也能录比分、名次和导�
   ]);
   await expect(act("record", { entry_id: b, rank: 1 })).rejects.toMatchObject(conflict);
   expect((await get(visitor)).data.results).toEqual(data.results);
+  expect((await get(host, "assistant")).data).toMatchObject({
+    entries: [],
+    entry_count: 2,
+    results: data.results,
+  });
   const report = await service.report(host, eventId);
   expect(report.tables[0]?.rows[0]).toContain(result.scoreline);
   expect((await service.list(host, eventId)).items.map((row) => row.kind)).not.toContain("board");
@@ -192,6 +197,9 @@ it("手录名单仅在开放后展示，评委、手录得分、助手和复制�
   await act("record", { entry_id: a.id, clear: true });
   await act("record", { entry_id: a.id, score: 12.5 });
   expect((await act("publish")).data.results?.map((row) => row.rank)).toEqual([1, 1]);
+  const assistant = await get(host, "assistant");
+  expect(assistant.data).toMatchObject({ entry_count: 2, entries: [], results: null });
+  expect(JSON.stringify(assistant)).not.toContain(a.title);
 });
 
 it("来源、赛道、名单与计分边界逐项校验，缺少上游只可先配置", async () => {
@@ -275,4 +283,44 @@ it("删除已关闭作品来源不公开旧材料，保留有效票数但不恢�
       },
     }),
   ).rejects.toMatchObject(conflict);
+});
+
+it("收回名单权限后，参赛者、评委和助手都收不到名单、计数或名次，主办方本人仍可管理", async () => {
+  const { judge, visitor, create, gate, host, admissions } = room();
+  const { act, get } = await create({ source: "members", scoring: "combined", judges: [judge] });
+  const participant = await get(visitor);
+  const id = participant.data.entries.find((row) => row.mine)!.id;
+  const score = () =>
+    act("score", { entry_id: id, scores: { [participant.config.criteria[0]!.id]: 8 } }, judge);
+  const vote = () => act("vote", { entry_id: id, on: true }, judge);
+  const checkHidden = async () => {
+    for (const view of [await get(visitor), await get(judge), await get(host, "assistant")]) {
+      expect(view.data).toEqual({
+        entries: [],
+        results: null,
+        published_at: null,
+        my_scores: {},
+        my_votes: [],
+        is_judge: false,
+      });
+      expect(JSON.stringify(view)).not.toContain("参赛人");
+      expect(JSON.stringify(view)).not.toContain(id);
+    }
+  };
+  const count = admissions.size - 1;
+  expect((await get(host, "assistant")).data).toMatchObject({ entry_count: count, entries: [] });
+  gate.people_visibility = "organizer";
+  await checkHidden();
+  await expect(score()).rejects.toMatchObject(denied);
+  await expect(vote()).rejects.toMatchObject(denied);
+  expect((await get()).data.entries).toHaveLength(count);
+  gate.people_visibility = "public";
+  await score();
+  await vote();
+  await act("publish");
+  expect((await get(visitor)).data.results?.[0]?.title).toContain("参赛人");
+  expect((await get(host, "assistant")).data).toMatchObject({ entry_count: count, results: null });
+  gate.people_visibility = "organizer";
+  await checkHidden();
+  expect((await get()).data.results?.[0]).toMatchObject({ entry_id: id, score: 8, votes: 1 });
 });
