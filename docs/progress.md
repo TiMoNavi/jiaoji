@@ -5,6 +5,23 @@
 - 最新答复原话（2026-12-30 22:52，北京时间，[#57 产品方留言](https://github.com/TiMoNavi/jiaoji/pull/57#issuecomment-8224707208)）：“停点 3B 还不通过。先重做‘发布活动’和‘管理活动’，做完在停点 3B 再停一次，不要开始阶段 4。”“如果你是活动方，目前发布活动这个流程，不是非常反人类吗？这个得改，发布活动和管理活动。”
 - “服务合成 7 个、步骤自己排、板块统一说明、团队和项目海报、扩展手册都收下，不用重做。停点说明里请产品方确认的三项，都按 A。” 本轮按[批复](reviews/stop-3b.md)第 9 节交付，继续更新 #57。
 
+## 2026-12-30 · 第一批并行边界和联调约定 · `codex/phase-3b`
+
+共用锁已合入，公共结构合入后依下表开新会话。时间为北京时间。四个写任务各在独立工作树上，分别由未参与的会话先审后合。两个只读任务提前核对联调条件，不占代码名额。若有缺口，由后续新会话处理。
+
+| 任务及分支后缀（前缀 codex/p3b-r57-） | 限定写入 | 依赖 | 完成口径 |
+| --- | --- | --- | --- |
+| 1A publish | event 功能包 event-form、create-event、仅建场的测试，apps/app 两个 organizer/new 路由页 | 共用类型，1B 保留 CreateEvent | 入口同源，三屏、自动续填、发布成功页、凭据名单和报名题 |
+| 1B console | event 功能包 manage.tsx、manage/（排除 members 与 attendees）及管理测试 | 共用类型，1D 维持 Members 及问卷导出 | 四栏、单项编辑、旧锚点、通知与回顾及所有旧操作 |
+| 1C lifecycle | services/event、services/activity 的 src 与 test，排除 db、公共类型、compose/modules 与 consumers、draft.ts 的 AI 实现 | 共用类型，1D 两个同事务方法 | 时间待定、取消、发布、板块可见性、修改时间地点及容量、通知入队 |
+| 1D queue | services/signup 除 db，event 服务 compose/modules 与 consumers，event 功能包 manage/members、manage/attendees、enrollment/members 和对应测试 | 同一事务锁及共用类型 | 服务端候补与延时撤销，进程重启仍可处理，批量操作和补签 |
+| 1R 只读 | 广场用例、测试结构与计时线索 | 已读取失败日志 | 给出可量的原因假设和有针对性的修法 |
+| 1S 只读 | 报名入场、取消的跨服务读写和导出入口 | 新状态格式 | 核对后续补齐范围，尤其现场、助手、好友和旧活动 |
+
+- `EventInfo.time_pending` 表示时间待定，和 `untimed` 及具体时刻互斥。地点待定存“地点待定”。有名额且未显式关闭则启用候补。参赛方式写 `competition_entry`。发布类型由 `creationGroups()`、`creationCard()`、模板 `setup.join` 提供，文案用 `joinOptions`。
+- `POST /events/:id/cancel` 请求 `{confirm:true,reason?}`，返回 OwnedEvent。`POST /events/ai-draft` 沿用 idea，表单只采 `fill`。`POST /events/:id/recap` 返回 `{text,source}`，发送走原公告。仅发站内通知。1D 在同事务提供 `fillWaitlist`、`noticeMembers`，1C 负责调用，通知消费由后续组补齐。
+- 1A 保留 EventForm 接口，传空活动时直接展示三屏和成功页。1B 保留 CreateEvent 导出及登录恢复，管理已建活动改成单项编辑，Members 和 RegistrationFormManager 保持接口不变。使用 `.host-surface` 范围内的共用颜色和主按钮。
+
 ## 2026-12-30 · 四处场次锁已合并，补齐旧入口 · `codex/phase-3b`
 
 - `codex/p3b-r57-foundation` 的 `4f54deb0` 已合入。主代理 22:59–23:01，独审 r57_review_combined_lock 23:01–23:02。`pnpm -C packages/db exec vitest run test/event-lock.test.ts --maxWorkers=1` 通过 1 项，数据库与活动、报名、名单、板块五包 `tsc --noEmit`，6 文件 Prettier、ESLint 和 `git diff --check` 均通过。场次编号仍按小写取事务锁，保留活动行锁、双场次顺序和名单排队。真实并发待联调。
