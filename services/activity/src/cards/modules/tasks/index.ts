@@ -4,7 +4,7 @@ import type {
   ActivityView,
   ActivityTaskCard,
 } from "@jiaoji/schema";
-import type { TaskState } from "../../../tasks";
+import type { TaskState } from "../../../modules/tasks";
 import type { Row } from "../../../service/types";
 import { confirmed } from "../../../attendance/ledger";
 import type { CardInput, CardSnapshot } from "../../snapshot";

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Db } from "@jiaoji/db";
 import { eq } from "drizzle-orm";
 import { activities } from "../src/db";
-import { scheduleChangeAvailable } from "../src/schedule-changes";
+import { scheduleChangeAvailable } from "../src/modules/schedule/changes";
 import { createTestDb } from "@jiaoji/db/testing";
 import { NotificationRequest, type ScheduleItem } from "@jiaoji/schema";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";

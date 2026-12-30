@@ -5,7 +5,7 @@ import { activities, activityActions } from "../db";
 import { publishedEvent } from "../service/permissions";
 import { membersOf } from "../service/states";
 import type { ActivityEvents, ActivitySignups, Snapshot } from "../service/types";
-import { currentAttendees } from "./ledger";
+import { attendanceSources, currentAttendees } from "./ledger";
 
 type Checkins = Record<string, { admissionId?: string }>;
 type Board = { open: boolean; present: Checkins; used: boolean };
@@ -19,7 +19,10 @@ function checkinBoards(db: Reader, eventId: string) {
     .where(
       and(
         eq(activityActions.activityId, activities.id),
-        inArray(activityActions.action, ["scan", "mark"]),
+        inArray(
+          activityActions.action,
+          attendanceSources.flatMap((block) => Object.keys(block.actions)),
+        ),
       ),
     );
   return db
@@ -29,7 +32,15 @@ function checkinBoards(db: Reader, eventId: string) {
       used: exists(receipts).mapWith(Boolean),
     })
     .from(activities)
-    .where(and(eq(activities.eventId, eventId), eq(activities.kind, "checkin")));
+    .where(
+      and(
+        eq(activities.eventId, eventId),
+        inArray(
+          activities.kind,
+          attendanceSources.map((block) => block.kind),
+        ),
+      ),
+    );
 }
 
 function countAttendance(all: Board[], members: Snapshot["members"]) {

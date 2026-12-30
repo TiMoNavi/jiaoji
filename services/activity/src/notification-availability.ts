@@ -4,7 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { acceptsUpdates } from "./update-notice";
 import { activities } from "./db";
 import { canOpenReportNotification } from "./moderation/notifications";
-import { scheduleChangeAvailable } from "./schedule-changes";
+import { scheduleChangeAvailable } from "./modules/schedule/changes";
 import type { ActivityEvents, ActivitySignups } from "./service/types";
 import { canOpenTeamNotification } from "./team/notifications";
 
