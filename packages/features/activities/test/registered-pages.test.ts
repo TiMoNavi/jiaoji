@@ -25,15 +25,18 @@ const list: Tasks = {
 };
 
 describe("按板块说明装入前台和管理页", () => {
-  it("每个在册原生板块都有两种页面、标题和概况", async () => {
-    for (const item of ACTIVITY_BLOCKS.filter((d) => d.engine === "native")) {
-      const kind = item.kind as ActivityKind;
-      const screens = await loadPages(kind);
-      expect(typeof screens.Member).toBe("function");
-      expect(typeof screens.Settings).toBe("function");
-      expect(labels[kind]).toBe(item.title);
-      expect(typeof displayOf(kind).brief).toBe("function");
-    }
+  const nativeBlocks = ACTIVITY_BLOCKS.filter((block) => block.engine === "native");
+
+  it("至少有一个在册原生板块", () => {
+    expect(nativeBlocks.length).toBeGreaterThan(0);
+  });
+  it.each(nativeBlocks)("原生板块 $kind 有两种页面、标题和概况", async (item) => {
+    const kind = item.kind as ActivityKind;
+    const screens = await loadPages(kind);
+    expect(typeof screens.Member).toBe("function");
+    expect(typeof screens.Settings).toBe("function");
+    expect(labels[kind]).toBe(item.title);
+    expect(typeof displayOf(kind).brief).toBe("function");
   });
   it("只列本次关联且开放的入口，同类两场可分别打开", () => {
     const other = { ...prize, id: "next", title: "收官小奖" };
