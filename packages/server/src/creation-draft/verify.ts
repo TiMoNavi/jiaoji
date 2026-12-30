@@ -19,6 +19,17 @@ const credit =
 const commitment =
   /(?:提供|赠送|安排|补贴|配备|配有|食宿|住宿|餐食|包餐|餐饮|用餐|午餐|晚餐|报销|保证|承诺|颁发|证书|设有|设立|奖品|福利|门票|交通费|礼物|礼品|物料|赞助|包车|接送|includes?|provided|sponsor)/iu;
 
+// 身份和背书可以照录本人原句。不能放进 credit，那会连本人原话也一并丢弃。
+const personalTitle =
+  /(?:教授|博士|硕士|院士|研究员|讲师|导师|老师|名师|专家|校长|院长|主任|创始人|总监|董事长|总经理|首席|先生|女士|(?:资深|高级|特级|注册)\p{L}{0,4}师)/u;
+const speaker =
+  /(?:主讲|领讲|开讲|讲者|讲解员|分享人(?!工|文|类|生|物)|分享者|演讲人|发言人|主理人|发起人|主持|领衔|嘉宾|特邀|受邀|亲授|亲临|坐镇)/u;
+const institution = /(?:大学(?!生)|学院|研究院|研究所|基金会|协会|委员会|出版社|公司|集团)/u;
+const endorsement =
+  /(?:主办|承办|协办|联办|赞助|冠名|出品|背书|联名|鸣谢|认证|授权|官方|合作伙伴|联合(?:发起|举办|制作|呈现|推出|打造)|(?:独家|特别|技术|学术|战略|友情|工作室|实验室)支持|支持(?:单位|机构|方))/u;
+const englishAttribution =
+  /\b(?:dr|prof|professor|phd|speaker|keynote|university|institute|foundation|(?:hosted|presented|supported|powered)\s+by)\b/iu;
+
 // 只有名称、短标签可用名词短语；一句话、正文等不能凭字段长度或开头一个动词放行。
 const predicate =
   /(?:正在|目前|已经|遍布|投入|使用|覆盖|入驻|签约|销售|销量|用户量|客户|合作方|研发了|做出|拥有|来自|坐落|位于|取得|验证|得到|达到|超过|拿下|售罄|配套|包食|包住|成果|承办|授课|讲授|指导|限时|仅限|全国|全球|他人|团队成员|了|在用|active|currently|customers?|inuse)/iu;
@@ -29,7 +40,15 @@ const intention =
   /^用(?!户|量|于|过)[\p{L}]{1,6}(?:提示|探索|表达|描绘|讲述|呈现)[\p{L}]{1,6}[。！!]?$/u;
 
 function supportedCopy(field: DraftFieldSpec, value: string) {
-  const compact = value.normalize("NFKC").replace(/[\s\p{Cf}]+/gu, "");
+  const normalized = value.normalize("NFKC").replace(/\p{Cf}/gu, "");
+  const compact = normalized.replace(/\s+/gu, "");
+  // 名称中的连接号不能隔开头衔，仍保留标签之间的分隔符，避免跨词误判。
+  const words = compact.replace(/[·—-]/gu, "");
+  if (
+    [personalTitle, speaker, institution, endorsement].some((test) => test.test(words)) ||
+    englishAttribution.test(normalized)
+  )
+    return false;
   if (
     [credit, quantity, arrangement, achievement, commitment, predicate].some((test) =>
       test.test(compact),
