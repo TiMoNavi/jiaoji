@@ -31,6 +31,7 @@ const owners = {
   applyPreset: null,
   presetStatus: null,
   copyConfiguration: null,
+  creationSource: "agent",
   enabledKinds: "agent",
   attendance: "match",
   publicationTargets: "match",

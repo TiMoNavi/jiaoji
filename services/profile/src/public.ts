@@ -5,6 +5,7 @@ import { factRevisions, facts as factsTable, profileHeads, publications } from "
 import { type Db } from "@jiaoji/db";
 import { profileHome } from "./service/home";
 import { storySources } from "./service/story-sources";
+import { ownDraftExcerpt } from "./service/own-draft-excerpt";
 import { interviewSelection } from "./service/materials";
 import { verifiedEvent } from "./service/event";
 import { releasedPeople } from "./service/evidence-reader";
@@ -54,6 +55,7 @@ export function createProfileApi(
   const control = createPublicationControl(db);
   return {
     ...matchReader(db, access),
+    ownDraftExcerpt: ({ user_id }) => ownDraftExcerpt(db, access, user_id),
     storySources: (input) => storySources(db, access, input),
     home: ({ user_id }) => profileHome(db, user_id),
     publishedSummary: ({ user_id }) => publicationSummary(db, user_id),
