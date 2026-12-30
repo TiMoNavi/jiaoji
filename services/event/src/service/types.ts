@@ -3,6 +3,7 @@ import type { events } from "../db";
 import type {
   ACTIVITY_INTERNAL,
   EventGate,
+  ExpectedRegistration,
   InternalApi,
   ROSTER_INTERNAL,
   SIGNUP_INTERNAL,
@@ -31,6 +32,11 @@ export type EventSignups = Pick<
 } & { [K in "membership" | "counts" | "found" | "drop"]: InTransaction<SignupApi[K]> };
 
 export type EventRosters = {
+  verifyRegistration?: (
+    tx: Transaction,
+    eventId: string,
+    expected: ExpectedRegistration,
+  ) => Promise<void>;
   enrollment: InTransaction<InternalApi<typeof ROSTER_INTERNAL>["enrollment"]>;
 } & Partial<Pick<InternalApi<typeof ROSTER_INTERNAL>, "copyRegistrationForm">>;
 export type EventActivities = Pick<

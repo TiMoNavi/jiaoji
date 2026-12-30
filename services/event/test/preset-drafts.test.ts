@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createTestDb } from "@jiaoji/db/testing";
 import type { Db } from "@jiaoji/db";
@@ -7,6 +8,7 @@ import { admin, owner, peer, phaseServer } from "./fixtures/phase-app";
 import { riverStudio, slots, times } from "./fixtures/phase-samples";
 import { drafts } from "./fixtures/preset-drafts";
 import { events } from "../src/db";
+import { checkInitialDraft, lockedBrief } from "../src/service/enrollment";
 
 let memory: Awaited<ReturnType<typeof createTestDb>>;
 let db: Db;
@@ -53,6 +55,33 @@ it("仅交活动类别的旧学术场沿用整场签到，后台和现场都不�
   });
   await service.publish(owner, id);
   expect(await service.gates({ event_ids: [id] })).toMatchObject([{ template_id: null }]);
+});
+
+it("写入三屏报名资料前锁内核对原账号、草稿和新建请求", async () => {
+  const request_id = randomUUID();
+  const { id } = await start({ ...riverStudio, template_id: "hackathon", request_id });
+  const initial = { expected_user_id: owner, user_id: owner, request_id };
+  const read = (guard = initial) => db.transaction((tx) => lockedBrief(tx, id, undefined, guard));
+  await expect(read()).resolves.toMatchObject({ status: "draft" });
+  const [original] = await db.select().from(events).where(eq(events.id, id));
+  expect(() =>
+    checkInitialDraft(original!, admin, { ...initial, expected_user_id: admin }),
+  ).toThrow("创建活动时的账号");
+  for (const change of [
+    { setupPending: true },
+    { setupSourceId: randomUUID() },
+    { templateId: null },
+  ])
+    expect(() => checkInitialDraft({ ...original!, ...change }, owner, initial)).toThrow("原活动");
+  await expect(read({ ...initial, user_id: admin })).rejects.toMatchObject({ code: "forbidden" });
+  await expect(read({ ...initial, expected_user_id: admin })).rejects.toMatchObject({
+    code: "forbidden",
+  });
+  await expect(read({ ...initial, request_id: randomUUID() })).rejects.toMatchObject({
+    code: "conflict",
+  });
+  await server.service.publish(owner, id);
+  await expect(read()).rejects.toMatchObject({ code: "conflict" });
 });
 
 it.each(drafts)(

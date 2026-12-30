@@ -1,5 +1,6 @@
 /** 主办方的名单（18 第 2 节）。名单和核验信息没有 AI 工具，推荐和助手都读不到。 */
 import { z } from "zod";
+import { InitialSetup } from "./initial-setup";
 import { IsoDateTime, Uuid } from "./common";
 
 export const ROSTER_MAX_ROWS = 2000;
@@ -37,6 +38,7 @@ export const RosterUpload = z.object({
 export const RosterMapping = z.record(z.string(), RosterField);
 export type RosterMapping = z.infer<typeof RosterMapping>;
 export const RosterImport = RosterUpload.extend({
+  initial_setup: InitialSetup.optional(),
   /** 不填时沿用已设用途。旧名单和首次导入默认直通。 */
   admits: z.boolean().optional(),
   mapping: RosterMapping,
@@ -55,6 +57,7 @@ export const RosterPreview = z.object({
 export const RosterIssue = z.object({ row: z.number().int(), message: z.string() });
 export type RosterIssue = z.infer<typeof RosterIssue>;
 export const RosterImported = z.object({
+  roster_receipt: Uuid.optional(),
   added: z.number().int(),
   updated: z.number().int(),
   skipped: z.number().int(),

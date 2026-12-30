@@ -1,5 +1,6 @@
 /** 答卷由名单服务保管。只有本人能带出明确映射的身份和技能。 */
 import { z } from "zod";
+import { InitialSetup } from "./initial-setup";
 import { Uuid } from "./common";
 
 export const REGISTRATION_LIMITS = {
@@ -128,6 +129,7 @@ function declaredContact(question: RegistrationQuestion) {
 }
 
 export const RegistrationFormChange = z.strictObject({
+  initial_setup: InitialSetup.optional(),
   /** 当前版本，首次配置传 0。由服务端分配下一版。 */
   version: z.int32().nonnegative().lt(2147483647),
   enabled: z.boolean(),

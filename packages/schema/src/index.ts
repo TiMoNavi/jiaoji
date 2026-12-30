@@ -39,6 +39,8 @@ export * from "./moderation";
 export * from "./report";
 export * from "./assistant";
 export * from "./event";
+export * from "./initial-setup";
+export * from "./publish-preview";
 export * from "./event-plaza";
 export * from "./me";
 export * from "./contact-methods";
