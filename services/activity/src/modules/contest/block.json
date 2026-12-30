@@ -84,7 +84,7 @@
   "pages": ["member", "settings"],
   "notifications": [],
   "recommendation": [],
-  "columns": ["赛道", "名次", "项目", "队伍或个人", "平均分", "评委数", "票数"],
+  "columns": ["赛道", "名次", "项目", "队伍或个人", "平均分", "得分", "评委数", "票数", "比分"],
   "retention": {
     "period": "event",
     "erasure": "remove"
