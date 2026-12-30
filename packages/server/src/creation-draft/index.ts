@@ -70,10 +70,11 @@ function body(
   spec: DraftDescription,
   input: CreationDraftInput,
   references: CreationReferences,
+  requireText?: readonly string[],
 ) {
   return JSON.stringify({
     model: options.model,
-    messages: creationPrompt(spec, input, references),
+    messages: creationPrompt(spec, input, references, requireText),
     thinking: { type: "disabled" },
     response_format: { type: "json_object" },
     max_tokens: 1200,
@@ -90,7 +91,7 @@ export function createCreationDrafter(options: CreationOptions) {
   ) => {
     const input = CreationDraftInput.parse(raw);
     const spec = creationSpec(input);
-    const payload = body(options, spec, input, references);
+    const payload = body(options, spec, input, references, checks.requireText);
     const timeout = AbortSignal.timeout(39000);
     const signal = checks.signal ? AbortSignal.any([checks.signal, timeout]) : timeout;
     for (let attempt = 0; attempt < 2; attempt++) {
