@@ -1,165 +1,153 @@
 import {
-  ACTIVITY_KINDS,
+  ACTIVITY_BLOCKS,
   blockDefinition,
   type ActivityHomeModule,
   type ActivityHomeSession,
-  type ActivityKind,
-  type MemberHome,
+  type BlockDescription,
   type MemberHomeSlot,
+  type WidgetEntry,
 } from "@jiaoji/schema";
 import type { HomeData } from "./sources";
-import { canFindTeammates } from "./features";
-
-function localTime(value: string, zone: string) {
-  return new Intl.DateTimeFormat("zh-CN", {
-    timeZone: zone,
-    day: "numeric",
-    month: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).format(new Date(value));
-}
-
-function checkinDetail(item: Extract<ActivityHomeModule, { kind: "checkin" }>, data: HomeData) {
-  if (item.checked_in && item.item_id) {
-    const signed = new Set(
-      data.activity?.modules.flatMap((row) =>
-        row.kind === "checkin" &&
-        row.checked_in &&
-        row.item_id &&
-        row.schedule_id === item.schedule_id
-          ? [row.item_id]
-          : [],
-      ),
-    );
-    return `已签 ${signed.size} 场`;
-  }
-  if (item.checked_in) return "已签到";
-  if (item.actions.includes("scan")) return item.item_id ? "分场签到" : "去扫码";
-  return "查记录";
-}
-
-function detail(item: ActivityHomeModule, data: HomeData) {
-  const { event } = data;
-  if (item.status === "upcoming") {
-    return item.opens_at ? `待 · ${localTime(item.opens_at, event.time_zone)} 开放` : "尚未到时间";
-  }
-  const { home } = blockDefinition(item.kind);
-  if (item.status === "blocked") return home.blocked ?? "查看参与条件";
-  switch (item.kind) {
-    case "schedule":
-      return event.ended ? "看回顾" : "看安排";
-    case "checkin":
-      return checkinDetail(item, data);
-    case "team":
-      if (item.joined) return "我的队伍";
-      if (item.applied) return "已申请";
-      return item.status === "available" ? "进行中" : "看队伍";
-    case "board":
-      if (item.status === "readonly" || event.ended) return "全部作品";
-      if (item.submitted) return "已提交";
-      if (item.closes_at) return `${localTime(item.closes_at, event.time_zone)} 截止`;
-      return "看作品";
-    case "contest":
-      if (item.published) return "看结果";
-      if (item.voted) return `已投 ${item.voted} 票`;
-      return item.actions.includes("vote") ? "进行中" : "看比赛";
-    case "tasks":
-      return item.done !== undefined && item.total !== undefined
-        ? `${item.done} / ${item.total}`
-        : "看任务";
-    default:
-      return home.results && (item.actions.includes("results") || item.status === "completed")
-        ? home.results
-        : home.detail;
-  }
-}
-
-function preferred(options: ActivityHomeModule[]) {
-  return (
-    options.find((item) => item.status === "available") ??
-    options.find((item) => item.status === "completed") ??
-    options[0] ??
-    null
-  );
-}
-
-function checkinFor(options: ActivityHomeModule[], session: ActivityHomeSession | null) {
-  const here = options.filter(
-    (item) =>
-      item.kind === "checkin" &&
-      session &&
-      item.schedule_id === session.activity_id &&
-      item.item_id === session.target_id,
-  );
-  if (here.length) return preferred(here);
-  // 只有明确的全场签到可兜底。关联失效、别厅和已经结束的环节不能顶替当前场次。
-  return preferred(
-    options.filter((item) => item.kind === "checkin" && item.item_id === null && !item.schedule_id),
-  );
-}
+import { entryFor, type HomeSlot, type State } from "./entry";
+import { localTime } from "./time";
 
 type Session = ActivityHomeSession | null;
 
-function pickModule(kind: ActivityKind, data: HomeData, session: Session) {
-  const options = data.activity?.modules.filter(
-    (item) => item.kind === kind && item.status !== "closed",
-  );
-  if (!options?.length) return null;
-  if (kind === "checkin") return checkinFor(options, session);
-  if (kind === "schedule") {
-    return options.find((item) => item.activity_id === session?.activity_id) ?? preferred(options);
-  }
-  if (kind === "team") {
-    const mine = options.find((item) => canFindTeammates(item, data.event.as_of));
-    if (mine) return mine;
-  }
-  return preferred(options);
+function configured({ event }: HomeData) {
+  const options = event.settings.entrances;
+  return !!(options?.order?.length || options?.hidden?.length || options?.widgets?.length);
 }
 
-function activitySlot(kind: ActivityKind, data: HomeData, session: Session): MemberHomeSlot {
-  const base = { kind, label: blockDefinition(kind).label, focus: false };
-  if (!data.activity)
-    return { ...base, status: "unavailable", detail: "暂不可用，请重试", activity: null };
-  const item = pickModule(kind, data, session);
-  if (!item) return { ...base, status: "closed", detail: "未开启", activity: null };
+function detail(item: ActivityHomeModule, state: State, data: HomeData) {
+  if (item.status === "upcoming") {
+    return item.opens_at
+      ? `待 · ${localTime(item.opens_at, data.event.time_zone)} 开放`
+      : "尚未到时间";
+  }
+  const { home } = blockDefinition(item.kind);
+  if (item.status === "blocked") return home.blocked ?? "查看参与条件";
+  if (home.results && (item.actions.includes("results") || item.status === "completed"))
+    return home.results;
+  return state.detail ?? home.detail;
+}
+
+function activitySlot(item: ActivityHomeModule, data: HomeData, session: Session): HomeSlot[] {
+  const describe = entryFor(item.kind)?.describe;
+  const state = describe ? describe(item, { data, session }) : {};
+  if (!state) return [];
+  const { title, label, icon } = blockDefinition(item.kind);
   const actions =
     item.status === "upcoming" || item.status === "blocked"
       ? item.actions.filter((action) => action === "view")
       : item.actions;
-  return {
-    ...base,
-    status: item.status,
-    detail: detail(item, data),
-    activity: { ...item, actions },
-  };
-}
-
-export function plazaAccess({ event, member }: HomeData): MemberHome["plaza"] {
-  const { plaza, album } = event.settings;
-  const manager = member.role === "organizer" || member.duties.includes("admin");
-  return {
-    can_post: plaza.enabled && (manager || plaza.posting === "members"),
-    album: plaza.enabled && album.enabled,
-  };
-}
-
-function plazaSlot(data: HomeData): MemberHomeSlot {
-  const open = data.event.settings.plaza.enabled;
-  const after = data.event.ended || data.phase?.id === "after";
-  const detail = after && plazaAccess(data).album ? "相册" : "看动态";
-  return {
-    kind: "plaza",
-    label: "广场",
-    status: open ? "available" : "closed",
+  const value: MemberHomeSlot = {
+    kind: item.kind,
+    instance_id: item.activity_id.toLowerCase(),
+    icon,
     focus: false,
-    detail: open ? detail : "未开启",
-    activity: null,
+    label: item.title === title ? label : item.title,
+    status: item.status,
+    detail: detail(item, state, data),
+    activity: { ...(state.visible ?? item), activity_id: item.activity_id.toLowerCase(), actions },
   };
+  return [{ value, state, listed: true }];
+}
+
+function priority(slot: HomeSlot) {
+  const status = slot.value.status;
+  const available = status === "available" ? 2 : status === "completed" ? 1 : 0;
+  return 3 * (slot.state.priority ?? 0) + available;
+}
+
+function placeholder(block: BlockDescription, offline: boolean): HomeSlot {
+  return {
+    listed: true,
+    state: {},
+    value: {
+      kind: block.kind,
+      label: block.label,
+      activity: null,
+      focus: false,
+      status: offline ? "unavailable" : "closed",
+      detail: offline ? "暂不可用，请重试" : "未开启",
+    },
+  };
+}
+
+function activityGroups(data: HomeData, session: Session) {
+  const defaults: HomeSlot[] = [];
+  const more: HomeSlot[] = [];
+  for (const block of ACTIVITY_BLOCKS) {
+    if (!block.pages.includes("member")) continue;
+    const items =
+      data.activity?.modules.filter((row) => row.kind === block.kind && row.status !== "closed") ??
+      [];
+    const group = items.flatMap((row) => activitySlot(row, data, session));
+    group.sort((a, b) => priority(b) - priority(a));
+    // 原来的八格按种类保留占位，不会带出关闭实例的编号或名称。
+    if (group[0]) defaults.push(group[0]);
+    else if (!configured(data) || !data.activity) defaults.push(placeholder(block, !data.activity));
+    more.push(...group.slice(1));
+  }
+  return { defaults, more };
+}
+
+function widgetSlot(widget: WidgetEntry, data: HomeData): HomeSlot[] {
+  const { kind, title, id, open, initial } = widget;
+  const block = blockDefinition(kind);
+  if (!block.pages.includes("member")) return [];
+  const describe = entryFor(kind)?.widget;
+  const state = describe ? describe(data) : {};
+  const settings = data.event.settings.entrances;
+  if (!open || !state)
+    return !configured(data) && initial === "always" ? [placeholder(block, false)] : [];
+  return [
+    {
+      listed: !!id || initial === "always" || !!settings?.order?.includes(kind),
+      state,
+      value: {
+        kind,
+        label: title,
+        icon: block.icon,
+        instance_id: id?.toLowerCase(),
+        activity: null,
+        detail: state.detail ?? block.home.detail,
+        status: "available",
+        focus: false,
+      },
+    },
+  ];
+}
+
+function caption(rows: HomeSlot[]) {
+  const counts = new Map<string, number>();
+  const used = new Map<string, number>();
+  for (const { value } of rows) {
+    if (value.status !== "closed") counts.set(value.label, (counts.get(value.label) ?? 0) + 1);
+  }
+  for (const { value } of rows) {
+    if ((counts.get(value.label) ?? 0) < 2 || !value.instance_id) continue;
+    const index = (used.get(value.label) ?? 0) + 1;
+    used.set(value.label, index);
+    value.label += " · " + index;
+  }
 }
 
 export function ordinarySlots(data: HomeData, session: Session) {
-  const slots = ACTIVITY_KINDS.map((kind) => activitySlot(kind, data, session));
-  return [...slots, plazaSlot(data)];
+  const { defaults, more } = activityGroups(data, session);
+  const widgets = data.widgets.flatMap((widget) => widgetSlot(widget, data));
+  const slots = [...defaults, ...widgets, ...more];
+  const settings = data.event.settings.entrances;
+  if (settings && configured(data)) {
+    const order = new Map(settings.order?.map((key, index) => [key.toLowerCase(), index]));
+    const rank = ({ value }: HomeSlot) =>
+      order.get(value.instance_id ?? value.kind) ?? order.get(value.kind) ?? Infinity;
+    slots.sort(
+      (a, b) =>
+        rank(a) - rank(b) ||
+        blockDefinition(a.value.kind).order - blockDefinition(b.value.kind).order,
+    );
+  }
+  caption(slots);
+  return slots;
 }

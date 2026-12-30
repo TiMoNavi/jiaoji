@@ -1,11 +1,15 @@
 import type { ActivityHomeSession, MemberHome } from "@jiaoji/schema";
+import { blockDefinition } from "@jiaoji/schema";
 import type { HomeData } from "./sources";
 
 function sessions({ activity, track }: HomeData) {
   if (!activity) return null;
   const open = new Set(
     activity.modules
-      .filter((item) => item.kind === "schedule" && item.status !== "closed")
+      .filter(
+        (item) =>
+          blockDefinition(item.kind).provides.includes("sessions") && item.status !== "closed",
+      )
       .map((item) => item.activity_id),
   );
   if (!open.size) return null;

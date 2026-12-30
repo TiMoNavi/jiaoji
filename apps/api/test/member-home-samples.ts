@@ -3,6 +3,7 @@ import { buildEventProfile } from "@jiaoji/event/defaults";
 import { createApp } from "@jiaoji/server";
 import {
   EMPTY_EVENT_INFO,
+  eventTemplate,
   MemberHome,
   resolveEventSettings,
   type ActivityHome,
@@ -23,7 +24,7 @@ const asOf = "2031-09-16T03:00:00.000Z";
 
 export function sampleEvent(template: EventTemplateId): HomeEvent {
   const { phases } = buildEventProfile({
-    kind: template === "academy" ? "custom" : template,
+    kind: eventTemplate(template).kind,
     template,
     start,
     end,
