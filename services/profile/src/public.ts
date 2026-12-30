@@ -61,7 +61,11 @@ export function createProfileApi(
       if (!event_id) return interviewSelection(db, user_id);
       const event = await verifiedEvent(access.signups, user_id, event_id);
       if (!event) return { material_ids: [], event: null };
-      return { ...(await interviewSelection(db, user_id)), event };
+      const materials = await interviewSelection(db, user_id);
+      const verified = await verifiedEvent(access.signups, user_id, event_id);
+      if (!verified || verified.admission_id !== event.admission_id)
+        return { material_ids: [], event: null };
+      return { ...materials, event: verified };
     },
     async publishedUserIds({ ids }) {
       return reader.publicationList(ids);

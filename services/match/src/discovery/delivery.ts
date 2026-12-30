@@ -14,6 +14,7 @@ import {
   allowedHistory,
   assertCurrent,
   consentRevision,
+  confirmPeople,
   readFrame,
   stale,
   type Frame,
@@ -82,6 +83,7 @@ async function checkedRecommendation(
   const pool = await gather(options, frame, row.surface);
   const search = await previous(options, pool, row);
   const card = currentEvidence(pool, row, search);
+  if (card) await confirmPeople(options.sources, eventId);
   return card && { row, pool, search, reason: card.reason };
 }
 
@@ -184,6 +186,7 @@ export async function deliver(
     return [{ record: entry(frame, search, item), person }];
   });
   if (!eligible.length) return [];
+  await confirmPeople(options.sources, frame.event.id);
   const saved = await options.journal.save(eligible.map((item) => item.record));
   return eligible.map(({ person }, i): DiscoveryPerson => ({
     ...person,

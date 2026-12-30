@@ -155,10 +155,12 @@ function searchResponse(
 }
 
 /** 活动信息里的已入场人数与可推荐人数是两个独立数字。 */
-export async function eventInfo(runtime: MatchRuntime, owner: Owner) {
+export async function eventInfo(runtime: MatchRuntime, owner: Owner, peopleEnabled = true) {
   const { eventId, event, context } = await currentEvent(runtime, owner);
   if (!event) throw new MatchError("找不到当前活动信息");
-  const cards = await scoped(runtime, eventId, owner.userId, "all", context);
+  const cards = peopleEnabled ? await scoped(runtime, eventId, owner.userId, "all", context) : [];
+  const fields = phaseFields(context);
+  if (!peopleEnabled) delete fields.phase_goal;
   return {
     title: modelText(event.title, context),
     description: modelText(event.description, context),
@@ -166,8 +168,8 @@ export async function eventInfo(runtime: MatchRuntime, owner: Owner) {
     ...(event.ends_at ? { ends_at: spokenTime(event.ends_at) } : {}),
     ...(event.location ? { location: modelText(event.location, context) } : {}),
     registered_count: event.registered_count ?? 0,
-    discoverable_count: cards.length,
-    ...phaseFields(context),
+    ...(peopleEnabled ? { discoverable_count: cards.length } : {}),
+    ...fields,
   };
 }
 

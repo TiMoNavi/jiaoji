@@ -2,7 +2,14 @@ import { DiscoveryFeed, type DiscoveryQuery, type TeamSearch } from "@jiaoji/sch
 import { AppError } from "@jiaoji/server";
 import { planDiscovery } from "../layout";
 import type { JournalReaction } from "../journal";
-import { readFrame, requireOpen, stale, type Frame } from "./access";
+import {
+  confirmDelivery,
+  currentRoster,
+  readFrame,
+  requireOpen,
+  stale,
+  type Frame,
+} from "./access";
 import { deliver, react, review, recommendationSource } from "./delivery";
 import { filterFrame, filterSelected } from "./audience";
 import { discovery, forTeam, gather, teamCard, type TeamRef } from "./direction";
@@ -72,15 +79,28 @@ async function teammates(options: DiscoveryOptions, frame: Frame, ref: TeamRef, 
 }
 
 export function createDiscovery(options: DiscoveryOptions) {
-  const read = (actor: string, event: string) =>
-    readFrame(options.sources, options.clock, actor, event);
+  async function read(actor: string, event: string, run: (frame: Frame) => Promise<DiscoveryFeed>) {
+    const frame = await readFrame(options.sources, options.clock, actor, event);
+    const result = await run(frame);
+    const targets = result.items.flatMap((item) =>
+      item.kind === "person" ? [item.person.id] : [],
+    );
+    await confirmDelivery(options.sources, frame, targets);
+    return result;
+  }
   return {
     discover: async (actor: string, event: string, query: DiscoveryQuery) =>
-      browse(options, await read(actor, event), query),
-    planet: async (actor: string, event: string, review?: string[]) =>
-      planet(options, await read(actor, event), review),
+      read(actor, event, (frame) => browse(options, frame, query)),
+    planet: async (actor: string, event: string, review?: string[]) => {
+      const frame = await readFrame(options.sources, options.clock, actor, event);
+      const result = await planet(options, frame, review);
+      const targets = result.items.map((item) => item.id);
+      if (!(await currentRoster(options, frame, targets)))
+        return { ...result, visible: false, paused: false, items: [] };
+      return result;
+    },
     team: async (actor: string, event: string, board: string, id: string, query: TeamSearch) =>
-      teammates(options, await read(actor, event), { board, id }, query),
+      read(actor, event, (frame) => teammates(options, frame, { board, id }, query)),
     react: (actor: string, event: string, id: string, reaction: JournalReaction) =>
       react(options, actor, event, id, reaction),
     question: askFromCard.bind(null, options),

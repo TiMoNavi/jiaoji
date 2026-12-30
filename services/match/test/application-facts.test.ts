@@ -169,3 +169,23 @@ it.each([
   if (change === "活动结束") s.ended = true;
   await expect(read()).rejects.toMatchObject({ code: "conflict" });
 });
+
+it("关闭找人后，原推荐不能继续代写，独立主页申请仍按双方原有授权", async () => {
+  const { s, query, read, review, policy, reverse } = await setup();
+  s.entrances = { people: false, profile: false };
+  await expect(read()).rejects.toMatchObject({ code: "forbidden" });
+  expect(review).not.toHaveBeenCalled();
+  const ask = () =>
+    applicationFacts(
+      { ...policy, reviewExposure: review },
+      {
+        user_id: query.user_id,
+        event_id: query.event_id,
+        target_id: query.target_id,
+        origin: "profile",
+      },
+    );
+  expect(await ask()).toMatchObject({ mine: [reverse.extra.text] });
+  reverse.allowed = false;
+  await expect(ask()).rejects.toMatchObject({ code: "conflict" });
+});

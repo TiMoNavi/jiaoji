@@ -15,22 +15,28 @@ function unavailable(): never {
   throw new MatchError("本次介绍已失效，请回到活动重新查看");
 }
 
-// 收件方不读发件人的推荐日志、搜索条件和私密意向。按收件人自己当前可见的证据重新判断。
-export async function incomingReason(
+// 读取对方资料前核对来信，取完需要和主页后再次核验。来信不使用发件人的推荐日志。
+export async function confirmIncoming(
   policy: DiscoveryOptions,
-  frame: Frame,
+  eventId: string,
+  actor: string,
   id: string,
   grantId: string,
 ) {
   const check = policy.sources.contact?.incomingSource;
-  const profile = frame.people.get(id);
-  if (!check || !profile || frame.expired) unavailable();
-  const eventId = frame.event.id;
-  const input = { event_id: eventId, user_id: frame.actor, grant_id: grantId.toLowerCase() };
+  if (!check) unavailable();
+  const input = { event_id: eventId, user_id: actor, grant_id: grantId.toLowerCase() };
   const proof = await check(input).catch(() => {
     throw new AppError("unavailable", "暂时无法核对来信，请稍后重试");
   });
   if (proof.sender_id !== id) unavailable();
+}
+
+// 收件方只按自己当前可见的证据判断，不取对方的私密意向。
+export async function incomingReason(policy: DiscoveryOptions, frame: Frame, id: string) {
+  const profile = frame.people.get(id);
+  if (!profile || frame.expired) unavailable();
+  const eventId = frame.event.id;
   const { quotable } = authorized(profile);
   if (!quotable.length) unavailable();
   const needs = frame.ended

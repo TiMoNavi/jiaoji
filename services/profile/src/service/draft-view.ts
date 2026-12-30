@@ -6,6 +6,7 @@ import { cardsFor } from "./cards";
 import { type lensFor, prefetchLens } from "./lens";
 import { PROFILE_STAGES, type LensConfig } from "@jiaoji/schema";
 import { profileHeads } from "../db";
+import { confirmSelection } from "./event";
 import type { ProfileRuntime } from "./runtime";
 import { checklistOf, defaultLens, metaOf, readinessOf, type FactRow } from "../model";
 import { openDraft } from "./open-draft";
@@ -92,5 +93,6 @@ export async function view(runtime: ProfileRuntime, userId: string) {
     return showDraft(runtime, { owner, draft, session, lens, head, event });
   });
   const approved = await approvedPage(runtime, userId, result.profile);
+  await confirmSelection(runtime, prefetched);
   return { ...result, profile: projectPage(approved, { kind: "owner" }) };
 }

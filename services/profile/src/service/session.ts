@@ -1,5 +1,6 @@
 import { activeMaterialIds } from "./materials";
 import { availableSource, builderDraft } from "./interview-policy";
+import { confirmSelection } from "./event";
 import type { ProfileRuntime } from "./runtime";
 import { builderSessions } from "../db";
 import type { Card, DraftTransaction } from "./types";
@@ -18,6 +19,7 @@ async function withSession<T>(
 ) {
   const { db, clock } = runtime;
 
+  await confirmSelection(runtime);
   return db.transaction(async (tx) => {
     const transaction = tx as unknown as DraftTransaction;
     const session = await ensureSession(transaction, userId, true);
@@ -51,6 +53,7 @@ export async function factsDigest(runtime: ProfileRuntime, userId: string, ids: 
 
   const loaded = await loadDraft(db, userId, runtime.selection);
   const selected = await activeMaterialIds(runtime, userId);
+  await confirmSelection(runtime);
   const draft = builderDraft(loaded, selected);
   const missing = ids.filter((id) => !draft.rows.has(id));
   if (missing.length)
