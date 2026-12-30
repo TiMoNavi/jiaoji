@@ -126,6 +126,20 @@ const owns = (
     ? entry.team_id === teamId
     : entry.owner === userId && belongs(entry, userId, admissions);
 
+async function visibleEntries(context: Context, teamId?: string) {
+  const { actor, open, config, now, state, members, admissions } = context;
+  const manager = actor.role === "organizer" && !actor.purpose;
+  const waiting = !manager && isUpcoming(config, now);
+  if ((!open && !manager) || (waiting && actor.purpose)) return [];
+  const entries = shown(state, await members(), admissions, !actor.purpose);
+  if (!waiting) return entries;
+  // 改期只保留本次入场的交件记录。后来才入队或已经换队的人不能提前查阅。
+  return entries.filter(
+    ([, entry]) =>
+      entry.members.includes(actor.userId) && owns(entry, actor.userId, teamId, admissions),
+  );
+}
+
 /** 署名只展示本次交件。已经署过名的人即使后来离队，仍不可给这件作品投票和打分。 */
 function formerAuthors(previous: Entry | undefined, members: string[]) {
   if (!previous) return undefined;
@@ -289,11 +303,10 @@ const board: ActivityModule<BoardConfig, BoardState> = {
     };
   },
   async view(context): Promise<BoardData> {
-    const { state, actor, names, upstream, members, admissions, open, config, now } = context;
-    if ((!open || isUpcoming(config, now)) && (actor.role !== "organizer" || actor.purpose))
-      return { entries: [], by_team: Boolean(upstream.teams) };
+    const { actor, names, upstream, admissions } = context;
     const mine = upstream.teams?.find((t) => t.members.includes(actor.userId));
-    const entries = shown(state, await members(), admissions, !actor.purpose);
+    const entries = await visibleEntries(context, mine?.id);
+    if (!entries.length) return { entries: [], by_team: Boolean(upstream.teams) };
     const cards = await names([...new Set(entries.flatMap(([, entry]) => entry.members))]);
     return {
       by_team: Boolean(upstream.teams),
