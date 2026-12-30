@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { errorText } from "@jiaoji/api-client";
 import {
+  defaultTemplateId,
   missingForPublish,
   type EventEdit,
   type EventSuggestion,
@@ -28,7 +29,7 @@ const clean = { text: "", failed: false };
 function useFields(event: OwnedEvent | null) {
   // 只保留本人改过的字段，避免管理页变更报名方式后被旧值覆盖。
   const [changes, setChanges] = useState<Partial<FormState>>({});
-  const [template, setTemplate] = useState<EventTemplateId>("custom");
+  const [template, setTemplate] = useState<EventTemplateId>(defaultTemplateId);
   const [message, setMessage] = useState(clean);
   const defaults = event ? {} : templateValues(template);
   const form = { ...toFormState(event), ...defaults, ...changes };

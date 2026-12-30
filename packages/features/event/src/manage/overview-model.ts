@@ -38,6 +38,7 @@ export type Stage = "草稿" | "未开始" | "进行中" | "已结束";
 export function eventStage(event: OwnedEvent, now: number): Stage {
   if (event.status === "draft") return "草稿";
   if (event.info.ends_at && Date.parse(event.info.ends_at) <= now) return "已结束";
+  if (event.info.untimed) return "进行中";
   return event.info.starts_at && Date.parse(event.info.starts_at) <= now ? "进行中" : "未开始";
 }
 

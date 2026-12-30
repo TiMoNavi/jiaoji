@@ -1,9 +1,21 @@
-import { SavePhaseSchedule, type PhaseSchedule, type EventInfo } from "@jiaoji/schema";
+import {
+  PhaseLimits,
+  SavePhaseSchedule,
+  phaseAttributes,
+  scheduleIssue,
+  type PhaseSchedule,
+  type EventInfo,
+} from "@jiaoji/schema";
+import { newRequestId } from "@jiaoji/web-kit/lib/utils";
 
 type Boundary = "starts_at" | "until";
-type Period = SavePhaseSchedule["phases"][number];
-type PeriodInput = { label: string; headline: string; starts_at: string; until: string };
-type Dates = Pick<EventInfo, "starts_at" | "ends_at">;
+export type Period = SavePhaseSchedule["phases"][number];
+export type PeriodInput = Omit<Period, Boundary> & {
+  headline: string;
+  starts_at: string;
+  until: string;
+};
+type Dates = Pick<EventInfo, "starts_at" | "ends_at" | "untimed">;
 
 function localTime(iso: string, zone: string) {
   const instant = new Date(iso);
@@ -44,7 +56,7 @@ export function timeField(iso: string | undefined, zone: string) {
 
 /** 浏览器可能与会场不在同一时区。未改的边界保留原有秒数，默认均分可能精确到毫秒。 */
 export function timeInstant(text: string, zone: string, original?: string) {
-  if (!text) throw new Error("请补齐每一段的开始和结束时间。");
+  if (!text) throw new Error("请检查填写的时间。");
   if (original && text === timeField(original, zone)) return original;
   const target = Date.parse(text + "Z");
   let current = target;
@@ -65,61 +77,80 @@ export function editable(plan: PhaseSchedule) {
 
 export function initialFields(periods: Period[], zone: string): PeriodInput[] {
   return periods.map((p) => ({
-    label: p.label,
+    ...p,
     headline: p.guide.headline,
     starts_at: timeField(p.starts_at, zone),
     until: timeField(p.until, zone),
   }));
 }
 
-function updatePeriod(original: Period, index: number, input: PeriodInput, zone: string) {
-  const changed = {
-    ...original,
-    label: input.label.trim(),
-    guide: { ...original.guide, headline: input.headline.trim() },
-  };
-  const boundaries: Boundary[] = ["starts_at", "until"];
-  for (const key of boundaries) {
-    if (index < 1 || index > 3 || (key === "starts_at" && index === 1)) continue;
-    changed[key] = timeInstant(input[key], zone, original[key]);
-  }
-  return changed;
+function withAttributes(plan: PhaseSchedule, phase: Period) {
+  return { ...phase, ...phaseAttributes(plan.template_id, phase) };
 }
 
-/** 换时区只换显示，不挪动开场、结束和手工填写过的边界。 */
+export function editorFields(plan: PhaseSchedule) {
+  const periods = editable(plan) ?? [];
+  return initialFields(
+    periods.map((p) => withAttributes(plan, p)),
+    plan.time_zone,
+  );
+}
+
+export function addedStep(position: number): PeriodInput {
+  return {
+    id: "step-" + newRequestId().replaceAll("-", "").slice(0, 24),
+    label: "新步骤" + position,
+    headline: "看看接下来的安排",
+    goal: "认识同场的伙伴",
+    starts_at: "",
+    until: "",
+    period: "live",
+    layout: "workshop",
+    guide: {
+      headline: "看看接下来的安排",
+      steps: [],
+      button: { target: "info", label: "看活动介绍" },
+      focus: [],
+      via: "discover",
+    },
+  };
+}
+
+export function moveStep<T>(fields: T[], from: number, to: number) {
+  if (from === to || from < 0 || to < 0 || from >= fields.length || to >= fields.length)
+    return fields;
+  const next = fields.slice();
+  next.splice(to, 0, ...next.splice(from, 1));
+  return next;
+}
+
+export function deletionIssue(fields: PeriodInput[], id: string, current: string | null) {
+  if (id === current) return "这一步正在进行，先进入别的步骤再删。";
+  if (fields.length <= PhaseLimits.min) return "至少留一步。";
+}
+
+function updatePeriod(original: Period | undefined, input: PeriodInput, zone: string) {
+  const { headline, starts_at, until, ...period } = input;
+  return {
+    ...period,
+    guide: { ...period.guide, headline },
+    ...(starts_at ? { starts_at: timeInstant(starts_at, zone, original?.starts_at) } : {}),
+    ...(until ? { until: timeInstant(until, zone, original?.until) } : {}),
+  };
+}
+
+/** 换时区只换显示。重排后按稳定编号找原边界，防止丢失秒数。 */
 export function inTimeZone(base: PhaseSchedule, fields: PeriodInput[], zone: string) {
   const source = editable(base);
-  if (!source) throw new Error("请先核对五个时段。");
-  return fields.map((field, index) => {
-    const original = source[index];
+  if (!source) throw new Error("请先核对活动步骤。");
+  return fields.map((field) => {
+    const original = source.find((phase) => phase.id === field.id);
     const convert = (key: Boundary) => {
       if (!field[key]) return "";
-      return timeField(timeInstant(field[key], base.time_zone, original[key]), zone);
+      return timeField(timeInstant(field[key], base.time_zone, original?.[key]), zone);
     };
     return { ...field, starts_at: convert("starts_at"), until: convert("until") };
   });
-}
-
-function checkTimes(periods: Period[], dates: Dates) {
-  if (!dates.starts_at || !dates.ends_at) throw new Error("请先在活动资料里填写开场和结束时间。");
-  const start = Date.parse(dates.starts_at);
-  const ending = Date.parse(dates.ends_at);
-  if (
-    Date.parse(periods[0].until!) !== start ||
-    Date.parse(periods[1].starts_at!) !== start ||
-    Date.parse(periods[4].starts_at!) !== ending
-  ) {
-    throw new Error("活动起止时间已变，请先重新读取时段。");
-  }
-  let cursor = start;
-  for (const period of periods.slice(1, 4)) {
-    const from = Date.parse(period.starts_at!);
-    const to = Date.parse(period.until!);
-    if (!(cursor <= from && from < to && to <= ending)) {
-      throw new Error("请检查“" + period.label + "”的起止时间，不能重叠、倒序或超过活动结束时间。");
-    }
-    cursor = to;
-  }
 }
 
 export function scheduleChange(
@@ -129,10 +160,19 @@ export function scheduleChange(
   confirmed: boolean,
 ): SavePhaseSchedule {
   const before = editable(plan);
-  if (!before || fields.length !== 5) throw new Error("没有可编辑的五段时间线，请重新读取。");
-  if (plan.legacy && !confirmed) throw new Error("请先核对升级后的五段安排并勾选确认。");
-  const phases = before.map((p, i) => updatePeriod(p, i, fields[i], plan.time_zone));
-  checkTimes(phases, dates);
+  if (!before) throw new Error("没有可编辑的步骤，请重新读取。");
+  if (plan.legacy && !confirmed) throw new Error("请先核对升级后的安排并勾选确认。");
+  if (plan.current_phase && !fields.some((item) => item.id === plan.current_phase))
+    throw new Error("这一步正在进行，先进入别的步骤再删。");
+  const phases = fields.map((field) =>
+    updatePeriod(
+      before.find((p) => p.id === field.id),
+      field,
+      plan.time_zone,
+    ),
+  );
+  const issue = scheduleIssue(phases, plan.template_id, dates);
+  if (issue) throw new Error(issue);
   const parsed = SavePhaseSchedule.safeParse({
     revision: plan.revision,
     template_id: plan.template_id,
@@ -140,6 +180,40 @@ export function scheduleChange(
     phases,
     ...(plan.legacy ? { confirm_upgrade: true } : {}),
   });
-  if (!parsed.success) throw new Error("请填写每段的名称和主线，名称最多 20 字，主线最多 40 字。");
+  if (!parsed.success) {
+    const index = parsed.error.issues[0]?.path[1];
+    const step = typeof index === "number" ? "第" + (index + 1) + "步的" : "";
+    throw new Error("请核对" + step + "名称、主线、找人目标和按钮文字，不能留空。");
+  }
   return parsed.data;
+}
+
+function automatic(steps: Period[], now: number) {
+  let active = steps[0]?.id;
+  for (const step of steps) {
+    if (step.starts_at && Date.parse(step.starts_at) <= now) active = step.id;
+  }
+  return active;
+}
+
+/** 有可能让参加者立即看到变化时，提交前显示人数并让主办方再确认一次。 */
+export function affectsCurrent(plan: PhaseSchedule, input: SavePhaseSchedule, now = Date.now()) {
+  if (!plan.current_phase) return false;
+  if (input.time_zone !== plan.time_zone) return true;
+  const before = editable(plan) ?? [];
+  const index = before.findIndex((p) => p.id === plan.current_phase);
+  const prior = before[index],
+    next = input.phases[index];
+  if (!prior || !next || next.id !== plan.current_phase) return true;
+  const normalized = (phase: Period) =>
+    JSON.stringify(SavePhaseSchedule.shape.phases.element.parse(withAttributes(plan, phase)));
+  if (normalized(prior) !== normalized(next)) return true;
+  return !plan.manual_phase && automatic(before, now) !== automatic(input.phases, now);
+}
+
+export function earlyStep(fields: PeriodInput[], position: number) {
+  const current = fields[position];
+  const from = current?.starts_at || current?.until;
+  if (!from) return false;
+  return fields.slice(0, position).some((step) => (step.until || step.starts_at) > from);
 }

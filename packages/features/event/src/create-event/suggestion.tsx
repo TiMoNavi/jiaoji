@@ -1,6 +1,11 @@
 import { useId, useState } from "react";
 import { errorText } from "@jiaoji/api-client";
-import type { EventSuggestion, EventTemplateId } from "@jiaoji/schema";
+import {
+  defaultEventKind,
+  eventTemplate,
+  type EventSuggestion,
+  type EventTemplateId,
+} from "@jiaoji/schema";
 import { Input, Label } from "../controls";
 import { proposal, templates } from "./builder";
 import type { EventEditor } from "./editor";
@@ -74,7 +79,8 @@ type Review = {
 };
 
 function SuggestionReview({ draft, template, dismiss, apply }: Review) {
-  const recommended = template && draft.kind !== template && draft.kind !== "custom";
+  const recommended =
+    template && draft.kind !== eventTemplate(template).kind && draft.kind !== defaultEventKind;
   return (
     <div className="host-proposal">
       <strong>{draft.title}</strong>

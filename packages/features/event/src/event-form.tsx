@@ -49,7 +49,11 @@ function Basics({ editor }: { editor: EventEditor }) {
       <EventTitle {...fields} />
       <DescriptionField {...fields} />
       <EventTime {...fields} />
-      <p className="ap-hint">按北京时间填写。保存草稿时可以先留空。</p>
+      <p className="ap-hint">
+        {editor.form.untimed
+          ? "活动发布后就能参加。由你在管理页切换步骤和结束活动。"
+          : "按北京时间填写。保存草稿时可以先留空。"}
+      </p>
       <TextField
         {...fields}
         label="地点"

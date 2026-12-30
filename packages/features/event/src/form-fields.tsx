@@ -84,11 +84,24 @@ export function DescriptionField({ form, set }: FormFields) {
 }
 
 export function EventTime(fields: FormFields) {
+  const { form, set } = fields;
   return (
-    <div className="ap-pair">
-      <TextField {...fields} name="starts" label="开始时间" required type="datetime-local" />
-      <TextField {...fields} name="ends" label="结束时间" required type="datetime-local" />
-    </div>
+    <>
+      <label className="host-consent">
+        <input
+          type="checkbox"
+          checked={form.untimed}
+          onChange={(e) => set("untimed", e.target.checked)}
+        />
+        不设时间，手动推进
+      </label>
+      {!form.untimed && (
+        <div className="ap-pair">
+          <TextField {...fields} name="starts" label="开始时间" required type="datetime-local" />
+          <TextField {...fields} name="ends" label="结束时间" required type="datetime-local" />
+        </div>
+      )}
+    </>
   );
 }
 
