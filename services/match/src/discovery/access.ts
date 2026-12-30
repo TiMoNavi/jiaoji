@@ -82,12 +82,38 @@ export async function confirmPeople(sources: DiscoverySources, eventId: string) 
   requirePeople(await peopleOpen(sources, eventId));
 }
 
+async function admissionNumbers(sources: DiscoverySources, eventId: string) {
+  const { members } = await sources.signups.roster({ event_id: eventId });
+  const admissions = new Map<string, string>();
+  for (const item of members) if (item.admission_id) admissions.set(item.id, item.admission_id);
+  return admissions;
+}
+
+// 推荐日志写入或曝光复核后，只比较本次交付的人。其他成员进出不应中断读者的请求。
+export async function confirmDelivery(
+  sources: DiscoverySources,
+  frame: Frame,
+  targets: readonly string[],
+) {
+  const [gate, admissions] = await Promise.all([
+    currentGate(sources, frame.event.id),
+    admissionNumbers(sources, frame.event.id),
+  ]);
+  if (!gate) throw closed();
+  if (admissions.get(frame.actor) !== frame.admissionId) throw stale();
+  for (const id of targets) {
+    const prior = frame.admissions.get(id);
+    if (!prior || prior !== admissions.get(id)) throw stale();
+  }
+  return gate;
+}
+
 export async function participant(sources: DiscoverySources, actor: string, eventId: string) {
   const input = { event_id: eventId };
-  const [{ context: event }, { events }, { members }] = await Promise.all([
+  const [{ context: event }, { events }, admissions] = await Promise.all([
     sources.events.context(input),
     sources.events.gates({ event_ids: [eventId] }),
-    sources.signups.roster(input),
+    admissionNumbers(sources, eventId),
   ]);
   const gate = events.find((info) => info.id === eventId);
   if (!gate || gate.status !== "published" || event?.id !== eventId)
@@ -95,8 +121,6 @@ export async function participant(sources: DiscoverySources, actor: string, even
   const ends = eventEnd(gate);
   if (Number.isNaN(ends) || event.phase_version === undefined)
     throw new AppError("unavailable", "无法确认当前时段，请稍后重试");
-  const admissions = new Map<string, string>();
-  for (const item of members) if (item.admission_id) admissions.set(item.id, item.admission_id);
   const admissionId = admissions.get(actor);
   if (!admissionId) throw new AppError("forbidden", "请先加入这场活动");
   const peopleVisibility = gate.people_visibility;
@@ -248,8 +272,14 @@ async function rosterVisible(options: DiscoveryOptions, frame: Frame) {
 }
 
 // 名单和管理职责可能在读账号、曝光记录或写入推荐日志时改变。
-export async function currentRoster(options: DiscoveryOptions, frame: Frame) {
-  const gate = await currentGate(options.sources, frame.event.id);
+export async function currentRoster(
+  options: DiscoveryOptions,
+  frame: Frame,
+  targets?: readonly string[],
+) {
+  const gate = targets
+    ? await confirmDelivery(options.sources, frame, targets)
+    : await currentGate(options.sources, frame.event.id);
   if (!gate) throw closed();
   return rosterVisible(options, { ...frame, peopleVisibility: gate.people_visibility });
 }

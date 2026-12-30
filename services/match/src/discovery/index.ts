@@ -2,7 +2,14 @@ import { DiscoveryFeed, type DiscoveryQuery, type TeamSearch } from "@jiaoji/sch
 import { AppError } from "@jiaoji/server";
 import { planDiscovery } from "../layout";
 import type { JournalReaction } from "../journal";
-import { confirmPeople, currentRoster, readFrame, requireOpen, stale, type Frame } from "./access";
+import {
+  confirmDelivery,
+  currentRoster,
+  readFrame,
+  requireOpen,
+  stale,
+  type Frame,
+} from "./access";
 import { deliver, react, review, recommendationSource } from "./delivery";
 import { filterFrame, filterSelected } from "./audience";
 import { discovery, forTeam, gather, teamCard, type TeamRef } from "./direction";
@@ -72,10 +79,13 @@ async function teammates(options: DiscoveryOptions, frame: Frame, ref: TeamRef, 
 }
 
 export function createDiscovery(options: DiscoveryOptions) {
-  async function read<T>(actor: string, event: string, run: (frame: Frame) => Promise<T>) {
+  async function read(actor: string, event: string, run: (frame: Frame) => Promise<DiscoveryFeed>) {
     const frame = await readFrame(options.sources, options.clock, actor, event);
     const result = await run(frame);
-    await confirmPeople(options.sources, event);
+    const targets = result.items.flatMap((item) =>
+      item.kind === "person" ? [item.person.id] : [],
+    );
+    await confirmDelivery(options.sources, frame, targets);
     return result;
   }
   return {
@@ -84,7 +94,8 @@ export function createDiscovery(options: DiscoveryOptions) {
     planet: async (actor: string, event: string, review?: string[]) => {
       const frame = await readFrame(options.sources, options.clock, actor, event);
       const result = await planet(options, frame, review);
-      if (!(await currentRoster(options, frame)))
+      const targets = result.items.map((item) => item.id);
+      if (!(await currentRoster(options, frame, targets)))
         return { ...result, visible: false, paused: false, items: [] };
       return result;
     },

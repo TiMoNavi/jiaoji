@@ -207,3 +207,76 @@ it.each(["关闭名单", "撤销管理员"])(
     expect(reviewExposure).toHaveBeenCalledTimes(2);
   },
 );
+
+const changes = [
+  { action: "本人移出", index: 0, removed: true },
+  { action: "本人再次入场", index: 0, removed: false },
+  { action: "对方移出", index: 1, removed: true },
+  { action: "对方再次入场", index: 1, removed: false },
+];
+type Change = (typeof changes)[number];
+
+function changeAdmission(
+  { members }: ReturnType<typeof recorded>["s"],
+  { index, removed }: Change,
+) {
+  if (removed) members.splice(index, 1);
+  else members[index]!.admission_id = randomUUID();
+}
+
+it.each(changes.flatMap((change) => ["发现", "组队", "星球"].map((page) => ({ ...change, page }))))(
+  "$page 保存推荐后发生$action，不交付旧姓名、头像或推荐编号",
+  async (change) => {
+    const { s, service, policy, save, discover, team } = recorded();
+    Object.assign(policy, { reviewExposure: async () => new Set([s.target]) });
+    const write = save.getMockImplementation()!;
+    save.mockImplementationOnce(async (rows) => {
+      const result = await write(rows);
+      changeAdmission(s, change);
+      return result;
+    });
+    const read =
+      change.page === "星球"
+        ? () => service.planet(s.actor, s.eventId)
+        : change.page === "组队"
+          ? team
+          : discover;
+    await expect(read()).rejects.toMatchObject({ code: "conflict" });
+    expect(save).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("推荐日志保存时其他无关成员重进，不影响当前可见卡片", async () => {
+  const { s, discover, save } = recorded();
+  const unrelated = { id: randomUUID(), admission_id: randomUUID(), role: "member" };
+  s.members.push(unrelated);
+  const write = save.getMockImplementation()!;
+  save.mockImplementationOnce(async (rows) => {
+    const result = await write(rows);
+    unrelated.admission_id = randomUUID();
+    return result;
+  });
+  expect((await discover()).items).toContainEqual(expect.objectContaining({ kind: "person" }));
+  expect(save).toHaveBeenCalledTimes(1);
+});
+
+it.each(changes)("全场图表最后确认曝光期间$action，不显示旧统计", async (change) => {
+  const { s, policy, sessions, owner, journal } = guarded({} as Db);
+  vi.spyOn(journal, "session").mockResolvedValue([]);
+  vi.spyOn(journal, "excluded").mockResolvedValue(new Set());
+  const reviewExposure = vi
+    .fn(async () => {
+      changeAdmission(s, change);
+      return new Set([s.target]);
+    })
+    .mockResolvedValueOnce(new Set([s.target]));
+  Object.assign(policy, { reviewExposure });
+  const chart = {
+    kind: "event" as const,
+    event_id: s.eventId,
+    conversation_id: owner.conversationId,
+  };
+  const request = skillChart(policy, { user_id: s.actor, chart }, sessions);
+  await expect(request).rejects.toMatchObject({ code: "conflict" });
+  expect(reviewExposure).toHaveBeenCalledTimes(2);
+});

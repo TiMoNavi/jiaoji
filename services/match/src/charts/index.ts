@@ -7,7 +7,7 @@ import {
 } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { confirmDialogue, openDialogue, type Dialogue } from "../dialogue/access";
-import { confirmPeople, currentRoster, planetRoster, type Frame } from "../discovery/access";
+import { confirmDelivery, currentRoster, planetRoster, type Frame } from "../discovery/access";
 import { again } from "../discovery/delivery";
 import type { DiscoveryOptions } from "../discovery/options";
 import { safeText } from "../evidence/authorization";
@@ -74,9 +74,10 @@ export async function skillChart(options: DiscoveryOptions, query: Query, sessio
       !!person_id,
     );
     const profiles = await sources(scope, chart);
+    const targets = profiles.map((person) => person.user_id);
     if (kind === "event") {
-      if (!(await currentRoster(options, scope.frame))) return hidden();
-    } else await confirmPeople(options.sources, eventId);
+      if (!(await currentRoster(options, scope.frame, targets))) return hidden();
+    } else await confirmDelivery(options.sources, scope.frame, targets);
     const rows = chartRows(profiles, kind);
     const shown = new Set(rows.flatMap((row) => row.evidence.map((item) => item.person_id)));
     const people = profiles
