@@ -1,5 +1,5 @@
 import type { SignupRuntime } from "./runtime";
-import { memberEvents } from "./members";
+import { memberEvents, visibleJoinedAt } from "./members";
 import { ended, gate } from "./access";
 import { eventMembers } from "../db";
 import { eq } from "drizzle-orm";
@@ -38,7 +38,7 @@ export async function report(runtime: SignupRuntime, eventId: string) {
       state: row.state,
       organizer: row.role === "organizer",
       duties: row.duties,
-      joined_at: row.joinedAt?.toISOString() ?? null,
+      joined_at: visibleJoinedAt(row),
     })),
   };
 }
