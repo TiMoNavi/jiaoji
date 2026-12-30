@@ -59,7 +59,11 @@ async function findReport(db: PlazaRuntime["db"], scope: SQL, id: string) {
 
 export async function report(runtime: PlazaRuntime, eventId: string, userId: string, id: string) {
   const scope = await scopeFor(runtime, eventId, userId, "detail");
-  return presentReport(await findReport(runtime.db, scope, id));
+  const row = await findReport(runtime.db, scope, id);
+  const current = await access(runtime, eventId, userId, "reports");
+  if (!current.organizer && row.reporterId !== userId)
+    throw new AppError("not_found", "这条举报已不可见");
+  return presentReport(row);
 }
 
 export async function reports(
@@ -82,6 +86,7 @@ export async function reports(
     .where(and(scope, page))
     .orderBy(desc(entries.createdAt), desc(entries.id))
     .limit(PAGE_SIZE + 1);
+  await scopeFor(runtime, eventId, userId, query.scope);
   return {
     items: rows.slice(0, PAGE_SIZE).map(presentReport),
     next_cursor: rows.length > PAGE_SIZE ? rows[PAGE_SIZE - 1]!.id : null,

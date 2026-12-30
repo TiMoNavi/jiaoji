@@ -103,6 +103,8 @@ export async function present(
   const { images, commentCounts, likes } = await postDetails(runtime, ids, rights.instanceId);
   const current = await visibleRows(runtime, eventId, rows, rights.instanceId);
   const latest = await access(runtime, eventId, viewerId);
+  if (latest.instanceId !== rights.instanceId)
+    throw new AppError("not_found", "相册来源已改变，请重新打开");
   return current.map((row) => ({
     id: row.id,
     kind: row.kind as PostKind,

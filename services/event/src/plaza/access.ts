@@ -11,6 +11,7 @@ import {
   type EventSettings,
 } from "@jiaoji/schema";
 import { memberCan } from "@jiaoji/policy";
+import { lockedRow } from "../service/access";
 import { HOUR } from "./limits";
 
 const PLACEHOLDER = /\[(?:CONTACT_[A-Z_]+\d*|手机号\d*|邮箱\d*|微信号\d*)\]/;
@@ -39,11 +40,12 @@ export async function access(
   tx?: PostTransaction,
 ) {
   const { db, signups } = runtime;
-  const query = (tx ?? db)
-    .select({ status: events.status, settings: events.settings })
-    .from(events)
-    .where(eq(events.id, eventId));
-  const [event] = await (tx ? query.for("share") : query);
+  const [event] = tx
+    ? [await lockedRow(tx, eventId)]
+    : await db
+        .select({ status: events.status, settings: events.settings })
+        .from(events)
+        .where(eq(events.id, eventId));
   if (!event || event.status !== "published") throw new AppError("not_found", "活动不存在");
   const settings = resolveEventSettings(event.settings);
   const sectionAccess = forSection(
