@@ -159,7 +159,12 @@ function sampleMembers(): MemberList {
       has_profile: false,
     })),
     filter: "pending",
-    removing: "",
+    mode: "people",
+    locked: false,
+    refresh: vi.fn(async () => {}),
+    readError: undefined,
+    mark: vi.fn(),
+    receipts: { by: "", undone: new Set<string>() },
     notice: "",
     setNotice: vi.fn(),
     busy: false,
@@ -168,7 +173,6 @@ function sampleMembers(): MemberList {
     setBusy: vi.fn(),
     setError: vi.fn(),
     setFilter: vi.fn(),
-    setRemoving: vi.fn(),
     load: vi.fn(async () => {}),
     deny: vi.fn(),
   };
@@ -177,7 +181,7 @@ function sampleMembers(): MemberList {
 it("批量审批保持服务端提交顺序，遇满额停止并刷新，不顺手恢复被移出的人", async () => {
   const list = sampleMembers();
   const { counts, shown } = visibleMembers(list);
-  expect(counts).toEqual({ all: 4, pending: 3, removed: 1 });
+  expect(counts).toEqual({ active: 1, pending: 3, removed: 1, waitlisted: 0 });
   expect(shown.map((member) => member.user_id)).toEqual([
     "applicant-0",
     "applicant-2",
@@ -185,17 +189,17 @@ it("批量审批保持服务端提交顺序，遇满额停止并刷新，不顺�
   ]);
   const request = vi
     .fn<typeof fetch>()
-    .mockResolvedValueOnce(new Response(null, { status: 204 }))
     .mockResolvedValueOnce(
       Response.json({ error: { code: "conflict", message: "名额已满" } }, { status: 409 }),
     );
   vi.stubGlobal("fetch", request);
   const refresh = vi.fn();
   await approveAll(list, refresh);
-  expect(request.mock.calls.map(([url]) => String(url).split("/").at(-1))).toEqual([
-    "applicant-0",
-    "applicant-2",
-  ]);
+  expect(request.mock.calls.map(([url]) => String(url).split("/").at(-1))).toEqual(["batch"]);
+  expect(JSON.parse(String(request.mock.calls[0][1]?.body))).toEqual({
+    action: "approve",
+    user_ids: ["applicant-0", "applicant-2", "applicant-4"],
+  });
   expect(list.setError).toHaveBeenCalledWith("名额已满");
   expect(list.load).toHaveBeenCalledTimes(1);
   expect(refresh).toHaveBeenCalledTimes(1);
@@ -210,6 +214,7 @@ it("任免和移出、放回用独立接口，放回不附带任何原职责。�
   const actions = memberActions(list, vi.fn());
   await actions.setDuties("applicant-3", ["judge", "staff"]);
   await actions.act("applicant-3", "remove");
+  list.items![3].state = "removed";
   await actions.act("applicant-3", "approve");
   await actions.act("applicant-0", "reject");
   await leaveEvent(mine.eventId);
@@ -217,9 +222,17 @@ it("任免和移出、放回用独立接口，放回不附带任何原职责。�
   const target = eventPath + "/members/applicant-3";
   expect(request.mock.calls.map(([url, init]) => [url, init?.method, init?.body])).toEqual([
     [target + "/duties", "PUT", JSON.stringify({ duties: ["judge", "staff"] })],
-    [target, "PATCH", JSON.stringify({ action: "remove" })],
-    [target, "PATCH", JSON.stringify({ action: "approve" })],
-    [eventPath + "/members/applicant-0", "PATCH", JSON.stringify({ action: "reject" })],
+    [
+      target,
+      "PATCH",
+      JSON.stringify({ action: "remove", undoable: true, expected_state: "active" }),
+    ],
+    [target, "PATCH", JSON.stringify({ action: "approve", expected_state: "removed" })],
+    [
+      eventPath + "/members/applicant-0",
+      "PATCH",
+      JSON.stringify({ action: "reject", undoable: true }),
+    ],
     [eventPath + "/leave", "POST", undefined],
   ]);
   expect(list.load).toHaveBeenCalledTimes(4);
@@ -251,10 +264,109 @@ it("放回缺答时指向允许重新报名，只有明确操作才发送解除�
   await actions.act("applicant-1", "allow_reapply");
   const target = "/api/events/" + mine.eventId + "/members/applicant-1";
   expect(request.mock.calls.map(([url, init]) => [url, init?.method, init?.body])).toEqual([
-    [target, "PATCH", JSON.stringify({ action: "approve" })],
+    [target, "PATCH", JSON.stringify({ action: "approve", expected_state: "removed" })],
     [target, "PATCH", JSON.stringify({ action: "allow_reapply" })],
   ]);
   expect(list.setNotice).toHaveBeenCalledWith(expect.stringContaining("已允许重新报名"));
   expect(list.load).toHaveBeenCalledTimes(2);
   expect(refresh).toHaveBeenCalledTimes(2);
+});
+it("通过前提交可撤销标记，整批撤销沿用服务端决定编号，候补手动递补需另选动作", async () => {
+  const list = sampleMembers();
+  const actions = memberActions(list, vi.fn());
+  const decision = {
+    action: "approve" as const,
+    by: "主办人",
+    id: "决定",
+    due: "2030-06-01T08:00:00Z",
+  };
+  const request = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ decision }, { status: 202 }))
+    .mockImplementation(async () => new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", request);
+  await actions.act("applicant-0", "approve");
+  expect(list.mark).toHaveBeenCalledWith({ ids: ["applicant-0"], decision });
+  list.items![0].pending_decision = decision;
+  await actions.undo(decision.id);
+  expect(list.mark).toHaveBeenCalledWith({ undo: decision.id });
+  await actions.act("applicant-0", "promote");
+  expect(request.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([
+    { action: "approve", undoable: true },
+    { action: "undo", decision_id: decision.id },
+    { action: "promote" },
+  ]);
+  expect(list.setNotice).toHaveBeenCalledWith(expect.stringContaining("不会收到通知"));
+});
+
+it("已在撤销期的申请不会被全部通过重复选中，取消活动不提交任何写操作", async () => {
+  const list = sampleMembers();
+  list.items![2].pending_decision = {
+    action: "reject",
+    by: "甲",
+    id: "决定",
+    due: "2030-01-01T00:00:00Z",
+  };
+  const request = vi
+    .fn<typeof fetch>()
+    .mockImplementation(async () => new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", request);
+  await approveAll(list, vi.fn());
+  expect(JSON.parse(String(request.mock.calls[0][1]?.body))).toEqual({
+    action: "approve",
+    user_ids: ["applicant-0", "applicant-4"],
+  });
+  list.locked = true;
+  const actions = memberActions(list, vi.fn());
+  await actions.act("applicant-0", "approve");
+  await actions.batch(["applicant-3"], "remove");
+  await actions.setDuties("applicant-3", ["admin"]);
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("补签仍在处理时也能按决定撤销，职责写入后要等名单读完才能再次修改", async () => {
+  const list = sampleMembers();
+  const request = vi
+    .fn<typeof fetch>()
+    .mockImplementation(async () => new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", request);
+  list.busy = true;
+  const actions = memberActions(list, vi.fn());
+  await actions.undo("本人审核");
+  expect(request).toHaveBeenCalledOnce();
+  expect(list.receipts.undone.has("本人审核")).toBe(true);
+  expect(list.setBusy).not.toHaveBeenCalled();
+  list.busy = false;
+  let finish = () => {};
+  const waiting = new Promise<void>((done) => {
+    finish = done;
+  });
+  list.load = vi.fn(() => waiting);
+  const duties = actions.setDuties("applicant-3", ["staff"]);
+  await vi.waitFor(() => expect(list.load).toHaveBeenCalled());
+  expect(list.setBusy).toHaveBeenLastCalledWith(true);
+  finish();
+  await duties;
+  expect(list.setBusy).toHaveBeenLastCalledWith(false);
+});
+
+it("审核首批不超过一千人，其他批次超限不发出，批量移出带上看到的候补状态", async () => {
+  const list = sampleMembers();
+  const sample = list.items![0];
+  list.items = Array.from({ length: 1001 }, (_, i) => ({ ...sample, user_id: "申请" + i }));
+  const ids = list.items.map((row) => row.user_id);
+  const request = vi
+    .fn<typeof fetch>()
+    .mockImplementation(async () => new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", request);
+  await approveAll(list, vi.fn());
+  const actions = memberActions(list, vi.fn());
+  await actions.batch(ids, "reject");
+  expect(list.setError).toHaveBeenCalledWith(expect.stringContaining("1000 人"));
+  list.items[0].state = "waitlisted";
+  await actions.batch([ids[0]], "remove");
+  expect(request.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([
+    { action: "approve", user_ids: ids.slice(0, 1000) },
+    { action: "remove", user_ids: [ids[0]], expected_state: "waitlisted" },
+  ]);
 });

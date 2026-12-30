@@ -1,13 +1,10 @@
 /** signup 对其他服务开放的接口。其他服务不直接查它的表。 */
-import { outbox, type Db } from "@jiaoji/db";
-import { outboxMessage } from "@jiaoji/schema";
 import type { InternalApi, SIGNUP_DIRECTORY, SIGNUP_INTERNAL } from "@jiaoji/schema";
-import { and, eq, ne, sql } from "drizzle-orm";
-import { eventMembers } from "./db";
 import type { Transaction } from "./service/types";
 import type { SignupService } from "./service";
 
 export { createSignupService } from "./service";
+export { eraseSignups, invalidateActivityAdmissions } from "./service/erasure";
 
 function founders(
   service: SignupService,
@@ -24,12 +21,37 @@ function founders(
   };
 }
 
-export function createSignupApi(
+function admissions(
   service: SignupService,
-): InternalApi<typeof SIGNUP_INTERNAL & typeof SIGNUP_DIRECTORY> {
+): Pick<InternalApi<typeof SIGNUP_INTERNAL>, "admitPending" | "admit" | "join"> {
+  return {
+    async admitPending({ event_id }) {
+      await service.admitPending(event_id);
+      return {};
+    },
+    async admit({ event_id, user_id, duties }, tx?: Transaction) {
+      await service.admit(user_id, event_id, duties, tx);
+      return {};
+    },
+    join: ({ user_id, code }) => service.join(user_id, code),
+  };
+}
+
+function directory(service: SignupService): InternalApi<typeof SIGNUP_DIRECTORY> {
   return {
     people: ({ code, user_id }) => service.people(code, user_id),
     members: async ({ event_id, user_id }) => ({ items: await service.members(user_id, event_id) }),
+  };
+}
+
+export function createSignupApi(
+  service: SignupService,
+): InternalApi<typeof SIGNUP_INTERNAL & typeof SIGNUP_DIRECTORY> &
+  Pick<SignupService, "fillWaitlist" | "noticeMembers"> {
+  return {
+    fillWaitlist: service.fillWaitlist,
+    noticeMembers: service.noticeMembers,
+    ...directory(service),
     membership: async ({ event_id, user_id }, tx?: Transaction) => ({
       member: await service.membership(event_id, user_id, tx),
     }),
@@ -53,35 +75,6 @@ export function createSignupApi(
     matchEvent: async ({ user_id }) => ({ event_id: await service.matchEventId(user_id) }),
     currentEvent: async ({ user_id }) => ({ event_id: await service.currentEventId(user_id) }),
     report: ({ event_id }) => service.report(event_id),
-    async admitPending({ event_id }) {
-      await service.admitPending(event_id);
-      return {};
-    },
-    async admit({ event_id, user_id, duties }, tx?: Transaction) {
-      await service.admit(user_id, event_id, duties, tx);
-      return {};
-    },
-    join: async ({ user_id, code }) => ({ state: (await service.join(user_id, code)).state }),
+    ...admissions(service),
   };
-}
-
-/** 账号注销：参加别人活动的记录删掉。自己主办的活动不随账号删除（13 第 12 节，待定） */
-export async function eraseSignups(db: Pick<Db, "delete" | "insert">, userId: string) {
-  const affected = await db
-    .delete(eventMembers)
-    .where(and(eq(eventMembers.userId, userId), ne(eventMembers.role, "organizer")))
-    .returning({ event_id: eventMembers.eventId });
-  const changes = affected.map(({ event_id }) =>
-    outboxMessage("event.duties.changed", event_id, { event_id }),
-  );
-  if (changes.length) await db.insert(outbox).values(changes);
-}
-
-/** 与板块清理同一事务。主办关系保留，只让注销前已打开的表单失效。 */
-export async function invalidateActivityAdmissions(tx: Transaction, userId: string) {
-  await eraseSignups(tx, userId);
-  await tx
-    .update(eventMembers)
-    .set({ admissionId: sql`gen_random_uuid()` })
-    .where(and(eq(eventMembers.userId, userId), eq(eventMembers.role, "organizer")));
 }

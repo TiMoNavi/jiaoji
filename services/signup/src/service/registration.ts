@@ -1,5 +1,7 @@
 import { AppError } from "@jiaoji/server";
 import { stopped } from "./access";
+import { and, eq, inArray } from "drizzle-orm";
+import { eventMembers } from "../db";
 import { organizers } from "./membership";
 import type { SignupRuntime } from "./runtime";
 import type { Transaction } from "./types";
@@ -10,9 +12,25 @@ const unavailable = () => new AppError("unavailable", "暂时无法核实主办�
 export async function checkHost(runtime: SignupRuntime, eventId: string) {
   const ids = await organizers(runtime, eventId);
   const cards = ids.length ? await runtime.cardsOf(ids).catch(() => null) : null;
+  return verifyHost(runtime, eventId, ids, cards);
+}
+
+export type HostCheck = Awaited<ReturnType<typeof checkHost>>;
+
+function verifyHost(
+  runtime: SignupRuntime,
+  eventId: string,
+  ids: string[],
+  cards: Awaited<ReturnType<SignupRuntime["cardsOf"]>> | null,
+) {
   return async (tx: Transaction) => {
     const current = await organizers(runtime, eventId, tx);
-    if (!cards || current.length !== ids.length || current.some((id) => !ids.includes(id)))
+    if (
+      !ids.length ||
+      !cards ||
+      current.length !== ids.length ||
+      current.some((id) => !ids.includes(id))
+    )
       throw unavailable();
     for (const id of current) {
       const owner = cards.get(id);
@@ -20,6 +38,22 @@ export async function checkHost(runtime: SignupRuntime, eventId: string) {
       if (owner?.id !== id || owner.status !== "active") throw unavailable();
     }
   };
+}
+
+// 注销任务已在消费事务里，取场次锁之前一次查完，不借另一条数据库连接。
+export async function checkHosts(runtime: SignupRuntime, tx: Transaction, eventIds: string[]) {
+  const rows = await tx
+    .select({ eventId: eventMembers.eventId, id: eventMembers.userId })
+    .from(eventMembers)
+    .where(and(inArray(eventMembers.eventId, eventIds), eq(eventMembers.role, "organizer")));
+  const ids = [...new Set(rows.map((row) => row.id))];
+  const cards = ids.length ? await runtime.cardsOf(ids).catch(() => null) : null;
+  const result = new Map<string, HostCheck>();
+  for (const eventId of eventIds) {
+    const owners = rows.filter((row) => row.eventId === eventId).map((row) => row.id);
+    result.set(eventId, verifyHost(runtime, eventId, owners, cards));
+  }
+  return result;
 }
 
 export async function verified(

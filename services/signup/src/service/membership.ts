@@ -98,7 +98,7 @@ export async function sharedEvent(
     .from(eventMembers)
     .where(and(eq(eventMembers.userId, a), eq(eventMembers.state, "active")));
   if (!mine.length) return null;
-  const [hit] = await db
+  const hits = await db
     .select({ id: eventMembers.eventId })
     .from(eventMembers)
     .where(
@@ -110,9 +110,13 @@ export async function sharedEvent(
           mine.map((row) => row.id),
         ),
       ),
-    )
-    .limit(1);
-  return hit?.id ?? null;
+    );
+  if (!hits.length) return null;
+  const event_ids = hits.map((row) => row.id);
+  const { events } = await runtime.events.gates({ event_ids });
+  return (
+    events.find((event) => event.status === "published" && event_ids.includes(event.id))?.id ?? null
+  );
 }
 
 export async function role(

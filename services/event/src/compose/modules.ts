@@ -10,6 +10,9 @@ import { createNotifyModule } from "@jiaoji/notify";
 import { targetResolver } from "@jiaoji/notify/compose";
 import { memoryRateLimiter } from "@jiaoji/service-kit";
 import type { Transaction } from "../service/types";
+import { eq } from "drizzle-orm";
+import { events as eventRows } from "../db";
+import { gateOf } from "../service/presentation";
 import { UpdateFeed } from "../updates/feed";
 import { createEventModule } from "../index";
 import { createEventApi, createEventChatApi, eventAccess, eventHosts } from "../public";
@@ -54,6 +57,28 @@ async function removeWidget(tx: Transaction, eventId: string, instanceId: string
   return removeInstancePosts(tx, eventId, instanceId);
 }
 
+function signupJobs({ service }: ReturnType<typeof createSignupModule>) {
+  return {
+    finishReviews: service.finishReviews,
+    eraseParticipant: service.eraseParticipant,
+    resumeWaitlist: (tx: Transaction, eventId: string, key: string) =>
+      service.resumeWaitlist(tx, eventId, key, async () => {
+        const [row] = await tx.select().from(eventRows).where(eq(eventRows.id, eventId));
+        return row && gateOf(row);
+      }),
+  };
+}
+
+function notifyTarget(
+  events: ReturnType<typeof createEventApi>,
+  activities: ReturnType<typeof createActivityApi>,
+) {
+  return targetResolver({
+    event: events.notificationTarget,
+    activity: activities.notificationTarget,
+  });
+}
+
 export function modules(options: EventServiceOptions, clients: Clients) {
   const { db, clock, origin, drafts, drafter, objects, introductionWindowMs } = options;
   const updates = new UpdateFeed();
@@ -75,14 +100,12 @@ export function modules(options: EventServiceOptions, clients: Clients) {
     signups,
     clock,
     introductionWindowMs,
-    notificationTarget: targetResolver({
-      event: events.notificationTarget,
-      activity: activities.notificationTarget,
-    }),
+    notificationTarget: notifyTarget(events, activities),
   };
   const notify = createNotifyModule(db, session, origin, sources);
   return {
     updates,
+    ...signupJobs(signup),
     routes: [share, signup, roster, activity, notify, event].map((module) => module.register),
     tools: [...event.tools, ...activity.tools],
     events: { ...events, ...createEventChatApi(event.service) },

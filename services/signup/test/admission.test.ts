@@ -33,6 +33,7 @@ async function admissions(status = "published", id: string = randomUUID()) {
     join_deadline: null,
     ends_at: null,
     capacity: 1,
+    waitlist_enabled: false,
     created_at: "2027-04-11T00:00:00Z",
   };
   const service = createSignupService(db, {

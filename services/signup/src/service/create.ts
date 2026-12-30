@@ -17,7 +17,12 @@ import { activeIds } from "./members";
 import { currentEventId, matchEventId, report } from "./current";
 import { admit, join, leave } from "./enrollment";
 import { admitPending } from "./pending";
-import { members, people, setDuties, setMember } from "./management";
+import { members, people, setDuties } from "./management";
+import { requestAction, setMember, undo } from "./review";
+import { finishReviews } from "./worker";
+import { resumeWaitlist } from "./restore";
+import { eraseParticipant } from "./erasure";
+import { fillAfterChange, noticeMembers } from "./queue";
 import type { Db } from "@jiaoji/db";
 
 function expose(runtime: SignupRuntime) {
@@ -44,6 +49,13 @@ function expose(runtime: SignupRuntime) {
     leave: leave.bind(null, runtime),
     members: members.bind(null, runtime),
     setMember: setMember.bind(null, runtime),
+    requestAction: requestAction.bind(null, runtime),
+    undo: undo.bind(null, runtime),
+    finishReviews: finishReviews.bind(null, runtime),
+    resumeWaitlist: resumeWaitlist.bind(null, runtime),
+    eraseParticipant: eraseParticipant.bind(null, runtime),
+    fillWaitlist: fillAfterChange.bind(null, runtime),
+    noticeMembers,
     setDuties: setDuties.bind(null, runtime),
     people: people.bind(null, runtime),
   };

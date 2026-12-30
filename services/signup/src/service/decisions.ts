@@ -10,8 +10,15 @@ export async function notifyDecisions(
   eventId: string,
   userIds: string[],
   now: Date,
+  kind: "approval" | "waitlist_promoted" = "approval",
 ) {
   if (!userIds.length) return;
+  if (userIds.length > 5000) {
+    for (let i = 0; i < userIds.length; i += 5000) {
+      await notifyDecisions(tx, eventId, userIds.slice(i, i + 5000), now, kind);
+    }
+    return;
+  }
   const changed = await tx
     .update(eventMembers)
     .set({ decisionRevision: sql`${eventMembers.decisionRevision} + 1` })
@@ -27,7 +34,7 @@ export async function notifyDecisions(
   const messages = [...groups].map(([version, recipient_ids]) =>
     outboxMessage("notification.requested", event_id, {
       event_id,
-      kind: "approval",
+      kind,
       target_id: event_id,
       version,
       recipient_ids,
