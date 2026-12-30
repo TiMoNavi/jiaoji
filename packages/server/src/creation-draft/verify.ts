@@ -1,0 +1,75 @@
+import {
+  CreationDraft,
+  EventKind,
+  type CreationDraftField,
+  type DraftDescription,
+  type DraftFieldSpec,
+} from "@jiaoji/schema";
+import { hasDraftContact } from "./privacy";
+
+// 可能改变事实或归属的片段只能逐句照录；不能从“还没有上线”截出“上线”。
+const quantity =
+  /(?:\p{N}|[零〇一二三四五六七八九十百千万两]+(?:[%％]|个|人|名|天|年|月|日|时|点|次|位|组|元|万|成|层|楼|公里|周|秒|场|块|分|岁)|百分之|半数|免费|收费|费用|奖金|名额|限额)/u;
+const arrangement =
+  /(?:地点|地址|时间|截止|现场在|举行于|上午|下午|晚上|下周|周[一二三四五六日末]|(?:在|于).{1,25}(?:省|市|县|镇|村|区|街|馆|厅|楼|室|举办|集合|举行)|嘉宾|主办|赞助)/u;
+const achievement =
+  /(?:上线|发布|商用|落地|投产|完成|实现了|已|正式|成功|获[得奖]|提升|提高|降低|减少|增长|翻倍|盈利|营收|注册|用户量|准确率|实测|测试通过|独立|个人成果|我(?!们)|本人|launched|released|deployed|production|achieved|percent|users?)/iu;
+const credit =
+  /(?:负责|分工|主导|牵头|包办|独自|独立完成|贡献者|作者|归功|个人成果|我的成果|我做的|我完成|我开发|我设计|written by|authored|i built)/iu;
+
+function verbatim(value: string, source: string, field: DraftFieldSpec) {
+  if (!source.includes(value) || value.length > 500 || credit.test(value)) return false;
+  const segments = source
+    .split(/[。；;！!\r\n]/u)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return [source, ...segments].some((line) => {
+    if (line === value) return true;
+    if (!line.startsWith(field.label)) return false;
+    return line.slice(field.label.length).replace(/^[：:\s]+/u, "") === value;
+  });
+}
+
+function rawText(value: unknown, field: DraftFieldSpec) {
+  if (typeof value === "string") return value.trim();
+  if (field.control !== "tags" || !Array.isArray(value) || value.some((v) => typeof v !== "string"))
+    return "";
+  return value
+    .map((v: string) => v.trim())
+    .filter(Boolean)
+    .join("、");
+}
+
+function checked(
+  field: DraftFieldSpec,
+  raw: unknown,
+  source: string,
+): CreationDraftField | undefined {
+  const { key, policy, length, control } = field;
+  if (policy === "manual") return;
+  const value = rawText(raw, field);
+  if (!value || hasDraftContact(value) || credit.test(value)) return;
+  if (control === "choice" && !EventKind.safeParse(value).success) return;
+  if (verbatim(value, source, field)) {
+    if (value.length <= length) return { key, value, origin: "said", quote: value };
+    return;
+  }
+  const compact = value.normalize("NFKC").replace(/[\s\p{Cf}]+/gu, "");
+  if (policy === "verbatim" || value.length > length) return;
+  if ([credit, quantity, arrangement, achievement].some((test) => test.test(compact))) return;
+  return { key, value, origin: "ai" };
+}
+
+/** 不接受模型声明的来源、原话或未注册字段。只有完整保留本人原话才标为本人说的。 */
+export function verifyCreation(spec: DraftDescription, source: string, candidate: unknown) {
+  if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return;
+  const values = candidate as Record<string, unknown>;
+  const fields: CreationDraftField[] = [];
+  for (const field of spec.fields) {
+    const result = checked(field, values[field.key], source);
+    if (result) fields.push(result);
+    else if (field.required && field.policy === "suggest") return;
+  }
+  if (!fields.length || hasDraftContact(fields.map((f) => f.value).join("\n"))) return;
+  return CreationDraft.parse({ id: spec.id, fields });
+}

@@ -1,0 +1,166 @@
+import { expect, it, vi } from "vitest";
+import type { CreationDraftInput, DraftDescription } from "@jiaoji/schema";
+import { createCreationDrafter, maskDraftContacts } from "../src";
+import { verifyCreation } from "../src/creation-draft/verify";
+
+function response(value: unknown) {
+  return Response.json({
+    usage: { prompt_tokens: 15, completion_tokens: 9 },
+    choices: [{ message: { content: JSON.stringify(value) }, finish_reason: "stop" }],
+  });
+}
+
+function model(value: unknown) {
+  const onUsage = vi.fn();
+  const send = vi.fn(async (_url: string | Request | URL, _init?: RequestInit) => response(value));
+  const run = createCreationDrafter({
+    model: "sample",
+    key: "",
+    baseUrl: "https://draft.invalid",
+    fetch: send,
+    onUsage,
+  });
+  return { run, onUsage, send };
+}
+
+it("活动文案可起草，地点、费用、时间与名额不允许模型补造", async () => {
+  const { run, send } = model({
+    title: "纸桥工坊",
+    keywords: ["折纸", "共创"],
+    kind: "custom",
+    location: "市中心",
+    fee: "免费",
+    capacity: "50",
+    starts_at: "明天",
+    description: "活动地点在未来城。",
+    notes: "其他",
+  });
+  const result = await run({ id: "event", idea: "想办一次纸桥体验" });
+  expect(result.fields).toEqual([
+    { key: "title", value: "纸桥工坊", origin: "ai" },
+    { key: "keywords", value: "折纸、共创", origin: "ai" },
+    { key: "kind", value: "custom", origin: "ai" },
+  ]);
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it("队伍和作品都能保留完整的本人原话，不采用模型的来源说明、分工、效果或状态", async () => {
+  const idea = "想做个转弯手环。进展和效果：在大厅试了 8 次。还没上线。";
+  const { run } = model({
+    title: "转弯手环",
+    tagline: "我独立完成的手环",
+    summary: "成功提升了 50%",
+    progress: "在大厅试了 8 次",
+    gaps: "场地",
+    contributions: [{ description: "写代码" }],
+    origin: "said",
+    quote: "上线",
+  });
+  const progress = "在大厅试了 8 次";
+  expect((await run({ id: "project", idea })).fields).toEqual([
+    { key: "title", value: "转弯手环", origin: "ai" },
+    { key: "progress", value: progress, quote: progress, origin: "said" },
+  ]);
+  const team = model({
+    name: "转弯手环队",
+    idea: "用触觉提示方向",
+    recruiting: "小禾负责供电",
+    progress: "上线",
+    gaps: ["外壳", "供电"],
+  });
+  const result = await team.run({ id: "team", idea: idea + "还缺谁：外壳、供电。" });
+  expect(result.fields).toEqual([
+    { key: "name", value: "转弯手环队", origin: "ai" },
+    { key: "idea", value: "用触觉提示方向", origin: "ai" },
+    { key: "gaps", value: "外壳、供电", origin: "said", quote: "外壳、供电" },
+  ]);
+});
+
+it("取材和回包逐项去掉跨行联系方式，保留正常文字、换行和选择项", async () => {
+  const { run, send } = model({
+    name: "纸桥小组",
+    idea: "邮箱 bridge@\nexample.invalid",
+    progress: "还在试做",
+    recruiting: "微信\nbridge_demo",
+  });
+  const idea =
+    "想做模型。\n还在试做。\n微信\tbridge_demo，电话 138\n00000000，邮箱 bridge@\nexample.invalid。";
+  const choices = [{ key: "focus", value: "想做的事" }];
+  const result = await run(
+    { id: "team", idea, choices },
+    { event_brief: "已有介绍", own_publication: "未经本人勾选", linked_team: "不在取材范围" },
+  );
+  const body = JSON.parse(String(send.mock.calls[0]![1]?.body)) as {
+    messages: { content: string }[];
+  };
+  const input = body.messages[1]!.content;
+  expect(input).toContain("已有介绍");
+  expect(input).toContain("想做的事");
+  expect(input).toContain("想做模型。\\n还在试做。");
+  expect(input).not.toMatch(/bridge|example\.invalid|138|00000000|未经本人|不在取材范围/);
+  expect(result.fields.map((f) => f.key)).toEqual(["name", "progress"]);
+  expect(maskDraftContacts("纸桥\n9:00–12:00\n收工")).toBe("纸桥\n9:00–12:00\n收工");
+});
+
+it("无效声明、未列出的选择、假冒事实和多余资料均不能发出模型请求", async () => {
+  const { run, send } = model({});
+  const focus = { key: "focus", value: "想做的事" };
+  const invalid: CreationDraftInput[] = [
+    { id: "unknown", idea: "折纸" },
+    { id: "project", idea: "折纸", use_own_profile: true },
+    { id: "team", idea: "折纸", choices: [{ key: "progress", value: "已上线" }] },
+    { id: "team", idea: "折纸", choices: [{ key: "focus", value: "已上线" }] },
+    { id: "team", idea: "折纸", choices: [focus, focus] },
+  ];
+  for (const input of invalid) await expect(run(input)).rejects.toThrow();
+  await expect(run({ ...invalid[0]!, profiles: [] } as CreationDraftInput)).rejects.toThrow();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("未经核对的返回只重写一次，逐次记录用量，网络异常、取消和超时不重发", async () => {
+  const { run, send, onUsage } = model({});
+  const input = { id: "team", idea: "想做纸桥" };
+  await expect(run(input)).rejects.toMatchObject({ code: "upstream_failed" });
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(onUsage).toHaveBeenCalledTimes(2);
+  expect(onUsage).toHaveBeenCalledWith({ id: "team", model: "sample", prompt: 15, completion: 9 });
+  send.mockRejectedValueOnce(new Error("上游私有错误文本"));
+  await expect(run(input)).rejects.toThrow(/直接自己填/);
+  await expect(run(input, {}, { signal: AbortSignal.abort() })).rejects.toMatchObject({
+    code: "upstream_failed",
+  });
+  expect(send).toHaveBeenCalledTimes(3);
+  expect(onUsage).toHaveBeenCalledTimes(2);
+});
+
+it("同一宿主新增说明可仅采用新声明的字段，手填字段和旁支字段不写入", () => {
+  const spec: DraftDescription = {
+    id: "sample_intro",
+    host: "event",
+    title: "讲者介绍",
+    target: "prepare_event",
+    next: "预览",
+    fields: [
+      {
+        key: "title",
+        label: "主题",
+        length: 24,
+        control: "line",
+        policy: "suggest",
+        required: true,
+      },
+      { key: "subtitle", label: "讲者", length: 10, control: "line", policy: "manual" },
+    ],
+    sources: ["idea"],
+    questions: [],
+  };
+  const result = verifyCreation(spec, "分享纸桥", {
+    title: "纸桥分享",
+    subtitle: "虚构讲者",
+    location: "未提及",
+  });
+  expect(result).toEqual({
+    id: spec.id,
+    fields: [{ key: "title", value: "纸桥分享", origin: "ai" }],
+  });
+});
