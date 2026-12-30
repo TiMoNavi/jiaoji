@@ -11,6 +11,7 @@ import {
 } from "@jiaoji/schema";
 import { currentGuides } from "../guides";
 import { AppError } from "@jiaoji/server";
+import { placePhases } from "../phases/timing";
 import { validateSchedule } from "../phases/clock";
 
 /** 一条查询取时间表及其版本，防止两次查询之间切段或修改档案。 */
@@ -68,55 +69,44 @@ export async function appendProfile(tx: Transaction, row: EventRow, profile: Eve
   return profile;
 }
 
-function updateKind(row: EventRow, previous: EventProfile) {
-  if (previous.phase_source !== "default")
-    throw new AppError("conflict", "这场活动有原有时段，请保留原类型，或另建一场");
-  const next = proposed(row, previous.version + 1);
-  if (row.status !== "published") return next;
-  // 已发布的普通场仍可更新镜头，不能绕过时段确认删掉当前安排。
+/** 普通场换镜头时保留本场步骤和实际来源。只有修改时间才重新分配默认边界。 */
+function retainedDefaults(row: EventRow, previous: EventProfile, retime: boolean) {
+  if (!retime && row.kind === previous.kind) return previous.phases;
   const template = previous.template_id ?? previous.kind;
-  const phases = currentGuides(template, previous.phases).map((phase) => ({
-    ...phase,
-    ...phaseAttributes(template, phase),
-  }));
-  return { ...next, phases, phase_source: "organizer" as const, time_zone: previous.time_zone };
-}
-
-function revise(row: EventRow, previous: EventProfile | undefined) {
-  if (!previous) return proposed(row, 1);
-  const version = previous.version + 1;
-  if (row.kind !== previous.kind) return updateKind(row, previous);
-  const defaults = proposed(row, version, previous.template_id);
-  // 已开场改成手动时，保留正在显示的步骤和后续安排。
-  if (
-    previous.phase_source === "default" &&
-    row.activePhase &&
-    row.info.untimed &&
-    previous.phases.some((phase) => phase.starts_at || phase.until)
-  ) {
-    const phases = previous.phases.map((phase) => {
-      const step = { ...phase };
+  const phases = currentGuides(template, previous.phases).map((phase) => {
+    const step = { ...phase, ...phaseAttributes(template, phase) };
+    if (retime) {
       delete step.starts_at;
       delete step.until;
-      return step;
-    });
-    return {
-      ...defaults,
-      phases,
-      phase_source: "organizer" as const,
-      time_zone: previous.time_zone,
-    };
+    }
+    return step;
+  });
+  return retime ? placePhases(phases, row.info.starts_at, row.info.ends_at) : phases;
+}
+
+function revise(row: EventRow, previous: EventProfile | undefined, retime: boolean) {
+  if (!previous) return proposed(row, 1);
+  const version = previous.version + 1;
+  const changed = row.kind !== previous.kind;
+  if (changed && previous.phase_source !== "default")
+    throw new AppError("conflict", "这场活动有原有时段，请保留原类型，或另建一场");
+  const defaults = proposed(row, version, changed ? undefined : previous.template_id);
+  if (previous.phase_source !== "default") {
+    return { ...previous, version, size: defaults.size, audience: row.audience };
   }
+  if (row.status !== "published") return { ...defaults, time_zone: previous.time_zone };
+  const phases = retainedDefaults(row, previous, retime);
   return {
-    ...previous,
+    ...(changed ? defaults : previous),
     version,
     size: defaults.size,
     audience: row.audience,
-    phases: previous.phase_source === "default" ? defaults.phases : previous.phases,
+    phases,
+    time_zone: previous.time_zone,
   };
 }
 
-export async function saveProfile(tx: Transaction, row: EventRow) {
+export async function saveProfile(tx: Transaction, row: EventRow, retime = false) {
   const previous = await latestProfile(tx, row.id);
-  return appendProfile(tx, row, revise(row, previous));
+  return appendProfile(tx, row, revise(row, previous, retime));
 }

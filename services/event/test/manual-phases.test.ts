@@ -208,4 +208,11 @@ it("普通场发布后改类型不删除当前步骤、不清空手动切换，�
   expect(updated.manual_phase).toBe(before.manual_phase);
   expect(updated.phases).toEqual(before.phases);
   expect((await server.service.context(draft.id))?.profile.lens.lens).toBe("casual");
+  await server.service.update(owner, draft.id, { capacity: 206 });
+  expect((await server.service.phases(peer, draft.id)).phases).toEqual(before.phases);
+  await server.service.update(owner, draft.id, { kind: "hackathon" });
+  const restored = await server.service.phases(peer, draft.id);
+  expect(restored.phases).toEqual(before.phases);
+  expect(restored.manual_phase).toBe(before.manual_phase);
+  expect((await server.service.context(draft.id))?.profile.lens.lens).toBe("hackathon");
 });

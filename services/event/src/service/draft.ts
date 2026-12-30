@@ -134,20 +134,22 @@ export async function save(
 }
 
 async function alignProfile(tx: Transaction, current: EventRow, row: EventRow, now: Date) {
-  const changed =
-    row.kind !== current.kind ||
-    row.audience !== current.audience ||
-    row.info.capacity !== current.info.capacity ||
+  const retime =
     !!row.info.untimed !== !!current.info.untimed ||
     row.info.starts_at !== current.info.starts_at ||
     row.info.ends_at !== current.info.ends_at;
+  const changed =
+    retime ||
+    row.kind !== current.kind ||
+    row.audience !== current.audience ||
+    row.info.capacity !== current.info.capacity;
   if (!changed) return row;
   if (row.status === "draft" && !(await latestProfile(tx, row.id))) {
     const phaseRevision = row.phaseRevision + 1;
     await tx.update(events).set({ phaseRevision }).where(eq(events.id, row.id));
     return { ...row, phaseRevision };
   }
-  const profile = await saveProfile(tx, row);
+  const profile = await saveProfile(tx, row, retime);
   const manual = row.info.untimed ? row.activePhase : row.manualPhase;
   return settle(tx, row, profile, now, {
     revised: true,
