@@ -2,14 +2,8 @@ import { describe, expect, it } from "vitest";
 import { drawReason } from "../src/modules/lottery/draw";
 import type { Checkin, Contest, Lottery, Schedule } from "../src/activity-types";
 import { fieldValue, isoValue, timeConfig } from "../src/manage/clock";
-import {
-  brief,
-  checkinPlan,
-  deskAccess,
-  sessionPatch,
-  statusOf,
-  scoreConfig,
-} from "../src/manage/model";
+import { brief, checkinPlan, deskAccess, sessionPatch, statusOf } from "../src/manage/model";
+import { scoreConfig } from "../src/modules/contest/state";
 
 const open = "2031-03-16T01:00:00.000Z";
 const close = "2031-03-16T02:00:00.000Z";

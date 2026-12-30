@@ -1,10 +1,15 @@
 import type { EventRole, TeamApplication, TeamConfig } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
+import { randomUUID } from "node:crypto";
 import type { ModuleContext } from "../framework";
 
 export interface Team {
   hidden?: boolean;
   name: string;
+  idea?: string;
+  progress?: string;
+  posterAdmissions?: Record<string, string>;
+  membership?: Record<string, string>;
   recruiting: string;
   gaps?: string[];
   leader: string;
@@ -52,7 +57,22 @@ function retain(team: Team, keep: (userId: string) => boolean): Team | null {
   const applications = Object.fromEntries(
     Object.entries(team.applications ?? {}).filter(([userId]) => keep(userId)),
   );
-  return { ...team, leader, members, applicants, admissions, applications };
+  const posterAdmissions = Object.fromEntries(
+    Object.entries(team.posterAdmissions ?? {}).filter(([id]) => members.includes(id)),
+  );
+  const membership = Object.fromEntries(
+    Object.entries(team.membership ?? {}).filter(([id]) => members.includes(id)),
+  );
+  return {
+    ...team,
+    leader,
+    members,
+    applicants,
+    admissions,
+    applications,
+    posterAdmissions,
+    membership,
+  };
 }
 
 export function without(team: Team, userId: string) {
@@ -79,7 +99,9 @@ export function active(
 export function remember(team: Team, userId: string, context: Context): Team {
   const admission = context.admissions.get(userId);
   if (!admission) return team;
-  return { ...team, admissions: { ...team.admissions, [userId]: admission } };
+  const membership = { ...team.membership };
+  if (team.members.includes(userId)) membership[userId] ??= randomUUID();
+  return { ...team, membership, admissions: { ...team.admissions, [userId]: admission } };
 }
 
 /** 加入某队后，撤掉他在别处的申请。 */

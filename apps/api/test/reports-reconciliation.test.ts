@@ -329,3 +329,30 @@ it("只允许项目固定列，不带私密需要、关系网或链接里的身�
   expect(data).toContain("绘图");
   expect(data).not.toMatch(/私人内容|关系网|需要|示例好友|example.invalid/);
 });
+
+it("下载手录比赛保留得分和比分，原评委赛仍用平均分，不带参赛者账号", async () => {
+  const { get, activities } = fixture();
+  activities.report.mockResolvedValue({
+    sections: [],
+    tables: [
+      {
+        name: "比赛",
+        columns: ["项目", "名次", "得分", "比分", "参赛账号"],
+        rows: [["云杉", "1", "62", "62 比 57", one]],
+      },
+      {
+        name: "比赛 2",
+        columns: ["项目", "名次", "平均分", "投票人"],
+        rows: [["夕阳", "1", "9.5", two]],
+      },
+    ],
+  });
+  const scores = await (await get("比赛")).text();
+  expect(scores).toContain('"名次","项目","得分","比分"');
+  expect(scores).toContain('"1","云杉","62","62 比 57"');
+  expect(scores).not.toContain(one);
+  const old = await (await get("比赛 2")).text();
+  expect(old).toContain('"名次","项目","平均分"');
+  expect(old).toContain('"1","夕阳","9.5"');
+  expect(old).not.toContain(two);
+});

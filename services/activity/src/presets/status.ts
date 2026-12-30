@@ -3,7 +3,6 @@ import {
   type ActivityPresetIssue,
   ActivityPresetStatus,
   CheckinConfig,
-  ContestConfig,
   type EventTemplateId,
   ScheduleConfig,
   TasksConfig,
@@ -79,12 +78,6 @@ function inspect(row: Row, inspection: Inspection) {
     case "schedule":
       if (!ScheduleConfig.parse(row.config).items.length) {
         issues.push(issue(row, "items", "请添加至少一个日程环节"));
-      }
-      break;
-    case "contest":
-      if (!row.links.entries) issues.push(issue(row, "links", "请接入项目看板"));
-      if (!ContestConfig.parse(row.config).judges.length) {
-        issues.push(issue(row, "judges", "请从本场成员中指定评委"));
       }
       break;
     case "tasks":

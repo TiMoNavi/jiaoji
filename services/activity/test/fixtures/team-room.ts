@@ -50,11 +50,19 @@ function data(view: ActivityView) {
   return view.data;
 }
 
-function groupService(db: Db, signups: ActivitySignups, now: Date) {
+function groupService(db: Db, signups: ActivitySignups, now: Date, displayName?: string) {
   return createActivityService(
     db,
     () => new Date(now),
-    async () => new Map(),
+    async (ids) =>
+      new Map(
+        displayName
+          ? ids.map((id) => [
+              id,
+              { id, displayName, status: "active" as const, handle: null, avatarUpdatedAt: null },
+            ])
+          : [],
+      ),
     signups,
     {
       gates: async ({ event_ids = [] }) => ({ events: event_ids.map(publishedGate) }),
@@ -62,11 +70,11 @@ function groupService(db: Db, signups: ActivitySignups, now: Date) {
   );
 }
 
-export async function teamRoom(db: Db, capacity = 3) {
+export async function teamRoom(db: Db, capacity = 3, displayName?: string) {
   const people = participants();
   const { eventId, host, signups } = people;
   const now = new Date("2030-06-01T07:59:59Z");
-  const service = groupService(db, signups, now);
+  const service = groupService(db, signups, now, displayName);
   const board = await service.create(host, eventId, {
     kind: "team",
     config: { max_size: capacity, closes_at: null },

@@ -2,6 +2,7 @@ import type { ActivityView, CreateActivity } from "@jiaoji/schema";
 import { useDraft, Discard } from "./commands";
 import type { Run } from "../activity-types";
 import { ModulePages } from "../module-pages";
+import { displayOf } from "../module-view";
 import type { EventClock } from "./clock";
 import { labels, statusOf } from "./model";
 import { activityPath, patchActivity, request } from "./network";
@@ -132,12 +133,22 @@ function RenameBoard({ activity, eventId, busy, run }: Current) {
   );
 }
 
+export function removalPlan(items: ActivityView[], activity: ActivityView) {
+  const linked = items.filter((item) => Object.values(item.links).includes(activity.id));
+  const dependent = linked.find((item) => !displayOf(item.kind).detachMessage);
+  const notes = linked.map((item) => displayOf(item.kind).detachMessage?.(item)).filter(Boolean);
+  return { dependent, notes };
+}
+
 function RemoveBoard({ items, activity, run, eventId, busy }: Current) {
-  const dependent = items.find((item) => Object.values(item.links).includes(activity.id));
+  const { dependent, notes } = removalPlan(items, activity);
   function remove() {
     if (
       !window.confirm(
-        `删除“${activity.title}”和里面的记录、附件？这项操作无法撤回。只想暂停时请关闭板块。`,
+        [
+          `删除“${activity.title}”和里面的记录、附件？这项操作无法撤回。只想暂停时请关闭板块。`,
+          ...notes,
+        ].join("\n"),
       )
     )
       return;
@@ -156,6 +167,7 @@ function RemoveBoard({ items, activity, run, eventId, busy }: Current) {
       {dependent && (
         <p className="act-hint">“{dependent.title}”正在使用这个板块，断开关联后才能删除。</p>
       )}
+      {!dependent && notes.length > 0 && <p className="ec-note">{notes.join(" ")}</p>}
     </div>
   );
 }

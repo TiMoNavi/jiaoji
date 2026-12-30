@@ -1,7 +1,6 @@
 import { displayOf } from "./module-view";
 import { blockDefinition } from "@jiaoji/schema";
-import type { ActivityKind, ActivityView, TeamView } from "@jiaoji/schema";
-import type { Board, Team, Contest } from "./activity-types";
+import type { ActivityKind, ActivityView } from "@jiaoji/schema";
 
 export type Stage = "upcoming" | "closed" | "ended" | "active" | "past";
 export function closed(open: boolean, closesAt: string | null, now = Date.now()) {
@@ -25,20 +24,6 @@ export function displayTime(iso: string, zone: string, date = true) {
     ...(date ? ({ month: "numeric", day: "numeric" } as const) : {}),
   }).format(new Date(iso));
 }
-export function myTeam(activity?: Team) {
-  return activity?.data.teams.find((team) => team.id === activity.data.my_team_id);
-}
-export function linkedBoard(activity: Contest, items: ActivityView[]) {
-  return items.find(
-    (item): item is Board =>
-      item.kind === "board" && item.id === activity.links.entries && item.open,
-  );
-}
-export function linkedTeams(activity: Board, items: ActivityView[]) {
-  return items.find(
-    (item): item is Team => item.kind === "team" && item.id === activity.links.teams,
-  );
-}
 export function availableActivities(
   items: ActivityView[],
   kind?: ActivityKind,
@@ -57,24 +42,6 @@ export function availableActivities(
   if (exitOnly) return [];
   return items.filter((item) => item.open && (!kind || item.kind === kind));
 }
-export function teammateLink(eventId: string, activity: Team, team: TeamView, ended: boolean) {
-  if (
-    stageOf(activity, ended) !== "active" ||
-    team.id !== activity.data.my_team_id ||
-    team.hidden ||
-    !team.recruitment_open ||
-    team.remaining <= 0 ||
-    !team.gaps.length
-  )
-    return null;
-  const query = new URLSearchParams({
-    event: eventId,
-    via: "team",
-    activity: activity.id,
-    team: team.id,
-  });
-  return "/discover?" + query;
-}
 export function parseGaps(text: string) {
   const gaps = [
     ...new Set(
@@ -92,16 +59,6 @@ export function parseGaps(text: string) {
         : "";
   return { gaps, error };
 }
-export function validProjectLink(text: string) {
-  if (!text.trim()) return true;
-  try {
-    const url = new URL(text.trim());
-    return ["https:", "http:"].includes(url.protocol) && !url.username && !url.password;
-  } catch {
-    return false;
-  }
-}
-
 export function activityHref(
   code: string,
   item: Pick<ActivityView, "id" | "kind">,
@@ -110,33 +67,4 @@ export function activityHref(
   const query = new URLSearchParams({ activity: item.id });
   if (target) query.set("target", target);
   return "/e/" + encodeURIComponent(code) + "?" + query + "#" + item.kind;
-}
-
-export function scoreValues(
-  criteria: Contest["config"]["criteria"],
-  typed: Record<string, string>,
-) {
-  const result: Record<string, number> = {};
-  for (const { id, max } of criteria) {
-    const value = typed[id]?.trim();
-    if (!value || !/^\d+$/u.test(value) || Number(value) > max) return null;
-    result[id] = Number(value);
-  }
-  return result;
-}
-export function voteState(
-  activity: Contest,
-  entry: Contest["data"]["entries"][number],
-  ended: boolean,
-) {
-  const { config, data } = activity;
-  const voted = data.my_votes.includes(entry.id);
-  const remaining = Math.max(0, config.audience_votes - data.my_votes.length);
-  const visible =
-    !entry.mine &&
-    !ended &&
-    !data.published_at &&
-    stageOf(activity, false) === "active" &&
-    config.audience_votes > 0;
-  return { voted, remaining, visible, enabled: visible && (voted || remaining > 0) };
 }

@@ -38,6 +38,8 @@ export interface ModuleContext<Config, State> {
   now: Date;
   /** 本场已入场的人（含主办方） */
   members: () => Promise<Map<string, EventRole>>;
+  /** 仅算公开视图时按需复验活动的名单范围，不在写入锁内调用。 */
+  canViewMembers?: () => Promise<boolean>;
   /** 昵称；查不到的人（已注销）不在结果里 */
   names: (ids: string[]) => Promise<Map<string, string>>;
   /** 接入的上游提供的东西，按接口名；没接就没有 */
@@ -49,6 +51,8 @@ export interface TeamResource {
   name: string;
   leader: string;
   members: string[];
+  /** 入队时生成，离队清除。仅供下游绑定队伍授权，不在外部视图暴露。 */
+  membership?: Record<string, string>;
 }
 
 /** 模块之间能传递的内容。上游只给这些，下游读不到上游的状态 */
@@ -101,6 +105,10 @@ export interface ModuleAction<Config, State> {
   ) => boolean;
   /** 仅供退出已撤下内容。仍须有效活动，锁定板块后复验，仅本人可退出。 */
   mayExitAfterClosure?: (state: State, userId: string, input: unknown) => boolean;
+  /** 本人撤回授权或分工不受截止时间限制，仍在锁内核对本人、入场与所属对象。 */
+  mayWithdraw?: (input: unknown) => boolean;
+  /** 操作对象来自报名名单时，在锁外查名单权限，锁内按当前来源复验。 */
+  requiresMemberList?: (config: Config) => boolean;
   /** 手动关闭后默认留给获准的现场人员和管理者 */
   whenClosed?: "nobody" | "managers";
   /** 返回新状态；没有变化时原样返回传入的 state */
