@@ -13,12 +13,11 @@ import { AppError } from "@jiaoji/server";
 import { membersOf, moduleOf, parse } from "./states";
 import type { ActivityRuntime } from "./runtime";
 import { appointedState, currentAppointments } from "./judges";
-import { manager } from "./permissions";
-import { change, checkDownstream, find, listRows, lockEvent, wire } from "./store";
+import { manager, notFound } from "./permissions";
+import { change, checkDownstream, find, listRows, withEventLock, wire } from "./store";
 import { activities } from "../db";
 import { asc, eq } from "drizzle-orm";
 import { isUpcoming } from "../opening";
-import { notFound } from "./permissions";
 import { log } from "@jiaoji/service-kit";
 
 function editedActivity(current: Row, input: UpdateActivity, members: Snapshot["members"]) {
@@ -57,9 +56,7 @@ export async function create(
   input: CreateActivity,
 ) {
   const actor = await manager(runtime, eventId, userId);
-  const members = await membersOf(runtime, eventId);
-  return change(runtime, eventId, actor, members, async (tx) => {
-    await lockEvent(tx, eventId);
+  return change(runtime, eventId, actor, async (tx, { members }) => {
     const existing = await listRows(tx, eventId);
     if (existing.length >= ACTIVITY_LIMIT) {
       throw new AppError("conflict", `一场活动最多开 ${ACTIVITY_LIMIT} 个板块`);
@@ -93,6 +90,7 @@ async function syncConfiguration(
   next: Row,
   members: Snapshot["members"],
   now: Date,
+  published: boolean,
 ) {
   const edit = moduleOf(current.kind).onEdit;
   const edited = edit?.({
@@ -103,6 +101,7 @@ async function syncConfiguration(
     members: members.roles,
   });
   if (edited) next.state = edited.state;
+  if (!published) return;
   // 实例只提出开放请求。接收人、正文和目标都由平台决定，板块不能自行指定。
   const notification = openingNotice(current, next, members.roles, now) ?? edited?.notification;
   if (!notification?.recipients.length) return;
@@ -121,9 +120,7 @@ export async function update(
   const { clock } = runtime;
 
   const actor = await manager(runtime, eventId, userId);
-  const members = await membersOf(runtime, eventId);
-  return change(runtime, eventId, actor, members, async (tx) => {
-    await lockEvent(tx, eventId);
+  return change(runtime, eventId, actor, async (tx, { members, event }) => {
     const stored = await find(tx, eventId, id, true);
     const current = currentAppointments(stored, members.admissions);
     const { next, module } = editedActivity(current, input, members);
@@ -132,7 +129,7 @@ export async function update(
     wire(module, config, links, rows);
     checkDownstream(rows);
     const now = clock();
-    await syncConfiguration(tx, current, next, members, now);
+    await syncConfiguration(tx, current, next, members, now, event?.status === "published");
     const state = appointedState(next, members.admissions);
     await tx
       .update(activities)
@@ -175,12 +172,11 @@ export async function remove(
   eventId: string,
   id: string,
 ) {
-  const { db, files } = runtime;
+  const { files } = runtime;
 
-  const actor = await manager(runtime, eventId, userId);
-  const members = await membersOf(runtime, eventId);
-  await db.transaction(async (tx) => {
-    await lockEvent(tx, eventId);
+  const initial = await manager(runtime, eventId, userId);
+  const before = { actor: initial, members: await membersOf(runtime, eventId) };
+  await withEventLock(runtime, eventId, before, async (tx, { actor, members }) => {
     // 和撤下内容按同一顺序加锁，保存最新票分后再删除来源。
     const rows = await tx
       .select()

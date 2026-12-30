@@ -1,11 +1,16 @@
 import { publicSettings } from "./block-policy";
 import type { ActivityRuntime } from "./runtime";
-import type { Row, Snapshot } from "./types";
+import type { Row, Snapshot, Transaction } from "./types";
 import type { AnyModule, ModuleContext, Resources } from "../framework";
-import { blockDefinition, type ActivityKind, type ActivityView } from "@jiaoji/schema";
+import {
+  blockDefinition,
+  type ActivityKind,
+  type ActivityView,
+  type EventGate,
+} from "@jiaoji/schema";
 import { MODULES } from "../registry";
 import { currentAppointments } from "./judges";
-import { notFound, viewer } from "./permissions";
+import { notFound, readGate, viewer } from "./permissions";
 import { isUpcoming } from "../opening";
 import { AppError } from "@jiaoji/server";
 
@@ -13,10 +18,11 @@ import { AppError } from "@jiaoji/server";
 export async function membersOf(
   runtime: { signups: Pick<ActivityRuntime["signups"], "roster"> },
   eventId: string,
+  tx?: Transaction,
 ) {
   const { signups } = runtime;
-
-  const { members } = await signups.roster({ event_id: eventId });
+  const input = { event_id: eventId };
+  const { members } = tx ? await signups.roster(input, tx) : await signups.roster(input);
   const roles = new Map(members.map((member) => [member.id, member.role]));
   const admissions = new Map<string, string>();
   for (const member of members) {
@@ -26,12 +32,14 @@ export async function membersOf(
 }
 
 export async function canViewMembers(runtime: Pick<ActivityRuntime, "events">, eventId: string) {
-  const { events } = await runtime.events.gates({ event_ids: [eventId] });
-  const event = events.find((item) => item.id.toLowerCase() === eventId.toLowerCase());
+  return permitsRoster(await readGate(runtime, eventId));
+}
+
+export function permitsRoster(event?: EventGate) {
   return event?.status === "published" && ["members", "public"].includes(event.people_visibility);
 }
 
-function sameRoster(before: Snapshot["members"], current: Snapshot["members"]) {
+export function sameRoster(before: Snapshot["members"], current: Snapshot["members"]) {
   if (before.roles.size !== current.roles.size) return false;
   for (const [id, role] of before.roles) {
     if (current.roles.get(id) !== role || before.admissions.get(id) !== current.admissions.get(id))
