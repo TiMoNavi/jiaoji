@@ -327,6 +327,16 @@ function includeCallers(turns, calls) {
   }
 }
 
+function isDraftCall(node, constants, symbol) {
+  const path = node.arguments[0];
+  return (
+    ["draftStories", "draftApplication"].includes(symbol(node.expression)) ||
+    (path &&
+      (["creationDraftPath", "applicationDraftPath", "storyDraftPath"].includes(symbol(path)) ||
+        /^(?:\/api)?\/conversations\/drafts\//u.test(literal(path, constants))))
+  );
+}
+
 // 允许同一页面分别提供表单和对话，但不能在发送对话的处理函数里改走起草接口。
 export function dialogCalls(issue) {
   const aliases = new Map();
@@ -353,14 +363,7 @@ export function dialogCalls(issue) {
       if (!calls.has(id)) calls.set(id, []);
       calls.get(id).push(node);
     }
-    const path = node.arguments[0];
-    if (
-      ["draftStories", "draftApplication"].includes(symbol(node.expression)) ||
-      (path &&
-        (["creationDraftPath", "applicationDraftPath", "storyDraftPath"].includes(symbol(path)) ||
-          /^(?:\/api)?\/conversations\/drafts\//u.test(literal(path, constants))))
-    )
-      drafts.push(node);
+    if (isDraftCall(node, constants, symbol)) drafts.push(node);
   }
   function finish() {
     if (drafts.length) includeCallers(turns, calls);
