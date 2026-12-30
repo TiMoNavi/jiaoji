@@ -40,7 +40,12 @@ export function availableActivities(
     if (view) return [view];
   }
   if (exitOnly) return [];
-  return items.filter((item) => item.open && (!kind || item.kind === kind));
+  return items.filter(
+    (item) =>
+      item.open &&
+      (!kind || item.kind === kind) &&
+      blockDefinition(item.kind).pages.includes("member"),
+  );
 }
 export function parseGaps(text: string) {
   const gaps = [
