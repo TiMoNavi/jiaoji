@@ -1,3 +1,4 @@
+import { recordSettings } from "../updates/record";
 import type { EventRuntime } from "./runtime";
 import { lockedRow, notFound, requireManager } from "./access";
 import { memberCan } from "@jiaoji/policy";
@@ -37,7 +38,7 @@ export async function setPoster(
       })
       .where(eq(events.id, eventId))
       .returning();
-    return { old: current.settings.poster_id ?? null, row: next! };
+    return { old: current.settings.poster_id ?? null, row: await recordSettings(tx, next!) };
   });
   return { old: result.old, event: await present(signups, result.row, userId) };
 }

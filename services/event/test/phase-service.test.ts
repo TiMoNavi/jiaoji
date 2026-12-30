@@ -58,6 +58,20 @@ const changes = async (id: string) =>
     .where(and(eq(outbox.key, id), eq(outbox.topic, "event.phase.changed")))
     .orderBy(outbox.id);
 
+it("当前步骤不变时也提醒其他管理页重读，失败的保存不产生消息", async () => {
+  const id = await create("custom");
+  const plan = await read(id);
+  expect((await save(id, plan, { time_zone: "America/New_York" })).status).toBe(200);
+  expect((await save(id, plan)).status).toBe(409);
+  await server.service.update(owner, id, { title: "纸艺体验日" });
+  const messages = await db
+    .select({ payload: outbox.payload })
+    .from(outbox)
+    .where(and(eq(outbox.key, id), eq(outbox.topic, "event.settings.changed")));
+  expect(messages).toEqual([{ payload: { event_id: id } }, { payload: { event_id: id } }]);
+  expect(await changes(id)).toEqual([]);
+});
+
 it("只能主办方编辑，草稿可预览，普通成员只在入场后读本场时段", async () => {
   const id = await create("custom");
   const plan = await read(id);
