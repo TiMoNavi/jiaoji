@@ -9,7 +9,7 @@ export {
   type IntroductionChange,
 } from "./people";
 export { fetchVisitorPage, fetchVisitorImage, visitorFallback, visitorPhoto } from "./profile";
-export { fetchInvite, fetchLabState, posterBackground } from "./pages";
+export { fetchInvite, fetchLabState, posterBackground, openOrganizerUpdates } from "./pages";
 export { uploadPhoto, uploadImage, postMaterial, postAttachment } from "./uploads";
 export { reportCsv } from "./report";
 export {

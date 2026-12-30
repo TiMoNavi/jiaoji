@@ -14,6 +14,7 @@ import "./activity-member.css";
 import "./activity-member-cards.css";
 
 type PanelProps = {
+  peopleEnabled?: boolean;
   eventId: string;
   code: string;
   kind?: ActivityKind;
@@ -88,6 +89,7 @@ export function ActivityPanel(props: PanelProps) {
       </div>
     );
   const context = {
+    peopleEnabled: props.peopleEnabled,
     eventId,
     code,
     timeZone,

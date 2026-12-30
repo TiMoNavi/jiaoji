@@ -18,6 +18,8 @@ import { type CardReader } from "@jiaoji/server";
 import { createPlazaService } from "./plaza";
 import { registerPlazaRoutes } from "./plaza/routes";
 import { createEventRead, createEventService, type EventSignups } from "./service";
+import { registerUpdates } from "./updates/stream";
+import type { UpdateFeed } from "./updates/feed";
 import { registerPhaseRoutes } from "./phases/routes";
 import { createEventTools } from "./tools";
 
@@ -31,6 +33,8 @@ const draftInput = z.object({ idea: z.string().trim().min(2).max(500) });
 export const DRAFT_RULE = { limit: 10, windowMs: 10 * 60 * 1000 };
 
 type EventRoutes = ReturnType<typeof httpGuards> & {
+  updates?: UpdateFeed;
+  signups: EventSignups;
   service: ReturnType<typeof createEventService>;
   plaza: ReturnType<typeof createPlazaService>;
   drafter?: EventDrafter;
@@ -139,6 +143,7 @@ function registerContext(api: Hono, { service, signedIn }: EventRoutes) {
 }
 
 type EventModuleOptions = {
+  updates?: UpdateFeed;
   rosters: Parameters<typeof createEventService>[5];
   activities?: Parameters<typeof createEventService>[6];
   clock?: () => Date;
@@ -156,6 +161,7 @@ function registerRoutes(routes: EventRoutes): ApiModule {
     registerEvent(api, routes);
     registerSetup(api, routes);
     registerContext(api, routes);
+    registerUpdates(api, routes);
     registerPhaseRoutes(api, routes);
     registerPlazaRoutes(api, routes);
   };
@@ -185,21 +191,21 @@ export function createEventModule(
     cards,
     drafts = memoryRateLimiter(DRAFT_RULE),
   } = options;
-  const service = createEventService(
-    db,
-    clock,
-    objects,
-    signups,
-    cards,
-    options.rosters,
-    options.activities,
-  );
+  const { rosters, activities, updates } = options;
+  const service = createEventService(db, clock, objects, signups, cards, rosters, activities);
   const plaza = createPlazaService(db, { clock, objects, cards, signups });
   const countDraft = draftCounter(drafts, clock);
   // 邀请页可能经局域网地址或备用域名打开
-  const { signedIn, writer } = httpGuards(authenticate, origin, { sameHost: true });
-  const routes = { service, plaza, signedIn, writer, drafter, countDraft };
-  const register = registerRoutes(routes);
+  const guards = httpGuards(authenticate, origin, { sameHost: true });
+  const register = registerRoutes({
+    service,
+    plaza,
+    ...guards,
+    drafter,
+    countDraft,
+    signups,
+    updates,
+  });
   return {
     register,
     service,

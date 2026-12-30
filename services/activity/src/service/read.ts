@@ -104,6 +104,7 @@ export async function query(
   eventId: string,
   id: string,
   name: string,
+  expectedVersion?: number,
 ) {
   const { db } = runtime;
 
@@ -116,6 +117,7 @@ export async function query(
   const query = Object.hasOwn(queries, name) ? queries[name] : undefined;
   if (!query) throw new AppError("not_found", "没有这个查询");
   if ("targetsOf" in query) return onsitePeople(runtime, actor, row, rows, query);
+  if (query.versioned && row.version !== expectedVersion) throw expiredView();
   if (!permits(query, actor)) {
     throw new AppError("forbidden", "你不能查看这个");
   }
@@ -124,5 +126,29 @@ export async function query(
   const members = await membersOf(runtime, eventId);
   const execution = await context(runtime, row, { actor, members, rows });
   assertBeforeEnd(deadline, execution.now);
-  return query.run(execution);
+  const result = await query.run(execution);
+  if (query.versioned) await confirmRead(runtime, actor, row, members.admissions.get(userId));
+  return result;
+}
+
+function expiredView() {
+  return new AppError("conflict", "内容或访问权限有变化，请刷新后再查看");
+}
+
+async function confirmRead(runtime: ActivityRuntime, actor: Viewer, row: Row, admission?: string) {
+  const { eventId } = row;
+  const [next, members] = await Promise.all([
+    viewer(runtime, eventId, actor.userId),
+    membersOf(runtime, eventId),
+  ]);
+  if (
+    !admission ||
+    next.role !== actor.role ||
+    next.participant !== actor.participant ||
+    next.onsite !== actor.onsite ||
+    members.admissions.get(actor.userId) !== admission
+  )
+    throw expiredView();
+  const current = await find(runtime.db, eventId, row.id);
+  if (current.version !== row.version || current.open !== row.open) throw expiredView();
 }

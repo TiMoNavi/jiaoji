@@ -42,6 +42,10 @@ test("新说明的目录、控件、资源与角色都要检查", () => {
   );
   assert.throws(() => inspectBlock({ ...example, actions: { publish: ["anyone"] } }, example.kind));
   assert.throws(() => inspectBlock({ ...example, provides: ["contacts"] }, example.kind));
+  assert.throws(
+    () => inspectBlock({ ...example, notifications: ["activity_update", "phase"] }, example.kind),
+    /专属通知/,
+  );
 });
 
 test("导出名称不会覆盖原表、带编号的明细或汇总，不能追加同名列", () => {

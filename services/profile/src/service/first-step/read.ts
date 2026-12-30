@@ -4,6 +4,7 @@ import { metaOf, sourceOf, type FactRow } from "../../model";
 import { prefetchLens } from "../lens";
 import { openDraft } from "../open-draft";
 import { profileHome } from "../home";
+import { confirmSelection } from "../event";
 import type { ProfileRuntime } from "../runtime";
 import type { Draft } from "../types";
 import { guidance } from "./guide";
@@ -46,7 +47,7 @@ export async function readFirstStep(
   ]);
   const { user } = prefetched;
   if (user?.status !== "active") throw new AppError("not_found", "账号不可用，请重新登录");
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     const transaction = tx as unknown as typeof db;
     const { session, draft } = await openDraft(runtime, transaction, userId, prefetched);
     const step = session.firstStep;
@@ -68,4 +69,6 @@ export async function readFirstStep(
       evidence: facts.map(proof),
     });
   });
+  await confirmSelection(runtime, prefetched);
+  return result;
 }

@@ -2,6 +2,7 @@ import { eq, and } from "drizzle-orm";
 import type { Db } from "@jiaoji/db";
 import {
   ACTIVITY_KINDS,
+  closedEntrances,
   type ActivityCardsRequest,
   type ActivityHomeRequest,
   type ActivityTeamRequest,
@@ -32,8 +33,8 @@ function items(snapshot: CardSnapshot) {
   });
 }
 
-/** 助手开关只取板块类型和开放时刻，不读取现场数据。 */
-async function enabled(db: Db, eventId: string, now: Date) {
+/** 只取本场开放的种类和关闭的入口标志，不读取名单、画像或板块记录。 */
+async function enabled(db: Db, events: ActivityEvents, eventId: string, now: Date) {
   const rows = await db
     .select({ kind: activities.kind, opens_at: openingTime })
     .from(activities)
@@ -41,7 +42,15 @@ async function enabled(db: Db, eventId: string, now: Date) {
   const active = new Set(
     rows.filter((row) => availableToAssistant(row.kind, row, now)).map((row) => row.kind),
   );
-  return { kinds: ACTIVITY_KINDS.filter((kind) => active.has(kind)) };
+  const { events: gates } = await events.gates({ event_ids: [eventId] });
+  if (!gates.length && !rows.length) return { kinds: [] };
+  const [gate] = gates;
+  if (gates.length !== 1 || !gate || gate.id.toLowerCase() !== eventId)
+    throw new AppError("unavailable", "暂时无法核对活动入口，请刷新后重试");
+  return {
+    kinds: ACTIVITY_KINDS.filter((kind) => active.has(kind)),
+    ...closedEntrances(gate.entrances),
+  };
 }
 
 export function createActivityCards(
@@ -53,7 +62,8 @@ export function createActivityCards(
   const reader = cardReader(db, signups, events, clock);
   return {
     publicationTargets: (input: ActivityHomeRequest) => publicationTargets(reader, input),
-    enabledKinds: ({ event_id }: { event_id: string }) => enabled(db, event_id, clock()),
+    enabledKinds: ({ event_id }: { event_id: string }) =>
+      enabled(db, events, event_id.toLowerCase(), clock()),
     async home(input: ActivityHomeRequest) {
       return activityHome(await snapshot(reader, input, "home"));
     },

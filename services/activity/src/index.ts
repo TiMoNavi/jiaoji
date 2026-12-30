@@ -126,12 +126,31 @@ function registerFiles(api: Hono, { service, signedIn, writer }: ActivityRoutes)
   });
 }
 
+function requestedVersion(values: string[] | undefined) {
+  if (values === undefined) return;
+  const [first] = values;
+  if (
+    values.length !== 1 ||
+    !first ||
+    !/^(0|[1-9][0-9]{0,15})$/.test(first) ||
+    !Number.isSafeInteger(Number(first))
+  )
+    throw new AppError("validation_failed", "内容版本无效，请刷新后重试");
+  return Number(first);
+}
+
 function registerQueries(api: Hono, { service, signedIn }: ActivityRoutes) {
   api.get("/events/:id/activities/:activityId/:query", async (c) => {
     const userId = await signedIn(c);
     const activityId = uuidParam(c, "activityId");
     return c.json(
-      await service.query(userId, uuidParam(c, "id"), activityId, c.req.param("query")),
+      await service.query(
+        userId,
+        uuidParam(c, "id"),
+        activityId,
+        c.req.param("query"),
+        requestedVersion(c.req.queries("v")),
+      ),
     );
   });
 }

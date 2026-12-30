@@ -4,6 +4,7 @@ import {
   api,
   fetchInvite,
   fetchLabState,
+  openOrganizerUpdates,
   postAttachment,
   posterBackground,
   sendIntroductionRequest,
@@ -95,4 +96,23 @@ it("时段确认只传当前编号和受影响人数，其他错误或无效人�
   const save = () => api("/events/demo/phases", "PUT", {});
   await expect(save()).rejects.toHaveProperty("phaseImpact", details);
   for (let i = 0; i < 5; i++) await expect(save()).rejects.toHaveProperty("phaseImpact", undefined);
+});
+
+it("后台更新只打开本场数据流，原样交回响应并可取消", async () => {
+  const response = new Response(": ready\n\n", {
+    headers: { "Content-Type": "text/event-stream" },
+  });
+  const request = intercept().mockResolvedValue(response);
+  const controller = new AbortController();
+  const result = await openOrganizerUpdates("run/a", controller.signal);
+  expect(result).toBe(response);
+  expect(result.bodyUsed).toBe(false);
+  expect(request).toHaveBeenCalledWith("/api/events/run%2Fa/updates", {
+    signal: controller.signal,
+    cache: "no-store",
+    redirect: "error",
+    headers: { Accept: "text/event-stream" },
+  });
+  controller.abort();
+  expect(request.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
 });

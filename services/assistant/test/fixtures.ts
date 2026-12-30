@@ -6,6 +6,7 @@ import {
   CAPABILITIES,
   toMcpToolName,
   type ActivityKind,
+  type EventAccessFlags,
   type AssistantBinding,
 } from "@jiaoji/schema";
 import type { AgentTool } from "@jiaoji/server";
@@ -27,13 +28,14 @@ function board() {
     current: eventId as string | null,
     matched: eventId as string | null,
     published: true,
+    entrances: undefined as EventAccessFlags | undefined,
     kinds: [...ACTIVITY_KINDS] as ActivityKind[],
     missing: [] as string[],
     settings: [] as (typeof assistants.$inferSelect)[],
   };
 }
 
-function permissions(state: ReturnType<typeof board>) {
+function verifyStanding(state: ReturnType<typeof board>) {
   const standing = vi.fn(
     async ({
       user_id,
@@ -46,7 +48,12 @@ function permissions(state: ReturnType<typeof board>) {
     }) => {
       const role = user_id === state.organizer ? ("organizer" as const) : state.role;
       if (!role || event_id !== state.eventId) return { standing: null };
-      const event = { id: state.eventId, ended: state.ended, admission_id: state.admission };
+      const event = {
+        id: state.eventId,
+        ended: state.ended,
+        admission_id: state.admission,
+        entrances: state.entrances,
+      };
       return {
         standing: {
           role,
@@ -57,7 +64,15 @@ function permissions(state: ReturnType<typeof board>) {
       };
     },
   );
-  const enabledKinds = vi.fn(async () => ({ kinds: state.kinds }));
+  return standing;
+}
+
+function permissions(state: ReturnType<typeof board>) {
+  const standing = verifyStanding(state);
+  const enabledKinds = vi.fn(async () => ({
+    kinds: state.kinds,
+    ...(state.entrances ? { entrances: state.entrances } : {}),
+  }));
   const publishedUserIds = vi.fn(async () => ({
     ids: state.published ? [state.owner.userId] : [],
     public_ids: [],

@@ -23,7 +23,18 @@ export type AssistantProjection = (
   personId?: string,
 ) => Record<string, unknown[]> | undefined;
 
+export type AttachmentPolicy = {
+  closeForManagers: boolean;
+  recheck: boolean;
+  label: string;
+  missing: string;
+  ended: string;
+  forbidden: string;
+  removeForbidden: string;
+};
 export interface ActivityIntegration {
+  attachmentPolicy?: AttachmentPolicy;
+  wiringIssue?: SetupIssue;
   assistantData?: AssistantProjection;
   progress?: (view: ActivityView, snapshot: CardSnapshot) => ActivityHomeModule;
   copySettings?: (value: unknown, links: Readonly<Row["links"]>) => unknown;

@@ -25,8 +25,25 @@ export async function verifiedEvent(
     throw unavailable();
   });
   const event = standing?.event;
-  if (!event?.admission_id || event.id.toLowerCase() !== request.event_id) return null;
+  if (
+    !event?.admission_id ||
+    event.id.toLowerCase() !== request.event_id ||
+    event.entrances?.profile === false
+  )
+    return null;
   return { id: request.event_id, ended: event.ended, admission_id: event.admission_id };
+}
+
+/** 获取资料或读取草稿之后再核准当次入场。只在本地事务外调用。 */
+export async function confirmSelection(runtime: ProfileRuntime, selection = runtime.selection) {
+  if (!selection?.event || !selection.admissionId) return;
+  const current = await verifiedEvent(
+    runtime.options.signups,
+    selection.userId,
+    selection.event.id,
+  );
+  if (!current || current.ended || current.admission_id !== selection.admissionId)
+    throw new AppError("forbidden", "本场画像入口或入场资格已变化，请回活动重新打开");
 }
 
 export async function selectedEvent(
@@ -42,7 +59,7 @@ export async function selectedEvent(
   const check = explicit || !!options.signups;
   const entry = check ? await verifiedEvent(options.signups, userId, eventId) : null;
   if (check && !entry) {
-    if (explicit) throw new AppError("forbidden", "入场后才能使用本场访谈，请回活动重新打开");
+    if (explicit) throw new AppError("forbidden", "请确认已入场且本场开放画像，再回活动重新打开");
     return general;
   }
   // 先核对对话原来的入场编号，不能让退场重进的旧对话借“已结束”转成通用访谈。

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import type { Db } from "@jiaoji/db";
+import { outbox, type Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { activities, contentReports } from "../src/db";
@@ -66,6 +66,23 @@ async function published(room: Room, board: string, entry: string) {
   });
   return contest.id;
 }
+
+it("撤下内容和注销清理也提醒管理页重读，不夹带人员或原文", async () => {
+  const room = moderationRoom(db);
+  const target = await makeTeam(room);
+  const updates = async () => {
+    const rows = await db.select().from(outbox).where(eq(outbox.key, room.id));
+    return rows
+      .filter((row) => row.topic === "activity.instance.changed")
+      .map((row) => row.payload);
+  };
+  const change = { event_id: room.id, activity_id: target.activity_id };
+  const before = await updates();
+  await hide(room, target);
+  expect(await updates()).toEqual([...before, change]);
+  await db.transaction((tx) => eraseActivityData(tx, room.leader));
+  expect(await updates()).toEqual([...before, change, change]);
+});
 
 async function openApplication(room: Room) {
   const [request] = await room.messages();

@@ -1,12 +1,13 @@
 import type { Db } from "@jiaoji/db";
 import { activities, activityActions, contentReports } from "../db";
 import { asc, eq, sql } from "drizzle-orm";
+import { recordActivityChange } from "./updates";
 import { moduleOf } from "./states";
 import { eraseFeedback, removeEventFeedback } from "../feedback";
 
 /** 账号注销：删掉这个人在各模块里的数据和操作记录 */
 export async function eraseActivityData(
-  db: Pick<Db, "select" | "delete" | "update">,
+  db: Pick<Db, "select" | "delete" | "update" | "insert">,
   userId: string,
 ) {
   await eraseFeedback(db, userId);
@@ -37,6 +38,7 @@ export async function eraseActivityData(
         config: module.forgetConfig?.(row.config, userId) ?? row.config,
       })
       .where(eq(activities.id, row.id));
+    await recordActivityChange(db, row);
   }
 }
 

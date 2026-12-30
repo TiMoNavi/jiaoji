@@ -45,19 +45,25 @@ function slot(id: string, status = "available", kind = "team") {
 }
 
 function open(slots: unknown[], id = event_id) {
-  const fetch = vi
+  const request = vi
     .fn()
     .mockResolvedValueOnce(Response.json({ status: "available", target: notice }))
     .mockResolvedValueOnce(Response.json({ event_id: id, slots, other: "未用字段" }))
     .mockResolvedValueOnce(new Response(null, { status: 204 }));
-  vi.stubGlobal("fetch", fetch);
+  vi.stubGlobal("fetch", request);
   return actOnNotification(event_id, action, new AbortController().signal);
 }
 afterEach(() => vi.unstubAllGlobals());
 
 it("同类多实例的开放通知只转向服务端核过的原编号", async () => {
   const result = await open([slot(randomUUID()), slot(activity)]);
-  expect(result).toEqual({ destination: "team", notice, mark: true });
+  expect(result).toMatchObject({
+    destination: "team",
+    notice,
+    mark: true,
+    confirmed: { event_id, slots: [{}, { instance_id: activity }] },
+  });
+  expect(result.confirmed).not.toHaveProperty("other");
   const path = panelPath("https://example.test/now?target=stale&poster=1", "team", notice);
   const url = new URL(path, "https://example.test");
   expect(Object.fromEntries(url.searchParams)).toEqual({

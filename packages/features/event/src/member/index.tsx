@@ -100,7 +100,7 @@ function Dashboard(props: MemberPageProps & HomeActions) {
           <Tools home={home} open={open} />
         </div>
         <div className="mh-aside">
-          <HomeNews home={home} open={open} refresh={refresh} />
+          <HomeNews home={home} open={open} refresh={refresh} reconcile={props.reconcile} />
           <ScheduleCard home={home} open={open} />
           {home.issues.length > 0 && (
             <div role="status" className="mh-warning">
@@ -130,7 +130,7 @@ export function MemberHomePage(props: MemberPageProps) {
     if (panel && home) document.getElementById("mh-view-title")?.focus();
   }, [panel, search, !!home]);
   if (!home) return <Waiting {...state} code={props.event.code} />;
-  const shared = { ...props, home, open, refresh };
+  const shared = { ...props, home, open, refresh, reconcile: state.reconcile };
   return (
     <main className="ev mh" data-event-id={home.event_id}>
       <div className="mh-shell">

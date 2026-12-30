@@ -19,3 +19,13 @@ export async function posterBackground(href: string) {
   if (!response.ok) throw new Error("无法读取背景图");
   return response.blob();
 }
+
+/** 流由后台持有。调用方用同一个信号处理取消和心跳超时。 */
+export function openOrganizerUpdates(eventId: string, signal: AbortSignal): Promise<Response> {
+  return request("/api/events/" + encodeURIComponent(eventId) + "/updates", {
+    signal,
+    cache: "no-store",
+    redirect: "error",
+    headers: { Accept: "text/event-stream" },
+  });
+}

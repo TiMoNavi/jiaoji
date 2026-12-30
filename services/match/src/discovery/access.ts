@@ -52,19 +52,68 @@ export function stale() {
   return new AppError("conflict", "本场情况有变，请刷新后重新找人");
 }
 
-export function locked() {
+export function locked(profileEnabled = true) {
+  if (!profileEnabled) return new AppError("forbidden", "请先在个人主页发布画像，再回来找人");
   return new AppError("forbidden", "请先完善并发布我的画像，再回到本场推荐", {
     action: "publish_profile",
     href: "/chat?from=find",
   });
 }
 
+function closed() {
+  return new AppError("forbidden", "这场活动暂未开放找人，请返回活动查看其他功能");
+}
+
+function requirePeople(enabled: boolean) {
+  if (!enabled) throw closed();
+}
+
+async function currentGate(sources: DiscoverySources, eventId: string) {
+  const { events } = await sources.events.gates({ event_ids: [eventId] });
+  const gate = events.find((item) => item.id === eventId);
+  return gate?.status === "published" && gate.entrances?.people !== false ? gate : undefined;
+}
+
+export async function peopleOpen(sources: DiscoverySources, eventId: string) {
+  return !!(await currentGate(sources, eventId));
+}
+
+export async function confirmPeople(sources: DiscoverySources, eventId: string) {
+  requirePeople(await peopleOpen(sources, eventId));
+}
+
+async function admissionNumbers(sources: DiscoverySources, eventId: string) {
+  const { members } = await sources.signups.roster({ event_id: eventId });
+  const admissions = new Map<string, string>();
+  for (const item of members) if (item.admission_id) admissions.set(item.id, item.admission_id);
+  return admissions;
+}
+
+// 推荐日志写入或曝光复核后，只比较本次交付的人。其他成员进出不应中断读者的请求。
+export async function confirmDelivery(
+  sources: DiscoverySources,
+  frame: Frame,
+  targets: readonly string[],
+) {
+  const [gate, admissions] = await Promise.all([
+    currentGate(sources, frame.event.id),
+    admissionNumbers(sources, frame.event.id),
+  ]);
+  if (!gate) throw closed();
+  if (admissions.get(frame.actor) !== frame.admissionId) throw stale();
+  for (const id of targets) {
+    const prior = frame.admissions.get(id);
+    if (!prior || prior !== admissions.get(id)) throw stale();
+  }
+  return gate;
+}
+
 export async function participant(sources: DiscoverySources, actor: string, eventId: string) {
   const input = { event_id: eventId };
-  const [{ context: event }, { events }, { members }] = await Promise.all([
+  const [{ context: event }, { events }, admissions] = await Promise.all([
     sources.events.context(input),
     sources.events.gates({ event_ids: [eventId] }),
-    sources.signups.roster(input),
+    admissionNumbers(sources, eventId),
   ]);
   const gate = events.find((info) => info.id === eventId);
   if (!gate || gate.status !== "published" || event?.id !== eventId)
@@ -72,8 +121,6 @@ export async function participant(sources: DiscoverySources, actor: string, even
   const ends = eventEnd(gate);
   if (Number.isNaN(ends) || event.phase_version === undefined)
     throw new AppError("unavailable", "无法确认当前时段，请稍后重试");
-  const admissions = new Map<string, string>();
-  for (const item of members) if (item.admission_id) admissions.set(item.id, item.admission_id);
   const admissionId = admissions.get(actor);
   if (!admissionId) throw new AppError("forbidden", "请先加入这场活动");
   const peopleVisibility = gate.people_visibility;
@@ -83,6 +130,8 @@ export async function participant(sources: DiscoverySources, actor: string, even
     admissions,
     admissionId,
     ends,
+    peopleEnabled: gate.entrances?.people !== false,
+    profileEnabled: gate.entrances?.profile !== false,
     peopleVisibility,
   };
 }
@@ -92,6 +141,7 @@ async function publishedMembers(
   actor: string,
   eventId: string,
   admissions: Map<string, string>,
+  profileEnabled: boolean,
   only?: string[],
 ) {
   const ids = new Set(
@@ -102,7 +152,7 @@ async function publishedMembers(
     viewer_id: actor,
     ids: [...ids],
   });
-  if (!evidence.viewer_published) throw locked();
+  if (!evidence.viewer_published) throw locked(profileEnabled);
   const people = new Map(
     evidence.people.filter((row) => ids.has(row.user_id)).map((row) => [row.user_id, row]),
   );
@@ -121,22 +171,47 @@ async function publishedMembers(
   return { people, viewer, consented };
 }
 
-export async function readFrame(
+export function readFrame(
   sources: DiscoverySources,
   clock: () => Date,
   actor: string,
   eventId: string,
   only?: string[],
+) {
+  return memberFrame(sources, clock, actor, eventId, "matching", only);
+}
+
+// 主页申请和收件箱只读取指定的一对成员。来信授权由详情流程另行复核，不能给发现或对话复用。
+export function contactFrame(
+  sources: DiscoverySources,
+  clock: () => Date,
+  actor: string,
+  eventId: string,
+  target: string,
+) {
+  return memberFrame(sources, clock, actor, eventId, "contact", [target]);
+}
+
+async function memberFrame(
+  sources: DiscoverySources,
+  clock: () => Date,
+  actor: string,
+  eventId: string,
+  purpose: "matching" | "contact",
+  only?: string[],
 ): Promise<Frame> {
   const seat = await participant(sources, actor, eventId);
+  if (purpose === "matching") requirePeople(seat.peopleEnabled);
   const { event, admissions, admissionId, ends, phaseVersion, peopleVisibility } = seat;
   const { people, viewer, consented } = await publishedMembers(
     sources,
     actor,
     eventId,
     admissions,
+    seat.profileEnabled,
     only,
   );
+  if (purpose === "matching") await confirmPeople(sources, eventId);
   const now = +clock();
   const phaseId = event.current_phase ?? null;
   return {
@@ -196,6 +271,19 @@ async function rosterVisible(options: DiscoveryOptions, frame: Frame) {
   return canInEvent(member, "manage");
 }
 
+// 名单和管理职责可能在读账号、曝光记录或写入推荐日志时改变。
+export async function currentRoster(
+  options: DiscoveryOptions,
+  frame: Frame,
+  targets?: readonly string[],
+) {
+  const gate = targets
+    ? await confirmDelivery(options.sources, frame, targets)
+    : await currentGate(options.sources, frame.event.id);
+  if (!gate) throw closed();
+  return rosterVisible(options, { ...frame, peopleVisibility: gate.people_visibility });
+}
+
 async function stillRecommended(options: DiscoveryOptions, frame: Frame, ids: string[]) {
   if (!ids.length) return new Set<string>();
   if (!options.reviewExposure)
@@ -211,12 +299,13 @@ async function stillRecommended(options: DiscoveryOptions, frame: Frame, ids: st
 }
 
 export async function planetRoster(options: DiscoveryOptions, frame: Frame, review?: string[]) {
-  const visible = await rosterVisible(options, frame);
-  const targets = visible ? (review ?? [...frame.people.keys()]) : [];
+  const initial = await rosterVisible(options, frame);
+  const targets = initial ? (review ?? [...frame.people.keys()]) : [];
   const [{ cards }, allowed] = await Promise.all([
     options.sources.identity.cards({ ids: [frame.actor, ...targets] }),
     review ? stillRecommended(options, frame, targets) : undefined,
   ]);
+  const visible = initial && (await currentRoster(options, frame));
   const active = new Set(cards.filter((row) => row.status === "active").map((row) => row.id));
   if (!active.has(frame.actor)) throw new AppError("forbidden", "请重新登录后进入活动");
   const people = new Map(

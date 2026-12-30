@@ -1,4 +1,4 @@
-import type { ActivityView, CreateActivity } from "@jiaoji/schema";
+import { blockDefinition, type ActivityView, type CreateActivity } from "@jiaoji/schema";
 import { useDraft, Discard } from "./commands";
 import type { Run } from "../activity-types";
 import { ModulePages } from "../module-pages";
@@ -20,9 +20,38 @@ export type PanelProps = {
 
 type Current = PanelProps & { activity: ActivityView; problems: string[] };
 
+export function openingConfirmation(activity: ActivityView, clock: EventClock) {
+  if (activity.open || !blockDefinition(activity.kind).notifications.includes("activity_update"))
+    return;
+  const config: unknown = activity.config;
+  if (!config || typeof config !== "object" || !("notify" in config) || config.notify !== true)
+    return;
+  const later =
+    "opens_at" in config &&
+    typeof config.opens_at === "string" &&
+    Date.parse(config.opens_at) > clock.now;
+  const past =
+    "closes_at" in config &&
+    typeof config.closes_at === "string" &&
+    Date.parse(config.closes_at) <= clock.now;
+  if (clock.draft || clock.ended || later || past)
+    return "暂时不会发送提醒。仍要开放“" + activity.title + "”吗？";
+  return (
+    "现在开放“" +
+    activity.title +
+    "”并提醒本场已入场成员？同场每人每 10 分钟最多收到一次新内容提醒。"
+  );
+}
+
+function toggleActivity({ activity, eventId, run, clock }: Current) {
+  const question = openingConfirmation(activity, clock);
+  if (question && !window.confirm(question)) return;
+  return run(() => patchActivity(eventId, activity, { open: !activity.open }));
+}
+
 export function ActivityPanel(props: Current) {
-  const { activity, busy, run, eventId, clock, problems } = props;
-  const toggle = () => run(() => patchActivity(eventId, activity, { open: !activity.open }));
+  const { activity, busy, clock, problems } = props;
+  const toggle = () => toggleActivity(props);
   return (
     <fieldset
       disabled={busy}
