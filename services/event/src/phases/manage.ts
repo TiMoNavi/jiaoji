@@ -1,12 +1,20 @@
 import { isDeepStrictEqual } from "node:util";
-import type { SavePhaseSchedule, SwitchEventPhase, EventProfile } from "@jiaoji/schema";
+import {
+  eventTemplate,
+  phaseAttributes,
+  type SavePhaseSchedule,
+  type SwitchEventPhase,
+  type EventProfile,
+} from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { lockedRow, requireManager } from "../service/access";
 import { endedAt } from "../service/presentation";
 import { latestProfile, proposed, appendProfile } from "../service/profile";
 import type { EventRow, Transaction } from "../service/types";
 import type { EventRuntime } from "../service/runtime";
-import { settle } from "./advance";
+import { choice, settle } from "./advance";
+import { countsOf } from "../service/members";
+import { currentGuides } from "../guides";
 import { scheduleView } from "./read";
 
 type Edit = SavePhaseSchedule | SwitchEventPhase;
@@ -26,7 +34,7 @@ function configured(
   if (previous && !previous.phase_source && !input.confirm_upgrade) {
     throw new AppError("conflict", "保留了旧时段，请先预览并确认升级");
   }
-  const kind = input.template_id === "academy" ? "custom" : input.template_id;
+  const { kind } = eventTemplate(input.template_id);
   if (row.templateId && input.template_id !== row.templateId)
     throw new AppError("conflict", "当前草稿已选定模板，请保留该模板再编辑时段");
   if (row.kind !== kind) throw new AppError("validation_failed", "请选择与活动类型一致的模板");
@@ -43,15 +51,58 @@ function configured(
   };
 }
 
-async function apply(tx: Transaction, row: EventRow, input: Edit, now: Date) {
+function activeStep(profile: EventProfile, id: string) {
+  const template = profile.template_id ?? profile.kind;
+  const index = profile.phases.findIndex((p) => p.id === id);
+  const phase = currentGuides(template, profile.phases)[index];
+  if (!phase) throw new AppError("conflict", "这一步正在进行，先进入别的步骤再删");
+  return { index, phase: { ...phase, ...phaseAttributes(template, phase) } };
+}
+
+async function confirmImpact(
+  runtime: EventRuntime,
+  tx: Transaction,
+  row: EventRow,
+  input: SavePhaseSchedule,
+  previous: EventProfile | undefined,
+  profile: EventProfile,
+  now: Date,
+) {
+  const current = row.activePhase;
+  if (!current || !previous || row.status !== "published") return;
+  const after = activeStep(profile, current);
+  if (input.confirm_current === current) return;
+  if (
+    isDeepStrictEqual(activeStep(previous, current), after) &&
+    previous.time_zone === profile.time_zone &&
+    choice(row, profile, now, row.manualPhase).id === current
+  )
+    return;
+  const { active } = await countsOf(runtime.signups, row.id, tx);
+  throw new AppError("conflict", `这一步正在进行，保存会影响 ${active} 位参加者，请先确认`, {
+    current_phase: current,
+    affected_count: active,
+  });
+}
+
+async function apply(
+  runtime: EventRuntime,
+  tx: Transaction,
+  row: EventRow,
+  input: Edit,
+  now: Date,
+) {
   const previous = await latestProfile(tx, row.id);
   if ("phases" in input) {
-    const profile = await appendProfile(tx, row, configured(row, previous, input));
-    const updated = await settle(tx, row, profile, now, { revised: true });
+    const profile = configured(row, previous, input);
+    await confirmImpact(runtime, tx, row, input, previous, profile, now);
+    await appendProfile(tx, row, profile);
+    const manual = row.info.untimed ? row.activePhase : row.manualPhase;
+    const updated = await settle(tx, row, profile, now, { revised: true, manual });
     return scheduleView(updated, profile, now, true);
   }
   if (row.status !== "published" || !previous?.phase_source) {
-    throw new AppError("conflict", "请先发布活动并确认五个时段");
+    throw new AppError("conflict", "请先发布活动并确认步骤安排");
   }
   if (input.phase_id && !previous.phases.some((p) => p.id === input.phase_id)) {
     throw new AppError("validation_failed", "请从本场时段中选择");
@@ -61,9 +112,9 @@ async function apply(tx: Transaction, row: EventRow, input: Edit, now: Date) {
 }
 
 export async function editSchedule(runtime: EventRuntime, userId: string, id: string, input: Edit) {
-  await requireManager(runtime.signups, userId, id);
   const result = await runtime.db.transaction(async (tx) => {
     const row = await lockedRow(tx, id);
+    await requireManager(runtime.signups, userId, id, "manage", tx);
     const now = runtime.clock();
     if (row.nextPhaseAt && row.nextPhaseAt <= now) {
       const profile = await latestProfile(tx, id);
@@ -71,7 +122,7 @@ export async function editSchedule(runtime: EventRuntime, userId: string, id: st
       return null;
     }
     requireLatest(row, input, now);
-    return apply(tx, row, input, now);
+    return apply(runtime, tx, row, input, now);
   });
   if (!result) throw new AppError("conflict", "刚刚切换了时段，请刷新后重试");
   return result;

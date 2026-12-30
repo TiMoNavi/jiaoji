@@ -80,3 +80,18 @@ it.each([
   guide.steps[2].label = "本场另有安排";
   expect(currentGuides(template, [phase])[0]).toBe(phase);
 });
+
+it("已有属性或明确实例的主按钮和小步，不因沿用旧文案改回模板", () => {
+  const guide = phaseGuide("casual", "icebreak");
+  guide.steps[1] = { target: "plaza", label: "看看破冰怎么玩" };
+  guide.button = { target: "checkin", label: "去签到" };
+  const phase = { id: "icebreak", label: "集合", goal: "了解大家", guide };
+  const modern = { ...phase, period: "live" as const };
+  expect(currentGuides("casual", [modern])[0]).toBe(modern);
+  const activity_id = "8d59c86f-dea4-42fa-8ab9-64f84260d40e";
+  guide.button = { ...guide.button, activity_id };
+  expect(currentGuides("casual", [phase])[0]?.guide?.button).toEqual(guide.button);
+  delete guide.button.activity_id;
+  guide.steps[1] = { ...guide.steps[1], activity_id };
+  expect(currentGuides("casual", [phase])[0]?.guide?.steps[1]).toEqual(guide.steps[1]);
+});

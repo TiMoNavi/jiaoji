@@ -1,6 +1,6 @@
 import { and, eq, lte } from "drizzle-orm";
 import { outbox, type Db } from "@jiaoji/db";
-import { outboxMessage, type EventProfile } from "@jiaoji/schema";
+import { outboxMessage, phaseAttributes, type EventProfile } from "@jiaoji/schema";
 import { events } from "../db";
 import { lockedRow, notFound } from "../service/access";
 import { endedAt } from "../service/presentation";
@@ -8,14 +8,32 @@ import { latestProfile, readWithProfile } from "../service/profile";
 import type { EventRow, Transaction } from "../service/types";
 import { phaseAt } from "./clock";
 
-function choice(row: EventRow, profile: EventProfile, now: Date, manual: string | null) {
+export function choice(
+  row: EventRow,
+  profile: EventProfile,
+  now: Date,
+  manual: string | null,
+  originalEnd?: string | null,
+) {
   if (row.status !== "published" || !profile.phase_source)
     return { id: null, next: null, manual: null };
-  if (endedAt(row.info, now)) return { id: "after", next: null, manual: null };
-  return { ...phaseAt(profile.phases, now, manual), manual };
+  const template = profile.template_id ?? profile.kind;
+  const phases = profile.phases.map((phase) => {
+    const step = { ...phase, ...phaseAttributes(template, phase) };
+    // 提前结束时，原本紧跟结束的回顾立即可看。另行安排的回顾不提前。
+    if (
+      originalEnd &&
+      step.period === "after" &&
+      Date.parse(step.starts_at ?? "") === Date.parse(originalEnd)
+    )
+      step.starts_at = now.toISOString();
+    return step;
+  });
+  const end = row.info.ends_at ? new Date(row.info.ends_at) : null;
+  return { ...phaseAt(phases, now, manual, end), manual: endedAt(row.info, now) ? null : manual };
 }
 
-type Options = { manual?: string | null; revised?: boolean };
+type Options = { manual?: string | null; revised?: boolean; originalEnd?: string | null };
 
 /** 调用方先锁定同一场。只有当前时段编号真的改变才投递，改文案或恢复自动不会重发。 */
 export async function settle(
@@ -26,7 +44,7 @@ export async function settle(
   options: Options = {},
 ) {
   const manual = options.manual === undefined ? row.manualPhase : options.manual;
-  const selected = choice(row, profile, now, manual);
+  const selected = choice(row, profile, now, manual, options.originalEnd);
   const changed = row.activePhase !== selected.id;
   if (
     !changed &&
@@ -43,7 +61,7 @@ export async function settle(
     nextPhaseAt: selected.next,
   };
   await tx.update(events).set(patch).where(eq(events.id, row.id));
-  if (changed && row.activePhase && selected.id) {
+  if (changed && selected.id && (row.activePhase || row.nextPhaseAt)) {
     const message = outboxMessage("event.phase.changed", row.id, {
       event_id: row.id,
       phase_id: selected.id,

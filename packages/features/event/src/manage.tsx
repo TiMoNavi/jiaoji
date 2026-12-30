@@ -320,7 +320,9 @@ function Dashboard(props: DashboardProps) {
       <EventHeading {...state} />
       {!pending && <SettingsNav {...state} />}
       <OrganizerOverview {...state} />
-      {!pending && <Timeline event={event} ended={ended} state={timeline} />}
+      {!pending && (
+        <Timeline event={event} ended={ended} state={timeline} setup={state.setup.data} />
+      )}
       {!pending && (
         <div className="ap-dash-grid">
           <Operations {...state} />

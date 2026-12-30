@@ -1,17 +1,19 @@
 import { MemberHome, MemberHomeTrack } from "@jiaoji/schema";
 import { AppError, httpGuards, uuidParam, type ApiModule, type Authenticate } from "@jiaoji/server";
 import { loadHome, type HomeData, type HomeSources } from "./sources";
-import { ordinarySlots, plazaAccess } from "./slots";
+import { ordinarySlots } from "./slots";
+import { publicCommunity } from "./entry";
 import { profileFor, recommendFor } from "./features";
 import { guidance } from "./guidance";
 import { scheduleFor } from "./schedule";
 
 export type { HomeSources, HomeEvent } from "./sources";
 
-function assistantStatus(assistant: HomeData["assistant"], profile: MemberHome["profile"]) {
+function assistantStatus({ assistant, event }: HomeData, profile: MemberHome["profile"]) {
   if (!assistant) return null;
+  const available = event.settings.entrances?.people !== false;
   const base = {
-    people: profile.state === "published" && assistant.enabled,
+    people: available && profile.state === "published" && assistant.enabled,
     activity: assistant.activity,
   };
   if (
@@ -19,12 +21,13 @@ function assistantStatus(assistant: HomeData["assistant"], profile: MemberHome["
     "people_enabled" in assistant &&
     typeof assistant.people_enabled === "boolean"
   )
-    return { ...base, people_enabled: assistant.people_enabled };
+    return { ...base, people_enabled: available && assistant.people_enabled };
   return base;
 }
 
 function assemble(data: HomeData) {
-  const { event, notifications, issues, track, assistant } = data;
+  const { event, notifications, issues, track } = data;
+  const entrances = event.settings.entrances;
   const { title, starts_at, ends_at, location } = event.info;
   const schedule = scheduleFor(data);
   const slots = ordinarySlots(data, schedule.selected);
@@ -36,18 +39,25 @@ function assemble(data: HomeData) {
     time_zone: event.time_zone,
     track,
     ended: event.ended,
-    phases: event.phases,
+    phases: event.phases.map((phase) =>
+      entrances?.people === false ? { ...phase, goal: "" } : phase,
+    ),
     current_phase: event.current_phase,
     phase_version: event.phase_version,
     phase_gap: event.phase_gap,
     next_phase_at: event.next_phase_at,
     poster: { title, starts_at, ends_at, location, poster_id: event.settings.poster_id ?? null },
     main: guidance(data, slots),
-    profile,
-    assistants: assistantStatus(assistant, profile),
+    profile: entrances?.profile === false ? profileFor({ ...data, profile: undefined }) : profile,
+    assistants: assistantStatus(data, profile),
     recommend: recommendFor(data, slots, profile),
-    slots,
-    plaza: plazaAccess(data),
+    slots: slots.filter((slot) => slot.listed).map((slot) => slot.value),
+    secondary: slots.filter((slot) => !slot.listed).map((slot) => slot.value.kind),
+    entrances: entrances && {
+      profile: entrances.profile ?? true,
+      people: entrances.people ?? true,
+    },
+    plaza: publicCommunity(data),
     announcement: event.announcement,
     notifications,
     schedule: schedule.display,

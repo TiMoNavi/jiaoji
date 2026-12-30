@@ -1,6 +1,6 @@
 import type { EventContext, ProfileCandidate } from "@jiaoji/schema";
 import type { NeedEvidence } from "../evidence";
-import { matchContext } from "../types";
+import { matchContext, omitCommercialIntent } from "../types";
 import { modelText } from "../verify";
 
 // 不能等理由写完再做字面检查，短理由可能已从整句里择出一部分。
@@ -11,7 +11,7 @@ export function eventProfiles(
   people: Map<string, ProfileCandidate>,
 ) {
   const context = matchContext(event);
-  if (context.template !== "forum") return { viewer, people };
+  if (!omitCommercialIntent(context)) return { viewer, people };
   const select = (profile: ProfileCandidate) => {
     const excluded = new Set(
       [...profile.rank, ...profile.cite]
@@ -26,7 +26,7 @@ export function eventProfiles(
 export function eventNeed(event: EventContext, needs?: NeedEvidence) {
   if (!needs) return;
   const context = matchContext(event);
-  if (context.template !== "forum") return needs;
+  if (!omitCommercialIntent(context)) return needs;
   if (needs.cite.every((item) => modelText(item.text, context) === item.text)) return needs;
   return { ...needs, cite: [], hasPrivate: true };
 }

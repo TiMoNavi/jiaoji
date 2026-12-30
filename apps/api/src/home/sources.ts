@@ -1,3 +1,4 @@
+import { blockDefinition, phaseAttributes, widgetEntries } from "@jiaoji/schema";
 import type {
   ACTIVITY_CARD_QUERIES,
   ActivityHome,
@@ -99,12 +100,16 @@ async function assistantsFor(sources: HomeSources, viewer: Viewer, ended: boolea
 async function sections(sources: HomeSources, viewer: Viewer, event: HomeEvent, track?: string) {
   const phase = event.phases.find((item) => item.id === event.current_phase);
   const inbox = !event.ended && phase?.guide?.button.target === "inbox";
+  const entries = event.settings.entrances;
+  const needProfile = entries?.profile !== false || entries?.people !== false;
   const [activity, notifications, profile, assistant, pending] = await Promise.all([
     request("activities", () =>
       sources.activities.home({ ...viewer, ...(track ? { track } : {}) }),
     ),
     request("notifications", () => sources.notifications.summary(viewer)),
-    request("profiles", () => sources.profiles.home({ user_id: viewer.user_id })),
+    needProfile
+      ? request("profiles", () => sources.profiles.home({ user_id: viewer.user_id }))
+      : undefined,
     assistantsFor(sources, viewer, event.ended),
     inbox ? request("contacts", () => sources.contacts.pending(viewer)) : undefined,
   ]);
@@ -112,7 +117,7 @@ async function sections(sources: HomeSources, viewer: Viewer, event: HomeEvent, 
   const issues: MemberHome["issues"] = [];
   if (!current) issues.push("activities");
   if (!notifications) issues.push("notifications");
-  if (!profile) issues.push("profiles");
+  if (profile === null) issues.push("profiles");
   if (assistant === null) issues.push("assistants");
   if (pending === null) issues.push("contacts");
   return {
@@ -131,6 +136,7 @@ function samePhase(earlier: HomeEvent, later: HomeEvent) {
     earlier.phase_version === later.phase_version &&
     earlier.current_phase === later.current_phase &&
     earlier.phase_gap === later.phase_gap &&
+    JSON.stringify(earlier.settings.entrances) === JSON.stringify(later.settings.entrances) &&
     earlier.ended === later.ended
   );
 }
@@ -142,6 +148,22 @@ function sameAdmission(earlier: Membership, later: Membership) {
     earlier.duties.length === later.duties.length &&
     earlier.duties.every((duty) => later.duties.includes(duty))
   );
+}
+
+function visibleWidgets(event: HomeEvent, activity: ActivityHome | null) {
+  const widgets = widgetEntries(event.settings);
+  const ids = widgets.map((item) => item.id?.toLowerCase());
+  const reserved = new Set(activity?.modules.map((item) => item.activity_id.toLowerCase()));
+  // 旧数据可能有跨来源重号。无法核对现场清单时也不要把某个编号错认成小组件。
+  const valid = widgets.filter((item) => {
+    if (!item.id) return true;
+    const key = item.id.toLowerCase();
+    return activity && !reserved.has(key) && ids.indexOf(key) === ids.lastIndexOf(key);
+  });
+  return valid.filter((item) => {
+    const dependency = blockDefinition(item.kind).integration?.dependsOn;
+    return !dependency || valid.some((peer) => peer.kind === dependency && peer.open);
+  });
 }
 
 export async function loadHome(sources: HomeSources, viewer: Viewer, track?: string) {
@@ -156,8 +178,13 @@ export async function loadHome(sources: HomeSources, viewer: Viewer, track?: str
     ]);
     if (!sameAdmission(member, verified)) denied();
     if (samePhase(event, latest)) {
-      const phase = latest.phases.find((item) => item.id === latest.current_phase);
-      return { ...parts, event: latest, member: verified, phase };
+      const template = latest.template_id;
+      const phases = latest.phases.map((item) =>
+        template ? { ...item, ...phaseAttributes(template, item) } : item,
+      );
+      const phase = phases.find((item) => item.id === latest.current_phase);
+      const widgets = visibleWidgets(latest, parts.activity);
+      return { ...parts, event: { ...latest, phases }, member: verified, phase, widgets };
     }
     event = latest;
   }

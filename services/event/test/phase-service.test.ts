@@ -252,6 +252,9 @@ it("旧休闲局沿用主办方的时间与主线，破冰按钮和原广场步�
   const id = await create("casual");
   const plan = await read(id);
   const phase = plan.phases[1]!;
+  // 模拟缺少时段属性的旧档案，新版同名指引保留主办方的选择。
+  delete phase.period;
+  delete phase.layout;
   const guide = phase.guide!;
   guide.headline = "和新朋友聊聊你的手作";
   guide.steps[1] = { target: "plaza", label: "看看破冰怎么玩" };
@@ -278,4 +281,78 @@ it("旧休闲局沿用主办方的时间与主线，破冰按钮和原广场步�
     .where(eq(eventProfiles.eventId, id))
     .orderBy(eventProfiles.version);
   expect(history.at(-1)?.profile.phases[1]?.guide).toEqual(guide);
+});
+
+it("只有定时现场时，第一步开始前不提前进入，开始后只通知一次", async () => {
+  const id = await create();
+  const plan = await read(id);
+  const first = { ...plan.phases[1]!, id: "atelier", starts_at: times.opens };
+  expect((await save(id, plan, { phases: [first] })).status).toBe(200);
+  await server.service.publish(owner, id);
+  expect(await read(id)).toMatchObject({
+    current_phase: null,
+    next_at: new Date(times.opens).toISOString(),
+    ended: false,
+  });
+  expect(await changes(id)).toHaveLength(0);
+  now = times.opens;
+  await Promise.all([advanceDuePhases(db, clock), read(id, peer)]);
+  expect((await read(id)).current_phase).toBe(first.id);
+  expect(await changes(id)).toHaveLength(1);
+});
+
+function delayedPlan(plan: PhaseSchedule) {
+  const at = (hour: number) => new Date(Date.parse(times.end) + hour * 3600000).toISOString();
+  const live = { ...plan.phases[3]!, id: "last_live" };
+  const first = { ...plan.phases[4]!, id: "stories", starts_at: at(1), until: at(2) };
+  const second = { ...plan.phases[4]!, id: "films", starts_at: at(3) };
+  return { phases: [live, first, second], at };
+}
+
+async function delayed(id: string) {
+  const plan = await read(id);
+  const { phases, at } = delayedPlan(plan);
+  expect((await save(id, plan, { phases })).status).toBe(200);
+  await server.service.publish(owner, id);
+  return at;
+}
+
+it("活动到点只读，间隙保留上一段，多段回顾按各自的开始和结束刷新", async () => {
+  const id = await create();
+  const at = await delayed(id);
+  now = times.third;
+  const opened = await read(id);
+  expect((await change(id, opened.revision, "films")).status).toBe(200);
+  now = times.end;
+  const ended = await read(id);
+  expect(ended).toMatchObject({
+    ended: true,
+    current_phase: "last_live",
+    in_gap: true,
+    next_at: at(1),
+    manual_phase: null,
+  });
+  expect((await change(id, ended.revision, "stories")).status).toBe(409);
+  expect((await save(id, ended)).status).toBe(409);
+  now = at(1);
+  await advanceDuePhases(db, clock);
+  expect(await read(id, peer)).toMatchObject({
+    ended: true,
+    current_phase: "stories",
+    in_gap: false,
+    next_at: at(2),
+  });
+  now = at(2);
+  expect(await read(id, peer)).toMatchObject({
+    current_phase: "stories",
+    in_gap: true,
+    next_at: at(3),
+  });
+  now = at(3);
+  expect(await server.service.memberHome(peer, id)).toMatchObject({
+    ended: true,
+    current_phase: "films",
+    phase_gap: false,
+    next_phase_at: null,
+  });
 });

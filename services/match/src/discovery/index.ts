@@ -35,8 +35,7 @@ async function layout(options: DiscoveryOptions, frame: Frame) {
     published,
   });
   if (response.event_id !== event_id) throw stale();
-  const event = frame.ended ? { ...frame.event, current_phase: "after" } : frame.event;
-  return planDiscovery(event, response.items);
+  return planDiscovery(frame.event, response.items, undefined, frame.ended);
 }
 
 async function browse(options: DiscoveryOptions, frame: Frame, query: DiscoveryQuery) {

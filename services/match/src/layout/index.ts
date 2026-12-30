@@ -1,6 +1,11 @@
-import { DiscoveryActivityCard, type ActivityCard, type EventContext } from "@jiaoji/schema";
+import {
+  DiscoveryActivityCard,
+  type ActivityCard,
+  type EventContext,
+  type PhaseLayout,
+} from "@jiaoji/schema";
 import { z } from "zod";
-import { pageSize, slots } from "./slots";
+import { layoutOf, pageSize, slots } from "./slots";
 
 export { DiscoveryActivityCard };
 export type DiscoveryItem<T> = { kind: "person"; person: T } | DiscoveryActivityCard;
@@ -19,7 +24,7 @@ const projection = z.discriminatedUnion("kind", [
 
 function visible(input: ActivityCard, review: boolean): DiscoveryActivityCard {
   const card = projection.parse(input);
-  if (review && card.kind === "project") {
+  if (review && card.kind === project.shape.kind.value) {
     card.gaps = [];
     card.actions = card.actions.filter((action) => action === "view");
   }
@@ -29,15 +34,12 @@ function visible(input: ActivityCard, review: boolean): DiscoveryActivityCard {
 function availableCards(cards: readonly ActivityCard[], limit: number, review: boolean) {
   const seen = new Set<string>();
   const ordered: ActivityCard[] = [];
-  const buckets: Record<ActivityCard["kind"], ActivityCard[]> = {
-    team: [],
-    project: [],
-    session: [],
-    task: [],
-  };
+  const buckets = new Map(
+    DiscoveryActivityCard.options.map((shape) => [shape.shape.kind.value, [] as ActivityCard[]]),
+  );
   for (const card of cards) {
-    if (review && card.kind !== "project") continue;
-    const bucket = buckets[card.kind];
+    if (review && card.kind !== project.shape.kind.value) continue;
+    const bucket = buckets.get(card.kind)!;
     if (bucket.length === limit) continue;
     const key = [card.kind, card.activity_id, card.target_id].join("/").toLowerCase();
     if (seen.has(key)) continue;
@@ -48,16 +50,17 @@ function availableCards(cards: readonly ActivityCard[], limit: number, review: b
   return { ordered, buckets };
 }
 
-function reserve(event: EventContext, cards: readonly ActivityCard[], limit: number) {
-  const review = event.current_phase === "after";
+function reserve(layout: PhaseLayout, cards: readonly ActivityCard[], limit: number) {
+  const review = layout === "review";
   const { ordered, buckets } = availableCards(cards, limit, review);
-  let next: "session" | "task" = "session";
-  const assigned = slots(event, limit).map((kind) => {
+  const program = [session.shape.kind.value, task.shape.kind.value];
+  let position = 0;
+  const assigned = slots(layout, limit).map((kind) => {
     if (kind === "person") return;
-    if (kind !== "program") return buckets[kind].shift();
-    const item = buckets[next].shift();
-    next = next === "session" ? "task" : "session";
-    return item ?? buckets[next].shift();
+    if (kind !== "program") return buckets.get(kind)?.shift();
+    const first = program[position]!;
+    position = (position + 1) % program.length;
+    return buckets.get(first)?.shift() ?? buckets.get(program[position]!)?.shift();
   });
   const reserved = new Set(assigned);
   const spare = ordered.filter((card) => !reserved.has(card));
@@ -82,9 +85,10 @@ export function planDiscovery(
   event: EventContext,
   cards: readonly ActivityCard[],
   limit = pageSize,
+  ended = false,
 ) {
   const size = Number.isFinite(limit) ? Math.min(pageSize, Math.max(0, Math.floor(limit))) : 0;
-  const { assigned, spare, review } = reserve(event, cards, size);
+  const { assigned, spare, review } = reserve(layoutOf(event, ended), cards, size);
   const people = assigned.filter((card) => !card).length;
   return {
     people,

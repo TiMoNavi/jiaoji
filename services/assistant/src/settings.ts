@@ -11,7 +11,7 @@ import { AppError, redactContacts } from "@jiaoji/server";
 import { and, eq } from "drizzle-orm";
 import { assistants } from "./db";
 import { PRESETS } from "./presets";
-import { availableCapabilities } from "./capabilities";
+import { availableCapabilities, prerequisites } from "./capabilities";
 import type { AssistantDependencies, AssistantRuntime } from "./runtime";
 
 type Row = typeof assistants.$inferSelect;
@@ -95,7 +95,7 @@ export async function listAssistants(
 ): Promise<EventAssistants> {
   const { db, registry, signups } = runtime;
   await requireOrganizer(signups, userId, eventId);
-  const { available } = await availableCapabilities(runtime, eventId);
+  const { available, kinds } = await availableCapabilities(runtime, eventId);
   const configs = await Promise.all(
     AssistantPreset.options.map(async (preset) => configOf(await current(db, eventId, preset))),
   );
@@ -106,14 +106,19 @@ export async function listAssistants(
       ...config,
       capabilities: config.capabilities.filter((name) => available.has(name)),
     })),
-    capabilities: registry.map(({ name, label, description, audience, effect }) => ({
-      name,
-      label,
-      description,
-      audience,
-      effect,
-      available: available.has(name),
-    })),
+    capabilities: registry.map((capability) => {
+      const { name, label, description, audience, effect } = capability;
+      const requiresAny = prerequisites(capability, kinds, available);
+      return {
+        name,
+        label,
+        description,
+        audience,
+        effect,
+        available: available.has(name) && requiresAny?.length !== 0,
+        ...(requiresAny?.length ? { requiresAny } : {}),
+      };
+    }),
   };
 }
 

@@ -1,44 +1,46 @@
-import type { EventContext } from "@jiaoji/schema";
+import {
+  DiscoveryActivityCard,
+  phaseAttributes,
+  templatePhase,
+  type EventContext,
+  type PhaseLayout,
+} from "@jiaoji/schema";
 
-const kinds = ["person", "team", "project", "program"] as const;
+const [group, work] = DiscoveryActivityCard.options;
+const collaboration = group.shape.kind.value;
+const contribution = work.shape.kind.value;
+const kinds = ["person", collaboration, contribution, "program"] as const;
 type Slot = (typeof kinds)[number];
+
+function proportions(person: number, groups: number, works: number, program: number) {
+  return { person, [collaboration]: groups, [contribution]: works, program };
+}
 const weights = {
-  welcome: { person: 7, team: 1, project: 0, program: 2 },
-  team: { person: 4, team: 5, project: 0, program: 1 },
-  workshop: { person: 5, team: 1, project: 2, program: 2 },
-  showcase: { person: 4, team: 0, project: 5, program: 1 },
-  review: { person: 7, team: 0, project: 3, program: 0 },
-};
+  welcome: proportions(7, 1, 0, 2),
+  recruiting: proportions(4, 5, 0, 1),
+  workshop: proportions(5, 1, 2, 2),
+  showcase: proportions(4, 0, 5, 1),
+  review: proportions(7, 0, 3, 0),
+} satisfies Record<PhaseLayout, Record<Slot, number>>;
 
 export const pageSize = 10;
 
-// 活动服务已处理手动切换和时段间隙。六种模板按时段编号归类，显示名可由主办方修改。
-function proportions(phase: EventContext["current_phase"]) {
-  switch (phase) {
-    case "after":
-      return weights.review;
-    case "team":
-      return weights.team;
-    case "build":
-    case "session":
-    case "during":
-    case "talk":
-    case "panel":
-    case "group":
-      return weights.workshop;
-    case "demo":
-    case "expo":
-    case "wrap":
-      return weights.showcase;
-    default:
-      return weights.welcome;
-  }
+/** 活动已经处理手动切换和间隙。旧场由原配置补布局，未匹配的历史时段沿用交流页。 */
+export function layoutOf(event: EventContext, ended: boolean): PhaseLayout {
+  if (ended) return "review";
+  const profile = event.profile;
+  const template = profile.template_id ?? profile.kind;
+  const phase = profile.phases.find((p) => p.id === event.current_phase);
+  if (!phase?.layout && !phase?.period)
+    return templatePhase(template, event.current_phase)?.layout ?? "welcome";
+  const { period, layout } = phaseAttributes(template, phase);
+  return period === "after" ? "review" : layout;
 }
 
 // 每步取距离应得份额最远的一类。整批十张符合比例，短批次仍然交错显示。
-export function slots(event: EventContext, limit: number) {
-  const shares = proportions(event.current_phase);
-  const deficit = { person: 0, team: 0, project: 0, program: 0 };
+export function slots(layout: PhaseLayout, limit: number) {
+  const shares = weights[layout];
+  const deficit = proportions(0, 0, 0, 0);
   const result: Slot[] = [];
   for (let index = 0; index < limit; index++) {
     let highest: Slot = "person";

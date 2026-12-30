@@ -1,5 +1,5 @@
 import { memberCan } from "@jiaoji/policy";
-import { PhaseSchedule, type EventProfile } from "@jiaoji/schema";
+import { eventTemplate, phaseAttributes, PhaseSchedule, type EventProfile } from "@jiaoji/schema";
 import type { EventRow } from "../service/types";
 import type { EventRuntime } from "../service/runtime";
 import { notFound } from "../service/access";
@@ -7,23 +7,26 @@ import { proposed } from "../service/profile";
 import { endedAt } from "../service/presentation";
 import { memberOf } from "../service/members";
 import { currentSchedule } from "./advance";
+import { activeGap } from "./clock";
 import { currentGuides } from "../guides";
 
 export function gapAt(row: EventRow, profile: EventProfile, now: Date) {
-  if (!row.activePhase || row.manualPhase || endedAt(row.info, now)) return false;
-  const until = profile.phases.find((p) => p.id === row.activePhase)?.until;
-  return !!until && Date.parse(until) <= now.getTime();
+  if (!row.activePhase || row.manualPhase) return false;
+  const active = profile.phases.find((p) => p.id === row.activePhase);
+  if (!active) return false;
+  const step = { ...active, ...phaseAttributes(profile.template_id ?? profile.kind, active) };
+  return activeGap(step, now, endedAt(row.info, now), row.nextPhaseAt);
 }
 
 function upgrade(row: EventRow, profile: EventProfile) {
   const draft = proposed(row, profile.version + 1, profile.template_id);
-  // 复用旧键的内容。旧会议的晚宴仍在原档，预览明确说明合入交流段。
+  const original = currentGuides(profile.template_id ?? profile.kind, profile.phases);
   return draft.phases.map((p) => {
-    const old = profile.phases.find((item) => p.id === item.id);
+    const old = original.find((item) => p.id === item.id);
     if (!old) return p;
     return {
       ...p,
-      label: p.id === "after" ? p.label : old.label.trim() || p.label,
+      label: p.period === "after" ? p.label : old.label.trim() || p.label,
       goal: old.goal.trim() || p.goal,
       guide: old.guide ?? p.guide,
     };
@@ -41,6 +44,12 @@ export function scheduleView(
   const legacy = !!saved && !plan.phase_source;
   const ended = row.status === "published" && endedAt(row.info, now);
   const preview = legacy && manager && !ended;
+  const notes = eventTemplate(template).legacyNotes;
+  const note =
+    preview &&
+    plan.phases
+      .map((p) => (notes && Object.hasOwn(notes, p.id) ? notes[p.id] : undefined))
+      .find(Boolean);
   return PhaseSchedule.parse({
     event_id: row.id,
     revision: row.phaseRevision,
@@ -55,9 +64,7 @@ export function scheduleView(
     next_at: row.nextPhaseAt?.toISOString() ?? null,
     in_gap: gapAt(row, plan, now),
     ...(preview ? { upgrade_preview: currentGuides(template, upgrade(row, plan)) } : {}),
-    ...(preview && plan.phases.some((p) => p.id === "dinner")
-      ? { upgrade_note: "晚宴归入交流段，请核对新时间。旧档案和原日程仍会保留。" }
-      : {}),
+    ...(note ? { upgrade_note: note } : {}),
   });
 }
 

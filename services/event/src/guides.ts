@@ -14,17 +14,15 @@ export function phaseGuide(templateId: TemplateId, phaseId: string): PhaseGuide 
 function upgradedGuide(phase: EventPhase, row: NonNullable<ReturnType<typeof templatePhase>>) {
   const saved = phase.guide;
   if (!saved) return row.replaceLegacyButton ? structuredClone(row.guide) : undefined;
+  if (phase.period || phase.layout || saved.button.activity_id) return saved;
   if (row.replaceLegacyButton && saved.button.target === row.guide.button.target) return saved;
   const steps = saved.steps.map((step, index) => {
     const old = row.legacySteps?.find((value) => value.index === index);
-    return old?.label === step.label && old.target === step.target
+    return !step.activity_id && old?.label === step.label && old.target === step.target
       ? (row.guide.steps[index] ?? step)
       : step;
   });
-  if (
-    (!row.replaceLegacyButton || phase.period) &&
-    steps.every((step, index) => step === saved.steps[index])
-  )
+  if (!row.replaceLegacyButton && steps.every((step, index) => step === saved.steps[index]))
     return saved;
   return { ...saved, steps, button: row.replaceLegacyButton ? row.guide.button : saved.button };
 }
@@ -33,8 +31,7 @@ function upgradedGuide(phase: EventPhase, row: NonNullable<ReturnType<typeof tem
 export function currentGuides(template: TemplateId, phases: EventPhase[]) {
   return phases.map((phase) => {
     const row = templatePhase(template, phase.id);
-    if (!row) return phase;
-    const guide = upgradedGuide(phase, row);
+    const guide = row ? upgradedGuide(phase, row) : phase.guide;
     return guide === phase.guide ? phase : { ...phase, guide };
   });
 }

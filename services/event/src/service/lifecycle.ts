@@ -3,7 +3,7 @@ import type { EventRuntime } from "./runtime";
 import { outboxMessage, posterKey } from "@jiaoji/schema";
 import { checkSetup } from "../setup/service";
 import { lockedRow, requireManager } from "./access";
-import { checkComplete } from "./validation";
+import { checkComplete, checkTimes } from "./validation";
 import { eventChatEdits, eventProfiles, events } from "../db";
 import { freeCode } from "./invitation";
 import { eq } from "drizzle-orm";
@@ -39,6 +39,7 @@ export async function publish(runtime: EventRuntime, userId: string, eventId: st
   const changed = await db.transaction(async (tx) => {
     const current = await lockedRow(tx, eventId);
     if (current.status === "published") return current;
+    checkTimes(current.info);
     checkComplete(current.info);
     if (current.joinPolicy === "roster") await verifyEnrollment(runtime, tx, current, true);
     const [row] = await tx
@@ -97,7 +98,7 @@ export async function remove(runtime: EventRuntime, userId: string, eventId: str
   await dropPoster(runtime, eventId, poster);
 }
 
-/** 提前结束：把结束时间改成现在。已经开始的活动才能提前结束 */
+/** 手动推进的活动发布即开始，同样记录真实的结束时刻。 */
 export async function endNow(runtime: EventRuntime, userId: string, eventId: string) {
   const { signups, db, clock } = runtime;
 
@@ -108,7 +109,7 @@ export async function endNow(runtime: EventRuntime, userId: string, eventId: str
     if (current.status !== "published") throw new AppError("conflict", "发布之后才能结束");
     const { starts_at: start, ends_at: end } = current.info;
     if (end && Date.parse(end) <= now.getTime()) throw new AppError("conflict", "活动已经结束了");
-    if (!start || Date.parse(start) > now.getTime()) {
+    if (!current.info.untimed && (!start || Date.parse(start) > now.getTime())) {
       throw new AppError("conflict", "活动还没开始，改开始时间或者直接删掉更合适");
     }
     const info = { ...current.info, ends_at: now.toISOString() };
@@ -118,7 +119,7 @@ export async function endNow(runtime: EventRuntime, userId: string, eventId: str
       .where(eq(events.id, eventId))
       .returning();
     const profile = await latestProfile(tx, row!.id);
-    return profile ? settle(tx, row!, profile, now, { revised: true }) : row!;
+    return profile ? settle(tx, row!, profile, now, { revised: true, originalEnd: end }) : row!;
   });
   return present(signups, ended, userId);
 }

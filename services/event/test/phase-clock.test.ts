@@ -54,13 +54,45 @@ it("空档保持上一段，到开始时刻才切，交叠和倒序均不能保�
   }
 });
 
-it("不能多放一段、换掉时段键或用开始等待冒充回顾", () => {
+it("可改编号、精简步骤或只留一步，拒收重复或非法编号、零步和超过十二步", () => {
   const { phases } = makePlan("academic");
-  for (const invalid of [
+  const live = (index: number) => ({
+    id: "event_" + index,
+    label: "现场",
+    goal: "讨论",
+    period: "live" as const,
+  });
+  const full = Array.from({ length: 12 }, (_, i) => live(i));
+  for (const valid of [
     phases.slice(0, 4),
-    [...phases, phases[2]!],
     phases.map((p, i) => (i === 3 ? { ...p, id: "dinner" } : p)),
+    [live(1)],
+    full,
+  ])
+    validateSchedule(valid, "academic", ...bounds);
+  for (const invalid of [
+    [],
+    [...full, live(12)],
+    [...phases, phases[2]!],
+    [{ ...live(1), id: "bad name" }],
     phases.map((p, i) => (i === 4 ? { ...p, starts_at: times.third } : p)),
   ])
     expect(() => validateSchedule(invalid, "academic", ...bounds)).toThrow();
+});
+
+it("以属性决定结束后的步骤，现场步骤即使沿用旧回顾编号也不影响推进", () => {
+  const { phases } = makePlan();
+  const renamed = phases.map((step, i) => ({ ...step, id: i === 1 ? "after" : "stage_" + i }));
+  validateSchedule(renamed, "hackathon", ...bounds);
+  expect(phaseAt(renamed, bounds[0], null).id).toBe("after");
+  expect(phaseAt(renamed, bounds[1], "after").id).toBe("stage_4");
+  expect(phaseAt(renamed.slice(0, 4), bounds[1], "after", bounds[1]).id).toBe("stage_3");
+});
+
+it("只有手动步骤时不会排出虚构的下次切换时间", () => {
+  const phase = { id: "a", label: "共读", goal: "交流", period: "live" as const };
+  validateSchedule([phase], "custom", null, null, true);
+  expect(phaseAt([phase], bounds[0], null)).toEqual({ id: "a", gap: false, next: null });
+  expect(() => phaseAt([phase], bounds[0], "other")).toThrow();
+  expect(() => validateSchedule([phase], "custom", null, null)).toThrow();
 });

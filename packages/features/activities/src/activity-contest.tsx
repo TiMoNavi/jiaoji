@@ -2,12 +2,13 @@
 import { useState } from "react";
 import type { ContestEntry, ContestCriterion } from "@jiaoji/schema";
 import type { Contest, BlockProps } from "./activity-types";
-import { stageOf, displayTime, linkedBoard, voteState, scoreValues } from "./activity-state";
+import { stageOf, displayTime } from "./activity-state";
+import { linkedBoard, voteState, scoreValues } from "./modules/contest/state";
 import { Standings } from "./contest/standings";
 import { Heading, Management } from "./activity-controls";
 import { useAct } from "./teams/actions";
 import { EntryFiles, FilesNotice, useEntryFiles } from "./activity-files";
-import { ProjectDetails } from "./teams/project-board";
+import { ProjectDetails } from "./teams/project-details";
 
 export { ContestSettings } from "./contest/settings";
 

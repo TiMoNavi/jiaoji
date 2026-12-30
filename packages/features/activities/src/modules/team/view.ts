@@ -2,7 +2,15 @@ import type { Display } from "../../module-view";
 import type { Team } from "../../activity-types";
 
 export default {
-  brief: (item) => item.data.teams.length + " 支队伍",
+  brief: (item) => {
+    const teams = item.data.teams.filter((team) => !team.hidden);
+    return (
+      teams.length +
+      " 支队伍 · " +
+      teams.reduce((n, team) => n + team.members.length, 0) +
+      " 人入队"
+    );
+  },
   exit(item) {
     const hidden = item.data.teams.find((t) => t.id === item.data.my_team_id && t.hidden);
     if (hidden)
