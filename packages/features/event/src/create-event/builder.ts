@@ -23,13 +23,8 @@ export function suggestCopy(draft: EventSuggestion) {
   return { title, subtitle, description, keywords: keywords.join(" "), audience };
 }
 
-export async function proposal(idea: string) {
-  const response = await api<unknown>(
-    "/events/ai-draft",
-    "POST",
-    { idea: idea.trim() },
-    AbortSignal.timeout(45000),
-  );
+export async function proposal(idea: string, signal = AbortSignal.timeout(45000)) {
+  const response = await api<unknown>("/events/ai-draft", "POST", { idea: idea.trim() }, signal);
   const draft = EventSuggestion.safeParse(response);
   if (!draft.success) throw new Error("起草结果不完整，请重试或直接填写。");
   return draft.data;

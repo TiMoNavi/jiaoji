@@ -69,6 +69,18 @@ export function eventAccess(db: Db, cardsOf: CardReader) {
     brief: async (input: Parameters<typeof brief>[1]) => ({
       event: await brief({ db, cardsOf }, input),
     }),
+    async draftBrief(eventId: string) {
+      const [row] = await db
+        .select({
+          title: sql<string>`${events.info}->>'title'`,
+          description: sql<string>`${events.info}->>'description'`,
+        })
+        .from(events)
+        .where(and(eq(events.id, eventId), eq(events.status, "published")));
+      return row
+        ? [row.title, row.description].filter(Boolean).join("\n").slice(0, 1000)
+        : undefined;
+    },
     lockedGate,
     lockedBrief,
   };

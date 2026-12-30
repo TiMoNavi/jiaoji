@@ -44,6 +44,7 @@ export * from "./me";
 export * from "./contact-methods";
 export * from "./contact-section";
 export * from "./people-drafts";
+export * from "./creation-drafts";
 export * from "./story-extract";
 export * from "./skill-chart";
 export * from "./lenses/index";

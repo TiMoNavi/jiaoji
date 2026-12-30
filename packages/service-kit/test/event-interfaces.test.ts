@@ -28,6 +28,12 @@ const examples: Array<[ServiceName, ServiceName, string, string]> = [
   ["contact", "match", "incomingSource", "availableIntroductions"],
   ["contact", "api", "pending", "meetingSource"],
   ["contact", "profile", "connected", "incomingSource"],
+  ["activity", "agent", "creationSource", "cards"],
+  ["activity", "match", "cards", "creationSource"],
+  ["activity", "api", "report", "creationSource"],
+  ["profile", "agent", "ownDraftExcerpt", "matchEvidence"],
+  ["profile", "match", "publishedAt", "ownDraftExcerpt"],
+  ["profile", "api", "publishedSummary", "ownDraftExcerpt"],
   ["profile", "agent", "interviewSelection", "publishedAt"],
   ["profile", "agent", "interviewSelection", "matchEvidence"],
   ["profile", "api", "publishedSummary", "interviewSelection"],
@@ -61,6 +67,8 @@ it.each([
   ["match", "applicationFacts"],
   ["match", "skillChart"],
   ["profile", "storySources"],
+  ["profile", "ownDraftExcerpt"],
+  ["activity", "creationSource"],
 ] as const)("旧通用凭据不能从 %s 读取 %s", (service, method) => {
   const check = internalGuard(service, "api", { token: "local" });
   expect(typeof check === "function" && !check("Bearer local", method)).toBe(true);

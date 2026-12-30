@@ -2,6 +2,7 @@
 import { canOpenNotification } from "./notification-availability";
 import { createActivityCards } from "./cards";
 import { createAttendance } from "./attendance";
+import { creationSource } from "./creation-source";
 import type { ActivityEvents } from "./service/types";
 import type { Db } from "@jiaoji/db";
 import type { ACTIVITY_INTERNAL, ACTIVITY_PUBLICATION, InternalApi } from "@jiaoji/schema";
@@ -24,6 +25,7 @@ export function createActivityApi(
 ): InternalApi<typeof ACTIVITY_INTERNAL & typeof ACTIVITY_PUBLICATION> {
   const reader = createActivityReader(db, signups, clock);
   return {
+    creationSource: creationSource(db, signups, events, clock),
     notificationTarget: async (input) => ({
       available: await canOpenNotification(db, signups, events, input, clock),
     }),
