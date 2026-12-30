@@ -9,7 +9,8 @@ import { AppError } from "@jiaoji/server";
 import { randomUUID } from "node:crypto";
 import type { z } from "zod";
 import { previous } from "../../copy/labels";
-import { belongs, owns, submission, submit, remove, withdraw } from "./submission";
+import { belongs, stayingMembers } from "./staying";
+import { owns, submission, submit, remove, withdraw } from "./submission";
 import { authorship, poster, contribution, retained } from "./authorship";
 import { projectCards } from "../../cards/modules/board";
 import type { ActivityModule, ModuleContext } from "../../framework";
@@ -57,9 +58,7 @@ export function shown(
   keepHistory = false,
 ) {
   return Object.entries(state.entries).flatMap(([id, entry]) => {
-    const staying = entry.members.filter(
-      (userId) => present.has(userId) && belongs(entry, userId, admissions),
-    );
+    const staying = stayingMembers(entry, present, admissions);
     // 重入不替旧队伍恢复署名。仅在作品墙保留原公开作品，不能借此参赛、编辑或取附件。
     if (
       !staying.length &&
