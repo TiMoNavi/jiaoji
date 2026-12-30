@@ -1,5 +1,5 @@
 import type { Db } from "@jiaoji/db";
-import { asc, eq, gt, inArray } from "drizzle-orm";
+import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import { activityFeedback as forms, feedbackTotals } from "../db";
 import { eventWindows, retentionMs, type FeedbackRuntime } from "./access";
 
@@ -13,6 +13,17 @@ export async function eraseFeedback(tx: Pick<Db, "delete">, userId: string) {
 export async function removeEventFeedback(tx: Pick<Db, "delete">, eventId: string) {
   await tx.delete(forms).where(eq(forms.eventId, eventId));
   await tx.delete(feedbackTotals).where(eq(feedbackTotals.eventId, eventId));
+}
+
+export async function removeInstanceFeedback(
+  tx: Pick<Db, "delete">,
+  eventId: string,
+  instanceId: string,
+) {
+  await tx.delete(forms).where(and(eq(forms.eventId, eventId), eq(forms.instanceId, instanceId)));
+  await tx
+    .delete(feedbackTotals)
+    .where(and(eq(feedbackTotals.eventId, eventId), eq(feedbackTotals.instanceId, instanceId)));
 }
 
 async function expired(runtime: Cleanup, ids: string[]) {

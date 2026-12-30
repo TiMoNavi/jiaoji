@@ -7,12 +7,26 @@ import {
   PostPin,
   ResolveContentReport,
   UpdatePost,
+  Uuid,
 } from "@jiaoji/schema";
 import { AppError, type httpGuards, jsonBody, uuidParam } from "@jiaoji/server";
-import type { Hono } from "hono";
+import type { Context, Hono } from "hono";
 import type { PlazaService } from "./create";
 
 type PlazaRoutes = ReturnType<typeof httpGuards> & { plaza: PlazaService };
+
+function scoped(service: PlazaService, c: Context, allowAlbum = false) {
+  const params = new URL(c.req.url).searchParams;
+  const ids = params.getAll("instance_id");
+  const album = params.getAll("via_album");
+  if (
+    ids.length > 1 ||
+    (ids.length && !Uuid.safeParse(ids[0]).success) ||
+    (album.length && (!allowAlbum || album.length !== 1 || album[0] !== "1"))
+  )
+    throw new AppError("bad_request", "请从本场活动重新打开入口");
+  return service.forInstance(ids[0]?.toLowerCase(), album.length === 1);
+}
 
 function registerPostQueries(api: Hono, { plaza, signedIn }: PlazaRoutes) {
   api.get("/events/:id/posts", async (c) => {
@@ -22,7 +36,7 @@ function registerPostQueries(api: Hono, { plaza, signedIn }: PlazaRoutes) {
       mine: c.req.query("mine") === "1",
     };
     return c.json(
-      await plaza.posts(
+      await scoped(plaza, c).posts(
         uuidParam(c, "id", "活动不存在"),
         await signedIn(c),
         c.req.query("cursor"),
@@ -32,7 +46,7 @@ function registerPostQueries(api: Hono, { plaza, signedIn }: PlazaRoutes) {
   });
   api.get("/events/:id/posts/:postId", async (c) =>
     c.json(
-      await plaza.getPost(
+      await scoped(plaza, c, true).getPost(
         uuidParam(c, "id", "活动不存在"),
         await signedIn(c),
         uuidParam(c, "postId"),
@@ -46,7 +60,7 @@ function registerPostChanges(api: Hono, { plaza, writer }: PlazaRoutes) {
     const userId = await writer(c);
     const input = await jsonBody(c, UpdatePost);
     return c.json(
-      await plaza.updatePost(
+      await scoped(plaza, c).updatePost(
         uuidParam(c, "id", "活动不存在"),
         userId,
         uuidParam(c, "postId"),
@@ -57,7 +71,7 @@ function registerPostChanges(api: Hono, { plaza, writer }: PlazaRoutes) {
   api.post("/events/:id/posts", async (c) => {
     const userId = await writer(c);
     return c.json(
-      await plaza.createPost(
+      await scoped(plaza, c).createPost(
         uuidParam(c, "id", "活动不存在"),
         userId,
         await jsonBody(c, CreatePost),
@@ -66,7 +80,7 @@ function registerPostChanges(api: Hono, { plaza, writer }: PlazaRoutes) {
     );
   });
   api.delete("/events/:id/posts/:postId", async (c) => {
-    await plaza.deletePost(
+    await scoped(plaza, c).deletePost(
       uuidParam(c, "id", "活动不存在"),
       await writer(c),
       uuidParam(c, "postId"),
@@ -80,17 +94,26 @@ function registerReactions(api: Hono, { plaza, signedIn, writer }: PlazaRoutes) 
     const userId = await writer(c);
     const { pinned } = await jsonBody(c, PostPin);
     return c.json(
-      await plaza.pin(uuidParam(c, "id", "活动不存在"), userId, uuidParam(c, "postId"), pinned),
+      await scoped(plaza, c).pin(
+        uuidParam(c, "id", "活动不存在"),
+        userId,
+        uuidParam(c, "postId"),
+        pinned,
+      ),
     );
   });
   api.post("/events/:id/posts/:postId/like", async (c) =>
     c.json(
-      await plaza.like(uuidParam(c, "id", "活动不存在"), await writer(c), uuidParam(c, "postId")),
+      await scoped(plaza, c, true).like(
+        uuidParam(c, "id", "活动不存在"),
+        await writer(c),
+        uuidParam(c, "postId"),
+      ),
     ),
   );
   api.get("/events/:id/posts/:postId/comments", async (c) =>
     c.json(
-      await plaza.comments(
+      await scoped(plaza, c).comments(
         uuidParam(c, "id", "活动不存在"),
         await signedIn(c),
         uuidParam(c, "postId"),
@@ -104,7 +127,7 @@ function registerComments(api: Hono, { plaza, writer }: PlazaRoutes) {
     const userId = await writer(c);
     const input = await jsonBody(c, CreateComment);
     return c.json(
-      await plaza.addComment(
+      await scoped(plaza, c).addComment(
         uuidParam(c, "id", "活动不存在"),
         userId,
         uuidParam(c, "postId"),
@@ -114,7 +137,7 @@ function registerComments(api: Hono, { plaza, writer }: PlazaRoutes) {
     );
   });
   api.delete("/events/:id/posts/:postId/comments/:commentId", async (c) => {
-    await plaza.deleteComment(
+    await scoped(plaza, c).deleteComment(
       uuidParam(c, "id", "活动不存在"),
       await writer(c),
       uuidParam(c, "postId"),
@@ -130,12 +153,12 @@ function registerImages(api: Hono, { plaza, signedIn, writer }: PlazaRoutes) {
     const bytes = new Uint8Array(await c.req.arrayBuffer());
     const size = { width: Number(c.req.query("w")), height: Number(c.req.query("h")) };
     return c.json(
-      await plaza.uploadImage(uuidParam(c, "id", "活动不存在"), userId, bytes, size),
+      await scoped(plaza, c).uploadImage(uuidParam(c, "id", "活动不存在"), userId, bytes, size),
       201,
     );
   });
   api.get("/events/:id/images/:imageId", async (c) => {
-    const image = await plaza.image(
+    const image = await scoped(plaza, c, true).image(
       uuidParam(c, "id", "活动不存在"),
       await signedIn(c),
       uuidParam(c, "imageId"),
@@ -148,7 +171,7 @@ function registerImages(api: Hono, { plaza, signedIn, writer }: PlazaRoutes) {
     });
   });
   api.get("/events/:id/photos", async (c) =>
-    c.json(await plaza.photos(uuidParam(c, "id", "活动不存在"), await signedIn(c))),
+    c.json(await scoped(plaza, c).photos(uuidParam(c, "id", "活动不存在"), await signedIn(c))),
   );
 }
 
@@ -157,23 +180,32 @@ function registerReports(api: Hono, { plaza, signedIn, writer }: PlazaRoutes) {
   api.post(base, async (c) => {
     const user = await writer(c);
     const input = await jsonBody(c, CreateContentReport);
-    return c.json(await plaza.reportPost(uuidParam(c, "id"), user, input), 201);
+    return c.json(await scoped(plaza, c).reportPost(uuidParam(c, "id"), user, input), 201);
   });
   api.get(base, async (c) => {
     const user = await signedIn(c);
-    const query = ContentReportQuery.safeParse(c.req.query());
+    const params = { ...c.req.query() };
+    delete params.instance_id;
+    const query = ContentReportQuery.safeParse(params);
     if (!query.success) throw new AppError("validation_failed", "请检查举报范围和分页参数");
-    return c.json(await plaza.reports(uuidParam(c, "id"), user, query.data));
+    return c.json(await scoped(plaza, c).reports(uuidParam(c, "id"), user, query.data));
   });
   api.get(base + "/:reportId", async (c) => {
     const user = await signedIn(c);
-    return c.json(await plaza.report(uuidParam(c, "id"), user, uuidParam(c, "reportId")));
+    return c.json(
+      await scoped(plaza, c).report(uuidParam(c, "id"), user, uuidParam(c, "reportId")),
+    );
   });
   api.post(base + "/:reportId/decision", async (c) => {
     const user = await writer(c);
     const input = await jsonBody(c, ResolveContentReport);
     return c.json(
-      await plaza.resolveReport(uuidParam(c, "id"), user, uuidParam(c, "reportId"), input),
+      await scoped(plaza, c).resolveReport(
+        uuidParam(c, "id"),
+        user,
+        uuidParam(c, "reportId"),
+        input,
+      ),
     );
   });
 }

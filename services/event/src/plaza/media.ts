@@ -80,15 +80,20 @@ export async function uploadImage(
   const key = `event-plaza/${eventId}/${id}.${EXTENSION[type]}`;
   await objects.put(key, bytes, type);
   try {
-    await db.insert(eventPostImages).values({
-      id,
-      eventId,
-      uploaderId: userId,
-      contentType: type,
-      storageKey: key,
-      width,
-      height,
-      createdAt: clock(),
+    await db.transaction(async (tx) => {
+      const current = await access(runtime, eventId, userId, "posts", tx);
+      requirePublishing(current, "post");
+      await tx.insert(eventPostImages).values({
+        id,
+        instanceId: current.instanceId,
+        eventId,
+        uploaderId: userId,
+        contentType: type,
+        storageKey: key,
+        width,
+        height,
+        createdAt: clock(),
+      });
     });
   } catch (error) {
     await removeObjects(runtime, [key]);
@@ -100,6 +105,7 @@ export async function uploadImage(
 const published = and(
   eq(eventPosts.id, eventPostImages.postId),
   eq(eventPosts.eventId, eventPostImages.eventId),
+  eq(eventPosts.instanceId, eventPostImages.instanceId),
   isNull(eventPosts.hiddenAt),
 );
 
@@ -108,6 +114,7 @@ async function imageRecord(
   eventId: string,
   userId: string,
   imageId: string,
+  instanceId: string,
 ) {
   const [row] = await runtime.db
     .select({
@@ -119,10 +126,13 @@ async function imageRecord(
     .where(
       and(
         eq(eventPostImages.id, imageId),
+        eq(eventPostImages.instanceId, instanceId),
         eq(eventPostImages.eventId, eventId),
         or(
           isNotNull(eventPosts.id),
-          and(isNull(eventPostImages.postId), eq(eventPostImages.uploaderId, userId)),
+          runtime.viaAlbum
+            ? undefined
+            : and(isNull(eventPostImages.postId), eq(eventPostImages.uploaderId, userId)),
         ),
       ),
     );
@@ -137,13 +147,15 @@ export async function image(
   userId: string,
   imageId: string,
 ) {
-  await access(runtime, eventId, userId);
-  const row = await imageRecord(runtime, eventId, userId, imageId);
+  const section = runtime.viaAlbum ? "photos" : "posts";
+  const { instanceId } = await access(runtime, eventId, userId, section);
+  const row = await imageRecord(runtime, eventId, userId, imageId, instanceId);
   const stored = await runtime.objects?.get(row.storageKey);
   if (!stored) throw new AppError("not_found", "图片不存在");
   // 在取对象期间可能撤帖、删图或移出成员。发送前重新确认资格和图片关联。
-  await access(runtime, eventId, userId);
-  await imageRecord(runtime, eventId, userId, imageId);
+  const latest = await access(runtime, eventId, userId, section);
+  if (latest.instanceId !== instanceId) throw new AppError("not_found", "图片不存在");
+  await imageRecord(runtime, eventId, userId, imageId, instanceId);
   return { contentType: row.contentType, bytes: stored.bytes };
 }
 
@@ -154,7 +166,7 @@ export async function photos(
 ): Promise<EventPhotos> {
   const { db } = runtime;
 
-  await access(runtime, eventId, userId, "album");
+  const { instanceId } = await access(runtime, eventId, userId, "photos");
   const rows = await db
     .select({
       id: eventPostImages.id,
@@ -165,9 +177,12 @@ export async function photos(
     })
     .from(eventPostImages)
     .innerJoin(eventPosts, published)
-    .where(eq(eventPostImages.eventId, eventId))
+    .where(and(eq(eventPostImages.eventId, eventId), eq(eventPostImages.instanceId, instanceId)))
     .orderBy(desc(eventPostImages.createdAt))
     .limit(PHOTO_LIMIT);
+  const latest = await access(runtime, eventId, userId, "photos");
+  if (latest.instanceId !== instanceId)
+    throw new AppError("not_found", "相册来源已改变，请重新打开");
   return {
     items: rows.map((row) => ({
       id: row.id,

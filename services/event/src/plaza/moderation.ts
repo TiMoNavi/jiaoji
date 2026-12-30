@@ -19,6 +19,7 @@ function presentReport(row: ReportRow): ContentReport {
   return {
     id: row.id,
     event_id: row.eventId,
+    instance_id: row.instanceId,
     target_id: row.targetId,
     target_kind: "post",
     activity_id: null,
@@ -36,12 +37,13 @@ async function scopeFor(
   userId: string,
   scope: ContentReportQuery["scope"] | "detail",
 ) {
-  const { organizer } = await access(runtime, eventId, userId, "reports");
+  const { organizer, instanceId } = await access(runtime, eventId, userId, "reports");
   if (scope === "manage" && !organizer) {
     throw new AppError("forbidden", "只有本场管理者能查看和处理全场举报");
   }
   return and(
     eq(entries.eventId, eventId),
+    eq(entries.instanceId, instanceId),
     scope === "mine" || !organizer ? eq(entries.reporterId, userId) : undefined,
   )!;
 }
@@ -91,6 +93,7 @@ async function previousRequest(
   eventId: string,
   userId: string,
   input: CreateContentReport,
+  instanceId: string,
 ) {
   const [row] = await tx
     .select()
@@ -103,17 +106,32 @@ async function previousRequest(
       ),
     );
   if (!row) return;
-  if (row.targetId !== input.target_id.toLowerCase() || row.reason !== input.reason) {
+  if (
+    row.instanceId !== instanceId ||
+    row.targetId !== input.target_id.toLowerCase() ||
+    row.reason !== input.reason
+  ) {
     throw new AppError("conflict", "该请求编号已被使用，请刷新后重试");
   }
   return presentReport(row);
 }
 
-async function lockTarget(tx: PostTransaction, eventId: string, targetId: string) {
+async function lockTarget(
+  tx: PostTransaction,
+  eventId: string,
+  targetId: string,
+  instanceId: string,
+) {
   const [row] = await tx
     .select({ hiddenAt: eventPosts.hiddenAt })
     .from(eventPosts)
-    .where(and(eq(eventPosts.eventId, eventId), eq(eventPosts.id, targetId)))
+    .where(
+      and(
+        eq(eventPosts.eventId, eventId),
+        eq(eventPosts.id, targetId),
+        eq(eventPosts.instanceId, instanceId),
+      ),
+    )
     .for("update");
   return row;
 }
@@ -129,14 +147,16 @@ export async function reportPost(
     throw new AppError("validation_failed", "这里只能举报本场的广场帖子");
   }
   return runtime.db.transaction(async (tx) => {
-    const target = await lockTarget(tx, eventId, input.target_id);
-    const previous = await previousRequest(tx, eventId, userId, input);
+    const { instanceId } = await access(runtime, eventId, userId, "posts", tx);
+    const target = await lockTarget(tx, eventId, input.target_id, instanceId);
+    const previous = await previousRequest(tx, eventId, userId, input, instanceId);
     if (previous) return previous;
     if (!target || target.hiddenAt) throw new AppError("not_found", "这条帖子不存在，或已被撤下");
     const [row] = await tx
       .insert(entries)
       .values({
         eventId,
+        instanceId,
         reporterId: userId,
         targetId: input.target_id,
         requestId: input.request_id,
@@ -180,7 +200,7 @@ async function applyDecision(
         pinned: false,
         version: sql`${eventPosts.version} + 1`,
       })
-      .where(visiblePost(row.eventId, row.targetId));
+      .where(visiblePost(row.eventId, row.targetId, row.instanceId));
   }
   const rows = await tx
     .update(entries)
@@ -194,6 +214,7 @@ async function applyDecision(
     .where(
       and(
         eq(entries.eventId, row.eventId),
+        eq(entries.instanceId, row.instanceId),
         eq(entries.targetId, row.targetId),
         eq(entries.status, "pending"),
         hide ? undefined : eq(entries.id, row.id),
@@ -215,7 +236,9 @@ export async function resolveReport(
   const initial = await findReport(runtime.db, scope, id);
   return runtime.db.transaction(async (tx) => {
     // 先锁帖子，再按固定顺序锁有关举报。帖子已删除时也能给举报人处理结果。
-    const target = await lockTarget(tx, eventId, initial.targetId);
+    const { organizer, instanceId } = await access(runtime, eventId, userId, "reports", tx);
+    if (!organizer) throw new AppError("forbidden", "管理权限已变化，请刷新后重试");
+    const target = await lockTarget(tx, eventId, initial.targetId, instanceId);
     const rows = await tx
       .select()
       .from(entries)

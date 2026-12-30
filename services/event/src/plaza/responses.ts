@@ -21,9 +21,9 @@ export async function like(
 ): Promise<PostLike> {
   const { db, clock } = runtime;
 
-  await access(runtime, eventId, userId);
   return db.transaction(async (tx) => {
-    await lockPost(tx, eventId, postId);
+    const { instanceId } = await access(runtime, eventId, userId, "posts", tx);
+    await lockPost(tx, eventId, postId, instanceId);
     const removed = await tx
       .delete(eventPostLikes)
       .where(and(eq(eventPostLikes.postId, postId), eq(eventPostLikes.userId, userId)))
@@ -50,15 +50,16 @@ export async function comments(
 ): Promise<PostComments> {
   const { db, unknownAuthor } = runtime;
 
-  const { organizer } = await access(runtime, eventId, userId);
-  await post(runtime, eventId, postId);
+  const { instanceId } = await access(runtime, eventId, userId);
+  await post(runtime, eventId, postId, instanceId);
   const rows = await db
     .select()
     .from(eventPostComments)
     .where(eq(eventPostComments.postId, postId))
     .orderBy(asc(eventPostComments.createdAt), asc(eventPostComments.id));
   const authors = await authorsOf(runtime, eventId, [...new Set(rows.map((row) => row.authorId))]);
-  await post(runtime, eventId, postId);
+  await post(runtime, eventId, postId, instanceId);
+  const { organizer } = await access(runtime, eventId, userId);
   return {
     items: rows.map((row) => ({
       id: row.id,
@@ -79,8 +80,8 @@ export async function addComment(
 ): Promise<PostComment> {
   const { db, clock, unknownAuthor } = runtime;
 
-  await access(runtime, eventId, userId);
-  await post(runtime, eventId, postId);
+  const { instanceId } = await access(runtime, eventId, userId);
+  await post(runtime, eventId, postId, instanceId);
   if (input.body.length > COMMENT_BODY_MAX) {
     throw new AppError("validation_failed", "评论太长了");
   }
@@ -89,13 +90,15 @@ export async function addComment(
     throw new AppError("rate_limited", "评论得太频繁了，过一会儿再试");
   }
   const [row] = await db.transaction(async (tx) => {
-    await lockPost(tx, eventId, postId);
+    await access(runtime, eventId, userId, "posts", tx);
+    await lockPost(tx, eventId, postId, instanceId);
     return tx
       .insert(eventPostComments)
       .values({ postId, authorId: userId, body: input.body, createdAt: clock() })
       .returning();
   });
   const authors = await authorsOf(runtime, eventId, [userId]);
+  await access(runtime, eventId, userId);
   return {
     id: row!.id,
     author: authors.get(userId) ?? unknownAuthor,
@@ -114,9 +117,9 @@ export async function deleteComment(
 ) {
   const { db } = runtime;
 
-  const { organizer } = await access(runtime, eventId, userId);
   await db.transaction(async (tx) => {
-    await lockPost(tx, eventId, postId);
+    const { organizer, instanceId } = await access(runtime, eventId, userId, "posts", tx);
+    await lockPost(tx, eventId, postId, instanceId);
     const [row] = await tx
       .select()
       .from(eventPostComments)

@@ -23,6 +23,7 @@ export async function posts(
     .where(
       and(
         eq(eventPosts.eventId, eventId),
+        eq(eventPosts.instanceId, rights.instanceId),
         isNull(eventPosts.hiddenAt),
         filter.kind ? eq(eventPosts.kind, filter.kind) : undefined,
         filter.mine ? eq(eventPosts.authorId, userId) : undefined,
@@ -45,5 +46,11 @@ export async function getPost(
   postId: string,
 ): Promise<EventPost> {
   const rights = await access(runtime, eventId, userId);
-  return presentOne(runtime, eventId, userId, rights, await post(runtime, eventId, postId));
+  return presentOne(
+    runtime,
+    eventId,
+    userId,
+    rights,
+    await post(runtime, eventId, postId, rights.instanceId),
+  );
 }
