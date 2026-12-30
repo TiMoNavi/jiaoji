@@ -110,6 +110,64 @@ it("单段无时间可设零步到五步，换段后使用新按钮；旧后缀�
   expect((await read(sources)).recommend.via).toBe("history");
 });
 
+it("首次开放的通用板块和小组件按说明排列，手排后按保存顺序，重点跟随实例", async () => {
+  const { event, sources, activity, guide } = edition();
+  const route = field("article", "upcoming");
+  const notice = field("article");
+  const survey = field("survey");
+  const poll = field("poll");
+  const relay = field("relay");
+  const draft = named("article", "未公开的路线", "closed");
+  activity.modules = [relay, draft, route, poll, survey, notice];
+  guide.focus_ids = [notice.activity_id];
+  const initial = await read(sources);
+  expect(initial.slots.slice(0, 7).every((slot) => slot.status === "closed")).toBe(true);
+  expect(initial.slots.slice(7).map((slot) => slot.instance_id ?? slot.kind)).toEqual([
+    "plaza",
+    route.activity_id,
+    notice.activity_id,
+    survey.activity_id,
+    poll.activity_id,
+    relay.activity_id,
+  ]);
+  expect(JSON.stringify(initial)).not.toContain(draft.activity_id);
+  event.settings.entrances = { hidden: ["icebreaker"] };
+  expect((await read(sources)).slots).toEqual(initial.slots.slice(7));
+  const order = [
+    notice.activity_id,
+    "plaza",
+    poll.activity_id,
+    relay.activity_id,
+    route.activity_id,
+    survey.activity_id,
+  ];
+  event.settings.entrances = { order };
+  const saved = await read(sources);
+  expect(saved.slots.map((slot) => slot.instance_id ?? slot.kind)).toEqual(order);
+  for (const page of [initial, saved]) {
+    expect(page.slots.filter((slot) => slot.focus).map((slot) => slot.instance_id)).toEqual([
+      notice.activity_id,
+    ]);
+  }
+});
+
+it.each(["closed", "available"] as const)(
+  "图文为 %s 时，旧场同类入口仍优先待办，其余排末尾",
+  async (status) => {
+    const { activity, sources, guide } = edition();
+    const done = field("tasks", "completed");
+    const pending = field("tasks");
+    activity.modules = [done, field("article", status), pending];
+    guide.button = { target: "tasks", label: "去打卡" };
+    guide.focus_ids = [done.activity_id];
+    const page = await read(sources);
+    expect(page.slots[5]?.instance_id).toBe(pending.activity_id);
+    expect(page.slots[7]?.kind).toBe("plaza");
+    expect(page.slots.at(-1)).toMatchObject({ instance_id: done.activity_id, focus: true });
+    expect(page.main.button.activity_id).toBe(pending.activity_id);
+  },
+);
+
 it("两个同类入口按主办方顺序排，重点、进度与主按钮各自认实例", async () => {
   const { event, sources, activity, guide } = edition();
   const first = named("tasks", "工坊", "completed"),

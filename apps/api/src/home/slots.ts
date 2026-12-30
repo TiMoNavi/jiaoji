@@ -85,12 +85,18 @@ function placeholder(block: BlockDescription, offline: boolean): HomeSlot {
 function activityGroups(data: HomeData, session: Session) {
   const defaults: HomeSlot[] = [];
   const more: HomeSlot[] = [];
+  const hasOrder = !!data.event.settings.entrances?.order?.length;
   for (const block of ACTIVITY_BLOCKS) {
     if (!block.pages.includes("member")) continue;
     const items =
       data.activity?.modules.filter((row) => row.kind === block.kind && row.status !== "closed") ??
       [];
     const group = items.flatMap((row) => activitySlot(row, data, session));
+    // 未手排时，同类新板块沿用创建顺序。旧八格仍挑出当前最合适的一项。
+    if (!hasOrder && block.engine !== "native") {
+      defaults.push(...group);
+      continue;
+    }
     group.sort((a, b) => priority(b) - priority(a));
     // 原来的八格按种类保留占位，不会带出关闭实例的编号或名称。
     if (group[0]) defaults.push(group[0]);
@@ -143,20 +149,24 @@ function caption(rows: HomeSlot[]) {
   }
 }
 
+function byBlockOrder(a: HomeSlot, b: HomeSlot) {
+  return blockDefinition(a.value.kind).order - blockDefinition(b.value.kind).order;
+}
+
 export function ordinarySlots(data: HomeData, session: Session) {
   const { defaults, more } = activityGroups(data, session);
   const widgets = data.widgets.flatMap((widget) => widgetSlot(widget, data));
-  const slots = [...defaults, ...widgets, ...more];
+  const slots = [...defaults, ...widgets];
   const settings = data.event.settings.entrances;
   if (settings && configured(data)) {
+    slots.push(...more);
     const order = new Map(settings.order?.map((key, index) => [key.toLowerCase(), index]));
     const rank = ({ value }: HomeSlot) =>
       order.get(value.instance_id ?? value.kind) ?? order.get(value.kind) ?? Infinity;
-    slots.sort(
-      (a, b) =>
-        rank(a) - rank(b) ||
-        blockDefinition(a.value.kind).order - blockDefinition(b.value.kind).order,
-    );
+    slots.sort((a, b) => rank(a) - rank(b) || byBlockOrder(a, b));
+  } else {
+    slots.sort(byBlockOrder);
+    slots.push(...more);
   }
   caption(slots);
   return slots;
