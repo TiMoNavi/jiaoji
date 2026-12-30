@@ -6,7 +6,7 @@ import {
   finishAdmission,
   rememberRosterLink,
 } from "../src/invite-route";
-import { posterReturn } from "../src/poster-route";
+import { posterReturn, rememberPoster } from "../src/poster-route";
 
 const origin = "https://paper.invalid";
 const code = "MAP234";
@@ -32,6 +32,17 @@ function browser(initial: string) {
   return { location, history, storage };
 }
 afterEach(() => vi.unstubAllGlobals());
+
+it("进入活动后会话失效，再点重新登录仍然回到原二维码指定的对象", () => {
+  const { location, history, storage } = browser(path);
+  finishAdmission(code);
+  expect(storage.size).toBe(0);
+  expect(rememberPoster(code)).toBe(true);
+  location.href = url(entry).href;
+  finishAdmission(code);
+  expect(history.replaceState).toHaveBeenLastCalledWith(undefined, "", path);
+  expect(storage.size).toBe(0);
+});
 
 it("名单组件先挂载再点登录，海报混入名单时不保留令牌，删除参数后不能恢复成有效定位", () => {
   const { location, history, storage } = browser(path.replace("#", "&roster=sample#"));
