@@ -30,10 +30,16 @@ async function grant(
   const joinedAt = member?.state === "active" ? member.joinedAt : now;
   await tx
     .insert(eventMembers)
-    .values({ eventId, userId, state: "active", joinedAt, duties: merged })
+    .values({ eventId, userId, state: "active", joinedAt, duties: merged, firstDecisionVersion: 1 })
     .onConflictDoUpdate({
       target: [eventMembers.eventId, eventMembers.userId],
-      set: { state: "active", joinedAt, duties: merged, waitlistedAt: null },
+      set: {
+        state: "active",
+        joinedAt,
+        duties: merged,
+        waitlistedAt: null,
+        firstDecisionVersion: member?.state === "left" ? member.decisionRevision + 1 : undefined,
+      },
     });
   if (member?.state === "pending") await notifyDecisions(tx, eventId, [userId], now);
   if (member?.state === "waitlisted")
@@ -129,13 +135,14 @@ async function writeApplication(
   const createdAt = sql`clock_timestamp()`;
   await tx
     .insert(eventMembers)
-    .values({ eventId, userId, state, joinedAt, createdAt, waitlistedAt })
+    .values({ eventId, userId, state, joinedAt, createdAt, waitlistedAt, firstDecisionVersion: 1 })
     .onConflictDoUpdate({
       target: [eventMembers.eventId, eventMembers.userId],
       set: {
         state,
         joinedAt,
         createdAt: sql`excluded.created_at`,
+        firstDecisionVersion: sql`${eventMembers.decisionRevision} + 1`,
         waitlistedAt: sql`excluded.waitlisted_at`,
         pendingDecision: null,
         duties: [],
