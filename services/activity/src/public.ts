@@ -46,3 +46,5 @@ export function createActivityApi(
     }),
   };
 }
+
+export { removeInstanceFeedback } from "./feedback";

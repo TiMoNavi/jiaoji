@@ -28,5 +28,5 @@ export type EventRosters = {
 export type EventActivities = Pick<
   InternalApi<typeof ACTIVITY_INTERNAL>,
   "applyPreset" | "presetStatus" | "copyConfiguration"
->;
+> & { removeWidget?: (tx: Transaction, eventId: string, instanceId: string) => Promise<string[]> };
 export type Counts = { active: number; pending: number };

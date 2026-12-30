@@ -91,13 +91,12 @@ export function eventHosts(
 
 export function createEventApi(
   service: ReturnType<typeof createEventService>,
-  plaza?: Pick<ReturnType<typeof createPlazaService>, "notificationAvailable">,
+  plaza?: Pick<ReturnType<typeof createPlazaService>, "notificationTarget">,
 ) {
   const api: InternalApi<typeof EVENT_INTERNAL> = {
     retentionDue: (input) => service.retentionDue(input),
-    notificationTarget: async (input) => ({
-      available: plaza ? await plaza.notificationAvailable(input) : false,
-    }),
+    notificationTarget: async (input) =>
+      plaza ? plaza.notificationTarget(input) : { available: false },
     gates: async (input) => ({ events: await service.gates(input) }),
     brief: async (input) => ({ event: await service.brief(input) }),
     invite: async ({ code }) => ({ invite: await service.invite(code) }),
