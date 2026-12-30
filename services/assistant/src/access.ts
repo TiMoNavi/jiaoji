@@ -1,13 +1,12 @@
 import {
   ASSISTANT_BASE_TOOLS,
-  blockDefinition,
   Uuid,
   type AssistantBinding,
   type Capability,
   type ResolvedAssistant,
 } from "@jiaoji/schema";
 import type { AgentTool } from "@jiaoji/server";
-import { activityQuery, availableCapabilities } from "./capabilities";
+import { activityQuery, availableCapabilities, mainPermission } from "./capabilities";
 import { composeInstructions, PRESETS } from "./presets";
 import type { AssistantApi, AssistantRuntime } from "./runtime";
 import { bound, presetRef, type Loaded } from "./settings";
@@ -131,8 +130,8 @@ function allowedCapabilities(
   return selected.flatMap((capability): Capability[] => {
     if (!capability.sources) return [capability];
     const sources = capability.sources.filter((kind) => {
-      const primary = blockDefinition(kind).ai[0];
-      return kinds.includes(kind) && primary && enabled.has(primary.capability);
+      const primary = mainPermission(kind);
+      return kinds.includes(kind) && primary && enabled.has(primary);
     });
     return sources.length ? [{ ...capability, sources }] : [];
   });

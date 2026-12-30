@@ -1,4 +1,5 @@
 import { activityGames, activityPerson } from "@jiaoji/schema";
+import type { AssistantReader } from "../../assistant-data";
 import type { AssistantProjection } from "../../integration";
 
 /** 只给当前读者已能看到的获奖名单，不返回内部编号和入场凭证。 */
@@ -25,3 +26,12 @@ export const projectPrizes: AssistantProjection = (
     return { prizes };
   }
 };
+
+export default {
+  read({ tool, fields }) {
+    const items = fields();
+    return tool === activityPerson.name
+      ? { prizes: items.get("prizes") ?? [] }
+      : { lotteries: items.get("lotteries") ?? [] };
+  },
+} satisfies AssistantReader;

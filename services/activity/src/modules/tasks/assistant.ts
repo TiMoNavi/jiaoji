@@ -1,4 +1,5 @@
 import { activityGames } from "@jiaoji/schema";
+import type { AssistantReader } from "../../assistant-data";
 import type { AssistantProjection } from "../../integration";
 const HOW = {
   self: "完成后自己点“完成”",
@@ -20,3 +21,18 @@ export const projectTasks: AssistantProjection = (view, tool, now) => {
     })),
   };
 };
+
+export default {
+  read({ tool, views, fields }) {
+    if (tool === activityGames.name)
+      return { tasks: fields().get("tasks") ?? [], empty: "当前没有打卡任务或抽奖可参加" };
+    const rows = views.filter((row) => row.kind === "tasks");
+    return {
+      tasks: rows.map(({ title, config, data }) => ({
+        name: title,
+        done: config.tasks.filter((task) => data.done[task.id]).length,
+        total: config.tasks.length,
+      })),
+    };
+  },
+} satisfies AssistantReader;
