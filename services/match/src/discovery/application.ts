@@ -2,7 +2,15 @@ import { createHash } from "node:crypto";
 import { MATCH_INTERNAL, type InternalApi } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import type { JournalRecord } from "../journal";
-import { confirmPeople, contactFrame, readFrame, requireOpen, stale, type Frame } from "./access";
+import {
+  confirmAdmissions,
+  confirmDelivery,
+  contactFrame,
+  readFrame,
+  requireOpen,
+  stale,
+  type Frame,
+} from "./access";
 import { applicationSide, chooseTopics, material } from "./application-topics";
 import { currentEvidence } from "./delivery";
 import { gather, previous } from "./direction";
@@ -121,6 +129,7 @@ export async function applicationFacts(options: DiscoveryOptions, query: Query) 
   // 排队期间双方都可能退场或收回引用授权。推荐卡来源还需核对本场是否继续开放找人。
   const latest = await readPair(options, query, row);
   if (before.data.revision !== latest.data.revision) throw stale();
-  if (row) await confirmPeople(options.sources, query.event_id);
+  const confirm = row ? confirmDelivery : confirmAdmissions;
+  await confirm(options.sources, latest.sender, [query.target_id]);
   return latest.data;
 }

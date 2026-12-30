@@ -89,22 +89,31 @@ async function admissionNumbers(sources: DiscoverySources, eventId: string) {
   return admissions;
 }
 
+// 独立主页申请也要复核双方本次入场，但不依赖找人开关。
+export async function confirmAdmissions(
+  sources: DiscoverySources,
+  frame: Frame,
+  targets: readonly string[],
+) {
+  const admissions = await admissionNumbers(sources, frame.event.id);
+  if (admissions.get(frame.actor) !== frame.admissionId) throw stale();
+  for (const id of targets) {
+    const prior = frame.admissions.get(id);
+    if (!prior || prior !== admissions.get(id)) throw stale();
+  }
+}
+
 // 推荐日志写入或曝光复核后，只比较本次交付的人。其他成员进出不应中断读者的请求。
 export async function confirmDelivery(
   sources: DiscoverySources,
   frame: Frame,
   targets: readonly string[],
 ) {
-  const [gate, admissions] = await Promise.all([
+  const [gate] = await Promise.all([
     currentGate(sources, frame.event.id),
-    admissionNumbers(sources, frame.event.id),
+    confirmAdmissions(sources, frame, targets),
   ]);
   if (!gate) throw closed();
-  if (admissions.get(frame.actor) !== frame.admissionId) throw stale();
-  for (const id of targets) {
-    const prior = frame.admissions.get(id);
-    if (!prior || prior !== admissions.get(id)) throw stale();
-  }
   return gate;
 }
 
