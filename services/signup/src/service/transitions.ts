@@ -30,6 +30,10 @@ function fields({ eventId, ids, state, now }: Change) {
   return {
     state,
     joinedAt: state === "active" ? now : undefined,
+    hasJoined:
+      state === "active"
+        ? true
+        : sql`${eventMembers.hasJoined} OR ${eventMembers.state} = 'active'`,
     waitlistedAt: state === "waitlisted" ? queueTime(eventId, ids) : null,
     pendingDecision: null,
     admissionId: sql`gen_random_uuid()`,

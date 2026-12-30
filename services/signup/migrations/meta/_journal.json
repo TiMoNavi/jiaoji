@@ -36,6 +36,13 @@
       "when": 1798647340368,
       "tag": "0004_application_decisions",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798650079092,
+      "tag": "0005_admission_history",
+      "breakpoints": true
     }
   ]
 }

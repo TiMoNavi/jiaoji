@@ -16,10 +16,12 @@ export async function membership(
   const row = await memberRow(tx ?? runtime.db, eventId, userId, tx !== undefined);
   if (!row) return null;
   const member = present(row);
-  // 只供同进程的通知判别申请轮次，普通名册和跨进程成员契约不携带这个值。
-  return row.firstDecisionVersion === null
-    ? member
-    : { ...member, first_decision_version: row.firstDecisionVersion };
+  // 仅同进程的答卷与通知需要这两项，不随普通名册或跨进程数据返回。
+  return {
+    ...member,
+    ...(row.firstDecisionVersion !== null && { first_decision_version: row.firstDecisionVersion }),
+    ...(row.state === "left" && row.hasJoined && !row.joinedAt && { has_joined: true }),
+  };
 }
 
 export async function memberships(runtime: SignupRuntime, userId: string) {
@@ -81,7 +83,14 @@ export async function found(
 
   await db
     .insert(eventMembers)
-    .values({ eventId, userId, role: "organizer", state: "active", joinedAt: clock() })
+    .values({
+      eventId,
+      userId,
+      role: "organizer",
+      state: "active",
+      hasJoined: true,
+      joinedAt: clock(),
+    })
     .onConflictDoNothing();
 }
 

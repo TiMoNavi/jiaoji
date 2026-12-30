@@ -28,16 +28,20 @@ async function grant(
   const existing = member?.state === "active" ? member.duties : [];
   const merged = [...new Set([...existing, ...duties])];
   const joinedAt = member?.state === "active" ? member.joinedAt : now;
+  const admission = {
+    state: "active",
+    hasJoined: true,
+    joinedAt,
+    duties: merged,
+    waitlistedAt: null,
+  };
   await tx
     .insert(eventMembers)
-    .values({ eventId, userId, state: "active", joinedAt, duties: merged, firstDecisionVersion: 1 })
+    .values({ eventId, userId, ...admission, firstDecisionVersion: 1 })
     .onConflictDoUpdate({
       target: [eventMembers.eventId, eventMembers.userId],
       set: {
-        state: "active",
-        joinedAt,
-        duties: merged,
-        waitlistedAt: null,
+        ...admission,
         firstDecisionVersion: member?.state === "left" ? member.decisionRevision + 1 : undefined,
       },
     });
@@ -135,13 +139,23 @@ async function writeApplication(
   const createdAt = sql`clock_timestamp()`;
   await tx
     .insert(eventMembers)
-    .values({ eventId, userId, state, joinedAt, createdAt, waitlistedAt, firstDecisionVersion: 1 })
+    .values({
+      eventId,
+      userId,
+      state,
+      hasJoined: state === "active",
+      joinedAt,
+      createdAt,
+      waitlistedAt,
+      firstDecisionVersion: 1,
+    })
     .onConflictDoUpdate({
       target: [eventMembers.eventId, eventMembers.userId],
       set: {
         state,
         // D101：重新排队不抹掉曾经入场的记录，撤回或被拒后仍要据此核对补正资格。
         joinedAt: joinedAt ?? undefined,
+        hasJoined: state === "active" ? true : undefined,
         createdAt: sql`excluded.created_at`,
         firstDecisionVersion: sql`${eventMembers.decisionRevision} + 1`,
         waitlistedAt: sql`excluded.waitlisted_at`,
@@ -166,6 +180,7 @@ export async function leave(runtime: SignupRuntime, userId: string, eventId: str
       .update(eventMembers)
       .set({
         state: "left",
+        hasJoined: member.state === "active" || member.hasJoined,
         duties: [],
         admissionId: sql`gen_random_uuid()`,
         waitlistedAt: null,
