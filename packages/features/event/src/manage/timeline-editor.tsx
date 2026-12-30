@@ -12,6 +12,7 @@ import { TimelineRows } from "./timeline-rows";
 import {
   addedStep,
   affectsCurrent,
+  confirmationFor,
   deletionIssue,
   editorFields,
   inTimeZone,
@@ -35,7 +36,7 @@ type ScheduleEditor = ReturnType<typeof useEditor>;
 function useChanges(props: EditorProps) {
   const [draft, store] = useState<Draft>();
   const [issue, fail] = useState("");
-  const [review, confirm] = useState<SavePhaseSchedule>();
+  const [review, confirm] = useState<{ current_phase: string; affected_count: number }>();
   const [upgraded, upgrade] = useState(false);
   const command = useCommand();
   const initial: Draft = draft ?? { base: props.plan, fields: editorFields(props.plan) };
@@ -73,28 +74,44 @@ function useChanges(props: EditorProps) {
   };
 }
 
+function persist(
+  props: EditorProps,
+  state: ReturnType<typeof useChanges>,
+  input: SavePhaseSchedule,
+) {
+  const { plan, onSave } = props;
+  state.fail("");
+  void state.command.run(
+    "/events/" + plan.event_id + "/phases",
+    "PUT",
+    input,
+    (next: PhaseSchedule) => {
+      state.close();
+      onSave(next);
+    },
+    "",
+    (error) => {
+      const impact = confirmationFor(error, plan, input);
+      if (!impact) return false;
+      state.confirm(impact);
+      return true;
+    },
+  );
+}
+
 function useSave(props: EditorProps, state: ReturnType<typeof useChanges>) {
-  const { plan, onSave, info } = props;
+  const { plan, count, info } = props;
   const { fields, base, upgraded, review, command, stale } = state;
   function submit(event: FormEvent) {
     event.preventDefault();
     if (stale || command.busy) return;
     try {
-      const input = review ?? scheduleChange(base, fields, info, upgraded);
+      const input = scheduleChange(base, fields, info, upgraded);
       if (!review && plan.current_phase && affectsCurrent(plan, input)) {
-        state.confirm({ ...input, confirm_current: plan.current_phase });
+        state.confirm({ current_phase: plan.current_phase, affected_count: count });
         return;
       }
-      state.fail("");
-      void command.run(
-        "/events/" + plan.event_id + "/phases",
-        "PUT",
-        input,
-        (next: PhaseSchedule) => {
-          state.close();
-          onSave(next);
-        },
-      );
+      persist(props, state, review ? { ...input, confirm_current: review.current_phase } : input);
     } catch (reason) {
       state.fail(errorText(reason));
     }
@@ -184,7 +201,7 @@ function UpgradeCheck({ editor }: { editor: ScheduleEditor }) {
 
 function SaveControls({ editor }: { editor: ScheduleEditor }) {
   const { review, stale, command, props, close, confirm, issue } = editor;
-  const { plan, count } = props;
+  const { plan } = props;
   return (
     <div className="org-stack" aria-live="polite">
       {stale && <p className="ev-error">时段刚有更新，请取消编辑后按最新安排重新修改。</p>}
@@ -196,7 +213,7 @@ function SaveControls({ editor }: { editor: ScheduleEditor }) {
       {plan.legacy && <UpgradeCheck editor={editor} />}
       {review && (
         <p className="timeline-warning" role="alert">
-          确认修改正在进行的步骤？保存后，{count} 位参加者会立即看到变化。
+          确认修改正在进行的步骤？保存后，{review.affected_count} 位参加者会立即看到变化。
         </p>
       )}
       <div className="org-row">

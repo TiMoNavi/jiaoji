@@ -6,6 +6,7 @@ import {
   destinations,
   address,
   highlighted,
+  entryLabels,
   toggleFocus,
   type Prompt,
 } from "./timeline-options";
@@ -61,7 +62,7 @@ function Highlights({ guide, entries, onChange }: GuidanceProps) {
     <div className="timeline-highlights">
       <b>这一步突出哪些板块</b>
       <div className="org-row">
-        {entries.map((entry) => (
+        {entryLabels(entries).map((entry) => (
           <button
             type="button"
             className="timeline-chip"
@@ -69,7 +70,7 @@ function Highlights({ guide, entries, onChange }: GuidanceProps) {
             aria-pressed={highlighted(guide, entry)}
             onClick={() => onChange(toggleFocus(guide, entry, entries))}
           >
-            {entry.title}
+            {entry.caption}
             {!entry.open && <small> · 未开放</small>}
           </button>
         ))}

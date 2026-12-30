@@ -6,6 +6,7 @@ import {
   type PhaseSchedule,
   type EventInfo,
 } from "@jiaoji/schema";
+import { ApiFailure } from "@jiaoji/api-client";
 import { newRequestId } from "@jiaoji/web-kit/lib/utils";
 
 type Boundary = "starts_at" | "until";
@@ -188,12 +189,23 @@ export function scheduleChange(
   return parsed.data;
 }
 
-function automatic(steps: Period[], now: number) {
-  let active = steps[0]?.id;
+function automatic(plan: PhaseSchedule, steps: Period[], now: number) {
+  let active: string | null = null;
   for (const step of steps) {
-    if (step.starts_at && Date.parse(step.starts_at) <= now) active = step.id;
+    if (phaseAttributes(plan.template_id, step).period === "after") continue;
+    if (step.starts_at && Date.parse(step.starts_at) > now) continue;
+    if (step.starts_at || step.until || step === steps[0]) active = step.id;
   }
   return active;
+}
+
+/** 服务器时钟和参加者数量优先。旧版本、别的时段和已确认后的冲突仍按原错误提示。 */
+export function confirmationFor(failure: unknown, plan: PhaseSchedule, input: SavePhaseSchedule) {
+  if (!(failure instanceof ApiFailure) || failure.code !== "conflict" || input.confirm_current)
+    return;
+  if (plan.revision !== input.revision || failure.phaseImpact?.current_phase !== plan.current_phase)
+    return;
+  return failure.phaseImpact;
 }
 
 /** 有可能让参加者立即看到变化时，提交前显示人数并让主办方再确认一次。 */
@@ -208,7 +220,7 @@ export function affectsCurrent(plan: PhaseSchedule, input: SavePhaseSchedule, no
   const normalized = (phase: Period) =>
     JSON.stringify(SavePhaseSchedule.shape.phases.element.parse(withAttributes(plan, phase)));
   if (normalized(prior) !== normalized(next)) return true;
-  return !plan.manual_phase && automatic(before, now) !== automatic(input.phases, now);
+  return !plan.manual_phase && automatic(plan, before, now) !== automatic(plan, input.phases, now);
 }
 
 export function earlyStep(fields: PeriodInput[], position: number) {

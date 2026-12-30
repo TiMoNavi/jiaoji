@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
+import { ApiFailure } from "@jiaoji/api-client";
 import {
   DEFAULT_EVENT_SETTINGS,
   EMPTY_EVENT_INFO,
@@ -12,10 +13,12 @@ import {
   type StartingTemplate,
 } from "@jiaoji/schema";
 import { eventStage, publishIssues } from "../src/manage/overview-model";
-import { checkForm, toFormState, previewInfo } from "../src/form-state";
+import { checkForm, toFormState, previewInfo, timingChange } from "../src/form-state";
 import { entryChoices } from "../src/manage/entries-model";
 import {
   address,
+  captions,
+  entryLabels,
   destinations,
   focusTitles,
   highlighted,
@@ -24,6 +27,7 @@ import {
 import {
   addedStep,
   affectsCurrent,
+  confirmationFor,
   deletionIssue,
   earlyStep,
   editorFields,
@@ -175,4 +179,66 @@ it("同类多个入口独立突出并可指定主按钮与小步，未开放实�
   expect(SavePhaseSchedule.parse(change).phases[0].guide).toEqual(guide);
   guide.steps.push(chosen.prompt);
   expect(() => scheduleChange(plan, [{ ...item, guide }], manual, false)).toThrow();
+});
+
+it("同名入口按管理清单编号，突出其中一个也保留原序号，保存用原标题和实例", () => {
+  const first = { kind: "checkin" as const, title: "入口", id: randomUUID(), open: true };
+  const second = { ...first, id: randomUUID() };
+  const settings = { ...DEFAULT_EVENT_SETTINGS, entrances: { order: [second.id, first.id] } };
+  const entries = entryChoices(settings, [first, second]);
+  expect(
+    entryLabels(entries)
+      .slice(0, 2)
+      .map(({ caption }) => caption),
+  ).toEqual(["入口 · 1", "入口 · 2"]);
+  const { guide } = addedStep(1);
+  expect(focusTitles(toggleFocus(guide, first, entries), entries)).toEqual(["入口 · 2"]);
+  const options = destinations(entries, guide.button);
+  expect(options.find(({ title }) => title === "入口 · 2")?.prompt).toEqual({
+    target: first.kind,
+    activity_id: first.id,
+    label: first.title,
+  });
+  expect(
+    captions([{ label: "集合" }, { label: "活动" }, { label: "集合" }], (item) => item.label).map(
+      (item) => item.caption,
+    ),
+  ).toEqual(["集合 · 1", "活动", "集合 · 2"]);
+});
+
+it("发布后切换手动模式才提示影响，新建、草稿、仅改资料不提示", () => {
+  const form = toFormState(event);
+  const timed = { ...form, untimed: false };
+  expect(timingChange(null, form)).toBeUndefined();
+  expect(timingChange({ ...event, status: "draft" }, timed)).toBeUndefined();
+  expect(timingChange(event, { ...form, description: "新介绍" })).toBeUndefined();
+  expect(timingChange(event, timed)).toContain("恢复");
+  expect(timingChange({ ...event, info: { ...details, untimed: false } }, form)).toContain("手动");
+});
+
+it("未开场时，只有结束时间的活动前步骤可能取代手动步骤，需先确认影响", () => {
+  const plan = schedule();
+  const first = addedStep(1);
+  const second = { ...addedStep(2), period: "before" as const, until: "2028-01-01T09:00" };
+  plan.phases = scheduleChange({ ...plan, current_phase: null }, [first], manual, false).phases;
+  plan.current_phase = first.id;
+  const eventTime = { starts_at: "2028-01-01T01:00:00Z", ends_at: "2028-01-01T03:00:00Z" };
+  const change = scheduleChange(plan, [first, second], eventTime, false);
+  expect(affectsCurrent(plan, change, Date.parse("2028-01-01T00:00:00Z"))).toBe(true);
+  expect(change.confirm_current).toBeUndefined();
+});
+
+it("人数以本次服务端响应为准，版本变化、不同步骤和其他冲突不能自动重试或覆盖", () => {
+  const plan = schedule();
+  const impact = { current_phase: plan.current_phase!, affected_count: 132 };
+  const conflict = new ApiFailure("conflict", "确认人数", false, impact);
+  const input = scheduleChange(plan, editorFields(plan), manual, false);
+  expect(confirmationFor(conflict, plan, input)).toEqual(impact);
+  expect(confirmationFor(new ApiFailure("conflict", "安排已变更"), plan, input)).toBeUndefined();
+  expect(confirmationFor(conflict, { ...plan, current_phase: "other" }, input)).toBeUndefined();
+  expect(confirmationFor(conflict, { ...plan, revision: 10 }, input)).toBeUndefined();
+  expect(
+    confirmationFor(conflict, plan, { ...input, confirm_current: impact.current_phase }),
+  ).toBeUndefined();
+  expect(input.confirm_current).toBeUndefined();
 });

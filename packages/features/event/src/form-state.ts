@@ -46,6 +46,11 @@ export function toFormState(event: OwnedEvent | null): FormState {
   };
 }
 
+export function timingChange(event: OwnedEvent | null, form: FormState) {
+  if (event?.status !== "published" || !!event.info.untimed === form.untimed) return;
+  return form.untimed ? "改为手动推进" : "恢复按时间推进";
+}
+
 export function splitKeywords(value: string) {
   return [...new Set(value.split(/[\s,，、#]+/).filter(Boolean))];
 }

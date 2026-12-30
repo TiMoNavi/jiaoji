@@ -40,6 +40,21 @@ const common: Record<FixedTarget, string> = {
   recap: "活动回顾",
 };
 
+/** 使用完整清单的顺序区分同名项，序号只显示，不写回标题、按钮或实例标识。 */
+export function captions<T>(rows: readonly T[], name: (item: T) => string) {
+  const totals = new Map<string, number>();
+  const seen = new Map<string, number>();
+  for (const item of rows) totals.set(name(item), (totals.get(name(item)) ?? 0) + 1);
+  return rows.map((item) => {
+    const title = name(item);
+    const index = (seen.get(title) ?? 0) + 1;
+    seen.set(title, index);
+    return { ...item, caption: totals.get(title) === 1 ? title : title + " · " + index };
+  });
+}
+
+export const entryLabels = (entries: EntryChoice[]) => captions(entries, (entry) => entry.title);
+
 export type Destination = { title: string; prompt: Prompt };
 export const address = (prompt: Prompt) => prompt.activity_id ?? prompt.target;
 
@@ -48,11 +63,11 @@ export function destinations(entries: EntryChoice[], current: Prompt): Destinati
     title: label,
     prompt: { target: target as FixedTarget, label },
   }));
-  for (const item of entries) {
+  for (const item of entryLabels(entries)) {
     const suffix = item.open ? "" : "（未开放）";
     const id = item.id ? { activity_id: item.id } : {};
     options.push({
-      title: item.title + suffix,
+      title: item.caption + suffix,
       prompt: { target: item.kind, label: item.title.slice(0, 32), ...id },
     });
   }
@@ -89,7 +104,9 @@ export function toggleFocus(
 }
 
 export function focusTitles(guide: PhaseGuide, entries: EntryChoice[]) {
-  const names = entries.filter((entry) => highlighted(guide, entry)).map((choice) => choice.title);
+  const names = entryLabels(entries)
+    .filter((entry) => highlighted(guide, entry))
+    .map((choice) => choice.caption);
   for (const kind of guide.focus) {
     if (EntranceKind.safeParse(kind).success && !entries.some((entry) => entry.kind === kind))
       names.push(findBlock(kind)?.label ?? "原入口");
