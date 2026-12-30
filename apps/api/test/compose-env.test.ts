@@ -134,7 +134,7 @@ it("工具地址只交给对话，后台任务和迁移不接收业务服务地�
   }
 });
 
-describe("密钥不串门", () => {
+describe("密钥和专用配置只交给对应进程", () => {
   it("应用和迁移容器都不挂整份环境文件", () => {
     for (const host of containers) expect(serviceBlock(compose, host)).not.toContain("env_file");
   });
@@ -150,6 +150,8 @@ describe("密钥不串门", () => {
     ["LIBRECHAT_SERVICE_PASSWORD", ["agent"]],
     ["MCP_SERVICE_KEY", ["agent"]],
     ["EVENT_DRAFT_API_KEY", ["event"]],
+    ["JIAOJI_WINDOW_ALLOWLIST", ["event"]],
+    ["CREATION_DRAFT_DAILY_LIMIT", ["agent"]],
     ["DEEPSEEK_API_KEY", ["agent", "event", "file", "match", "worker"]],
   ] as const)("%s 只给需要它的进程", (name, expected) => {
     expect(holders(name)).toEqual(expected);
