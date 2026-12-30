@@ -30,7 +30,37 @@ function visibleBrief(text?: string) {
   return text && draftReference(text) ? text.trim().slice(0, 1000) : undefined;
 }
 
-/** 不从客户端接入场号或队伍编号。取材的版本仅用于发给模型前后比对。 */
+async function checkSource(
+  db: Db,
+  signups: ActivitySignups,
+  input: CreationSourceInput,
+  clock: () => Date,
+) {
+  const eventId = input.event_id.toLowerCase();
+  const snapshot = await identity(signups, eventId, input.user_id.toLowerCase());
+  const row = await find(db, eventId, input.activity_id);
+  const operation = operations[input.operation];
+  if (!operation || row.kind !== operation.kind || !row.open) throw notFound();
+  const action = moduleOf(row.kind).actions[operation.action];
+  if (!action || !permits(action, snapshot.actor)) throw notFound();
+  const allowed = operation.read(row, snapshot, clock());
+  const team =
+    "group" in allowed && allowed.group
+      ? ownTeamText(await find(db, eventId, allowed.group), snapshot)
+      : undefined;
+  const binding = JSON.stringify([
+    eventId,
+    row.id,
+    row.version,
+    snapshot.actor,
+    snapshot.admission,
+    team?.binding,
+    team?.source,
+  ]);
+  return { binding, team, brief: "brief" in allowed, eventId };
+}
+
+/** 先核对再取材。读取期间如果换了入场轮次、队伍或权限，整份作废。 */
 export function creationSource(
   db: Db,
   signups: ActivitySignups,
@@ -38,31 +68,15 @@ export function creationSource(
   clock = () => new Date(),
 ) {
   return async (input: CreationSourceInput): Promise<CreationSource> => {
-    const eventId = input.event_id.toLowerCase();
-    const snapshot = await identity(signups, eventId, input.user_id.toLowerCase());
-    const row = await find(db, eventId, input.activity_id);
-    const operation = operations[input.operation];
-    if (!operation || row.kind !== operation.kind || !row.open) throw notFound();
-    const action = moduleOf(row.kind).actions[operation.action];
-    if (!action || !permits(action, snapshot.actor)) throw notFound();
-    const allowed = operation.read(row, snapshot, clock());
-    const team =
-      "group" in allowed && allowed.group
-        ? ownTeamText(await find(db, eventId, allowed.group), snapshot)
-        : undefined;
-    const brief = "brief" in allowed ? visibleBrief(await events.draftBrief?.(eventId)) : undefined;
-    const binding = [
-      eventId,
-      row.id,
-      row.version,
-      snapshot.actor,
-      snapshot.admission,
-      team?.binding,
-      team?.source,
-      brief,
-    ];
+    const start = await checkSource(db, signups, input, clock);
+    const brief = start.brief ? visibleBrief(await events.draftBrief?.(start.eventId)) : undefined;
+    const { binding, team } = await checkSource(db, signups, input, clock);
+    if (start.binding !== binding) throw notFound();
     return {
-      revision: createHash("sha256").update(JSON.stringify(binding)).digest("hex"),
+      revision: createHash("sha256")
+        .update(binding)
+        .update(brief ?? "")
+        .digest("hex"),
       ...(brief ? { event_brief: brief } : {}),
       ...(team?.source ? { linked_team: team.source } : {}),
     };

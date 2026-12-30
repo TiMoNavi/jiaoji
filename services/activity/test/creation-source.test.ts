@@ -71,6 +71,29 @@ it("建队只能取本场公开简介，本人换入场号后原版本失效", a
   expect(draftBrief).toHaveBeenCalledTimes(3);
 });
 
+it("读取公开简介期间同账号重新入场、建队或关闭板块，不能返回旧资格的资料", async () => {
+  const { read, visitor, admissions, action, group, draftBrief } = await room();
+  draftBrief.mockImplementationOnce(async () => {
+    admissions.set(visitor, randomUUID());
+    return "原入场的介绍";
+  });
+  await expect(read()).rejects.toMatchObject({ code: "not_found" });
+  draftBrief.mockImplementationOnce(async () => {
+    await action(visitor, group.id, "create", { name: "纸桥", recruiting: "试走" });
+    return "建队前的介绍";
+  });
+  await expect(read()).rejects.toMatchObject({ code: "conflict" });
+  const next = await room();
+  next.draftBrief.mockImplementationOnce(async () => {
+    await next.service.update(next.host, next.eventId, next.group.id, {
+      version: next.group.version,
+      open: false,
+    });
+    return "原板块的介绍";
+  });
+  await expect(next.read()).rejects.toMatchObject({ code: "not_found" });
+});
+
 it("按队交件只读取该作品所连的本队文字，退出重入不能沿用旧队", async () => {
   const { read, project, group, action, admissions, visitor, judge, draftBrief } = await room();
   await expect(project()).rejects.toMatchObject({ code: "conflict" });
