@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { createAssistantService } from "@jiaoji/assistant";
 import type { Db } from "@jiaoji/db";
 import {
+  ACTIVITY_BLOCKS,
   ACTIVITY_KINDS,
   ASSISTANT_BASE_TOOLS,
   CAPABILITIES,
@@ -44,6 +45,16 @@ vi.mock("../../../packages/schema/src/generated/extensions/catalog", async (impo
 });
 
 const name = "activity.walkmap";
+const memberCapabilities = CAPABILITIES.filter((item) => item.audience === "member");
+const defaultCapabilities = memberCapabilities.filter(
+  (item) => !item.sources || item.defaultEnabled,
+);
+// 直接按板块说明算增量，避免能力目录漏收了一项，期望值也跟着漏掉。
+const otherOptionalTools = ACTIVITY_BLOCKS.flatMap((block) => block.ai)
+  .filter(
+    (entry) => entry.audience === "member" && !entry.defaultEnabled && entry.capability !== name,
+  )
+  .map((entry) => entry.tool);
 const manifestUrl = new URL(
   "../../../packages/schema/src/generated/extensions/assistant-tools.json",
   import.meta.url,
@@ -114,9 +125,8 @@ function workshop() {
     admission_id = randomUUID();
   const { db, apply } = settingsStore();
   const run = vi.fn<AgentTool["run"]>(async () => ({ items: [] }));
-  const tools = CAPABILITIES.flatMap((capability) => capability.tools).map((key) =>
-    agentTool(getTool(key)!, run),
-  );
+  const catalog = CAPABILITIES.flatMap((capability) => capability.tools);
+  const tools = [...catalog, ...ASSISTANT_BASE_TOOLS].map((key) => agentTool(getTool(key)!, run));
   const state = { kinds: [...ACTIVITY_KINDS] as ActivityKind[] };
   const here = async () => ({ event_id: eventId });
   const api = createAssistantService(db, {
@@ -203,8 +213,18 @@ async function gateway(room: ReturnType<typeof workshop>, assistant: ResolvedAss
     assistant,
   });
   const api = createGateway(redis, store, token, room.tools, room.api.api);
-  async function rpc(method: string, params = {}) {
-    const response = await api.request("/activity", {
+  const namespaces = [...new Set(room.tools.map((tool) => tool.namespace))];
+  return mcpClient(api, token, run, namespaces);
+}
+
+function mcpClient(
+  api: ReturnType<typeof createGateway>,
+  token: string,
+  run: string,
+  namespaces: string[],
+) {
+  async function rpc(namespace: string, method: string, params = {}) {
+    const response = await api.request("/" + namespace, {
       method: "POST",
       headers: {
         authorization: "Bearer " + token,
@@ -217,11 +237,19 @@ async function gateway(room: ReturnType<typeof workshop>, assistant: ResolvedAss
     return ((await response.json()) as { result: { isError: boolean; tools: { name: string }[] } })
       .result;
   }
+  async function list(namespace: string) {
+    const { tools } = await rpc(namespace, "tools/list");
+    return tools.map((tool) => namespace + "/" + tool.name);
+  }
   return {
-    list: async () => (await rpc("tools/list")).tools.map((item) => item.name).sort(),
+    list: async () => (await Promise.all(namespaces.map(list))).flat().sort(),
     invoke: async () =>
-      (await rpc("tools/call", { name: toMcpToolName(name), arguments: {} })).isError,
+      (await rpc("activity", "tools/call", { name: toMcpToolName(name), arguments: {} })).isError,
   };
+}
+
+function mcpNames(tools: string[]) {
+  return tools.map((key) => getTool(key)!.namespace + "/" + toMcpToolName(key)).sort();
 }
 
 it("生成的默认清单与初始化和更新两个 LibreChat 助手时实际发送的清单一致，新板块默认关闭", async () => {
@@ -232,12 +260,17 @@ it("生成的默认清单与初始化和更新两个 LibreChat 助手时实际�
     available: true,
   });
   expect(directory.assistants[0]?.capabilities).not.toContain(name);
+  expect(directory.assistants[0]?.capabilities).toEqual(
+    defaultCapabilities.map((item) => item.name),
+  );
   const assistant = await room.resolve();
-  const tools = CAPABILITIES.filter(
-    (item) => item.audience === "member" && (!item.sources || item.defaultEnabled),
-  ).flatMap((item) => item.tools);
+  const tools = defaultCapabilities.flatMap((item) => item.tools);
   expect(assistant.tools).toEqual([...new Set([...tools, ...ASSISTANT_BASE_TOOLS])].sort());
   expect(assistant.tools).not.toContain(name);
+  const channel = await gateway(room, assistant);
+  expect(await channel.list()).toEqual(mcpNames(assistant.tools));
+  expect(await channel.invoke()).toBe(true);
+  expect(room.run).not.toHaveBeenCalled();
   const methods: string[] = [];
   await seed(async (_path, body, method) => {
     methods.push(method);
@@ -251,39 +284,39 @@ it("生成的默认清单与初始化和更新两个 LibreChat 助手时实际�
   }
 });
 
-it("新增板块开关改变时，批准的工具、发给 LibreChat 的清单和 MCP 列表逐项相同，旧委派也失效", async () => {
-  const room = workshop(),
-    chat = modelDirectory();
-  const original = await room.resolve();
-  const enabled = CAPABILITIES.filter((item) => item.audience === "member").map(
-    (item) => item.name,
-  );
-  room.apply(enabled);
-  const opened = await room.resolve();
-  expect(opened.tools).toEqual([...original.tools, name].sort());
-  const channel = await gateway(room, opened);
-  await chat.send(opened);
-  expect(chat.sent[0]).toEqual(opened.tools.map(libreChatTool));
-  const list = (agent: ResolvedAssistant) =>
-    agent.tools
-      .filter((key) => key.startsWith("activity."))
-      .map(toMcpToolName)
-      .sort();
-  expect(await channel.list()).toEqual(list(opened));
-  expect(await channel.invoke()).toBe(false);
-  expect(room.run.mock.calls[0]?.[0].activitySources).toEqual(["walkmap"]);
-  room.apply(enabled.filter((key) => key !== name));
-  const closed = await room.resolve();
-  expect(closed.tools).toEqual(original.tools);
-  await chat.send(closed);
-  expect(chat.sent[1]).toEqual(closed.tools.map(libreChatTool));
-  expect(await channel.list()).toEqual([]);
-  expect(await channel.invoke()).toBe(true);
-  const fresh = await gateway(room, closed);
-  expect(await fresh.list()).toEqual(list(closed));
-  expect(await fresh.invoke()).toBe(true);
-  expect(room.run).toHaveBeenCalledTimes(1);
-});
+it.each([
+  { scope: "只打开新增地图", grants: defaultCapabilities, extra: [] },
+  { scope: "批量打开所有成员能力", grants: memberCapabilities, extra: otherOptionalTools },
+])(
+  "$scope 再单独关掉地图，批准的工具、LibreChat 清单和 MCP 列表逐项相同，旧委派失效",
+  async ({ grants, extra }) => {
+    const room = workshop(),
+      chat = modelDirectory();
+    const original = await room.resolve();
+    const retained = [...new Set([...original.tools, ...extra])].sort();
+    const others = grants.map((item) => item.name).filter((key) => key !== name);
+    room.apply([...others, name]);
+    const opened = await room.resolve();
+    expect(opened.tools).toEqual([...retained, name].sort());
+    const channel = await gateway(room, opened);
+    await chat.send(opened);
+    expect(chat.sent[0]).toEqual(opened.tools.map(libreChatTool));
+    expect(await channel.list()).toEqual(mcpNames(opened.tools));
+    expect(await channel.invoke()).toBe(false);
+    expect(room.run.mock.calls[0]?.[0].activitySources).toEqual(["walkmap"]);
+    room.apply(others);
+    const closed = await room.resolve();
+    expect(closed.tools).toEqual(retained);
+    await chat.send(closed);
+    expect(chat.sent).toEqual([opened.tools.map(libreChatTool), closed.tools.map(libreChatTool)]);
+    expect(await channel.list()).toEqual([]);
+    expect(await channel.invoke()).toBe(true);
+    const fresh = await gateway(room, closed);
+    expect(await fresh.list()).toEqual(mcpNames(closed.tools));
+    expect(await fresh.invoke()).toBe(true);
+    expect(room.run).toHaveBeenCalledTimes(1);
+  },
+);
 
 it("关闭板块后撤回工具，LibreChat 回执多出旧权限也不能登记", async () => {
   const room = workshop();
