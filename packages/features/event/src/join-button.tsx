@@ -162,7 +162,7 @@ function JoinControls({
           已被移出。请联系主办方恢复入场资格。
         </p>
       )}
-      {registration.showing && <JoinDialog event={event} registration={registration} />}
+      {!ended && registration.showing && <JoinDialog event={event} registration={registration} />}
     </>
   );
 }

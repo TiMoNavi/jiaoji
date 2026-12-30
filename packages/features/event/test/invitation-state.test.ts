@@ -77,6 +77,12 @@ it.each(["waitlisted", "pending"] as const)(
     const paused = { ...event, registration: "paused" as const };
     expect(waiting(state)).toBe(true);
     expect(canApply(paused, false, state)).toBe(true);
+    expect(canApply({ ...event, registration: "closed" }, false, state)).toBe(true);
+    expect(canApply(event, true, state)).toBe(false);
+    expect(joinLabel(event, true, state)).toBe("活动已结束");
+    expect(posterAction({ ...summary, state, ends_at: "2001-01-10T00:00:00.000Z" })).toBe(
+      "查看活动",
+    );
     expect(canApply(paused, false, null)).toBe(false);
     expect(canApply({ ...event, status: "cancelled" }, false, state)).toBe(false);
     expect(joinLabel({ ...event, status: "cancelled" }, true, state)).toBe("活动已取消");

@@ -11,10 +11,11 @@ const PHASE_TEXT: Record<Phase, string> = { live: "进行中", upcoming: "即将
 function statusOf(item: EventSummary, phase: Phase) {
   if (item.status === "cancelled") return { text: "已取消", state: "ended" };
   if (item.status === "draft") return { text: "草稿", state: "draft" };
+  if (phase === "ended") return { text: PHASE_TEXT.ended, state: phase };
   if (item.role === "member" && item.state === "pending")
     return { text: "待审核", state: "pending" };
   if (item.state === "waitlisted") return { text: "候补中", state: "pending" };
-  if (item.time_pending && phase !== "ended") return { text: "报名中", state: "upcoming" };
+  if (item.time_pending) return { text: "报名中", state: "upcoming" };
   return { text: PHASE_TEXT[phase], state: phase };
 }
 
@@ -92,7 +93,7 @@ function PosterCard(props: PosterItem) {
   const organizer = item.role === "organizer";
   const cancelled = item.status === "cancelled";
   const href = hrefOf(item);
-  const action = href ? posterAction(item) : "暂无链接";
+  const action = href ? posterAction(item, phase) : "暂无链接";
   return (
     <li id={"event-" + item.id} style={{ "--i": index } as React.CSSProperties}>
       <a

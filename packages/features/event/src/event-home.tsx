@@ -46,7 +46,7 @@ type EventDetails = { info: PublicEvent["info"] };
 
 function eventTime({ info, registration }: PublicEvent, ended: boolean) {
   if (info.time_pending)
-    return { date: "时间待定", hours: registration === "open" ? "报名中" : "" };
+    return { date: "时间待定", hours: ended ? "已结束" : registration === "open" ? "报名中" : "" };
   if (info.untimed && !info.starts_at)
     return { date: ended ? "已结束" : "进行中", hours: "主办方手动推进" };
   return describeTime(info.starts_at, info.ends_at);

@@ -33,10 +33,8 @@ const event: PublicEvent = {
   viewer: null,
 };
 const url = "https://site.invalid/e/" + event.code;
-const render = (change: Partial<PublicEvent>) =>
-  renderToStaticMarkup(
-    createElement(EventHome, { event: { ...event, ...change }, url, ended: false }),
-  );
+const render = (change: Partial<PublicEvent>, ended = false) =>
+  renderToStaticMarkup(createElement(EventHome, { event: { ...event, ...change }, url, ended }));
 
 it.each([
   ["open", "谁都能来", "报名"],
@@ -119,6 +117,16 @@ it.each(["pending", "waitlisted"] as const)(
     expect(html).not.toMatch(/进入活动|data-href/);
   },
 );
+
+it.each(["pending", "waitlisted"] as const)("%s 结束后只查看活动，不再等待处理", (state) => {
+  const viewer = { state, role: "member" as const, duties: [], event_id: null };
+  const invitation = render({ viewer }, true);
+  expect(invitation).toContain("活动已结束");
+  const past = card({ state, ends_at: "2001-01-10T00:00:00.000Z" });
+  expect(past).toContain("已结束");
+  expect(past).toContain("查看活动");
+  expect(invitation + past).not.toMatch(/待审核|候补中|查看申请|查看进度|报名中/);
+});
 
 it.each(["organizer", "member"] as const)(
   "取消后 %s 保留本人通知入口，管理列表能去导出",

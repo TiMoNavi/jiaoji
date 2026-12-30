@@ -1,15 +1,16 @@
 import { api } from "@jiaoji/api-client";
 import type { EventSummary, EventInfo, OwnedEvent, PublicEvent } from "@jiaoji/schema";
+import { eventPhase } from "@jiaoji/web-kit/lib/session";
 import { waiting } from "./invitation-state";
 
 export type PosterInfo = EventInfo & { posterId?: string; cancelledRole?: EventSummary["role"] };
 export type PosterMap = Record<string, PosterInfo | null>;
 
-export function posterAction(item: EventSummary) {
+export function posterAction(item: EventSummary, phase = eventPhase(item)) {
   if (item.status === "cancelled")
     return item.role === "organizer" ? "查看与导出名单" : "查看取消说明";
   if (item.role === "organizer") return "管理活动";
-  if (waiting(item.state)) return "查看进度";
+  if (waiting(item.state) && phase !== "ended") return "查看进度";
   return item.state === "active" ? "进入活动" : "查看活动";
 }
 

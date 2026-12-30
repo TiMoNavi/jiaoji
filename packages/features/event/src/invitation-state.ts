@@ -15,8 +15,8 @@ export function acceptsRegistration(event: PublicEvent) {
 
 export function canApply(event: PublicEvent, ended: boolean, state: MemberState | null) {
   if (event.status === "cancelled" || event.status === "draft") return false;
-  if (waiting(state)) return true;
   if (ended || state === "active" || state === "removed") return false;
+  if (waiting(state)) return true;
   if (event.join_policy === "roster") return !event.viewer;
   return acceptsRegistration(event);
 }
@@ -25,9 +25,9 @@ export function joinLabel(event: PublicEvent, ended: boolean, state: MemberState
   if (event.status === "cancelled") return "活动已取消";
   if (state === "active") return "已报名";
   if (state === "removed") return "无法报名";
+  if (ended) return "活动已结束";
   if (state === "pending") return "待审核 · 查看申请";
   if (state === "waitlisted") return "候补中 · 查看进度";
-  if (ended) return "活动已结束";
   if (event.join_policy === "roster") return joinOptions.roster.button;
   if (event.registration === "paused") return "报名暂停中";
   if (event.registration === "closed") return "报名已截止";
