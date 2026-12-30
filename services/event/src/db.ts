@@ -32,6 +32,9 @@ export const events = eventSchema.table(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     status: text("status").notNull().default("draft"),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    cancellationReason: text("cancellation_reason"),
+    changeRevision: integer("change_revision").notNull().default(0),
     templateId: text("template_id").$type<EventTemplateId>(),
     setupRequest: uuid("setup_request"),
     setupSourceId: uuid("setup_source_id"),
@@ -82,7 +85,7 @@ export const events = eventSchema.table(
     index("events_phase_due_idx")
       .on(t.nextPhaseAt)
       .where(sql`${t.nextPhaseAt} is not null`),
-    check("events_status_check", sql`${t.status} IN ('draft','published')`),
+    check("events_status_check", sql`${t.status} IN ('draft','published','cancelled')`),
     check("events_kind_check", sql`${t.kind} ~ '^[a-z][a-z0-9_]{1,31}$'`),
     check("events_join_policy_check", sql`${t.joinPolicy} IN ('open','approval','roster')`),
     check(

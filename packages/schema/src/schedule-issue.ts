@@ -2,12 +2,13 @@ import { EventPhase } from "./lens";
 import { PhaseLimits } from "./extension-contracts";
 import { phaseAttributes } from "./templates";
 import type { EventTemplateId } from "./phase-guide";
-import type { EventInfo } from "./event";
+import { pendingTimeConflict, type EventInfo } from "./event";
 
-type EventDates = Pick<EventInfo, "starts_at" | "ends_at" | "untimed">;
+type EventDates = Pick<EventInfo, "starts_at" | "ends_at" | "untimed" | "time_pending">;
 
 function timingIssue(phase: EventPhase, template: EventTemplateId, dates: EventDates) {
   if (!phase.starts_at && !phase.until) return;
+  if (dates.time_pending) return "活动时间待定，请先清空步骤的时间。";
   if (dates.untimed) return "这场活动由你手动推进，请清空步骤的时间。";
   const { period } = phaseAttributes(template, phase);
   if ((!phase.starts_at && period !== "before") || (!phase.until && period !== "after"))
@@ -30,7 +31,8 @@ export function scheduleIssue(
 ) {
   if (phases.length < PhaseLimits.min || phases.length > PhaseLimits.max)
     return `请安排 ${PhaseLimits.min} 到 ${PhaseLimits.max} 个步骤。`;
-  if (!dates.untimed && (!dates.starts_at || !dates.ends_at))
+  if (pendingTimeConflict(dates)) return "时间待定不能同时填写起止时间或选择手动推进。";
+  if (!dates.untimed && !dates.time_pending && (!dates.starts_at || !dates.ends_at))
     return "请先填写活动起止时间，或在活动资料里勾选不设时间。";
   let previous = -Infinity;
   const seen = new Set<string>();

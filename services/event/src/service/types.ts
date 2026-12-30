@@ -2,6 +2,7 @@ import type { Db } from "@jiaoji/db";
 import type { events } from "../db";
 import type {
   ACTIVITY_INTERNAL,
+  EventGate,
   InternalApi,
   ROSTER_INTERNAL,
   SIGNUP_INTERNAL,
@@ -20,7 +21,14 @@ type SignupApi = InternalApi<typeof SIGNUP_INTERNAL>;
 export type EventSignups = Pick<
   InternalApi<typeof SIGNUP_INTERNAL>,
   "memberships" | "roles" | "organizers" | "admitPending"
-> & { [K in "membership" | "counts" | "found" | "drop"]: InTransaction<SignupApi[K]> };
+> & {
+  fillWaitlist?: (tx: Transaction, gate: EventGate) => Promise<void>;
+  noticeMembers?: (
+    tx: Transaction,
+    eventId: string,
+    includeApplicants: boolean,
+  ) => Promise<string[]>;
+} & { [K in "membership" | "counts" | "found" | "drop"]: InTransaction<SignupApi[K]> };
 
 export type EventRosters = {
   enrollment: InTransaction<InternalApi<typeof ROSTER_INTERNAL>["enrollment"]>;
@@ -29,4 +37,4 @@ export type EventActivities = Pick<
   InternalApi<typeof ACTIVITY_INTERNAL>,
   "applyPreset" | "presetStatus" | "copyConfiguration"
 > & { removeWidget?: (tx: Transaction, eventId: string, instanceId: string) => Promise<string[]> };
-export type Counts = { active: number; pending: number };
+export type Counts = { active: number; pending: number; waitlisted?: number };

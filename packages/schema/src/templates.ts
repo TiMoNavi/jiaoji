@@ -30,7 +30,21 @@ const setup = z.strictObject({
   needs_visibility: z.enum(["members", "private"]),
   method: z.literal("student_code").optional(),
 });
+const color = z.string().regex(/^#[0-9a-f]{6}$/i);
+const creation = z.strictObject({
+  group: key,
+  label: line.max(16),
+  hint: line.max(40),
+  example: line.max(40),
+  order: z.int(),
+  mark: z.enum(["circles", "cup", "screen", "columns", "cap", "plus"]),
+  colors: z.tuple([color, color]),
+  variant: line.max(16).optional(),
+  competition: z.boolean().optional(),
+});
+export type CreationCard = z.infer<typeof creation>;
 const shape = z.strictObject({
+  creation: creation.optional(),
   id: EventTemplateId,
   default: z.literal(true).optional(),
   kind: EventKind,
@@ -62,6 +76,32 @@ export const defaultEventKind: EventKind = standard[0]!.kind;
 export function eventTemplate(id: EventTemplateId) {
   if (!Object.hasOwn(entries, id)) throw new Error("找不到活动的起始配置");
   return entries[id];
+}
+
+/** 早期或未提供分组的扩展仍可独立选择。每组排序靠前的模板是默认项。 */
+export function creationCard(template: StartingTemplate): CreationCard {
+  return (
+    template.creation ?? {
+      group: template.id,
+      label: template.name,
+      hint: template.hint,
+      example: template.name,
+      order: template.order,
+      mark: "plus",
+      colors: ["#3d3a57", "#8a63f0"],
+    }
+  );
+}
+
+export function creationGroups(templates: readonly StartingTemplate[] = startingTemplates) {
+  const groups = new Map<string, { card: CreationCard; templates: StartingTemplate[] }>();
+  for (const item of [...templates].sort((a, b) => a.order - b.order)) {
+    const card = creationCard(item);
+    const group = groups.get(card.group) ?? { card, templates: [] as StartingTemplate[] };
+    group.templates.push(item);
+    groups.set(card.group, group);
+  }
+  return [...groups.values()].sort((a, b) => a.card.order - b.card.order);
 }
 
 export function templateMap<T>(map: (item: StartingTemplate) => T) {

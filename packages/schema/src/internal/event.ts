@@ -4,6 +4,7 @@ import { EventAccessFlags } from "../extension-contracts";
 import { IsoDateTime, Uuid } from "../common";
 import {
   EventInfo,
+  EventCancellation,
   EventSettings,
   EventStatus,
   JoinPolicy,
@@ -30,6 +31,11 @@ export const EventGate = z.object({
   admissions_closed: z.boolean().optional(),
   join_deadline: z.string().nullable(),
   capacity: z.number().nullable(),
+  starts_at: IsoDateTime.nullish(),
+  time_pending: z.boolean().optional(),
+  untimed: z.boolean().optional(),
+  waitlist_enabled: z.boolean().optional(),
+  template_id: EventTemplateId.nullish(),
   ends_at: z.string().nullable(),
   created_at: z.string(),
 });
@@ -50,6 +56,8 @@ export type RosterEvent = z.infer<typeof RosterEvent>;
 
 /** 只供本人首页拼装。不传面向人群、邀请码、名单和镜头。 */
 export const HomeEvent = z.strictObject({
+  status: EventStatus.optional(),
+  cancellation: EventCancellation.optional(),
   id: Uuid,
   info: EventInfo,
   settings: EventSettings,
