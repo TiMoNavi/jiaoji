@@ -48,7 +48,14 @@ export const SIGNUP_INTERNAL = {
   counts: query(
     z.object({ event_ids: z.array(Uuid) }),
     z.object({
-      items: z.array(z.object({ event_id: Uuid, active: z.number(), pending: z.number() })),
+      items: z.array(
+        z.object({
+          event_id: Uuid,
+          active: z.number(),
+          pending: z.number(),
+          waitlisted: z.number().optional(),
+        }),
+      ),
     }),
   ),
   organizers: query(EventRef, z.object({ ids: z.array(Uuid) })),

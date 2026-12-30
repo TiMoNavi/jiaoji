@@ -9,6 +9,9 @@ export function isExportReminder(kind: NotificationKind): kind is ExportReminder
 
 export const DirectNotificationKind = z.enum([
   "approval",
+  "event_change",
+  "event_cancelled",
+  "waitlist_promoted",
   "announcement",
   "schedule",
   "activity_update",

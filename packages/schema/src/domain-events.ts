@@ -5,6 +5,7 @@
 import { z } from "zod";
 import { Uuid } from "./common";
 import { FactId } from "./ids";
+import { MemberState } from "./event";
 import { NotificationRequest } from "./notify";
 
 export const DOMAIN_EVENTS = {
@@ -47,11 +48,12 @@ export const DOMAIN_EVENTS = {
   "event.member.changed": z.object({
     event_id: Uuid,
     user_id: Uuid,
-    state: z.enum(["active", "pending", "left", "removed"]),
+    state: MemberState,
   }),
   /** 草稿活动被删掉了，存着它的数据的服务跟着清 */
   "event.deleted": z.object({ event_id: Uuid }),
   "event.phase.changed": z.object({
+    silent: z.boolean().optional(),
     event_id: Uuid,
     phase_id: z.string(),
     phase_version: z.int().positive().optional(),

@@ -124,7 +124,8 @@
             "type": "string",
             "enum": [
               "draft",
-              "published"
+              "published",
+              "cancelled"
             ]
           },
           "pending_changes": {
@@ -152,6 +153,20 @@
             "properties": {
               "untimed": {
                 "type": "boolean"
+              },
+              "time_pending": {
+                "type": "boolean"
+              },
+              "waitlist_enabled": {
+                "type": "boolean"
+              },
+              "competition_entry": {
+                "type": "string",
+                "enum": [
+                  "individual",
+                  "team",
+                  "either"
+                ]
               },
               "title": {
                 "type": "string",

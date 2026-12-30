@@ -9,7 +9,7 @@ import { EventEntrances } from "./extension-contracts";
 import { EventTemplateId } from "./phase-guide";
 import { EventKind, IsoDateTime, Uuid } from "./common";
 
-export const EVENT_STATUSES = ["draft", "published"] as const;
+export const EVENT_STATUSES = ["draft", "published", "cancelled"] as const;
 export const EventStatus = z.enum(EVENT_STATUSES);
 export type EventStatus = z.infer<typeof EventStatus>;
 
@@ -17,6 +17,18 @@ export type EventStatus = z.infer<typeof EventStatus>;
 export const JOIN_POLICIES = ["open", "approval", "roster"] as const;
 export const JoinPolicy = z.enum(JOIN_POLICIES);
 export type JoinPolicy = z.infer<typeof JoinPolicy>;
+
+export const joinOptions: Record<JoinPolicy, { label: string; hint: string; button: string }> = {
+  open: { label: "谁都能来", hint: "报名就算成功", button: "报名" },
+  approval: { label: "我来审核", hint: "你通过后才能参加", button: "申请参加" },
+  roster: { label: "只限名单", hint: "名单上的人核对后报名", button: "核对名单并报名" },
+};
+export const EventCancellation = z.object({ at: IsoDateTime, reason: z.string().trim().max(200) });
+export type EventCancellation = z.infer<typeof EventCancellation>;
+export const CancelEvent = z.strictObject({
+  confirm: z.literal(true),
+  reason: EventCancellation.shape.reason.optional(),
+});
 
 /**
  * 参加者名单给谁看（主办方在管理页设置，AI 工具不能改）：
@@ -97,7 +109,7 @@ export const EventDuty = z.enum(EVENT_DUTIES);
 export type EventDuty = z.infer<typeof EventDuty>;
 export const EventDuties = z.object({ duties: z.array(EventDuty).max(EVENT_DUTIES.length) });
 
-export const MEMBER_STATES = ["active", "pending", "left", "removed"] as const;
+export const MEMBER_STATES = ["active", "pending", "waitlisted", "left", "removed"] as const;
 export const MemberState = z.enum(MEMBER_STATES);
 export type MemberState = z.infer<typeof MemberState>;
 
@@ -118,6 +130,10 @@ export type EventAgendaItem = z.infer<typeof EventAgendaItem>;
 /** 活动主页和海报上展示的内容。草稿阶段允许留空，发布时检查必填项 */
 export const EventInfo = z.object({
   untimed: z.boolean().optional(),
+  /** 时间待定属于报名前期，不能按手动推进的活动开放现场。 */
+  time_pending: z.boolean().optional(),
+  waitlist_enabled: z.boolean().optional(),
+  competition_entry: z.enum(["individual", "team", "either"]).optional(),
   title: text(40),
   subtitle: text(60),
   keywords: z.array(line(10)).max(4),
@@ -133,6 +149,10 @@ export const EventInfo = z.object({
   notes: z.array(line(120)).max(8),
 });
 export type EventInfo = z.infer<typeof EventInfo>;
+
+export function waitlistEnabled(info: { capacity: number | null; waitlist_enabled?: boolean }) {
+  return info.capacity !== null && info.waitlist_enabled !== false;
+}
 
 export const EMPTY_EVENT_INFO: EventInfo = {
   title: "",
@@ -196,6 +216,9 @@ export const OwnedEvent = z.object({
   info: EventInfo,
   member_count: z.int().nonnegative(),
   pending_count: z.int().nonnegative(),
+  waitlisted_count: z.int().nonnegative().optional(),
+  cancellation: EventCancellation.optional(),
+  template_id: EventTemplateId.nullish(),
   /** 看这页的人是不是创建者：删除、结束、复制和任免管理员只有创建者能做 */
   is_owner: z.boolean(),
 });
@@ -210,6 +233,8 @@ export const PublicEventSettings = EventSettings.pick({
 
 /** 凭邀请码能看到的活动。viewer 是当前访问者与这场活动的关系，未登录为 null */
 export const PublicEvent = z.object({
+  status: EventStatus.optional(),
+  cancellation: EventCancellation.optional(),
   code: InviteCode,
   join_policy: JoinPolicy,
   people_visibility: PeopleVisibility,
@@ -233,6 +258,8 @@ export type PublicEvent = z.infer<typeof PublicEvent>;
 
 /** “我的活动”列表中的一项 */
 export const EventSummary = z.object({
+  time_pending: z.boolean().optional(),
+  untimed: z.boolean().optional(),
   id: Uuid,
   status: EventStatus,
   code: InviteCode.nullable(),
@@ -252,7 +279,18 @@ export const MyEvents = z.object({
 });
 export type MyEvents = z.infer<typeof MyEvents>;
 
+/** 延迟生效的审核操作，仅管理端可见。 */
+export const AdmissionDecision = z.strictObject({
+  id: Uuid,
+  action: z.enum(["approve", "reject", "remove"]),
+  by: Uuid,
+  due: IsoDateTime,
+});
+export type AdmissionDecision = z.infer<typeof AdmissionDecision>;
+
 export const EventMember = z.object({
+  pending_decision: AdmissionDecision.nullish(),
+  waitlisted_at: IsoDateTime.nullish(),
   user_id: Uuid,
   display_name: z.string(),
   has_profile: z.boolean(),
@@ -287,8 +325,27 @@ export type EventPeople = z.infer<typeof EventPeople>;
 export const MemberAction = z.enum(["approve", "reject", "remove", "allow_reapply"]);
 export type MemberAction = z.infer<typeof MemberAction>;
 
-/** AI 起草的内容。时间、地点这类事实只能来自主办方，所以这里没有 */
+/** 只采纳主办方明确给的内容，含糊的时间保留空白交给本人。 */
+export const EventAutofill = EventInfo.pick({
+  title: true,
+  starts_at: true,
+  ends_at: true,
+  location: true,
+  capacity: true,
+  description: true,
+})
+  .partial()
+  .extend({
+    template_id: EventTemplateId.optional(),
+    join_policy: JoinPolicy.optional(),
+  });
+export type EventAutofill = z.infer<typeof EventAutofill>;
+export const EventRecap = z.strictObject({ text: line(500), source: z.enum(["ai", "template"]) });
+export type EventRecap = z.infer<typeof EventRecap>;
+
+/** 已有的 AI 起草接口保留原稿，三屏表单只采用 fill 中可核对的值。 */
 export const EventSuggestion = z.object({
+  fill: EventAutofill.optional(),
   title: text(40),
   subtitle: text(60),
   keywords: z.array(line(10)).max(4),
@@ -298,12 +355,18 @@ export const EventSuggestion = z.object({
 });
 export type EventSuggestion = z.infer<typeof EventSuggestion>;
 
+export function pendingTimeConflict(
+  info: Pick<EventInfo, "starts_at" | "ends_at" | "untimed" | "time_pending">,
+) {
+  return Boolean(info.time_pending && (info.untimed || info.starts_at || info.ends_at));
+}
+
 /** 发布前缺少的必填项（中文名称），全部填好时返回空数组 */
 export function missingForPublish(info: EventInfo): string[] {
   const missing: string[] = [];
   if (!info.title) missing.push("名称");
-  if (!info.description) missing.push("简介");
-  if (!info.untimed || info.starts_at || info.ends_at) {
+  if (pendingTimeConflict(info)) missing.push("时间设置");
+  else if ((!info.untimed && !info.time_pending) || info.starts_at || info.ends_at) {
     if (!info.starts_at) missing.push("开始时间");
     if (!info.ends_at) missing.push("结束时间");
   }

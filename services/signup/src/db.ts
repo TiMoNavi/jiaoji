@@ -1,9 +1,11 @@
 /** signup 服务自己的表：谁在哪场活动里。改完跑 `pnpm db:generate signup` 生成本服务的迁移。 */
 import { sql } from "drizzle-orm";
+import type { AdmissionDecision } from "@jiaoji/schema";
 import {
   check,
   index,
   integer,
+  jsonb,
   pgSchema,
   primaryKey,
   text,
@@ -30,13 +32,24 @@ export const eventMembers = signupSchema.table(
       .notNull()
       .default(sql`'{}'::text[]`),
     state: text("state").notNull(),
+    waitlistedAt: timestamp("waitlisted_at", { withTimezone: true }),
+    pendingDecision: jsonb("pending_decision").$type<AdmissionDecision>(),
     joinedAt: timestamp("joined_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     primaryKey({ columns: [t.eventId, t.userId] }),
     index("event_members_user_idx").on(t.userId),
+    index("event_members_queue_idx")
+      .on(t.eventId, t.waitlistedAt, t.userId)
+      .where(sql`${t.state} = 'waitlisted'`),
+    index("event_members_decision_idx")
+      .on(t.eventId)
+      .where(sql`${t.pendingDecision} is not null`),
     check("event_members_role_check", sql`${t.role} IN ('organizer','member')`),
-    check("event_members_state_check", sql`${t.state} IN ('active','pending','left','removed')`),
+    check(
+      "event_members_state_check",
+      sql`${t.state} IN ('active','pending','waitlisted','left','removed')`,
+    ),
   ],
 );

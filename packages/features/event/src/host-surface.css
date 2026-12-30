@@ -1,0 +1,42 @@
+/* 发布、管理共用样稿中的色彩，避免改变参加者页面。 */
+.host-surface {
+  --host-ink: #1d1937;
+  --host-mute: #625d79;
+  --host-v: #5b3df5;
+  --host-vd: #4427d6;
+  --host-wash: #f1eeff;
+  --host-line: #e6e2f3;
+  --host-lime: #d9f85f;
+  --host-bad: #b3263f;
+  --host-ok: #1d7a4c;
+  --host-paper: #fbfaff;
+  background: var(--host-paper);
+  color: var(--host-ink);
+  color-scheme: light;
+}
+.host-surface :focus-visible {
+  outline: 3px solid var(--host-v);
+  outline-offset: 2px;
+}
+.host-surface .host-primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 50px;
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 16px;
+  color: #fff;
+  background: var(--host-v);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.host-surface .host-primary:not(:disabled):hover {
+  background: var(--host-vd);
+}
+.host-surface .host-primary:disabled {
+  cursor: default;
+  opacity: 0.65;
+}

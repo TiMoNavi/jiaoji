@@ -29,3 +29,11 @@ it("重排不修改时间，时间倒挂会指明哪一步", () => {
   expect(eventTemplate("hackathon").evidenceByLayout).toBe(true);
   expect(eventTemplate("forum").evidenceByLayout).not.toBe(true);
 });
+
+it("时间待定保留未定时的步骤，不能混入固定时间或手动推进", () => {
+  const pending = { ...empty, time_pending: true };
+  expect(scheduleIssue([slot], "custom", pending)).toBeUndefined();
+  expect(scheduleIssue([{ ...slot, until: window.ends_at }], "custom", pending)).toContain("清空");
+  expect(scheduleIssue([slot], "custom", { ...pending, untimed: true })).toContain("不能同时");
+  expect(scheduleIssue([slot], "custom", { ...pending, ...window })).toContain("不能同时");
+});

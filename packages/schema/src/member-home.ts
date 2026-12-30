@@ -2,7 +2,7 @@ import { z } from "zod";
 import { widgetIds } from "./generated/extensions/catalog";
 import { EventAccessFlags, PhaseLimits } from "./extension-contracts";
 import { IsoDateTime, Uuid } from "./common";
-import { EventInfo } from "./event";
+import { EventInfo, EventCancellation, EventStatus } from "./event";
 import { ActivityHome, ActivityHomeModule } from "./internal/activity-cards";
 import { EventPhase } from "./lens";
 import { NotificationSummary } from "./notify";
@@ -85,6 +85,8 @@ export const MemberHomeTrack = z.string().trim().max(30);
 
 /** GET /api/events/:id/home。普通入口不依赖画像。不可用的来源单独标出，不能当作零或未完成。 */
 export const MemberHome = z.strictObject({
+  status: EventStatus.optional(),
+  cancellation: EventCancellation.optional(),
   event_id: Uuid,
   as_of: IsoDateTime,
   template_id: EventTemplateId.nullable(),
@@ -99,7 +101,14 @@ export const MemberHome = z.strictObject({
   phase_version: z.int().nonnegative(),
   phase_gap: z.boolean(),
   next_phase_at: IsoDateTime.nullable(),
-  poster: EventInfo.pick({ title: true, starts_at: true, ends_at: true, location: true }).extend({
+  poster: EventInfo.pick({
+    title: true,
+    time_pending: true,
+    untimed: true,
+    starts_at: true,
+    ends_at: true,
+    location: true,
+  }).extend({
     poster_id: Uuid.nullable(),
   }),
   main,

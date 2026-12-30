@@ -2,6 +2,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "properties": {
+    "silent": {
+      "type": "boolean"
+    },
     "event_id": {
       "type": "string",
       "format": "uuid",
