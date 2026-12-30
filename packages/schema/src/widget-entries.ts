@@ -48,8 +48,13 @@ export function sourceWidgetId(entry: Pick<WidgetEntry, "kind" | "source_id">) {
   return source ? (entry.source_id?.toLowerCase() ?? originalWidgetId(source)) : undefined;
 }
 export function findWidgetEntry(settings: EventSettings, kind: WidgetKind, id?: string) {
+  return widgetByInstance(widgetEntries(settings), kind, id);
+}
+
+export function widgetByInstance(entries: readonly WidgetEntry[], kind: WidgetKind, id?: string) {
   const target = id === undefined ? originalWidgetId(kind) : id.toLowerCase();
-  return widgetEntries(settings).find((row) => row.kind === kind && widgetId(row) === target);
+  const found = entries.filter((row) => row.kind === kind && widgetId(row) === target);
+  return found.length === 1 ? found[0] : undefined;
 }
 
 /** 主办方读全部配置。参加者必须另按 open 裁剪，并在点击时复核。 */
