@@ -2,7 +2,9 @@
 
 import type { EventReport, ReportSection } from "@jiaoji/schema";
 import { useId, useState, useEffect, useRef } from "react";
-import { api, ApiFailure, errorText, reportCsv } from "@jiaoji/api-client";
+import { ApiFailure, errorText, reportCsv } from "@jiaoji/api-client";
+import { useResource } from "./manage/resources";
+import { useReload } from "./manage/live";
 import "./report-panel.css";
 
 function save(file: Blob, filename: string) {
@@ -17,16 +19,21 @@ function save(file: Blob, filename: string) {
   }
 }
 
+type Deny = (message: string) => void;
+
 /** 每次点击都由服务端重新核对管理身份和资料期限。切换活动后不再下载上一场的数据。 */
-export function useReportDownload(eventId: string, deny: (message: string) => void) {
+export function useReportDownload(eventId: string, deny: Deny, allowed = true) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [expired, setExpired] = useState(false);
   const [message, notify] = useState("");
   const request = useRef<AbortController | null>(null);
-  useEffect(() => () => request.current?.abort(), [eventId]);
+  useEffect(() => {
+    if (!allowed) setBusy(false);
+    return () => request.current?.abort();
+  }, [eventId, allowed]);
   async function download(table: string, filename = table + ".csv") {
-    if (request.current) return;
+    if (!allowed || request.current) return;
     const controller = new AbortController();
     request.current = controller;
     setBusy(true);
@@ -54,25 +61,7 @@ export function useReportDownload(eventId: string, deny: (message: string) => vo
   return { busy, download, error, expired, message };
 }
 
-type Result = { report?: EventReport; error?: string };
-
-function useReport(eventId: string) {
-  const [result, setResult] = useState<Result>({});
-  useEffect(() => {
-    const controller = new AbortController();
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(35_000)]);
-    api<EventReport>("/reports/events/" + eventId, "GET", undefined, signal).then(
-      (report) => {
-        if (!controller.signal.aborted) setResult({ report });
-      },
-      (failure) => {
-        if (!controller.signal.aborted) setResult({ error: errorText(failure) });
-      },
-    );
-    return () => controller.abort();
-  }, [eventId]);
-  return { ...result, deny: (error: string) => setResult({ error }) };
-}
+type ReportProps = { eventId: string; revision: number };
 
 const venue = "会场与环节";
 
@@ -178,14 +167,21 @@ function Summary({ report }: { report: EventReport }) {
   );
 }
 
-function CurrentReport({ eventId, refresh }: { eventId: string; refresh: () => void }) {
-  const { report, error, deny } = useReport(eventId);
-  const files = useReportDownload(eventId, deny);
+function CurrentReport({ eventId, revision }: ReportProps) {
+  const {
+    data: report,
+    error,
+    deny,
+    refresh,
+    load,
+  } = useResource<EventReport>("/reports/events/" + eventId, 35_000);
+  useReload(revision, refresh);
+  const files = useReportDownload(eventId, deny, !!report);
   return (
     <section className="act-card org-stack" id="event-report">
       <header>
         <h2>数据与导出</h2>
-        <button type="button" className="ap-link" onClick={refresh}>
+        <button type="button" className="ap-link" onClick={load}>
           {error ? "重试" : "刷新数据"}
         </button>
       </header>
@@ -201,14 +197,7 @@ function CurrentReport({ eventId, refresh }: { eventId: string; refresh: () => v
   );
 }
 
-/** 立即卸载旧版统计，并中止仍在等待的请求，避免串场或显示已撤权的数据。 */
-export function ReportPanel({ eventId, version }: { eventId: string; version: string }) {
-  const [attempt, retry] = useState(0);
-  return (
-    <CurrentReport
-      key={eventId + ":" + version + ":" + attempt}
-      eventId={eventId}
-      refresh={() => retry((value) => value + 1)}
-    />
-  );
+/** 切场才卸载。补读时保留下载，失去访问权立即撤下汇总并中止未完成的下载。 */
+export function ReportPanel(props: ReportProps) {
+  return <CurrentReport key={props.eventId} {...props} />;
 }

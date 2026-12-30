@@ -56,7 +56,7 @@ function MemberFilter({ list, counts }: FilterProps) {
 
 function MemberToolbar({ list, counts, onChange }: FilterProps & Pick<MembersProps, "onChange">) {
   const { items, filter, event } = list;
-  const files = useReportDownload(event.id, list.deny);
+  const files = useReportDownload(event.id, list.deny, !!items);
   const filename = (event.info.title || "活动") + "-报名名单.csv";
   return (
     <>
@@ -113,15 +113,12 @@ function MemberNotice({ list, empty }: { list: MemberList; empty: boolean }) {
               : "还没有人报名。把邀请码或海报发出去吧。"}
         </p>
       )}
-      {!items && error && (
+      {list.readError && (
         <button
           type="button"
           className="en-link"
           disabled={list.busy}
-          onClick={() => {
-            list.setError("");
-            void list.load();
-          }}
+          onClick={() => void list.load()}
         >
           重新读取成员
         </button>
@@ -329,7 +326,7 @@ export function Members(props: MembersProps) {
 
 function CurrentMembers({ event, onChange, revision = 0 }: MembersProps) {
   const list = useMemberList(event);
-  useReload(revision, list.load);
+  useReload(revision, list.refresh);
   const actions = memberActions(list, onChange);
   const { counts, shown } = visibleMembers(list);
   return (

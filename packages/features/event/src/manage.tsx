@@ -212,7 +212,7 @@ export type Workspace = ReturnType<typeof useWorkspace>;
 
 function Operations({ event, load, ReportsManager, roster, live }: Workspace) {
   const published = event.status === "published";
-  const version = [event.member_count, event.pending_count, event.info.ends_at].join("-");
+  const { activity, enrollment, event: settings } = live.versions;
   return (
     <div className="act-list">
       {published && <Members event={event} onChange={load} revision={live.versions.enrollment} />}
@@ -223,7 +223,7 @@ function Operations({ event, load, ReportsManager, roster, live }: Workspace) {
           <ReportsManager eventId={event.id} />
         </div>
       )}
-      {published && <ReportPanel eventId={event.id} version={version} />}
+      {published && <ReportPanel eventId={event.id} revision={activity + enrollment + settings} />}
     </div>
   );
 }
@@ -235,7 +235,7 @@ function OrganizerSettings({ event, roster, onChange, ended }: Workspace) {
       {event.code && <SharePanel {...edit} code={event.code} ended={ended} />}
       {!ended && (
         <>
-          <Registration key={event.info.capacity} {...edit} roster={roster} />
+          <Registration {...edit} roster={roster} />
           <Sections {...edit} />
           {event.status === "published" && <Announcement {...edit} />}
           <Visibility {...edit} />
@@ -316,9 +316,8 @@ function Dashboard(props: DashboardProps) {
     <div className="ap-dash organizer">
       <EventHeading {...state} />
       {!pending && <SettingsNav {...state} />}
-      {(pending || stage === "草稿") && <OrganizerOverview {...state} />}
       {!pending && <ControlDesk {...state} />}
-      {!pending && stage !== "草稿" && <OrganizerOverview {...state} />}
+      <OrganizerOverview {...state} />
       {!pending && (
         <div className="ap-dash-grid">
           <Operations {...state} />
@@ -335,6 +334,10 @@ function Dashboard(props: DashboardProps) {
 }
 
 export function ManageEvent(props: ManagerProps) {
+  return <ManagedWorkspace key={props.id} {...props} />;
+}
+
+function ManagedWorkspace(props: ManagerProps) {
   const state = useResource<OwnedEvent>("/events/" + props.id);
   if (state.login) return <LoginPrompt returnTo={"/organizer/" + props.id} />;
   if (state.error && !state.data) return <Recovery error={state.error} retry={state.load} />;

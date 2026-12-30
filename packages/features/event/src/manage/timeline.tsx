@@ -59,20 +59,20 @@ export function useTimeline(event: OwnedEvent) {
   const state = useResource<PhaseSchedule>("/events/" + event.id + "/phases");
   const [editing, edit] = useState(false);
   const [notice, announce] = useState("");
-  const { data: plan, load, replace } = state;
+  const { data: plan, refresh, replace } = state;
   const next = plan?.next_at;
   const manual = useRef(!!event.info.untimed);
   useEffect(() => {
     if (manual.current === !!event.info.untimed) return;
     manual.current = !!event.info.untimed;
-    void load();
-  }, [event.info.untimed, load]);
+    void refresh();
+  }, [event.info.untimed, refresh]);
   useEffect(() => {
     if (!next || editing) return;
     const delay = Math.min(2_147_000_000, Math.max(1000, Date.parse(next) - Date.now() + 300));
-    const timer = window.setTimeout(() => void load(), delay);
+    const timer = window.setTimeout(() => void refresh(), delay);
     return () => clearTimeout(timer);
-  }, [next, load, editing, plan]);
+  }, [next, refresh, editing, plan]);
   const saved = (result: PhaseSchedule) => {
     edit(false);
     replace(result);
@@ -113,7 +113,7 @@ function TimelineTools({ state, event, ended, setup }: ToolProps) {
   if (ended) return <Preview plan={plan} />;
   const { info } = event;
   const timed = info.starts_at && info.ends_at;
-  if (!editable(plan) || (!info.untimed && !timed))
+  if (!editing && (!editable(plan) || (!info.untimed && !timed)))
     return (
       <>
         <Preview plan={plan} />
