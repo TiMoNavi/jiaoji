@@ -83,3 +83,12 @@ it("模型额外承诺时只允许照录本人明确的办场原句，不能包�
     code: "upstream_failed",
   });
 });
+
+it("只有明确活动名时，兼容文案用本人给的名称，三屏不填介绍和其他细节", async () => {
+  const run = drafter(
+    JSON.stringify({ title: "星湾折纸夜", description: "提供晚餐，邀请五位专家。" }),
+  );
+  const result = await run("名称：星湾折纸夜");
+  expect(result.fill).toEqual({ title: "星湾折纸夜" });
+  expect(result.description).toBe("星湾折纸夜");
+});

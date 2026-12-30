@@ -1,6 +1,6 @@
 /** 老接口保留文案。建场填表只用核对过的原话，回顾只读服务端已经核实的事实。 */
 import { draftRecap, type RecapDrafter } from "./recap";
-import { eventFill, introduction, modelIdea } from "./autofill";
+import { eventFill, introduction, modelIdea, namesOnly } from "./autofill";
 import { defaultEventKind, EventSuggestion, type CreationDraft } from "@jiaoji/schema";
 import {
   AppError,
@@ -48,7 +48,7 @@ function suggestion(draft: CreationDraft, idea: string) {
     description:
       field("description") ||
       fill.description ||
-      (Object.keys(fill).length > 1 && fill.title) ||
+      (fill.title && (Object.keys(fill).length > 1 || namesOnly(idea, fill.title)) && fill.title) ||
       ownIntroduction(idea),
     audience: field("audience"),
     keywords,

@@ -20,6 +20,11 @@ const placeLabel = /^地点\s*(?:[：:]|在|是|为)\s*/u;
 const introductionLabel = /^(?:活动简介|简介|介绍)\s*[：:]\s*/u;
 const heading = /^(?:我)?(?:想|打算|计划|准备)?(?:在(.{1,80}?))?(?:办一场|办个|举办|组织|开展)/u;
 
+/** 兼容老接口时，仅把独立的活动名称当作已核实的短文案。 */
+export function namesOnly(idea: string, title: string) {
+  return idea.trim().replace(titleLabel, "").trim() === title;
+}
+
 export function introduction(phrase: string) {
   const lead = heading.exec(phrase);
   return lead && !lead[1] && /^[\p{Script=Han}a-zA-Z]{2,28}$/u.test(phrase.slice(lead[0].length));

@@ -3,6 +3,7 @@ import { AppError } from "@jiaoji/server";
 import { z } from "zod";
 import type { ModuleContext } from "../../framework";
 import type { BoardState } from "./index";
+import { belongs } from "./staying";
 
 type Context = ModuleContext<BoardConfig, BoardState>;
 type Entry = BoardState["entries"][string];
@@ -27,11 +28,6 @@ export const remove = z.object({
   expected_team_id: Uuid.nullable().optional(),
   expected_updated_at: IsoDateTime.optional(),
 });
-
-export function belongs(entry: Entry, id: string, admissions: ReadonlyMap<string, string>) {
-  const admission = entry.admissions?.[id];
-  return !admission || admission === admissions.get(id);
-}
 
 /** 项目保留交件时的成员快照。之后只有当前队员能继续编辑团队作品 */
 export const owns = (
