@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { fetchVisitorPage, fetchVisitorImage } from "../src/profile";
+import { fetchVisitorPage, fetchVisitorImage, readWindowAvatar } from "../src/profile";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -93,3 +93,35 @@ it.each(["default-rect", "default-square", "contact-hi"])(
     );
   },
 );
+
+it("窗口仅由主页读取同站头像，拒绝外站、非头像、其他格式和超大图片", async () => {
+  const jpeg = (value: BlobPart) =>
+    new Response(value, { headers: { "content-type": "image/jpeg" } });
+  const get = vi
+    .fn()
+    .mockResolvedValueOnce(jpeg("data"))
+    .mockResolvedValueOnce(new Response("other"))
+    .mockResolvedValueOnce(jpeg(new Uint8Array(1048577)));
+  vi.stubGlobal("fetch", get);
+  const file = "/api/avatars/bridge?v=2";
+  const read = (path: string) => readWindowAvatar(path, new AbortController().signal);
+  for (const target of [
+    "https://else.invalid" + file,
+    "/api/account/me",
+    "/avatars/default-circle.png",
+  ])
+    await expect(read(target)).rejects.toThrow("未能核对");
+  expect(get).not.toHaveBeenCalled();
+  expect((await read(file)).size).toBe(4);
+  expect(get).toHaveBeenCalledWith(
+    file,
+    expect.objectContaining({
+      mode: "same-origin",
+      redirect: "error",
+      cache: "no-store",
+      signal: expect.any(AbortSignal),
+    }),
+  );
+  await expect(read(file)).rejects.toThrow("未能核对");
+  await expect(read(file)).rejects.toThrow("头像过大");
+});

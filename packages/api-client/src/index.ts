@@ -8,7 +8,13 @@ export {
   decideIntroductionRequest,
   type IntroductionChange,
 } from "./people";
-export { fetchVisitorPage, fetchVisitorImage, visitorFallback, visitorPhoto } from "./profile";
+export {
+  fetchVisitorPage,
+  fetchVisitorImage,
+  readWindowAvatar,
+  visitorFallback,
+  visitorPhoto,
+} from "./profile";
 export { fetchInvite, fetchLabState, posterBackground, openOrganizerUpdates } from "./pages";
 export { uploadPhoto, uploadImage, postMaterial, postAttachment } from "./uploads";
 export { reportCsv } from "./report";

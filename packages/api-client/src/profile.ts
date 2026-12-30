@@ -63,3 +63,20 @@ export async function fetchVisitorImage(path: string) {
     return null;
   }
 }
+
+/** 在主页面核对本人头像。窗口只能收到重绘后的小图，不能收到地址或登录态。 */
+export async function readWindowAvatar(path: string, signal: AbortSignal) {
+  if (!path.startsWith("/api/avatars/") || !visitorPhoto(path))
+    throw new Error("未能核对头像，请不带头像打开。");
+  const response = await request(path, {
+    mode: "same-origin",
+    redirect: "error",
+    signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
+    cache: "no-store",
+  });
+  if (!response.ok || response.headers.get("content-type")?.split(";")[0] !== "image/jpeg")
+    throw new Error("未能核对头像，请稍后重试。");
+  const blob = await response.blob();
+  if (blob.size > 1024 * 1024) throw new Error("头像过大，请不带头像打开。");
+  return blob;
+}

@@ -1,4 +1,4 @@
-import { api } from "@jiaoji/api-client";
+import { api, readWindowAvatar } from "@jiaoji/api-client";
 import {
   Uuid,
   type ActivityList,
@@ -46,16 +46,7 @@ export function checkedItem(items: ActivityList["items"], before: WindowActivity
 async function thumbnail(home: MyHome, signal: AbortSignal) {
   const path = home.has_avatar && avatarUrl(home.handle, home.avatar_version);
   if (!path) return;
-  const response = await fetch(path, {
-    mode: "same-origin",
-    redirect: "error",
-    signal,
-    cache: "no-store",
-  });
-  if (!response.ok || response.headers.get("content-type")?.split(";")[0] !== "image/jpeg")
-    throw new Error("未能核对头像，请稍后重试。");
-  const blob = await response.blob();
-  if (blob.size > 1024 * 1024) throw new Error("头像过大，请不带头像打开。");
+  const blob = await readWindowAvatar(path, signal);
   const bitmap = await createImageBitmap(blob);
   try {
     const canvas = document.createElement("canvas");
