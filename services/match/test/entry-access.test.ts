@@ -141,3 +141,67 @@ it("读取活动信息时中途关闭找人，不交付此前取得的推荐人�
   await expect(match.eventInfo(owner)).rejects.toThrow("失效");
   expect(await match.eventInfo(owner)).toMatchObject({ discoverable_count: 0 });
 });
+
+it("读取来信前先核对凭据，第二次取需求时撤回也不返回旧卡片", async () => {
+  const { s, app, data, policy, sources, evidence } = guarded({} as Db);
+  const { page } = await sources.profiles.matchPage({ pub_no: s.other.pub_no });
+  data.profile = async () => ({ id: s.target, name: "乔木", page });
+  let authorized = false;
+  const incomingSource = vi.fn(async () => ({ sender_id: authorized ? s.target : null }));
+  policy.sources.contact = { incomingSource };
+  const url =
+    "/api/match/people/" + s.target + "?event_id=" + s.eventId + "&grant_id=" + randomUUID();
+  expect((await app.request(url)).status).toBe(404);
+  expect(sources.profiles.matchEvidence).not.toHaveBeenCalled();
+  authorized = true;
+  evidence.mockResolvedValueOnce(s.needs).mockImplementationOnce(async () => {
+    authorized = false;
+    return s.needs;
+  });
+  const response = await app.request(url);
+  expect(response.status).toBe(404);
+  expect(await response.text()).not.toContain("室内");
+  expect(evidence).toHaveBeenCalledTimes(2);
+  expect(incomingSource).toHaveBeenCalledTimes(3);
+});
+
+it.each(["关闭名单", "撤销管理员"])(
+  "全场图表最后复核账号和曝光时%s，不返回旧统计",
+  async (change) => {
+    const { s, policy, sources, sessions, owner, journal } = guarded({} as Db);
+    vi.spyOn(journal, "session").mockResolvedValue([]);
+    let manager = change === "撤销管理员";
+    let visibility = manager ? "organizer" : "members";
+    const gates = sources.events.gates.getMockImplementation()!;
+    sources.events.gates.mockImplementation(async () => {
+      const result = await gates();
+      result.events[0]!.people_visibility = visibility;
+      return result;
+    });
+    policy.sources.signups.membership = async () => ({
+      member: {
+        event_id: s.eventId,
+        state: "active",
+        role: "member",
+        duties: manager ? ["admin"] : [],
+        joined_at: null,
+      },
+    });
+    const reviewExposure = vi.fn(async () => {
+      visibility = "organizer";
+      manager = false;
+      return new Set([s.target]);
+    });
+    reviewExposure.mockResolvedValueOnce(new Set([s.target]));
+    Object.assign(policy, { reviewExposure });
+    const chart = {
+      kind: "event" as const,
+      event_id: s.eventId,
+      conversation_id: owner.conversationId,
+    };
+    await expect(skillChart(policy, { user_id: s.actor, chart }, sessions)).rejects.toMatchObject(
+      blocked,
+    );
+    expect(reviewExposure).toHaveBeenCalledTimes(2);
+  },
+);

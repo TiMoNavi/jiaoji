@@ -287,3 +287,35 @@ it("HTTP 入口须登录且禁止缓存，拒绝指定姓名、重复参数和�
     expect((await send("?" + query)).status).toBe(400);
   expect(claim).toHaveBeenCalledTimes(1);
 });
+
+it.each(["关闭名单", "撤销管理职责"])(
+  "星球复核曝光期间%s，即使仍开放找人也不能交付",
+  async (change) => {
+    const { s, load, access, policy, save } = fixture();
+    if (change === "撤销管理职责") {
+      access.visibility = "organizer";
+      access.manager = true;
+    }
+    Object.assign(policy, {
+      reviewExposure: async () => {
+        access.manager = false;
+        access.visibility = "organizer";
+        return new Set([s.target]);
+      },
+    });
+    expect(await load()).toMatchObject({ visible: false, items: [] });
+    expect(save).not.toHaveBeenCalled();
+  },
+);
+
+it("星球写日志时关闭名单，不把前面的名单带回客户端", async () => {
+  const { load, access, save } = fixture();
+  const write = save.getMockImplementation()!;
+  save.mockImplementationOnce(async (rows) => {
+    const saved = await write(rows);
+    access.visibility = "organizer";
+    return saved;
+  });
+  expect(await load()).toMatchObject({ visible: false, items: [] });
+  expect(save).toHaveBeenCalledTimes(1);
+});

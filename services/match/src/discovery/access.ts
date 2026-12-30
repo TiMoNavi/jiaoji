@@ -60,14 +60,22 @@ export function locked(profileEnabled = true) {
   });
 }
 
+function closed() {
+  return new AppError("forbidden", "这场活动暂未开放找人，请返回活动查看其他功能");
+}
+
 function requirePeople(enabled: boolean) {
-  if (!enabled) throw new AppError("forbidden", "这场活动暂未开放找人，请返回活动查看其他功能");
+  if (!enabled) throw closed();
+}
+
+async function currentGate(sources: DiscoverySources, eventId: string) {
+  const { events } = await sources.events.gates({ event_ids: [eventId] });
+  const gate = events.find((item) => item.id === eventId);
+  return gate?.status === "published" && gate.entrances?.people !== false ? gate : undefined;
 }
 
 export async function peopleOpen(sources: DiscoverySources, eventId: string) {
-  const { events } = await sources.events.gates({ event_ids: [eventId] });
-  const gate = events.find((item) => item.id === eventId);
-  return gate?.status === "published" && gate.entrances?.people !== false;
+  return !!(await currentGate(sources, eventId));
 }
 
 export async function confirmPeople(sources: DiscoverySources, eventId: string) {
@@ -239,6 +247,13 @@ async function rosterVisible(options: DiscoveryOptions, frame: Frame) {
   return canInEvent(member, "manage");
 }
 
+// 名单和管理职责可能在读账号、曝光记录或写入推荐日志时改变。
+export async function currentRoster(options: DiscoveryOptions, frame: Frame) {
+  const gate = await currentGate(options.sources, frame.event.id);
+  if (!gate) throw closed();
+  return rosterVisible(options, { ...frame, peopleVisibility: gate.people_visibility });
+}
+
 async function stillRecommended(options: DiscoveryOptions, frame: Frame, ids: string[]) {
   if (!ids.length) return new Set<string>();
   if (!options.reviewExposure)
@@ -254,12 +269,13 @@ async function stillRecommended(options: DiscoveryOptions, frame: Frame, ids: st
 }
 
 export async function planetRoster(options: DiscoveryOptions, frame: Frame, review?: string[]) {
-  const visible = await rosterVisible(options, frame);
-  const targets = visible ? (review ?? [...frame.people.keys()]) : [];
+  const initial = await rosterVisible(options, frame);
+  const targets = initial ? (review ?? [...frame.people.keys()]) : [];
   const [{ cards }, allowed] = await Promise.all([
     options.sources.identity.cards({ ids: [frame.actor, ...targets] }),
     review ? stillRecommended(options, frame, targets) : undefined,
   ]);
+  const visible = initial && (await currentRoster(options, frame));
   const active = new Set(cards.filter((row) => row.status === "active").map((row) => row.id));
   if (!active.has(frame.actor)) throw new AppError("forbidden", "请重新登录后进入活动");
   const people = new Map(

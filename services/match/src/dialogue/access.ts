@@ -5,6 +5,7 @@ import {
   allowedHistory,
   assertCurrent,
   consentRevision,
+  confirmPeople,
   readFrame,
   requireOpen,
   type Frame,
@@ -162,6 +163,7 @@ export async function openDialogue(
   const state = await options.sessions.get(sessionKey(owner));
   const scope = { policy, frame, owner, state, touched: new Set(expected) };
   await validate(scope, required, expected);
+  await confirmPeople(policy.sources, frame.event.id);
   return scope;
 }
 
@@ -181,6 +183,7 @@ export async function confirmDialogue(scope: Dialogue) {
       expired();
   }
   await validate({ ...scope, frame: latest }, true, []);
+  await confirmPeople(policy.sources, frame.event.id);
 }
 
 export function visibility(policy: DiscoveryOptions, options: MatchServiceOptions) {
@@ -211,7 +214,7 @@ export async function detailAccess(
 ) {
   const { recommendationId: key } = reader;
   if (!frame.people.has(id)) expired();
-  if (reader.grantId) return incomingReason(policy, frame, id, reader.grantId);
+  if (reader.grantId) return incomingReason(policy, frame, id);
   if (frame.ended) {
     const rows = await policy.journal.recent(frame.actor, frame.event.id, frame.admissionId);
     const row = rows.find((item) => item.targetId === id);

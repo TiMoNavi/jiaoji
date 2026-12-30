@@ -28,7 +28,7 @@ import {
   type Dialogue,
 } from "./access";
 import { delivery } from "./delivery";
-import { detailView } from "./detail-view";
+import { confirmIncoming, detailView } from "./detail-view";
 
 async function permitted<T>(run: () => Promise<T>) {
   try {
@@ -63,6 +63,7 @@ async function scoped<T>(
   const result = await run(active);
   await confirmDialogue(scope);
   await options.sessions.set(sessionKey(owner), state);
+  await confirmPeople(scope.policy.sources, frame.event.id);
   return result;
 }
 
@@ -74,6 +75,9 @@ async function readDetail(
 ) {
   const eventId = reader.eventId ?? (await options.resolveEvent(reader));
   if (!eventId) expired();
+  const verifyLetter = (grant: string) =>
+    confirmIncoming(policy, eventId, reader.userId, id, grant);
+  if (reader.grantId) await verifyLetter(reader.grantId);
   const load = () =>
     reader.grantId
       ? contactFrame(policy.sources, policy.clock, reader.userId, eventId, id)
@@ -94,7 +98,8 @@ async function readDetail(
     expired();
   const latest = await detailAccess(policy, current, reader, id);
   if (!isDeepStrictEqual(prior, latest)) expired();
-  if (!reader.grantId) await confirmPeople(policy.sources, eventId);
+  if (reader.grantId) await verifyLetter(reader.grantId);
+  else await confirmPeople(policy.sources, eventId);
   return latest ? { ...detail, brief: { ...detail.brief, ...latest } } : detail;
 }
 

@@ -2,7 +2,7 @@ import { DiscoveryFeed, type DiscoveryQuery, type TeamSearch } from "@jiaoji/sch
 import { AppError } from "@jiaoji/server";
 import { planDiscovery } from "../layout";
 import type { JournalReaction } from "../journal";
-import { confirmPeople, readFrame, requireOpen, stale, type Frame } from "./access";
+import { confirmPeople, currentRoster, readFrame, requireOpen, stale, type Frame } from "./access";
 import { deliver, react, review, recommendationSource } from "./delivery";
 import { filterFrame, filterSelected } from "./audience";
 import { discovery, forTeam, gather, teamCard, type TeamRef } from "./direction";
@@ -81,8 +81,13 @@ export function createDiscovery(options: DiscoveryOptions) {
   return {
     discover: async (actor: string, event: string, query: DiscoveryQuery) =>
       read(actor, event, (frame) => browse(options, frame, query)),
-    planet: async (actor: string, event: string, review?: string[]) =>
-      read(actor, event, (frame) => planet(options, frame, review)),
+    planet: async (actor: string, event: string, review?: string[]) => {
+      const frame = await readFrame(options.sources, options.clock, actor, event);
+      const result = await planet(options, frame, review);
+      if (!(await currentRoster(options, frame)))
+        return { ...result, visible: false, paused: false, items: [] };
+      return result;
+    },
     team: async (actor: string, event: string, board: string, id: string, query: TeamSearch) =>
       read(actor, event, (frame) => teammates(options, frame, { board, id }, query)),
     react: (actor: string, event: string, id: string, reaction: JournalReaction) =>
