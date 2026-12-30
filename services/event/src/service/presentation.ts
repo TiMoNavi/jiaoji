@@ -1,6 +1,7 @@
 import type { Counts, EventRow, EventSignups } from "./types";
 import {
   resolveEventSettings,
+  closedEntrances,
   type EventGate,
   type EventKind,
   type EventStatus,
@@ -47,6 +48,7 @@ export const gateOf = (row: EventRow): EventGate => ({
   join_policy: row.joinPolicy,
   people_visibility: row.peopleVisibility,
   registration_paused: row.registrationPaused,
+  ...closedEntrances(row.settings.entrances),
   ...(row.settings.admissions_closed ? { admissions_closed: true } : {}),
   join_deadline: row.joinDeadline?.toISOString() ?? null,
   capacity: row.info.capacity,

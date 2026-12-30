@@ -326,6 +326,11 @@ it("明确选场只核准已发布且已入场的原场，结束和再次入场�
   await expect(entry(lower)).resolves.toEqual({ standing: null });
   await service.setMember(host, eventId, lower, "approve");
   const first = await entry(lower);
+  expect(first.standing?.event).not.toHaveProperty("entrances");
+  gate.entrances = { people: false, profile: true };
+  expect((await entry(lower)).standing?.event?.entrances).toEqual({ people: false });
+  gate.entrances = { profile: false };
+  expect((await entry(lower)).standing?.event?.entrances).toEqual({ profile: false });
   expect(first.standing?.event).toMatchObject({
     id: eventId,
     ended: false,
