@@ -3,6 +3,7 @@ import {
   useMemberList,
   approveAll,
   memberActions,
+  memberBatchLimit,
   visibleMembers,
   type MemberList,
   type MemberMode,
@@ -235,7 +236,9 @@ function ApproveAll({
       className="attendee-all"
       onClick={() => void approveAll(list, onChange)}
     >
-      剩下 {count} 人全部通过
+      {count > memberBatchLimit
+        ? "剩下 " + count + " 人，先通过前 " + memberBatchLimit + " 人"
+        : "剩下 " + count + " 人全部通过"}
     </button>
   );
 }
@@ -266,7 +269,7 @@ function CurrentMembers(props: MembersProps) {
       <ReviewStatus list={list} error={answers.error} retry={answers.load} />
       {list.filter === "active" && <Desks attendance={controls.attendance} busy={list.busy} />}
       <AttendeeTable
-        key={list.filter}
+        key={list.filter + ":" + (controls.attendance.desk?.id ?? "")}
         {...controls}
         shown={shown}
         answers={review ? answers.data : undefined}

@@ -117,6 +117,7 @@
   }
   .attendee-table thead,
   .attendee-table .attendee-select,
+  .attendee-list .attendee-select-note,
   .attendee-list .attendee-bulk {
     display: none;
   }

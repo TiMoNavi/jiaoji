@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { EVENT_DUTIES, type EventDuty, type EventMember } from "@jiaoji/schema";
 import type { MemberList, memberActions } from "../../enrollment/members";
-import type { Attendance } from "./attendance";
+import { attendanceKey, type Attendance } from "./attendance";
 
 const dutyLabels: Record<EventDuty, string> = {
   admin: "管理员",
@@ -15,7 +15,10 @@ export type Controls = {
   actions: ReturnType<typeof memberActions>;
   attendance: Attendance;
 };
-type Row = Controls & { member: EventMember };
+type Row = Controls & {
+  member: EventMember;
+  removal: { target: string; ask: (target: string) => void };
+};
 
 export function protectedAdmin(member: EventMember, list: MemberList) {
   return member.duties.includes("admin") && !list.event.is_owner;
@@ -69,27 +72,31 @@ function Review({ member, list, actions }: Row) {
   );
 }
 
-function Remove({ list, member, actions }: Row) {
-  const { removing, setRemoving, busy } = list;
+function Remove({ list, member, actions, attendance, removal }: Row) {
+  const { busy } = list;
+  const target = attendanceKey(attendance, member.user_id);
   if (protectedAdmin(member, list)) return <small>管理员 · 仅创建者可移出</small>;
-  if (removing === member.user_id)
+  if (removal.target === target)
     return (
       <>
         <button
           type="button"
           className="attendee-danger"
           disabled={busy}
-          onClick={() => void actions.act(member.user_id, "remove")}
+          onClick={() => {
+            removal.ask("");
+            void actions.act(member.user_id, "remove");
+          }}
         >
           确认移出
         </button>
-        <button type="button" onClick={() => setRemoving("")}>
+        <button type="button" onClick={() => removal.ask("")}>
           取消
         </button>
       </>
     );
   return (
-    <button type="button" disabled={busy} onClick={() => setRemoving(member.user_id)}>
+    <button type="button" disabled={busy} onClick={() => removal.ask(target)}>
       移出
     </button>
   );
@@ -192,7 +199,9 @@ export function Operations(props: Row) {
           让 TA 来
         </button>
       )}
-      {!waiting && <AttendanceActions {...props} />}
+      {!waiting && (
+        <AttendanceActions key={attendanceKey(props.attendance, member.user_id)} {...props} />
+      )}
       <Remove {...props} />
     </>
   );

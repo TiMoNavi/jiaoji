@@ -99,6 +99,9 @@ export async function requestAction(runtime: SignupRuntime, input: Request) {
     await requireManager(tx, by, eventId);
     const rows = await targets(tx, request).for("share");
     if (rows.length !== request.ids.length) throw changed();
+    // 旧页面的“放回来”与“通过”都用 approve。以操作时看到的状态区分，不能放行新的申请。
+    if (request.expected_state && rows.some((row) => row.state !== request.expected_state))
+      throw changed();
     if (
       rows.some(
         (row, i) =>

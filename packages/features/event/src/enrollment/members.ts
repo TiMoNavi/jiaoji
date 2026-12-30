@@ -13,7 +13,19 @@ import { useResource } from "../manage/resources";
 export type Filter = "active" | "pending" | "waitlisted" | "removed";
 export type MemberMode = "people" | "checkin" | "admins";
 export type BatchAction = AdmissionDecision["action"] | "promote";
+export const memberBatchLimit = 1000;
 type Result = { decision: AdmissionDecision } | undefined;
+type DecisionChange = { ids: string[]; decision: AdmissionDecision } | { undo: string };
+
+export function updateDecisions(items: EventMember[], change: DecisionChange) {
+  const targets = "ids" in change ? new Set(change.ids) : undefined;
+  return items.map((row) => {
+    if ("undo" in change)
+      return row.pending_decision?.id === change.undo ? { ...row, pending_decision: null } : row;
+    if (row.pending_decision || !targets?.has(row.user_id)) return row;
+    return { ...row, pending_decision: change.decision };
+  });
+}
 
 function useMemberData(event: OwnedEvent) {
   const read = useCallback(() => loadMembers(event.id), [event.id]);
@@ -26,13 +38,12 @@ function useMemberData(event: OwnedEvent) {
   useEffect(() => {
     latest.current = data;
   }, [data]);
-  function mark(ids: string[], decision: AdmissionDecision | null) {
-    if (!latest.current) return;
-    const targets = new Set(ids);
-    const next = latest.current.items.map((row) =>
-      targets.has(row.user_id) ? { ...row, pending_decision: decision } : row,
-    );
-    latest.current = { items: next };
+  function mark(change: DecisionChange) {
+    // 发送后名单已刷新时由随后的补读核实结果。撤销只清理同一编号的决定。
+    if (!latest.current || ("decision" in change && data !== latest.current)) return;
+    const items = updateDecisions(latest.current.items, change);
+    if (items.every((row, i) => row === latest.current?.items[i])) return;
+    latest.current = { items };
     replace(latest.current);
   }
   return { items, error, readError, setError, load, refresh, deny, mark, receipts };
@@ -41,7 +52,6 @@ function useMemberData(event: OwnedEvent) {
 export function useMemberList(event: OwnedEvent, mode: MemberMode = "people") {
   const data = useMemberData(event);
   const [notice, setNotice] = useState("");
-  const [removing, setRemoving] = useState("");
   const [busy, setBusy] = useState(false);
   const review = mode === "people" && event.pending_count > 0;
   const [filter, setFilter] = useState<Filter>(review ? "pending" : "active");
@@ -54,13 +64,11 @@ export function useMemberList(event: OwnedEvent, mode: MemberMode = "people") {
     event,
     notice,
     setNotice,
-    removing,
     filter,
     busy,
     ended,
     setBusy,
     setFilter,
-    setRemoving,
     mode,
     locked: event.status !== "published",
   };
@@ -87,7 +95,6 @@ async function change(
   list.setBusy(true);
   list.setNotice("");
   list.setError("");
-  list.setRemoving("");
   try {
     await work();
   } catch (failure) {
@@ -100,12 +107,13 @@ async function change(
   }
 }
 
-function body(action: MemberAction | "promote", member?: EventMember) {
-  const delay =
-    action === "reject" ||
-    action === "remove" ||
-    (action === "approve" && member?.state === "pending");
-  return delay ? { action, undoable: true } : { action };
+function body(action: MemberAction | "promote", member: EventMember, batch?: string[]) {
+  if (!batch && action === "approve" && member.state === "removed")
+    return { action, expected_state: "removed" };
+  const expected = action === "remove" ? { expected_state: member.state } : {};
+  if (batch) return { action, user_ids: batch, ...expected };
+  const delay = action === "reject" || action === "remove" || action === "approve";
+  return delay ? { action, undoable: true, ...expected } : { action };
 }
 
 async function submit(
@@ -116,12 +124,13 @@ async function submit(
 ) {
   const path = "/events/" + list.event.id + "/members/" + (batch ? "batch" : ids[0]);
   const member = list.items?.find((item) => item.user_id === ids[0]);
-  const packet = batch ? { action, user_ids: ids } : body(action, member);
+  if (!member) throw new Error("报名状态已变化，请刷新名单后再决定。");
+  const packet = body(action, member, batch ? ids : undefined);
   try {
     const result = await api<Result>(path, "PATCH", packet, AbortSignal.timeout(15000));
     if (result?.decision) {
       list.receipts.by = result.decision.by;
-      list.mark(ids, result.decision);
+      list.mark({ ids, decision: result.decision });
     } else if (action === "promote") list.setNotice("已递补，参加者会收到站内通知。");
     else if (action === "allow_reapply")
       list.setNotice("已允许重新报名。请让对方重新打开本场邀请，按当前规则报名或核验名单。");
@@ -153,9 +162,8 @@ async function undoReview(
   list.setError("");
   try {
     await api(path + "batch", "PATCH", { action: "undo", decision_id }, AbortSignal.timeout(15000));
-    const affected = list.items?.filter((row) => row.pending_decision?.id === decision_id);
     list.receipts.undone.add(decision_id);
-    list.mark(affected?.map((row) => row.user_id) ?? [], null);
+    list.mark({ undo: decision_id });
     list.setNotice("已撤销，本次操作的对象不会收到通知。");
   } catch (error) {
     failureMessage(list, error);
@@ -180,6 +188,10 @@ export function memberActions(list: MemberList, onChange: () => void) {
   }
   function batch(ids: string[], action: BatchAction) {
     if (!ids.length) return Promise.resolve();
+    if (ids.length > memberBatchLimit) {
+      list.setError("一次最多处理 " + memberBatchLimit + " 人，请分批操作。");
+      return Promise.resolve();
+    }
     return change(list, () => submit(list, ids, action, true), onChange);
   }
   const undo = (id: string) => undoReview(list, path, id, onChange);
@@ -191,7 +203,7 @@ export function approveAll(list: MemberList, onChange: () => void) {
     (row) => row.state === "pending" && !row.pending_decision,
   );
   return memberActions(list, onChange).batch(
-    pending.map((row) => row.user_id),
+    pending.slice(0, memberBatchLimit).map((row) => row.user_id),
     "approve",
   );
 }

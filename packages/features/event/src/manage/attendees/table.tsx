@@ -5,8 +5,9 @@ import { ProfileStatusMark } from "@jiaoji/web-kit/event/profile-status";
 import { MemberPortrait } from "../../member-portrait";
 import { ReviewAnswers } from "../../enrollment/review";
 import { Operations, protectedAdmin, type Controls } from "./operations";
+import { attendanceKey } from "./attendance";
 import type { Excerpt } from "./answers";
-import type { BatchAction } from "../../enrollment/members";
+import { memberBatchLimit, type BatchAction } from "../../enrollment/members";
 
 type Props = Controls & { shown: EventMember[]; answers?: Map<string, Excerpt> };
 
@@ -20,15 +21,32 @@ export function selectable(member: EventMember, list: Controls["list"]) {
   );
 }
 
-function useSelection({ list, shown }: Props) {
-  const [picked, pick] = useState<string[]>([]);
+export function selectedRows(
+  available: string[],
+  attendance: Pick<Controls["attendance"], "desk" | "references">,
+  picked: ReadonlySet<string>,
+) {
+  const selected = available.filter((id) => picked.has(attendanceKey(attendance, id)));
+  const first = available.slice(0, memberBatchLimit);
+  const full = !!first.length && first.every((id, index) => selected[index] === id);
+  return { available, first, selected, full, checked: new Set(selected) };
+}
+
+function useSelection({ list, shown, attendance }: Props) {
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  const [target, ask] = useState("");
   const available = shown.filter((row) => selectable(row, list)).map((row) => row.user_id);
-  const selected = available.filter((id) => picked.includes(id));
-  const full = !!available.length && selected.length === available.length;
-  function toggle(id: string) {
-    pick(selected.includes(id) ? selected.filter((key) => key !== id) : [...selected, id]);
+  const rows = selectedRows(available, attendance, picked);
+  function pick(ids: string[]) {
+    const batch = ids.slice(0, memberBatchLimit);
+    setPicked(new Set(batch.map((id) => attendanceKey(attendance, id))));
+    ask("");
   }
-  return { available, selected, pick, toggle, full };
+  function toggle(id: string) {
+    const { checked, selected } = rows;
+    pick(checked.has(id) ? selected.filter((key) => key !== id) : [...selected, id]);
+  }
+  return { ...rows, pick, toggle, removal: { target, ask } };
 }
 
 type Selection = ReturnType<typeof useSelection>;
@@ -136,7 +154,11 @@ function Identity({ member, reference }: { member: EventMember; reference?: stri
 }
 
 function TableHeader({ list, selection }: Pick<Group, "list" | "selection">) {
-  const { available, full, pick } = selection;
+  const { first, available, full, pick } = selection;
+  const label =
+    available.length > first.length
+      ? "选择本栏前 " + memberBatchLimit + " 位可操作的人"
+      : "全选本栏可操作的人";
   return (
     <thead>
       <tr>
@@ -146,8 +168,8 @@ function TableHeader({ list, selection }: Pick<Group, "list" | "selection">) {
               type="checkbox"
               checked={full}
               disabled={list.busy}
-              aria-label="全选本栏可操作的人"
-              onChange={() => pick(full ? [] : available)}
+              aria-label={label}
+              onChange={() => pick(full ? [] : first)}
             />
           )}
         </th>
@@ -162,21 +184,32 @@ function TableHeader({ list, selection }: Pick<Group, "list" | "selection">) {
 }
 
 type RowProps = Group & { member: EventMember; excerpt?: Excerpt };
+
+function SelectMember({
+  member,
+  selection,
+  list,
+}: Pick<RowProps, "member" | "selection" | "list">) {
+  if (!selectable(member, list)) return null;
+  const checked = selection.checked.has(member.user_id);
+  return (
+    <input
+      type="checkbox"
+      checked={checked}
+      disabled={list.busy || (!checked && selection.selected.length === memberBatchLimit)}
+      aria-label={"选择" + member.display_name}
+      onChange={() => selection.toggle(member.user_id)}
+    />
+  );
+}
+
 function Row({ member, excerpt, selection, ...control }: RowProps) {
   const { list, attendance } = control;
   const id = member.user_id;
   return (
     <tr data-state={member.state}>
       <td className="attendee-select">
-        {selectable(member, list) && (
-          <input
-            type="checkbox"
-            checked={selection.selected.includes(id)}
-            disabled={list.busy}
-            aria-label={"选择" + member.display_name}
-            onChange={() => selection.toggle(id)}
-          />
-        )}
+        <SelectMember member={member} selection={selection} list={list} />
       </td>
       <th scope="row">
         <Identity member={member} reference={attendance.references?.get(id)?.checkin_ref} />
@@ -195,7 +228,7 @@ function Row({ member, excerpt, selection, ...control }: RowProps) {
       {!list.locked && (
         <td>
           <div className="attendee-actions">
-            <Operations member={member} {...control} />
+            <Operations member={member} removal={selection.removal} {...control} />
           </div>
         </td>
       )}
@@ -209,6 +242,11 @@ export function AttendeeTable(props: Props) {
   if (!shown.length) return null;
   return (
     <>
+      {selection.available.length > memberBatchLimit && (
+        <p className="attendee-select-note">
+          一次最多处理 {memberBatchLimit} 人，勾选表头只选前 {memberBatchLimit} 位可操作的人。
+        </p>
+      )}
       <Bulk selection={selection} list={list} {...rest} />
       <table
         className="attendee-table"

@@ -1,6 +1,6 @@
 /** 报名与成员的路由：凭邀请码报名、审批、退出、身份。 */
 import type { Db } from "@jiaoji/db";
-import { EventDuties, MemberAction, Uuid } from "@jiaoji/schema";
+import { EventDuties, MemberAction, MemberState, Uuid } from "@jiaoji/schema";
 import { AppError, httpGuards, jsonBody, uuidParam, type ApiModule } from "@jiaoji/server";
 import type { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -14,6 +14,7 @@ const memberInput = z.union([
   cancelInput,
   z.strictObject({
     action: MemberAction.or(z.literal("promote")),
+    expected_state: MemberState.optional(),
     undoable: z.boolean().optional(),
   }),
 ]);
@@ -21,6 +22,7 @@ const batchInput = z.union([
   cancelInput,
   z.strictObject({
     action: z.enum(["approve", "reject", "remove", "promote"]),
+    expected_state: MemberState.optional(),
     user_ids: z.array(Uuid).min(1).max(1000),
     undoable: z.literal(true).optional(),
   }),
@@ -81,6 +83,7 @@ function registerChanges(
       eventId: id,
       ids: input.user_ids,
       action: input.action,
+      expected_state: input.expected_state,
       undoable: true,
     });
     return decision ? c.json({ decision }, 202) : c.body(null, 204);

@@ -1,5 +1,10 @@
 import { memberCan } from "@jiaoji/policy";
-import { waitlistEnabled, type EventGate, type MemberAction } from "@jiaoji/schema";
+import {
+  waitlistEnabled,
+  type EventGate,
+  type MemberAction,
+  type MemberState,
+} from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { and, eq, inArray } from "drizzle-orm";
 import { eventMembers } from "../db";
@@ -24,6 +29,7 @@ export type Request = {
   eventId: string;
   ids: string[];
   action: MemberAction | "promote";
+  expected_state?: MemberState;
   undoable?: boolean;
 };
 

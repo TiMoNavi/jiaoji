@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { ActivityList, EventMember, MemberState } from "@jiaoji/schema";
-import { visibleMembers } from "../src/enrollment/members";
-import { attendanceDesks, markAttendance } from "../src/manage/attendees/attendance";
+import { updateDecisions, visibleMembers } from "../src/enrollment/members";
+import { attendanceDesks, attendanceKey, markAttendance } from "../src/manage/attendees/attendance";
+import { selectedRows } from "../src/manage/attendees/table";
 import { excerpts } from "../src/manage/attendees/answers";
 import { groupReceipts, outcome, mayUndo } from "../src/manage/attendees/receipts";
 
@@ -44,6 +45,19 @@ it("审核者和创建者能撤销，其他管理员只能看处理进度", () =
   expect(mayUndo(true, undefined, decision)).toBe(true);
   expect(mayUndo(false, "其他人", decision)).toBe(false);
   expect(mayUndo(false, undefined, decision)).toBe(false);
+});
+
+it("旧决定与撤销的迟到响应不会替换新的决定，按原编号清掉仍在撤销期的整批", () => {
+  const next = { ...decision, id: "下一批", action: "reject" as const };
+  const rows = [
+    { ...member("甲", "pending"), pending_decision: next },
+    { ...member("乙", "pending"), pending_decision: decision },
+    { ...member("丙", "pending"), pending_decision: decision },
+  ];
+  const stale = updateDecisions(rows, { ids: ["甲", "乙", "丙"], decision });
+  expect(stale[0].pending_decision).toBe(next);
+  const undone = updateDecisions(stale, { undo: decision.id });
+  expect(undone.map((row) => row.pending_decision)).toEqual([next, null, null]);
 });
 
 it("撤销栏按批次合并，多人审核按复读后的实际结果提示排队或失败", () => {
@@ -122,9 +136,46 @@ it("补签选择正确的场次并排除历史入场记录，普通成员不显�
     ],
   };
   expect(attendanceDesks(data)).toEqual([
-    { id: "第一场", title: "签到 · 主会场", open: true, done: new Set(["甲"]) },
+    {
+      id: "第一场",
+      title: "签到 · 主会场",
+      open: true,
+      done: new Map([["甲", "2030-06-01T08:00:00Z"]]),
+    },
   ]);
   expect(attendanceDesks({ ...data, role: "member" })).toEqual([]);
+});
+
+it("换签到台、换入场核对号或同一次入场重新签到，勾选和撤销确认都不能沿用", () => {
+  function key(id = "会场", checkin_ref = "入场", at = "2030-01-01T00:00:00Z") {
+    const desk = { id, title: "签到", open: true, opensAt: undefined, done: new Map([["甲", at]]) };
+    const references = new Map([["甲", { user_id: "甲", display_name: "同名", checkin_ref }]]);
+    return attendanceKey({ desk, references }, "甲");
+  }
+  expect(key()).toBe(key());
+  expect(key("分会场")).not.toBe(key());
+  expect(key("会场", "重新入场")).not.toBe(key());
+  expect(key("会场", "入场", "2030-01-01T00:01:00Z")).not.toBe(key());
+});
+
+it("表头最多选中本栏前一千人，切换场次后不再有已选对象", () => {
+  const ids = Array.from({ length: 1001 }, (_, i) => "报名人" + i);
+  const desk = {
+    id: "甲",
+    title: "签到",
+    open: true,
+    opensAt: undefined,
+    done: new Map<string, string>(),
+  };
+  const attendance = { desk, references: undefined };
+  const { first } = selectedRows(ids, attendance, new Set());
+  expect(first).toEqual(ids.slice(0, 1000));
+  const picked = new Set(first.map((id) => attendanceKey(attendance, id)));
+  const same = selectedRows(ids, attendance, picked);
+  expect(same.full).toBe(true);
+  expect(same.selected).toEqual(first);
+  const other = { ...attendance, desk: { ...desk, id: "乙" } };
+  expect(selectedRows(ids, other, picked).selected).toEqual([]);
 });
 
 it("补签带上本次核对号，网络中断重发同一次操作，不同入场和纠正用新编号", async () => {
@@ -145,3 +196,32 @@ it("补签带上本次核对号，网络中断重发同一次操作，不同入�
   expect(packets[2].input.present).toBe(false);
   expect(new Set(packets.map((packet) => packet.request_id)).size).toBe(3);
 });
+
+it.each([true, false])(
+  "操作 %s 已落库但丢失响应，反向操作后再做不会重放旧结果",
+  async (present) => {
+    const seen = new Set<string>();
+    let signed = !present;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>().mockImplementation(async (_, init) => {
+        const { request_id, input } = JSON.parse(String(init?.body));
+        if (!seen.has(request_id)) {
+          seen.add(request_id);
+          signed = input.present;
+          if (seen.size === 1) throw new Error("模拟丢失响应");
+        }
+        return Response.json({});
+      }),
+    );
+    const mark = markAttendance();
+    const change = (value: boolean) => mark("/会场", "甲", value, "同一次入场");
+    await expect(change(present)).rejects.toThrow("网络");
+    expect(signed).toBe(present);
+    await change(!present);
+    expect(signed).toBe(!present);
+    await change(present);
+    expect(signed).toBe(present);
+    expect(seen.size).toBe(3);
+  },
+);
