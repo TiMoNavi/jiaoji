@@ -109,6 +109,8 @@ export interface ModuleAction<Config, State> {
   mayExitAfterClosure?: (state: State, userId: string, input: unknown) => boolean;
   /** 本人撤回授权或分工不受截止时间限制，仍在锁内核对本人、入场与所属对象。 */
   mayWithdraw?: (input: unknown) => boolean;
+  /** 同一个请求号重试时同时校验本次入场和原始输入，不放宽时间、身份或开放检查。 */
+  bindReceipt?: boolean;
   /** 操作对象来自报名名单时，在锁外查名单权限，锁内按当前来源复验。 */
   requiresMemberList?: (config: Config) => boolean;
   /** 手动关闭后默认留给获准的现场人员和管理者 */
@@ -185,6 +187,10 @@ export interface ActivityModule<Config, State> extends ActivityIntegration {
     after: Config,
     members: { roles: ReadonlyMap<string, EventRole>; admissions: ReadonlyMap<string, string> },
   ) => void;
+  /** 列表只带管理摘要，大图等按单个实例另查。 */
+  manageSettings?: (config: Config) => Config;
+  /** 仅在已有实例的版本核对和行锁内还原管理摘要占位，结果仍须通过完整配置校验。 */
+  mergeSettings?: (previous: Config, input: unknown) => unknown;
   /** 账号注销时删掉配置里的这个人（例如评委名单） */
   forgetConfig?: (config: Config, userId: string) => Config;
   /** 接线验证后按新配置同步板块状态，同一次编辑最多发一轮通知 */

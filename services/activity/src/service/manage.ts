@@ -25,7 +25,13 @@ function editedActivity(current: Row, input: UpdateActivity, members: Snapshot["
     throw new AppError("conflict", "这个板块刚被改过，请刷新后再试");
   }
   const module = moduleOf(current.kind);
-  const config = input.config === undefined ? current.config : parse(module.config, input.config);
+  const config =
+    input.config === undefined
+      ? current.config
+      : parse(
+          module.config,
+          module.mergeSettings ? module.mergeSettings(current.config, input.config) : input.config,
+        );
   const links = input.links ?? current.links;
   const relinked = JSON.stringify(links) !== JSON.stringify(current.links);
   if (relinked && module.linksLocked?.(current.state)) {
