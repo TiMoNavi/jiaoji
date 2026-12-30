@@ -49,6 +49,7 @@ const shape = z.strictObject({
   legacyNotes: z.record(key, line).optional(),
   sessionsRequired: z.boolean().optional(),
   evidenceByLayout: z.boolean().optional(),
+  omitCommercialIntent: z.boolean().optional(),
 });
 export type StartingTemplate = z.infer<typeof shape>;
 const entries = z.record(EventTemplateId, shape).parse(templateData);
@@ -78,7 +79,7 @@ export function phaseAttributes(
   template: EventTemplateId,
   phase: { id: string; period?: z.infer<typeof PhasePeriod>; layout?: z.infer<typeof PhaseLayout> },
 ) {
-  const preset = templatePhase(template, phase.id);
+  const preset = phase.period || phase.layout ? undefined : templatePhase(template, phase.id);
   const period = phase.period ?? preset?.period ?? "live";
   const layout =
     phase.layout ??

@@ -18,13 +18,7 @@
     "$defs": {
       "EventKind": {
         "type": "string",
-        "enum": [
-          "hackathon",
-          "academic",
-          "casual",
-          "forum",
-          "custom"
-        ]
+        "pattern": "^[a-z][a-z0-9_]{1,31}$"
       }
     }
   },

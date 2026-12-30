@@ -12,6 +12,7 @@ import {
   SseEvent,
   applyCanvasOps,
   blockFieldRoles,
+  archivedSchemas,
   decodeSseBlock,
   encodeSse,
   exportAllJsonSchemas,
@@ -271,8 +272,9 @@ describe("JSON Schema 导出", () => {
       }
     };
     walk(dir, "");
-    expect([...onDisk.keys()].sort()).toEqual(Object.keys(files).sort());
-    for (const [name, content] of Object.entries(files)) {
+    const archive = archivedSchemas({ files });
+    expect([...onDisk.keys()].sort()).toEqual(Object.keys(archive).sort());
+    for (const [name, content] of Object.entries(archive)) {
       expect(onDisk.get(name), name).toBe(JSON.stringify(content, null, 2) + "\n");
     }
   });

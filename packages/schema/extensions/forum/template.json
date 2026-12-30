@@ -27,6 +27,7 @@
     }
   ],
   "lens": "pro",
+  "omitCommercialIntent": true,
   "matchGoals": ["业务合作", "招聘", "投资"],
   "facets": ["company", "resources"],
   "phases": [
