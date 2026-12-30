@@ -1,5 +1,5 @@
 import { outbox } from "@jiaoji/db";
-import { retiredWidgets, retireContents, discardImages } from "./widget-instances";
+import { checkBaseline, retiredWidgets, retireContents, discardImages } from "./widget-instances";
 import { outboxMessage } from "@jiaoji/schema";
 import { createFromTemplate, setup } from "../setup/service";
 import type { EventCreate } from "@jiaoji/schema";
@@ -30,6 +30,7 @@ function checkEnrollmentChanges(current: EventRow, edit: EventEdit) {
 /** 主办方每次只提交改动项。后台字段和未编辑的设置都要保留。 */
 function changedSettings(current: EventRow, settings: EventEdit["settings"]) {
   if (!settings) return undefined;
+  checkBaseline(current, settings);
   return {
     ...current.settings,
     ...(settings.entrances

@@ -2,8 +2,10 @@ import {
   widgetEntries,
   widgetId,
   resolveEventSettings,
+  EntranceBaseline,
   type EventSettingsEdit,
 } from "@jiaoji/schema";
+import { isDeepStrictEqual } from "node:util";
 import { AppError } from "@jiaoji/server";
 import type { EventRow, Transaction } from "./types";
 import type { EventRuntime } from "./runtime";
@@ -63,4 +65,11 @@ export async function discardImages(runtime: EventRuntime, keys: string[]) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+export function checkBaseline(current: EventRow, settings: EventSettingsEdit) {
+  if (!settings.baseline) return;
+  const existing = EntranceBaseline.parse(resolveEventSettings(current.settings));
+  if (!isDeepStrictEqual(existing, EntranceBaseline.parse(settings.baseline)))
+    throw new AppError("conflict", "活动入口已由其他人改过，请刷新后核对再保存。");
 }

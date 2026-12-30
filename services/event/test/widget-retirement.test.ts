@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { createMemoryObjectStore } from "@jiaoji/server";
-import { originalWidgetId, type WidgetInstance } from "@jiaoji/schema";
+import { resolveEventSettings, originalWidgetId, type WidgetInstance } from "@jiaoji/schema";
 import { removeInstancePosts } from "../src/plaza/create";
 import type { Transaction } from "../src/service/types";
 import { owner, peer, phaseServer } from "./fixtures/phase-app";
@@ -69,6 +69,7 @@ async function start() {
   await update([original, extra]);
   return {
     ...tools,
+    service: server.service,
     update,
     original,
     extra,
@@ -98,4 +99,24 @@ it("关闭、排序与改名不删除，真正删除只清该入口，失败不�
   await update([], { removed: ["plaza"] });
   expect(objects.keys()).toHaveLength(0);
   await expect(update([original], { removed: [] })).rejects.toThrow("失效");
+});
+
+it("两位主办方同时改入口，迟到的整份设置不能重新开放或删掉新增入口", async () => {
+  const { service, update, original, extra, id, removeWidget } = await start();
+  const baseline = resolveEventSettings((await service.get(owner, id)).settings);
+  const added = { ...extra, id: randomUUID(), title: "新添加的入口" };
+  const after = [{ ...original, open: false, posting: "organizer" as const }, extra, added];
+  await update(after);
+  const entrances = { widgets: [{ ...original, title: "旧页面改名" }, extra] };
+  await expect(
+    service.update(owner, id, { settings: { entrances, baseline } }),
+  ).rejects.toMatchObject({ code: "conflict" });
+  expect((await service.get(owner, id)).settings.entrances?.widgets).toEqual(after);
+  expect(removeWidget).not.toHaveBeenCalled();
+  const latest = (await service.get(owner, id)).settings;
+  const approved = await service.update(owner, id, {
+    settings: { baseline: latest, entrances: { profile: false } },
+  });
+  expect(approved.settings.entrances?.widgets).toEqual(after);
+  expect(approved.settings.entrances?.profile).toBe(false);
 });
