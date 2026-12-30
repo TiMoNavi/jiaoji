@@ -97,14 +97,14 @@ async function summaryContext({ input, sources, user, request }: Context) {
     kind: input.id,
   };
   const { revision } = AutomationPermit.parse(await access({ ...target, charge: false }));
-  async function verify(charge = false) {
+  const verify = async (charge = false) => {
     const current = await sources.authenticate(request);
     if (current?.toLowerCase() !== user) throw changed();
     const next = AutomationPermit.parse(
       await access({ ...target, charge, expected_revision: revision }),
     );
     if (next.revision !== revision) throw changed();
-  }
+  };
   return { verify, references: {} };
 }
 

@@ -165,7 +165,12 @@ function Proposal({ spec, props }: Panel) {
           <span className="creation-hint">{props.hint ?? "也可以直接在下方填写。"}</span>
         </div>
       </fieldset>
-      {error && <p role="alert">{error} 可以直接在下方填表。</p>}
+      {error && (
+        <p role="alert">
+          {error}
+          {spec.host !== "automation" && " 可以直接在下方填表。"}
+        </p>
+      )}
       {receipt && <DraftReview {...props} {...receipt} spec={spec} dismiss={dismiss} />}
     </>
   );

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createApp } from "@jiaoji/server";
-import { creationDraftPath, type CreationSource } from "@jiaoji/schema";
+import { creationDraftPath, type AutomationAccess, type CreationSource } from "@jiaoji/schema";
 import { expect, it, vi } from "vitest";
 import { creationRoutes, type CreationRoutesOptions } from "../src/creation-draft";
 
@@ -199,4 +199,66 @@ it("未配置时引导手写，限额和失败重写都按次检查", async () =
   expect((await retry.post(team)).status).toBe(200);
   expect(retry.redis.eval).toHaveBeenCalledTimes(4);
   expect(retry.onUsage).toHaveBeenCalledTimes(2);
+});
+
+function summary() {
+  const input = { ...ids, id: "field_notes", activity_version: 0, idea: "大家一起折了纸桥。" };
+  const access = vi.fn(async (_input: AutomationAccess) => ({ revision: "first-admission" }));
+  const creationSource = vi.fn(async () => ({ revision: "no", event_brief: "活动资料" }));
+  const api = setup({ activities: { creationSource, automationAccess: access } });
+  api.send.mockImplementation(async () => completion({ summary: input.idea }));
+  return { ...api, input, access, creationSource };
+}
+
+it("仅发送本次笔记。首次校验未通过，重试逐次预留并复核同一份授权", async () => {
+  const api = summary();
+  api.send.mockResolvedValueOnce(completion({ summary: "现场已经聚集了二百人" }));
+  const response = await api.post(api.input);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({
+    fields: [{ value: api.input.idea, origin: "said" }],
+  });
+  expect(api.send).toHaveBeenCalledTimes(2);
+  expect(api.access.mock.calls.map(([q]) => q.charge)).toEqual([false, true, false, true, false]);
+  for (const [q] of api.access.mock.calls.slice(1)) {
+    expect(q).toMatchObject({
+      user_id: owner,
+      kind: api.input.id,
+      version: 0,
+      expected_revision: "first-admission",
+    });
+    expect(q).not.toHaveProperty("idea");
+  }
+  expect(api.creationSource).not.toHaveBeenCalled();
+  expect(api.ownDraftExcerpt).not.toHaveBeenCalled();
+  const body = api.body();
+  expect(body).toContain(api.input.idea);
+  for (const key of [owner, ids.activity_id, ids.event_id, "first-admission", "活动资料"])
+    expect(body).not.toContain(key);
+});
+
+it("不接受缺少页面身份、跨入口版本或额外资料的总结请求", async () => {
+  const { input, access, post, send } = summary();
+  expect((await post({ ...input, activity_version: undefined })).status).toBe(422);
+  expect((await post({ ...input, expected_user_id: undefined })).status).toBe(409);
+  expect((await post({ ...input, use_own_profile: true })).status).toBe(422);
+  expect((await post({ ...input, id: "team" })).status).toBe(422);
+  expect(access).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("预留被拒绝或等待中换了入场记录时，不派发新请求或交出旧草稿", async () => {
+  const before = summary();
+  before.access.mockResolvedValueOnce({ revision: "old" });
+  expect((await before.post(before.input)).status).toBe(409);
+  expect(before.send).not.toHaveBeenCalled();
+  const after = summary();
+  after.send.mockImplementationOnce(async () => {
+    after.access.mockResolvedValue({ revision: "changed" });
+    return completion({ summary: after.input.idea });
+  });
+  const response = await after.post(after.input);
+  expect(response.status).toBe(409);
+  expect(await response.text()).not.toContain(after.input.idea);
+  expect(after.send).toHaveBeenCalledTimes(1);
 });

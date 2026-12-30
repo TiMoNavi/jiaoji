@@ -107,6 +107,7 @@ export function addAutomationDrafts(blocks, drafts) {
         {
           key: "summary",
           label: "活动总结",
+          hint: "从笔记中选取最能代表本次活动的一整句，原样保留条件和否定词，不加前后缀",
           length: 500,
           control: "text",
           required: true,

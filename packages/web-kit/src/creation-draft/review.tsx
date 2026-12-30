@@ -128,6 +128,7 @@ function ReviewActions({ props, values }: { props: Props; values: DraftValues })
 
 export function DraftReview(props: Props) {
   const { spec, fields, choices } = props;
+  const privateNote = spec.host === "automation";
   const [changes, set] = useState<DraftValues>({});
   const values = Object.fromEntries(
     fields
@@ -136,8 +137,16 @@ export function DraftReview(props: Props) {
   );
   return (
     <div className={["creation-review", props.reviewClass].filter(Boolean).join(" ")}>
-      <strong>{values[spec.fields.find((f) => f.required)?.key ?? ""] || "核对建议"}</strong>
-      <span className="creation-hint">清空可跳过这一项。只填入下方表单，确认保存后才生效。</span>
+      <strong>
+        {privateNote
+          ? "核对活动总结"
+          : values[spec.fields.find((f) => f.required)?.key ?? ""] || "核对建议"}
+      </strong>
+      <span className="creation-hint">
+        {privateNote
+          ? "草稿只在本页显示，不会保存或发布。"
+          : "清空可跳过这一项。只填入下方表单，确认保存后才生效。"}
+      </span>
       {fields.map((field) => (
         <ReviewRow
           key={field.key}
@@ -149,7 +158,10 @@ export function DraftReview(props: Props) {
         />
       ))}
       <ReviewActions props={props} values={values} />
-      <span className="creation-hint">保存后可{spec.next}。</span>
+      <span className="creation-hint">
+        {!privateNote && "保存后可"}
+        {spec.next}。
+      </span>
     </div>
   );
 }
