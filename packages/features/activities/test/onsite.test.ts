@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  checkinUrl,
-  scanFrom,
-  checkinSource,
-  receiptText,
-  searchPeople,
-  deskPeople,
-} from "../src/manage/routes";
+import { checkinSource, receiptText } from "../src/modules/checkin/receipt";
+import { checkinUrl, scanFrom, searchPeople, deskPeople } from "../src/manage/routes";
 
 const eventId = "b2343456-3caa-4781-8910-000000000010";
 const activityId = "b2343456-3caa-4781-8910-000000000020";

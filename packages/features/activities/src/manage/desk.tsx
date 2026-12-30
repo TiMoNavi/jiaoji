@@ -1,18 +1,19 @@
-import type { EventMember, OnsitePeople } from "@jiaoji/schema";
+import type { ActivityView, EventMember, OnsitePeople } from "@jiaoji/schema";
 import { errorText } from "@jiaoji/api-client";
 import { useEffect, useMemo, useState } from "react";
-import type { Checkin, Tasks, Run } from "../activity-types";
-import { stamp, type EventClock } from "./clock";
+import type { Run } from "../activity-types";
+import type { DeskState } from "../module-view";
+import type { EventClock } from "./clock";
 import { useCommand } from "./commands";
 import { useMemberRevision } from "./live";
 import { MemberList, ListError } from "./members";
-import { deskAccess, statusOf } from "./model";
+import { deskAccess, deskFor, statusOf } from "./model";
 import { onsitePeople, request } from "./network";
-import { checkinSource, deskPeople } from "./routes";
+import { deskPeople } from "./routes";
 
 type DeskProps = {
   eventId: string;
-  activity: Checkin | Tasks;
+  activity: ActivityView;
   manager: boolean;
   clock: EventClock;
   run: Run;
@@ -71,70 +72,73 @@ function useRoster(eventId: string, id: string, correctionsOnly: boolean) {
   };
 }
 
+function TaskSelector({
+  options,
+  value,
+  set,
+}: {
+  options: NonNullable<DeskState["options"]>;
+  value: string;
+  set: (value: string) => void;
+}) {
+  return (
+    <label>
+      要确认的任务
+      <select value={value} onChange={(e) => set(e.target.value)}>
+        <option value="">请选择一项任务</option>
+        {options.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.title}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export function StaffDesk(props: DeskProps) {
   const { activity, manager, clock } = props;
   const [id, setId] = useState("");
-  const task = activity.kind === "tasks" && activity.config.tasks.find((item) => item.id === id);
+  const adapter = useMemo(() => deskFor(activity.kind), [activity.kind]);
   const status = statusOf(activity, clock);
   const access = deskAccess(activity, clock, manager);
   const locked = access === "corrections";
-  if (access === "blocked") {
+  const desk = useMemo(() => adapter?.read(activity), [activity, adapter]);
+  if (!adapter || !desk || access === "blocked")
     return <p className="ec-note">{status}，当前不能现场确认。</p>;
-  }
+  const selected = desk.options?.some((item) => item.id === id);
   return (
     <div className="ec-stack">
       {manager && status !== "已开放" && (
         <p className="ec-note">{locked ? "仅可撤销原记录。" : "仅管理者可以补录或纠错。"}</p>
       )}
-      {activity.kind === "tasks" && (
-        <label>
-          要确认的任务
-          <select value={task ? id : ""} onChange={(e) => setId(e.target.value)}>
-            <option value="">请选择一项任务</option>
-            {activity.config.tasks.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.title}
-              </option>
-            ))}
-          </select>
-        </label>
+      {desk.options && (
+        <TaskSelector options={desk.options} value={selected ? id : ""} set={setId} />
       )}
-      {activity.kind === "tasks" && task && status === "已开放" && activity.data.codes?.[id] && (
-        <RevealCode key={id} value={activity.data.codes[id]!} />
+      {selected && status === "已开放" && desk.codes?.[id] && (
+        <RevealCode key={id} value={desk.codes[id]!} />
       )}
-      {(task || activity.kind === "checkin") && (
-        <DeskList key={activity.id + String(locked)} {...props} locked={locked} task={id} />
+      {(!desk.options || selected) && (
+        <DeskList
+          key={activity.id + String(locked)}
+          {...props}
+          locked={locked}
+          desk={desk}
+          action={adapter.action}
+          task={id}
+        />
       )}
     </div>
   );
 }
 
-function recordsFor(activity: Checkin | Tasks, task: string, zone: string, locked: boolean) {
-  const records = new Map<string, string>();
-  if (activity.kind === "checkin") {
-    for (const entry of activity.data.present ?? []) {
-      if (entry.historical && !locked) continue;
-      records.set(
-        entry.user_id,
-        entry.historical
-          ? "历史签到，入场待核实"
-          : stamp(entry.at, zone) + " · " + checkinSource(entry.source, entry.by),
-      );
-    }
-  } else {
-    for (const row of activity.data.progress ?? [])
-      if (row.done.includes(task)) records.set(row.user_id, "已完成");
-  }
-  return records;
-}
+type ListProps = DeskProps & { locked: boolean; task: string; desk: DeskState; action: string };
 
-type ListProps = DeskProps & { locked: boolean; task: string };
-
-function CheckinNote({ activity, refs }: { activity: Checkin; refs: boolean }) {
-  if (!activity.data.session_label && !refs) return null;
+function ReferenceNote({ desk, refs }: { desk: DeskState; refs: boolean }) {
+  if (!desk.sessionLabel && !refs) return null;
   return (
     <div className="ec-note">
-      {activity.data.session_label && <strong>{activity.data.session_label}</strong>}
+      {desk.sessionLabel && <strong>{desk.sessionLabel}</strong>}
       {refs && <p>请与本人签到页上的核对号比对。核对号只用来区分同名成员，不能验证身份。</p>}
     </div>
   );
@@ -150,40 +154,54 @@ function ambiguousNames(list?: Roster) {
   return duplicates;
 }
 
-function correctionRoster(list: Roster | undefined, activity: Checkin | Tasks, locked: boolean) {
-  if (!locked || !list || activity.kind !== "checkin") return list;
+function correctionRoster(list: Roster | undefined, desk: DeskState, locked: boolean) {
+  const { references } = desk;
+  if (!locked || !list || !references) return list;
   // 改期后现场名单已停用。只对原签到记录补齐核对号，不扩大可见名单。
-  const references = new Map(
-    activity.data.present?.map((entry) => [entry.user_id, entry.checkin_ref]),
-  );
   return {
     ...list,
     items: list.items.map((person) => ({ ...person, checkin_ref: references.get(person.user_id) })),
   };
 }
 
+function PendingFilter({
+  label,
+  checked,
+  set,
+}: {
+  label: string;
+  checked: boolean;
+  set: (active: boolean) => void;
+}) {
+  return (
+    <label className="ec-check">
+      <input type="checkbox" checked={checked} onChange={(e) => set(e.target.checked)} />仅{label}
+    </label>
+  );
+}
+
 function DeskList(props: ListProps) {
-  const { eventId, activity, task, locked, clock, busy } = props;
+  const { eventId, activity, task, locked, clock, busy, desk } = props;
   const { list: roster, message, retry } = useRoster(eventId, activity.id, locked);
-  const list = correctionRoster(roster, activity, locked);
+  const list = correctionRoster(roster, desk, locked);
   const [pendingOnly, setPendingOnly] = useState(false);
-  const mark = useMarker(props);
+  const row = { busy, mark: useMarker(props), desk };
   const records = useMemo(
-    () => recordsFor(activity, task, clock.zone, locked),
-    [activity, task, clock.zone, locked],
+    () => desk.records(task, clock.zone, locked),
+    [desk, task, clock.zone, locked],
   );
   if (message) return <ListError message={message} retry={retry} />;
   const filter = locked ? "confirmed" : pendingOnly ? "pending" : "all";
   const people = deskPeople(list, activity.kind, records, filter);
-  const refs = activity.kind === "checkin" && !!list?.items.some((p) => p.checkin_ref);
+  const refs = !!desk.references && !!list?.items.some((p) => p.checkin_ref);
   const ambiguous = ambiguousNames(list);
-  const row = { busy, mark, activity };
-  const attendance = activity.kind === "checkin";
+  const missing = (person: Person) =>
+    !!desk.references && !person.checkin_ref && ambiguous.has(person.display_name);
   return (
     <>
-      {attendance && <CheckinNote activity={activity} refs={refs} />}
+      <ReferenceNote desk={desk} refs={refs} />
       {!locked && (
-        <PendingFilter attendance={attendance} checked={pendingOnly} set={setPendingOnly} />
+        <PendingFilter label={desk.pendingLabel} checked={pendingOnly} set={setPendingOnly} />
       )}
       <MemberList
         people={people}
@@ -195,7 +213,7 @@ function DeskList(props: ListProps) {
             {...row}
             person={person}
             record={records.get(person.user_id)}
-            missingRef={!person.checkin_ref && ambiguous.has(person.display_name)}
+            missingRef={missing(person)}
           />
         )}
       />
@@ -208,21 +226,17 @@ type RowProps = {
   busy: boolean;
   mark: (person: Person, done: boolean) => void;
   record?: string;
-  activity: Checkin | Tasks;
+  desk: DeskState;
   missingRef: boolean;
 };
 
-function PersonRow({ person, busy, mark, record, activity, missingRef }: RowProps) {
-  const attendance = activity.kind === "checkin";
-  const action = record ? "撤销" : attendance ? "补签" : "确认打卡";
+function PersonRow({ person, busy, mark, record, desk, missingRef }: RowProps) {
+  const action = record ? "撤销" : desk.confirmLabel;
   const perform = () => {
     const name =
       person.display_name + (person.checkin_ref ? " · 核对号 " + person.checkin_ref : "");
-    const where =
-      attendance && activity.data.session_label ? activity.data.session_label + "\n" : "";
-    const prompt = record
-      ? `撤销“${name}”的${attendance ? "签到" : "打卡"}记录？`
-      : `为“${name}”${action}？`;
+    const where = desk.sessionLabel ? desk.sessionLabel + "\n" : "";
+    const prompt = record ? `撤销“${name}”的${desk.recordLabel}记录？` : `为“${name}”${action}？`;
     if (window.confirm(where + prompt)) mark(person, !record);
   };
   return (
@@ -230,13 +244,13 @@ function PersonRow({ person, busy, mark, record, activity, missingRef }: RowProp
       <span>
         {person.display_name}
         {person.checkin_ref && <small>核对号 {person.checkin_ref}</small>}
-        {attendance && missingRef && <small>存在同名成员，缺少核对号，请刷新名单后再试。</small>}
-        <small>{record || (attendance ? "未签到" : "未完成")}</small>
+        {missingRef && <small>存在同名成员，缺少核对号，请刷新名单后再试。</small>}
+        <small>{record || desk.pendingLabel}</small>
       </span>
       <button
         type="button"
         className={record ? "ap-link ec-danger" : "ev-ghost"}
-        disabled={busy || (attendance && missingRef)}
+        disabled={busy || missingRef}
         onClick={perform}
       >
         {action}
@@ -262,31 +276,9 @@ export function RevealCode({ value }: { value: string }) {
   );
 }
 
-function PendingFilter({
-  attendance,
-  checked,
-  set,
-}: {
-  attendance: boolean;
-  checked: boolean;
-  set: (checked: boolean) => void;
-}) {
-  return (
-    <label className="ec-check">
-      <input type="checkbox" checked={checked} onChange={(e) => set(e.target.checked)} />
-      {attendance ? "仅未签到" : "仅未完成"}
-    </label>
-  );
-}
-
-function useMarker({ eventId, activity, task, run }: ListProps) {
+function useMarker({ eventId, activity, task, run, desk, action }: ListProps) {
   const act = useCommand(eventId, activity.id, run);
   return (person: Person, done: boolean) => {
-    const user_id = person.user_id;
-    const input =
-      activity.kind === "checkin"
-        ? { user_id, present: done, checkin_ref: person.checkin_ref }
-        : { user_id, task_id: task, done };
-    void act("mark", input);
+    void act(action, desk.mark(person.user_id, done, task, person.checkin_ref));
   };
 }

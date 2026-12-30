@@ -1,4 +1,5 @@
-import type { CheckinSource, OnsitePeople, Person } from "@jiaoji/schema";
+import { deskFor } from "./model";
+import type { ActivityKind, OnsitePeople, Person } from "@jiaoji/schema";
 
 type Scan = { eventId: string; activityId: string; code: string; token: string };
 
@@ -27,28 +28,6 @@ export function checkinUrl(origin: string, target: Scan) {
   return `${origin}/checkin?${query}`;
 }
 
-export function checkinSource(source?: CheckinSource | null, by?: "organizer" | "scan") {
-  const labels: Record<CheckinSource, string> = {
-    owner: "创建者补签",
-    admin: "管理员补签",
-    staff: "工作人员补签",
-    manual: "人工补签",
-    scan: "扫码签到",
-  };
-  return labels[source ?? (by === "scan" ? "scan" : "manual")];
-}
-
-export function receiptText(at: string, source?: CheckinSource | null) {
-  const local = new Date(at).toLocaleTimeString("zh-CN", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  });
-  return [`签到成功（${local}）`, source && source !== "scan" ? checkinSource(source) : ""]
-    .filter(Boolean)
-    .join(" · ");
-}
-
 export function searchPeople<T extends Person & { checkin_ref?: string }>(
   items: T[],
   query: string,
@@ -69,12 +48,14 @@ export function searchPeople<T extends Person & { checkin_ref?: string }>(
 
 export function deskPeople(
   list: OnsitePeople | undefined,
-  kind: "tasks" | "checkin",
+  kind: ActivityKind,
   records: ReadonlyMap<string, string>,
   filter: "all" | "confirmed" | "pending",
 ) {
+  const desk = deskFor(kind);
+  if (!desk) return [];
   return (list?.items ?? []).filter(({ user_id }) => {
-    if (kind === "tasks" && user_id === list?.self_id) return false;
+    if (!desk.includeSelf && user_id === list?.self_id) return false;
     if (filter === "confirmed") return records.has(user_id);
     if (filter === "pending") return !records.has(user_id);
     return true;
