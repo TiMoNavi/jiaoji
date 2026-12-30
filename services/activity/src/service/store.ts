@@ -1,7 +1,8 @@
 import type { Row, Snapshot, Transaction, Viewer } from "./types";
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { ActivityRuntime } from "./runtime";
-import { moduleOf, present } from "./states";
+import { membersOf, moduleOf, present } from "./states";
+import { authority, confirmViewer, type Authority, type Participants } from "./authority";
 import type { Db } from "@jiaoji/db";
 import { activities } from "../db";
 import { notFound } from "./permissions";
@@ -12,23 +13,37 @@ import { AppError } from "@jiaoji/server";
 export const lockEvent = (tx: Transaction, eventId: string) =>
   tx.execute(sql`select pg_advisory_xact_lock(hashtext(${eventId.toLowerCase()}))`);
 
-/** 事务里改完，带着当时的快照出来，再按访问者算视图 */
+export async function withEventLock<T>(
+  runtime: ActivityRuntime,
+  eventId: string,
+  before: Participants,
+  work: (tx: Transaction, current: Authority) => Promise<T>,
+) {
+  const legacy = runtime.events.lockedGate ? undefined : await authority(runtime, eventId, before);
+  return runtime.db.transaction(async (tx) => {
+    await lockEvent(tx, eventId);
+    const current = legacy ?? (await authority(runtime, eventId, before, tx));
+    return work(tx, current);
+  });
+}
+
+/** 先固定请求人原先的身份；只有锁内核准的成员和板块用于计算、保存和返回。 */
 export async function change(
   runtime: ActivityRuntime,
   eventId: string,
   actor: Viewer,
-  members: Snapshot["members"],
-  work: (tx: Transaction) => Promise<Row>,
+  work: (tx: Transaction, current: Authority, prior: Snapshot["members"]) => Promise<Row>,
 ) {
-  const { db } = runtime;
-
-  const { row, snapshot } = await db.transaction(async (tx) => {
-    const row = await work(tx);
+  const before = { actor, members: await membersOf(runtime, eventId) };
+  const { row, snapshot } = await withEventLock(runtime, eventId, before, async (tx, current) => {
+    const row = await work(tx, current, before.members);
     const rows = await listRows(tx, eventId);
-    const snapshot = { actor, rows, members };
+    const snapshot = { actor: current.actor, rows, members: current.members };
     return { row, snapshot };
   });
-  return present(runtime, row, snapshot);
+  const result = await present(runtime, row, snapshot);
+  await confirmViewer(runtime, eventId, snapshot);
+  return result;
 }
 
 export const listRows = (tx: Db | Transaction, eventId: string) =>

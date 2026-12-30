@@ -1,4 +1,5 @@
-import type { Transaction, Row, Viewer } from "./types";
+import type { Transaction, Row, Viewer, Snapshot } from "./types";
+import type { Authority } from "./authority";
 import { createHash } from "node:crypto";
 import { outbox } from "@jiaoji/db";
 import { recordActivityChange } from "./updates";
@@ -11,13 +12,12 @@ import type { ActivityRuntime } from "./runtime";
 import {
   assertBeforeEnd,
   assertOpen,
-  assertRunning,
-  eventDeadline,
-  publishedEvent,
+  deadlineOf,
+  requirePublished,
   permits,
   viewer,
 } from "./permissions";
-import { canViewMembers, context, membersOf, moduleOf, parse } from "./states";
+import { context, permitsRoster, moduleOf, parse } from "./states";
 import { change, find, listRows } from "./store";
 import { AppError } from "@jiaoji/server";
 
@@ -134,48 +134,45 @@ async function queueUpdates(
   await tx.insert(outbox).values(message);
 }
 
-/** 事务外核实活动，避免持锁等待其他服务。撤下队伍的本人退出和
- * 管理者处置他人内容，都须在拿到锁后核对目标。 */
-async function authorizeAction(
-  runtime: ActivityRuntime,
+/** 操作、目标和幂等回执都按锁内的板块状态判断，管理者补录与参与者操作分开。 */
+function authorizeAction(
   row: Row,
-  actor: Viewer,
+  { actor, event, members }: Authority,
   request: ActivityAction,
-  admissionId?: string,
+  done: Receipt,
+  now: Date,
 ) {
   const action = permittedAction(row, actor, request);
   if (action.mayWithdraw?.(request.input)) {
-    await publishedEvent(runtime, row.eventId);
+    requirePublished(event);
     return { action, deadline: null, exitOnly: false, withdrawal: true };
   }
-  const canExit = action.mayExitAfterClosure;
   if (
-    canExit &&
-    (canExit(row.state, actor.userId, request.input) ||
-      sameExit(
-        await previousAction(runtime.db, row.id, actor.userId, request),
-        request,
-        admissionId,
-      ))
+    action.mayExitAfterClosure &&
+    (action.mayExitAfterClosure(row.state, actor.userId, request.input) ||
+      sameExit(done, request, members.admissions.get(actor.userId)))
   ) {
-    await publishedEvent(runtime, row.eventId);
+    requirePublished(event);
     return { action, deadline: null, exitOnly: true };
   }
-  if (action.mayModerate && actor.role === "organizer") {
-    return { action, deadline: await eventDeadline(runtime, row.eventId), exitOnly: false };
-  }
-  const deadline = action.afterEnd
-    ? null
-    : await assertRunning(runtime, row.eventId, actor, action.afterEnd === false);
-  const roster =
-    actor.role === "organizer" ||
-    (action.requiresMemberList?.(row.config) && (await canViewMembers(runtime, row.eventId)));
-  return { action, deadline, exitOnly: false, roster };
+  const manager = actor.role === "organizer";
+  if (action.mayModerate && manager)
+    return { action, deadline: deadlineOf(event), exitOnly: false };
+  const allowedAfterEnd = action.afterEnd ?? manager;
+  const deadline = allowedAfterEnd ? null : deadlineOf(event);
+  assertBeforeEnd(deadline, now);
+  return { action, deadline, exitOnly: false, roster: manager || permitsRoster(event) };
+}
+
+function checkTarget(input: unknown, before: Snapshot["members"], after: Snapshot["members"]) {
+  const target = receipt(input).user_id;
+  if (target && before.admissions.get(target) !== after.admissions.get(target))
+    throw new AppError("conflict", "对方的入场记录已变化，请刷新后重试");
 }
 
 function checkWindow(
   row: Row,
-  scope: Awaited<ReturnType<typeof authorizeAction>>,
+  scope: ReturnType<typeof authorizeAction>,
   current: Awaited<ReturnType<typeof context>>,
   input: unknown,
   replaying: boolean,
@@ -219,16 +216,16 @@ export async function act(
   id: string,
   request: ActivityAction,
 ) {
-  const actor = await viewer(runtime, eventId, userId);
-  const members = await membersOf(runtime, eventId);
-  const before = await find(runtime.db, eventId, id);
-  const admission = members.admissions.get(userId);
-  const scope = await authorizeAction(runtime, before, actor, request, admission);
-  const { action, exitOnly } = scope;
-  return change(runtime, eventId, actor, members, async (tx) => {
+  const initial = await viewer(runtime, eventId, userId);
+  return change(runtime, eventId, initial, async (tx, access, prior) => {
+    const { actor, members } = access;
+    const admission = members.admissions.get(userId);
     const row = await find(tx, eventId, id, true);
     const done = await previousAction(tx, id, userId, request);
+    const scope = authorizeAction(row, access, request, done, runtime.clock());
+    const { action, exitOnly } = scope;
     const input = parse(action.input, request.input ?? {});
+    checkTarget(input, prior, members);
     const snapshot = { actor, rows: await listRows(tx, eventId), members };
     const current = await context(runtime, row, snapshot);
     const personal =
