@@ -1,6 +1,11 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { parsePosterTarget, posterPath } from "@jiaoji/web-kit/poster";
-import { startFromInvite, refreshInvitation, finishAdmission } from "../src/invite-route";
+import {
+  startFromInvite,
+  refreshInvitation,
+  finishAdmission,
+  rememberRosterLink,
+} from "../src/invite-route";
 import { posterReturn } from "../src/poster-route";
 
 const origin = "https://paper.invalid";
@@ -27,6 +32,22 @@ function browser(initial: string) {
   return { location, history, storage };
 }
 afterEach(() => vi.unstubAllGlobals());
+
+it("名单组件先挂载再点登录，海报混入名单时不保留令牌，删除参数后不能恢复成有效定位", () => {
+  const { location, history, storage } = browser(path.replace("#", "&roster=sample#"));
+  storage.set("jiaoji-roster-link:" + code, "previous");
+  history.replaceState.mockImplementation((_state, _title, next) => {
+    location.href = String(next);
+  });
+  expect(rememberRosterLink(code)).toBe("");
+  expect(rememberRosterLink(code)).toBe("");
+  expect(location.href).toBe(origin + entry + "?poster=1#team");
+  expect(storage.size).toBe(0);
+  startFromInvite(code);
+  expect(location.assign).toHaveBeenCalledWith("/start?code=" + code);
+  expect([...storage.values()]).toEqual([entry + "?poster=1#team"]);
+  expect(posterReturn(code, url(entry + "?join=1"))).toBe(entry + "?poster=1#team");
+});
 
 it("匿名扫码先走介绍和原有登录，报名和审批通过后在同标签准确回到同一实例和对象", () => {
   const { location, storage, history } = browser(path.replace("#", "&campaign=other#"));

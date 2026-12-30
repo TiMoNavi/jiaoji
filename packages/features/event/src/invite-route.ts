@@ -11,6 +11,15 @@ export function clearRosterLink(code: string) {
 /** 保留本站登录回跳所需的名单令牌，立即从地址栏移除。 */
 export function rememberRosterLink(code: string) {
   const url = new URL(window.location.href);
+  if (url.searchParams.has("poster") || posterReturn(code, url)) {
+    // 名单入口的挂载早于登录按钮。混合链接去掉令牌后也不能变成合法的海报。
+    if (url.searchParams.has("roster")) {
+      url.search = "?poster=1";
+      window.history.replaceState(window.history.state, "", url);
+    }
+    clearRosterLink(code);
+    return "";
+  }
   if (url.searchParams.has("roster")) {
     const token = validToken(url.searchParams.get("roster"));
     if (token) sessionStorage.setItem(storageKey(code), token);

@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { ExpiredPoster, usePosterObject } from "../../poster/target";
+import { PosterTools } from "../../poster/tools";
+import { projectPoster } from "./poster";
 import { Contributions } from "./contributions";
 import { linkedTeams } from "./state";
 import { ProjectDetails } from "../../teams/project-details";
@@ -172,6 +174,9 @@ function Project({ entry, state }: { entry: EntryView; state: State }) {
         timeZone={timeZone}
       />
       <ProjectActions entry={entry} state={state} />
+      {entry.mine && (
+        <PosterTools state={state} adapter={projectPoster} subject={entry} title={entry.title} />
+      )}
     </article>
   );
 }

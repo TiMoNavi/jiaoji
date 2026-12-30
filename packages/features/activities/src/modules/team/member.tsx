@@ -12,6 +12,8 @@ import { teammateLink, myTeam } from "./state";
 import { Confirm, Gaps, Heading } from "../../activity-controls";
 import type { Team, BlockProps } from "../../activity-types";
 import { ExpiredPoster, usePosterObject } from "../../poster/target";
+import { PosterTools } from "../../poster/tools";
+import { teamPoster } from "./poster";
 
 type TeamProps = BlockProps<Team> & { applicationId?: string; onHandled?: () => void };
 
@@ -213,6 +215,13 @@ function Membership({ state, team }: CardProps) {
         {active && <Leave state={state} team={team} />}
       </div>
       {active && leading && <TeamOptions state={state} team={team} />}
+      <PosterTools
+        state={state}
+        adapter={teamPoster}
+        subject={team}
+        title={team.name}
+        allowImage={active && team.recruitment_open && team.remaining > 0}
+      />
     </>
   );
 }
