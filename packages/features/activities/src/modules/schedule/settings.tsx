@@ -158,10 +158,12 @@ async function manageGate(
   if (plan.kind === "new") {
     const kind = sessionGateKind();
     if (!kind) return;
-    if (!window.confirm(`为“${item.title}”单独添加签到板块？名单会按环节分别记录。`)) return;
+    if (!window.confirm(`为“${item.title}”单独添加签到板块？名单按环节记录，设置好后再手动开放。`))
+      return;
     return create({
       kind,
       title,
+      open: false,
       links: { sessions: activity.id },
       config: { item_id: item.id },
     });

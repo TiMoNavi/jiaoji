@@ -340,3 +340,24 @@ test("发送的上一层处理超时时同样不能改用一次性起草", () =>
   assert.deepEqual(inspect(file, source), []);
   rejected(file, source.replace(start, "if (retry) return draftStories(input); " + start), /起草/u);
 });
+
+test("活动助手跨文件传递的提问函数仍须遵循对话失败处理", () => {
+  const file = "apps/app/lib/assistant-thread.ts";
+  const text = readFileSync(file, "utf8");
+  const call = "const thread = await ask(";
+  assert(text.includes(call));
+  assert.deepEqual(inspect(file, text), []);
+  rejected(file, text.replace(call, "if(retry) return draftStories(data); " + call), /起草/u);
+  rejected(
+    file,
+    "import {ask as askHost} from './assistant-session';function onInput(){return askHost(q).catch(()=>draftApplication(q))}",
+    /起草/u,
+  );
+  assert.deepEqual(
+    inspect(
+      file,
+      "import {ask} from './dialog';function form(){ if(ask())return draftStories(data) }",
+    ),
+    [],
+  );
+});

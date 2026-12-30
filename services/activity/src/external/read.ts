@@ -15,7 +15,11 @@ function project(block: WindowBlock, context: WindowContext, approval: WindowApp
   const writable = external.permissions.includes("records.write");
   const mine = rows
     .filter((row) => writable && row.author === owner)
-    .map(({ id, values }) => ({ id, values: readable ? answersFor(questions, values) : {} }));
+    .map(({ id, values }) => ({
+      id,
+      mine: true,
+      values: readable ? answersFor(questions, values) : {},
+    }));
   return {
     window: approval,
     commit_scope: commitScope(activityId, owner, admissions.get(owner)!),

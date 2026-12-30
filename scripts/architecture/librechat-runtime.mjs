@@ -331,6 +331,7 @@ function includeCallers(turns, calls) {
 export function dialogCalls(issue) {
   const aliases = new Map();
   const turns = new Set();
+  const bridges = new Set(["sendTurn"]);
   const calls = new Map();
   const drafts = [];
   function symbol(node) {
@@ -340,8 +341,13 @@ export function dialogCalls(issue) {
   function observe(node, constants) {
     if (ts.isImportSpecifier(node) && node.propertyName)
       aliases.set(node.name.text, node.propertyName.text);
+    if (ts.isImportSpecifier(node) && symbol(node.name) === "ask") {
+      const dependency = node.parent.parent.parent.moduleSpecifier;
+      if (ts.isStringLiteral(dependency) && dependency.text.endsWith("/assistant-session"))
+        bridges.add("ask");
+    }
     if (!ts.isCallExpression(node)) return;
-    if (symbol(node.expression) === "sendTurn") turns.add(action(node));
+    if (bridges.has(symbol(node.expression))) turns.add(action(node));
     else if (ts.isIdentifier(node.expression)) {
       const id = node.expression.text;
       if (!calls.has(id)) calls.set(id, []);

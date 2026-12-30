@@ -102,7 +102,7 @@ it("回声只给本人，本场其他角色、助手、首页摘要、动作回�
   const room = await opened();
   await room.submit();
   const data = await room.data();
-  expect(data.mine).toEqual([{ id: expect.any(String), values }]);
+  expect(data.mine).toEqual([{ id: expect.any(String), mine: true, values }]);
   expect(data.content?.questions).toEqual(block.collection!.fields);
   expect(data.commit_scope).toBe(room.proof().commit_scope);
   expect(data.can_submit).toBe(false);
