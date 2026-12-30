@@ -1,5 +1,6 @@
 import type { FeedbackInput, FeedbackOpinion, FeedbackTopic, ReportSection } from "@jiaoji/schema";
 import type { Db } from "@jiaoji/db";
+import { AppError } from "@jiaoji/server";
 import { widgetId } from "@jiaoji/schema";
 import { and, eq } from "drizzle-orm";
 import { feedbackTotals } from "../db";
@@ -88,9 +89,11 @@ export async function feedbackSections(
   userId: string,
   eventId: string,
 ): Promise<ReportSection[]> {
-  const members = await audience(runtime, eventId.toLowerCase(), userId.toLowerCase());
+  const confirm = () => audience(runtime, eventId.toLowerCase(), userId.toLowerCase());
+  const members = await confirm();
   if (members === null) return [];
   const entries = await feedbackEntries(runtime, eventId);
+  const original = entries.map((entry) => [widgetId(entry), entry.title]);
   const sections: ReportSection[] = [];
   const labels = new Map<string, number>();
   for (const entry of entries) {
@@ -104,5 +107,11 @@ export async function feedbackSections(
       : keys.map((key) => ({ label: options[key], value: String(total[key]) }));
     sections.push({ title: nth === 1 ? title : title + " " + nth, metrics });
   }
+  const latest = (await feedbackEntries(runtime, eventId)).map((entry) => [
+    widgetId(entry),
+    entry.title,
+  ]);
+  if ((await confirm()) !== members || JSON.stringify(original) !== JSON.stringify(latest))
+    throw new AppError("conflict", "本场评价入口或参加人数有变化，请刷新后再查看");
   return sections;
 }
