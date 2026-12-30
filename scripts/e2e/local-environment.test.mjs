@@ -13,11 +13,16 @@ const env = {
   SERVICE_TOKEN_CONTACT: "test-contact",
   LIBRECHAT_API_KEY: "test-chat",
   POSTGRES_PASSWORD: "test-admin",
+  JIAOJI_WINDOW_ALLOWLIST: "sample@1:" + "a".repeat(64),
 };
 test("七个业务进程各自只获得本组数据库登录，敏感配置不分给找人和入口", () => {
   const local = createLocalEnvironment(env);
   for (const name of [...SERVICE_HOSTS, "api", "worker", "web"]) {
     const child = local(name);
+    equal(
+      child.JIAOJI_WINDOW_ALLOWLIST,
+      name === "event" ? env.JIAOJI_WINDOW_ALLOWLIST : undefined,
+    );
     equal(
       child.CONTACT_ENCRYPTION_KEY,
       name === "contact" ? env.CONTACT_ENCRYPTION_KEY : undefined,

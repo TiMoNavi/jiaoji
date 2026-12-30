@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { errorText } from "@jiaoji/api-client";
+import { CreationPanel, draftOwner, type DraftValues } from "@jiaoji/web-kit/creation-draft";
 import type { TeamView, EntryView } from "@jiaoji/schema";
 import { GapInput } from "../activity-controls";
 import { parseGaps } from "../activity-state";
@@ -7,6 +9,7 @@ import type { Action } from "./actions";
 
 type FormProps<T> = { initial?: T; busy: boolean; act: Action; close: () => void };
 type Editor<T> = FormProps<T> & { eventId: string; activityId: string };
+type ProjectProps = Editor<EntryView> & { teamId: string | null };
 function Controls({
   busy,
   disabled,
@@ -29,18 +32,102 @@ function Controls({
     </div>
   );
 }
-function useGaps(initial?: { gaps: string[] }) {
-  const [value, onChange] = useState(initial?.gaps.join("、") ?? "");
-  return { ...parseGaps(value), field: { value, onChange } };
+
+function useSubmission(act: Action, owner?: string) {
+  const pending = useRef<AbortController | null>(null);
+  const [checking, wait] = useState(false);
+  const [failure, report] = useState("");
+  useEffect(() => () => pending.current?.abort(), []);
+  async function send(action: string, input: object, notice: string) {
+    if (pending.current) return false;
+    const controller = new AbortController();
+    pending.current = controller;
+    wait(true);
+    report("");
+    try {
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]);
+      if (owner) await draftOwner(signal, owner);
+      return await act(action, { ...input, expected_user_id: owner }, notice);
+    } catch (error) {
+      if (!controller.signal.aborted) report(errorText(error));
+      return false;
+    } finally {
+      pending.current = null;
+      if (!controller.signal.aborted) wait(false);
+    }
+  }
+  return { send, checking, failure };
 }
-export function TeamForm({ initial, busy, act, close }: Editor<TeamView>) {
-  const [name, rename] = useState(initial?.name ?? "");
-  const [recruiting, describe] = useState(initial?.recruiting ?? "");
-  const { gaps, field, error } = useGaps(initial);
+
+function useMemberDraft(act: Action, initial: DraftValues) {
+  const [values, set] = useState(initial);
+  const [owner, bind] = useState<string>();
+  const update = (next: DraftValues) => set((before) => ({ ...before, ...next }));
+  const apply = (next: DraftValues, _withTemplate: boolean, account: string) => {
+    bind(account);
+    update(next);
+  };
+  const field = (key: string) => ({
+    value: values[key] ?? "",
+    onChange: (text: string) => update({ [key]: text }),
+  });
+  const gaps = field("gaps");
+  const submission = useSubmission(act, owner);
+  return {
+    field,
+    panel: { apply, current: values, expectedOwner: owner },
+    gaps,
+    ...parseGapsResult(gaps.value),
+    ...submission,
+  };
+}
+
+function parseGapsResult(text: string) {
+  const { gaps, error } = parseGaps(text);
+  return { items: gaps, error };
+}
+
+type Field = ReturnType<ReturnType<typeof useMemberDraft>["field"]>;
+
+function Extra({ label, field, max }: { label: string; field: Field; max: number }) {
+  return (
+    <label className="ac-field">
+      {label}
+      <textarea
+        rows={2}
+        maxLength={max}
+        value={field.value}
+        onChange={(e) => field.onChange(e.target.value)}
+      />
+    </label>
+  );
+}
+
+function useRecruitment({ initial, act, close }: Editor<TeamView>) {
+  const draft = useMemberDraft(act, {
+    name: initial?.name ?? "",
+    recruiting: initial?.recruiting ?? "",
+    idea: initial?.idea ?? "",
+    progress: initial?.progress ?? "",
+    gaps: initial?.gaps.join("、") ?? "",
+  });
+  const name = draft.field("name");
+  const recruiting = draft.field("recruiting");
+  const idea = draft.field("idea");
+  const progress = draft.field("progress");
+  const disabled = !name.value.trim() || !!draft.error;
   async function save() {
-    const input = { name: name.trim(), recruiting: recruiting.trim(), gaps, team_id: initial?.id };
+    if (disabled) return;
+    const input = {
+      name: name.value.trim(),
+      recruiting: recruiting.value.trim(),
+      idea: idea.value.trim(),
+      progress: progress.value.trim(),
+      gaps: draft.items,
+      team_id: initial?.id,
+    };
     if (
-      await act(
+      await draft.send(
         initial ? "update" : "create",
         input,
         initial ? "招募信息已保存" : "已建队，队伍出现在本场组队列表里",
@@ -48,21 +135,49 @@ export function TeamForm({ initial, busy, act, close }: Editor<TeamView>) {
     )
       close();
   }
+  return { ...draft, name, recruiting, idea, progress, save, disabled };
+}
+
+function confirmChanges(save: () => Promise<void>) {
+  return (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void save();
+  };
+}
+export function TeamForm(props: Editor<TeamView>) {
+  const { initial, busy, close, eventId, activityId } = props;
+  const draft = useRecruitment(props);
   return (
-    <form
-      className="ac-form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void save();
-      }}
-    >
+    <form className="ac-form" onSubmit={confirmChanges(draft.save)}>
       <h3>{initial ? "编辑招募信息" : "建立队伍"}</h3>
-      <TitleFields title={name} setTitle={rename} summary={recruiting} setSummary={describe} team />
-      <GapInput {...field} hint="例如，室内导览设计、路线试走" />
+      {!initial && (
+        <CreationPanel
+          host="team"
+          scope={{ eventId, activityId }}
+          busy={busy || draft.checking}
+          placeholder="想做什么，进展如何，还需要谁一起做？"
+          {...draft.panel}
+        />
+      )}
+      <TitleFields
+        title={draft.name.value}
+        setTitle={draft.name.onChange}
+        summary={draft.recruiting.value}
+        setSummary={draft.recruiting.onChange}
+        team
+      />
+      <Extra label="想做什么" field={draft.idea} max={200} />
+      <Extra label="做到哪了" field={draft.progress} max={200} />
+      <GapInput {...draft.gaps} hint="例如，室内导览设计、路线试走" />
       <p className="ac-muted">本场成员能看到招募信息，请勿填写联系方式。</p>
+      {draft.failure && (
+        <p role="alert" className="ac-error">
+          {draft.failure}
+        </p>
+      )}
       <Controls
-        busy={busy}
-        disabled={!name.trim() || !!error}
+        busy={busy || draft.checking}
+        disabled={draft.disabled}
         close={close}
         label={initial ? "保存招募" : "确认建队"}
       />
@@ -70,32 +185,73 @@ export function TeamForm({ initial, busy, act, close }: Editor<TeamView>) {
   );
 }
 
-export function EntryForm({ initial, busy, act, close }: Editor<EntryView>) {
-  const [title, rename] = useState(initial?.title ?? "");
-  const [summary, describe] = useState(initial?.summary ?? "");
+function useProject({ initial, act, close, teamId }: ProjectProps) {
+  const draft = useMemberDraft(act, {
+    title: initial?.title ?? "",
+    summary: initial?.summary ?? "",
+    tagline: initial?.tagline ?? "",
+    progress: initial?.progress ?? "",
+    gaps: initial?.gaps.join("、") ?? "",
+  });
   const [url, link] = useState(initial?.url ?? "");
-  const { gaps, field, error } = useGaps(initial);
+  const title = draft.field("title");
+  const summary = draft.field("summary");
+  const tagline = draft.field("tagline");
+  const progress = draft.field("progress");
   const valid = validProjectLink(url);
+  const disabled = !title.value.trim() || !!draft.error || !valid;
   async function save() {
-    const fields = { title: title.trim(), summary: summary.trim(), url: url.trim(), gaps };
-    if (await act("submit", fields, initial ? "作品已更新" : "作品已提交，可以在下方添加附件"))
+    if (disabled) return;
+    const fields = {
+      title: title.value.trim(),
+      summary: summary.value.trim(),
+      url: url.trim(),
+      expected_team_id: teamId,
+      expected_entry_id: initial?.id ?? null,
+      expected_updated_at: initial?.updated_at,
+      tagline: tagline.value.trim(),
+      progress: progress.value.trim(),
+      gaps: draft.items,
+    };
+    if (
+      await draft.send("submit", fields, initial ? "作品已更新" : "作品已提交，可以在下方添加附件")
+    )
       close();
   }
+  return { ...draft, title, summary, tagline, progress, save, disabled, url, link, valid };
+}
+
+export function EntryForm(props: ProjectProps) {
+  const { initial, busy, close, eventId, activityId } = props;
+  const draft = useProject(props);
   return (
-    <form
-      className="ac-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      <TitleFields title={title} setTitle={rename} summary={summary} setSummary={describe} />
-      <GapInput {...field} hint="例如，希望找到两位试走者" />
-      <ProjectLink url={url} link={link} valid={valid} />
+    <form className="ac-form" onSubmit={confirmChanges(draft.save)}>
+      <CreationPanel
+        host="project"
+        scope={{ eventId, activityId }}
+        busy={busy || draft.checking}
+        placeholder="介绍做出的东西、试过的方法和结果。"
+        {...draft.panel}
+      />
+      <TitleFields
+        title={draft.title.value}
+        setTitle={draft.title.onChange}
+        summary={draft.summary.value}
+        setSummary={draft.summary.onChange}
+      />
+      <Extra label="一句话介绍" field={draft.tagline} max={80} />
+      <Extra label="进展和效果" field={draft.progress} max={200} />
+      <GapInput {...draft.gaps} hint="例如，希望找到两位试走者" />
+      <ProjectLink url={draft.url} link={draft.link} valid={draft.valid} />
       <p className="ac-muted">提交后可加附件。本场成员能看到作品和附件，请勿填写联系方式。</p>
+      {draft.failure && (
+        <p role="alert" className="ac-error">
+          {draft.failure}
+        </p>
+      )}
       <Controls
-        busy={busy}
-        disabled={!title.trim() || !!error || !valid}
+        busy={busy || draft.checking}
+        disabled={draft.disabled}
         close={close}
         label={initial ? "保存修改" : "提交作品"}
       />

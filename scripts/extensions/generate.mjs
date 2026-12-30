@@ -3,7 +3,8 @@ import { checkTemplates } from "./templates.mjs";
 import { mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readBlocks, readSettings, root } from "./catalog.mjs";
+import { blocksRoot, readBlocks, readSettings, root } from "./catalog.mjs";
+import { readWindow, addAutomationDrafts } from "./isolation.mjs";
 
 const schema = "packages/schema";
 const activity = "services/activity";
@@ -31,7 +32,7 @@ function object(name, items) {
   );
 }
 
-function catalog(blocks, settings) {
+function catalog(blocks, settings, base) {
   const names = (items) => JSON.stringify(items.map((b) => b.kind));
   const enabled = blocks.filter((b) => b.engine !== "widget");
   const variants = enabled.filter((b) => b.engine !== "native");
@@ -56,6 +57,14 @@ function catalog(blocks, settings) {
         " as const;",
     ),
     "export const widgetIds = " + names(blocks.filter((b) => b.engine === "widget")) + " as const;",
+    object(
+      "windowDigests",
+      Object.fromEntries(
+        blocks
+          .filter((b) => b.engine === "external")
+          .map((b) => [b.kind, readWindow(join(base, blocksRoot, b.kind), b).digest]),
+      ),
+    ),
     object("blockData", Object.fromEntries(blocks.map((b) => [b.kind, b]))),
   ];
   for (const [category, items] of Object.entries(settings))
@@ -135,6 +144,12 @@ function optionalRegistry(base, pkg, folder, file, blocks, name) {
 }
 
 function adapters(base, target, blocks, native) {
+  emit(
+    target,
+    schema,
+    "reviews",
+    optionalRegistry(base, schema, "modules", "review.ts", native, "reviewers"),
+  );
   const firstParty = blocks.filter((b) => b.engine === "native" || b.engine === "widget");
   for (const [pkg, path, file] of [
     ["apps/api", "home/modules", "index.ts"],
@@ -186,13 +201,14 @@ function pages(blocks) {
 export function generate(base = root, target = base) {
   const blocks = readBlocks(base);
   const settings = readSettings(base);
+  addAutomationDrafts(blocks, settings.draft);
   checkTemplates(settings.template, blocks);
   if (Object.values(settings.template).filter((t) => t.default === true).length !== 1)
     throw new Error("应有且仅有一份默认活动类型");
   const enabled = blocks.filter((b) => b.engine !== "widget");
   const native = blocks.filter((b) => b.engine === "native");
   if (!native.length) throw new Error("找不到内置板块，请在完整的源码目录运行");
-  emit(target, schema, "catalog", catalog(blocks, settings));
+  emit(target, schema, "catalog", catalog(blocks, settings, base));
   emit(target, schema, "forms", moduleTypes(native));
   emit(target, schema, "home", homeFields(enabled));
   emit(target, activity, "registry", registry(enabled));

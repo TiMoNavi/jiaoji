@@ -18,7 +18,7 @@ import {
 } from "@jiaoji/schema";
 import type { EventDraftField, EventDraftOp, EventDraftView, OwnedEvent } from "@jiaoji/schema";
 
-import { AppError, redactContacts, redactionLabels } from "@jiaoji/server";
+import { AppError, maskDraftContacts as hideContacts, redactContacts } from "@jiaoji/server";
 import { type AgentTool, type Delegation } from "@jiaoji/server";
 import type { EventService } from "./service";
 
@@ -49,15 +49,6 @@ const CLEARED: Partial<Record<EventDraftField, unknown>> = {
 
 function isClear(value: unknown) {
   return value === null || value === "" || (Array.isArray(value) && value.length === 0);
-}
-
-function hideContacts(text: string) {
-  const masked = redactContacts(text);
-  // 短标签不会让已接近长度上限的关键词等字段超长，也能拦住模型把标签写回页面。
-  return masked.items.reduce(
-    (value, { kind, placeholder }) => value.replaceAll(placeholder, `[${redactionLabels[kind]}]`),
-    masked.text,
-  );
 }
 
 function toolInfo(info: OwnedEvent["info"]): EventDraftView["info"] {
@@ -149,7 +140,10 @@ function saidInConversation(texts: string[], quote: string) {
 }
 function reject(texts: string[], op: EventDraftOp, audience: string): string | undefined {
   // 对话中的联系方式已经遮蔽，先检查写入值，避免把拒绝原因误报成找不到原话。
-  const text = JSON.stringify(op.value ?? "");
+  // 先逐个检查字符串，避免 JSON 转义换行和制表后认不出渠道后面的账号。
+  const text = JSON.stringify(op.value ?? "", (_key, value: unknown) =>
+    typeof value === "string" ? hideContacts(value) : value,
+  );
   if (PLACEHOLDER.test(text) || redactContacts(text).items.length > 0) {
     return "联系方式不写进活动页面，请换个说法";
   }

@@ -33,13 +33,15 @@ export async function stage(name, run) {
 export async function withModules(run) {
   const unregister = register();
   try {
-    const { createSignupService, createSignupApi } = await load("@jiaoji/signup/public");
+    const { createSignupService, createSignupApi, invalidateActivityAdmissions } =
+      await load("@jiaoji/signup/public");
     const { eventAccess } = await load("@jiaoji/event/public");
     const { eligibleUsers, createRosterService } = await load("@jiaoji/roster/public");
     const { outbox } = await load("@jiaoji/db");
     return await run({
       createSignupService,
       createSignupApi,
+      invalidateActivityAdmissions,
       eventAccess,
       eligibleUsers,
       createRosterService,

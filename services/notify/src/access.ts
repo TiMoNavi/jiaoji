@@ -97,10 +97,10 @@ export function describe(row: Notification, active: boolean) {
 
 async function available(sources: NotifySources, row: Notification, target: NotificationTarget) {
   try {
-    if (row.kind === "phase") return await currentPhase(sources, row);
-    if (row.kind === "approval") return row.eventId === row.targetId;
+    if (row.kind === "phase") return { available: await currentPhase(sources, row) };
+    if (row.kind === "approval") return { available: row.eventId === row.targetId };
     const result = await sources.notificationTarget?.({ ...target, user_id: row.recipientId });
-    return result?.available === true;
+    return result ?? { available: false };
   } catch {
     throw unavailable();
   }
@@ -131,6 +131,13 @@ export async function resolveTarget(
     target_id: row.targetId,
     version: row.version,
   };
-  if (!(await available(sources, row, target))) return expired();
-  return { status: "available", target };
+  const checked = await available(sources, row, target);
+  if (!checked.available) return expired();
+  const instance =
+    "instance_id" in checked &&
+    checked.instance_id &&
+    (row.kind === "announcement" || row.kind === "report_result")
+      ? { instance_id: checked.instance_id }
+      : {};
+  return { status: "available", target: { ...target, ...instance } };
 }

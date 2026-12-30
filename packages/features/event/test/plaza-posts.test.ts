@@ -1,8 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type * as ApiClient from "@jiaoji/api-client";
 import { api, ApiFailure } from "@jiaoji/api-client";
-import type { EventPost } from "@jiaoji/schema";
-import { mergePosts, plazaRequest, postsPath, removed, prepareImage } from "../src/plaza-api";
+import { originalWidgetId, type EventPost } from "@jiaoji/schema";
+import {
+  instancePath,
+  imageUrl,
+  postAction,
+  mergePosts,
+  plazaRequest,
+  postsPath,
+  removed,
+  prepareImage,
+} from "../src/plaza-api";
 import { draftKey, parseDraft } from "../src/post-draft";
 import { editorStatus } from "../src/post-editor-state";
 import {
@@ -210,4 +219,40 @@ describe("广场配图", () => {
     ).rejects.toThrow("图片");
     expect(close).toHaveBeenCalledOnce();
   });
+});
+
+it("同一人的草稿分广场保存，旧原件仍能拿到原草稿", () => {
+  expect(draftKey(first, member, originalWidgetId("plaza"))).toBe(draftKey(first, member));
+  expect(draftKey(first, member, second)).not.toBe(draftKey(first, member));
+  expect(draftKey(first, member, second)).not.toBe(draftKey(first, member, other));
+  expect(draftKey(first, member, "bad")).toBeNull();
+});
+it("发帖、照片原帖、点赞、翻页和超时复核不丢入口", async () => {
+  const input = example(second),
+    base = postsPath(first, "all"),
+    query = "?instance_id=" + other;
+  const request: Submission = {
+    eventId: first,
+    instanceId: other,
+    payload: { body: input.body, kind: input.kind, image_ids: [] },
+  };
+  call.mockResolvedValueOnce(input);
+  await savePost(request);
+  expect(call.mock.calls[0]?.[0]).toBe(base + query);
+  expect(instancePath(postsPath(first, "mine", "c"), other)).toBe(
+    base + "?mine=1&cursor=c&instance_id=" + other,
+  );
+  const path = instancePath(base + "/" + second, other, true);
+  expect(imageUrl(first, second, other, true)).toBe(
+    "/api/events/" + first + "/images/" + second + query + "&via_album=1",
+  );
+  call.mockRejectedValueOnce(new ApiFailure("network", "超时")).mockResolvedValueOnce(input);
+  expect(await togglePostLike(path)).toEqual({ liked: false, like_count: 0 });
+  expect(call.mock.calls.slice(1).map((args) => args[0])).toEqual([
+    base + "/" + second + "/like" + query + "&via_album=1",
+    path,
+  ]);
+  expect(postAction(instancePath(base + "/" + second + "/comments", other), member)).toBe(
+    base + "/" + second + "/comments/" + member + query,
+  );
 });

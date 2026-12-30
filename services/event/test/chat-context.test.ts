@@ -174,6 +174,61 @@ it("读取和修改草稿都只在工具副本里遮蔽历史联系方式，保�
   });
 });
 
+it("字段内的换行和制表不能让微信号进入活动或透过旧草稿返回工具", async () => {
+  const { chat, identity, delegated, propose, service, read } = await scene();
+  const contact = "微信\nbridge_demo";
+  const result = eventPropose.output.parse(
+    await propose(delegated(), [
+      { field: "description", origin: "ai", value: contact },
+      { field: "keywords", origin: "ai", value: ["微信\tbridge"] },
+    ]),
+  );
+  expect(result.applied).toEqual([]);
+  expect(result.rejected.map((item) => item.reason)).toEqual([
+    "联系方式不写进活动页面，请换个说法",
+    "联系方式不写进活动页面，请换个说法",
+  ]);
+  expect((await chat.chat(identity)).info).toMatchObject({ description: "", keywords: [] });
+  await service.update(identity.user_id, identity.event_id, { description: contact });
+  expect(EventDraftView.parse(await read()).info.description).toBe("[微信号]");
+  expect((await chat.chat(identity)).info.description).toBe(contact);
+});
+
+it("断行的手机号和邮箱不写进草稿，旧草稿只遮蔽断开的联系方式", async () => {
+  const { identity, delegated, propose, service, read, chat } = await scene();
+  const description =
+    "一楼看地图。\n二楼搭桥。\n电话 138\n0000\t0000，邮箱 bridge@\nexample.invalid。";
+  const result = eventPropose.output.parse(
+    await propose(delegated(), [
+      { field: "description", origin: "ai", value: "先看图。\n电话 138\n0000\t0000" },
+      { field: "subtitle", origin: "ai", value: "邮箱 bridge@\nexample.invalid" },
+      { field: "title", origin: "ai", value: "看地图\n搭纸桥" },
+    ]),
+  );
+  expect(result.applied).toEqual(["title"]);
+  expect(result.rejected.map((item) => item.field)).toEqual(["description", "subtitle"]);
+  expect(result.draft.info.title).toBe("看地图\n搭纸桥");
+  await service.update(identity.user_id, identity.event_id, { description });
+  expect(EventDraftView.parse(await read()).info.description).toBe(
+    "一楼看地图。\n二楼搭桥。\n电话 [手机号]，邮箱 [邮箱]。",
+  );
+  expect((await chat.chat(identity)).info.description).toBe(description);
+});
+
+it("确认草稿时即使另一账号也有管理权，仍须原账号创建和修改；旧请求照常", async () => {
+  const { call, service } = phaseServer(db, clock);
+  const input = { title: "纸桥交流", expected_user_id: owner.toUpperCase() };
+  expect((await call(admin, "POST", "", input)).status).toBe(409);
+  const created = await call(owner, "POST", "", input);
+  expect(created.status).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  expect((await call(admin, "PATCH", id, { ...input, title: "不能覆盖" })).status).toBe(409);
+  expect((await service.get(owner, id)).info.title).toBe("纸桥交流");
+  expect((await call(owner, "PATCH", id, { ...input, title: "新的标题" })).status).toBe(200);
+  expect((await call(owner, "PATCH", id, { title: "普通手填" })).status).toBe(200);
+  expect((await service.get(owner, id)).info.title).toBe("普通手填");
+});
+
 it("待确认的类别只能由原会话本人确认，同一决定不重复执行", async () => {
   const { identity, delegated, propose, chat } = await scene();
   await propose(delegated(), [{ field: "kind", origin: "ai", value: "academic" }]);

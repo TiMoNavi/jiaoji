@@ -137,6 +137,7 @@ function Compose({ state }: { state: State }) {
     );
   return (
     <EntryForm
+      teamId={state.team?.id ?? null}
       eventId={props.eventId}
       activityId={props.activity.id}
       initial={mine}
@@ -161,6 +162,7 @@ function Project({ entry, state }: { entry: EntryView; state: State }) {
       <ProjectDetails entry={entry} />
       <Contributions
         entry={entry}
+        canChange={write}
         eventId={eventId}
         activityId={activity.id}
         busy={busy}

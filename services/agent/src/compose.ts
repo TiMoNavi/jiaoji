@@ -107,9 +107,11 @@ export function createDialogueServices(options: DialogueOptions) {
   const events = internalClient("event", EVENT_CHAT_INTERNAL, at(eventUrl));
   const sources = options.toolUrls.map((url) => source(options, events, url));
   const tools = async () => (await Promise.all(sources.map((load) => load()))).flat();
+  const signups = internalClient("signup", SIGNUP_INTERNAL, at(eventUrl));
+  const activities = internalClient("activity", ACTIVITY_INTERNAL, at(eventUrl));
   const assistant = createAssistantService(db, {
-    signups: internalClient("signup", SIGNUP_INTERNAL, at(eventUrl)),
-    activities: internalClient("activity", ACTIVITY_INTERNAL, at(eventUrl)),
+    signups,
+    activities,
     profiles: profiles ?? {
       async publishedUserIds() {
         throw new AppError("unavailable", "暂时无法核对画像发布状态，请稍后重试");
@@ -117,5 +119,5 @@ export function createDialogueServices(options: DialogueOptions) {
     },
     tools,
   });
-  return { tools, assistant, profiles, matches, events };
+  return { tools, assistant, profiles, matches, events, signups, activities };
 }

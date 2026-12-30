@@ -1,4 +1,4 @@
-import { api, errorText } from "@jiaoji/api-client";
+import { api, ApiFailure, errorText } from "@jiaoji/api-client";
 import type { ActivityFeedback, FeedbackOpinion, FeedbackTopic } from "@jiaoji/schema";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -27,8 +27,10 @@ function useCurrentForm(path: string) {
   return { form, setForm, error, setError, retry };
 }
 
-function useFeedback(eventId: string) {
-  const path = `/events/${eventId}/activities/feedback`;
+function useFeedback(eventId: string, instanceId?: string) {
+  const path =
+    `/events/${eventId}/activities/feedback` +
+    (instanceId ? "?instance_id=" + encodeURIComponent(instanceId) : "");
   const { form, setForm, error, setError, retry } = useCurrentForm(path);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -37,6 +39,7 @@ function useFeedback(eventId: string) {
     if (!form || saving) return;
     const { version, opinion, topic } = form;
     setSaving(true);
+    setSaved(false);
     setError("");
     try {
       setForm(
@@ -49,6 +52,11 @@ function useFeedback(eventId: string) {
       );
       setSaved(true);
     } catch (failure) {
+      if (
+        failure instanceof ApiFailure &&
+        ["not_found", "forbidden", "unauthorized"].includes(failure.code)
+      )
+        setForm(undefined);
       setError(errorText(failure));
     } finally {
       setSaving(false);
@@ -111,8 +119,11 @@ function Questions({
   );
 }
 
-export function Feedback({ eventId }: { eventId: string }) {
-  const { form, setForm, error, saving, saved, setSaved, send, retry } = useFeedback(eventId);
+export function Feedback({ eventId, instanceId }: { eventId: string; instanceId?: string }) {
+  const { form, setForm, error, saving, saved, setSaved, send, retry } = useFeedback(
+    eventId,
+    instanceId,
+  );
   if (form && form.state !== "open")
     return (
       <p role="status">
@@ -126,7 +137,7 @@ export function Feedback({ eventId }: { eventId: string }) {
       {!form && !error && <p role="status">正在查看你的答卷…</p>}
       {form && (
         <>
-          <p>主办方只看到匿名汇总。再次提交会更新本场的同一份答卷。</p>
+          <p>主办方只看到匿名汇总。再次提交只更新这份答卷。</p>
           <fieldset disabled={saving}>
             <Questions form={form} setForm={setForm} />
           </fieldset>

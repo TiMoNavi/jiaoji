@@ -222,10 +222,8 @@ export function createEventApi(
   service: Parameters<typeof createApi>[0] = createEventService(db),
 ) {
   return createApi(service, {
-    notificationAvailable: (input) =>
-      createEventModule(db, async () => null, "http://localhost").plaza.notificationAvailable(
-        input,
-      ),
+    notificationTarget: (input) =>
+      createEventModule(db, async () => null, "http://localhost").plaza.notificationTarget(input),
   });
 }
 

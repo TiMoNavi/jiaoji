@@ -18,6 +18,7 @@ function selected(env, name) {
     allowed.add("REDIS_URL");
   }
   if (name === "web") allowed.add("PORT");
+  if (name === "event") allowed.add("JIAOJI_WINDOW_ALLOWLIST");
   allowed.add(name.toUpperCase() + "_PORT");
   return Object.fromEntries(
     Object.entries(env).filter(

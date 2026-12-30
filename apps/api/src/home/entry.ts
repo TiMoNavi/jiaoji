@@ -1,10 +1,13 @@
 import {
   findBlock,
+  widgetIds,
+  originalWidgetId,
   type ActivityHomeModule,
   type ActivityHomeSession,
   type MemberHome,
   type MemberHomeSlot,
   type PhaseGuide,
+  type WidgetEntry,
 } from "@jiaoji/schema";
 import { entrances } from "../generated/extensions/entrances";
 import type { HomeData } from "./sources";
@@ -20,6 +23,7 @@ export type State = {
   priority?: number;
   via?: PhaseGuide["via"];
   readOnly?: boolean;
+  canPost?: boolean;
   blockedBy?: Prompt;
 };
 export type HomeSlot = {
@@ -30,7 +34,7 @@ export type HomeSlot = {
 
 export interface HomeEntry {
   describe?: (item: ActivityHomeModule, context: Selection) => State | null;
-  widget?: (data: HomeData) => State | null;
+  widget?: (data: HomeData, item: WidgetEntry) => State | null;
   fallback?: (slots: HomeSlot[]) => Prompt | undefined;
   substitutes?: string[];
   community?: (data: HomeData) => MemberHome["plaza"];
@@ -47,6 +51,15 @@ export function publicCommunity(data: HomeData) {
 }
 
 export function selectedSlot(slots: HomeSlot[], { target, activity_id }: Prompt) {
+  const widget = widgetIds.find((kind) => kind === target);
+  if (widget) {
+    const original = originalWidgetId(widget);
+    return slots.find(
+      ({ value }) =>
+        value.kind === widget &&
+        (value.instance_id ?? original) === (activity_id?.toLowerCase() ?? original),
+    );
+  }
   return slots.find(
     ({ value }) =>
       value.kind === target && (!activity_id || value.instance_id === activity_id.toLowerCase()),

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { inspectDraft } from "./draft.mjs";
 import { inspectPoster } from "./poster.mjs";
 import { inspectBlock, inspectKey } from "./validate.mjs";
 
@@ -116,6 +117,10 @@ export function validateToolSources(blocks) {
 export function validateWidgetLinks(blocks) {
   const widgets = blocks.filter((b) => b.engine === "widget");
   const byKey = new Map(widgets.map((w) => [w.kind, w]));
+  for (const flag of ["posting", "photos"]) {
+    const providers = widgets.filter((w) => w.integration?.[flag]);
+    if (providers.length !== 1) throw new Error("原有发帖和图片功能均须指定唯一来源");
+  }
   const ids = new Set();
   for (const item of widgets) {
     const setup = item.integration;
@@ -132,7 +137,11 @@ export function validateWidgetLinks(blocks) {
     if (
       !["always", "linked", "guide"].includes(setup.initial) ||
       (setup.posting !== undefined && typeof setup.posting !== "boolean") ||
-      Object.keys(setup).some((k) => !["initial", "legacyId", "posting", "dependsOn"].includes(k))
+      (setup.photos !== undefined &&
+        (setup.photos !== true || !byKey.get(setup.dependsOn)?.integration?.posting)) ||
+      Object.keys(setup).some(
+        (k) => !["initial", "legacyId", "posting", "photos", "dependsOn"].includes(k),
+      )
     )
       throw new Error(item.kind + " 小组件入口设置有误");
     const seen = new Set([item.kind]);
@@ -177,6 +186,7 @@ export function readSettings(base = root) {
       if (!item || typeof item !== "object" || Array.isArray(item) || item.id !== id)
         throw new Error(id + "/" + file + " 的 id 应与目录名相同");
       if (name === "poster") inspectPoster(item);
+      if (name === "draft") inspectDraft(item);
       items[id] = item;
       count++;
     }

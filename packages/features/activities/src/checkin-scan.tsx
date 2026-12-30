@@ -7,6 +7,7 @@ import type { ActivityView } from "@jiaoji/schema";
 import { actionSender } from "./manage/network";
 import { scanReceipt, type Receipt } from "./modules/checkin/receipt";
 import { checkinUrl, scanFrom } from "./manage/routes";
+import { ScanResponse } from "./modules/checkin/scan-response";
 import "./checkin.css";
 
 type Target = NonNullable<ReturnType<typeof scanFrom>>;
@@ -81,27 +82,5 @@ export function CheckinScan() {
 
 function ScanResult({ target }: { target: Target }) {
   const { receipt, retry } = useScan(target);
-  return (
-    <section className="act-screen ec-receipt">
-      <span className="ec-indicator" data-done={receipt?.done} aria-hidden="true">
-        {receipt?.done ? "✓" : receipt ? "!" : "…"}
-      </span>
-      <h1>{receipt?.title || "现场签到"}</h1>
-      <p role="status">{receipt?.message ?? "正在核对你的签到记录…"}</p>
-      {receipt?.done && <small>显示首次签到的当地时间，重复扫码不会多记。</small>}
-      {receipt?.retry && (
-        <button type="button" className="ev-primary" onClick={retry}>
-          重试签到
-        </button>
-      )}
-      {receipt && (
-        <a
-          className={receipt.done ? "ev-primary" : "ev-ghost"}
-          href={target.code ? "/e/" + target.code : "/events"}
-        >
-          {!target.code ? "去我的活动" : receipt.done ? "进入活动主页" : "打开活动主页"}
-        </a>
-      )}
-    </section>
-  );
+  return <ScanResponse code={target.code} receipt={receipt} retry={retry} />;
 }

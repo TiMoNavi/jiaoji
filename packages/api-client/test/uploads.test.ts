@@ -65,3 +65,10 @@ it("图片保留服务给出的修改建议，空回执不算成功", async () =
   expect(request.mock.calls[0]?.[0]).toBe("/api/events/a%2Bb/images?w=640&h=480");
   await expect(uploadPhoto(blob)).rejects.toThrow("未收到上传结果");
 });
+
+it("新广场上传图片指向指定入口，尺寸参数保持不变", async () => {
+  const request = intercept().mockResolvedValueOnce(Response.json({ id: "photo" }));
+  const id = "d0897fef-cdd5-4394-9cf4-de4bfdfcabf4";
+  await uploadImage("a+b", image, undefined, id);
+  expect(request.mock.calls[0]?.[0]).toBe("/api/events/a%2Bb/images?w=640&h=480&instance_id=" + id);
+});

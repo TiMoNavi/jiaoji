@@ -1,7 +1,8 @@
 "use client";
 import type { Lottery, BlockProps } from "../../activity-types";
 import { Heading, Management } from "../../activity-controls";
-import { activityHref } from "../../activity-state";
+import { Winners, prizesFor } from "./display";
+import { activityHref, stageOf } from "../../activity-state";
 import { connectedTo } from "../../resource-links";
 import { blockDefinition } from "@jiaoji/schema";
 function lotteryHint(props: BlockProps<Lottery>) {
@@ -40,13 +41,16 @@ function Conditions(props: BlockProps<Lottery>) {
 export function LotteryBlock(props: BlockProps<Lottery>) {
   const { activity, eventId, organizer, participant, ended } = props;
   const { config, data } = activity;
+  const opened = activity.open && stageOf(activity, false) !== "upcoming";
+  const announced = opened && prizesFor(activity).records > 0;
   return (
     <>
       <Heading
         {...props}
         summary={lotteryHint(props)}
-        status={participant && data.eligible && !ended ? "具备资格" : undefined}
+        status={opened && participant && data.eligible && !ended ? "具备资格" : undefined}
       />
+      {announced && <Winners activity={activity} code={props.code} organizer={organizer} />}
       {organizer && (
         <Management eventId={eventId} activityId={activity.id}>
           管理开奖
@@ -55,38 +59,24 @@ export function LotteryBlock(props: BlockProps<Lottery>) {
       {participant && !ended && <Conditions {...props} />}
       {!config.prizes.length && <p className="ac-empty">暂时还没有奖项。</p>}
       {data.empty_reason && organizer && <p className="ac-warning">{data.empty_reason}</p>}
-      <Prizes activity={activity} />
+      {!announced && <Prizes activity={activity} />}
     </>
   );
 }
 
 function Prizes({ activity }: { activity: Lottery }) {
-  const { config, data } = activity;
+  const { config } = activity;
   return (
     <div className="ac-cards">
-      {config.prizes.map((prize) => {
-        const winners = data.winners.filter((winner) => winner.prize_id === prize.id);
-        return (
-          <article key={prize.id} className="ac-card">
-            <div className="ac-title">
-              <h3>{prize.name}</h3>
-              <span className="ac-badge">{prize.count} 份</span>
-            </div>
-            {winners.length ? (
-              <>
-                <h4>中奖名单</h4>
-                <ul className="ac-gaps">
-                  {winners.map((winner) => (
-                    <li key={winner.user_id}>{winner.name}</li>
-                  ))}
-                </ul>
-              </>
-            ) : (
-              <p className="ac-muted">暂无中奖记录</p>
-            )}
-          </article>
-        );
-      })}
+      {config.prizes.map((prize) => (
+        <article key={prize.id} className="ac-card">
+          <div className="ac-title">
+            <h3>{prize.name}</h3>
+            <span className="ac-badge">{prize.count} 份</span>
+          </div>
+          <p className="ac-muted">暂无中奖记录</p>
+        </article>
+      ))}
     </div>
   );
 }

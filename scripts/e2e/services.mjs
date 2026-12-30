@@ -42,6 +42,7 @@ function startActivities(start) {
   start("event", "services/event", "src/main.ts", {
     DATABASE_URL: logins.event.url,
     EVENT_PORT: String(ports.event),
+    JIAOJI_WINDOW_ALLOWLIST: process.env.E2E_WINDOW_ALLOWLIST ?? "",
   });
   // 签上传地址不用连对象存储；这里不真的传文件，也不需要扫描
   start("file", "services/file", "src/main.ts", {

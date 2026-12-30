@@ -1,4 +1,5 @@
 import type { ActivityView, CheckinSource } from "@jiaoji/schema";
+import type { Checkin } from "../../activity-types";
 
 export function checkinSource(source?: CheckinSource | null, by?: "organizer" | "scan") {
   const labels: Record<CheckinSource, string> = {
@@ -22,20 +23,41 @@ export function receiptText(at: string, source?: CheckinSource | null) {
     .join(" · ");
 }
 
-export type Receipt = { done: boolean; message: string; retry?: boolean; title?: string };
+export type Receipt =
+  | { done: false; message: string; retry?: boolean }
+  | { done: true; message: string; title: string; record: Attendance };
+
+export interface Attendance {
+  gate: string;
+  session?: string;
+  at: string;
+  source?: CheckinSource | null;
+  reference?: string;
+}
+
+// 只保留访问者自己的核对信息，工作人员的同一响应还可能带有完整到场名单。
+export function attendance({ title, data }: Checkin): Attendance | undefined {
+  const {
+    checked_in_at: at,
+    historical,
+    session_label: session,
+    source,
+    checkin_ref: reference,
+  } = data;
+  if (!at || historical || !Number.isFinite(Date.parse(at))) return;
+  return { gate: title, session, at, source, reference };
+}
 
 export function scanReceipt(view: ActivityView, activityId: string): Receipt {
-  if (
-    view.kind !== "checkin" ||
-    view.id?.toLowerCase() !== activityId.toLowerCase() ||
-    !view.data.checked_in_at ||
-    view.data.historical
-  ) {
-    return { done: false, message: "没有查到本次记录，请重新扫描现场的签到码。" };
-  }
+  const record =
+    view.kind === "checkin" && view.id?.toLowerCase() === activityId.toLowerCase()
+      ? attendance(view)
+      : undefined;
+  if (!record) return { done: false, message: "没有查到本次记录，请重新扫描现场的签到码。" };
   return {
     done: true,
-    title: [view.title, view.data.session_label].filter(Boolean).join(" · "),
-    message: receiptText(view.data.checked_in_at, view.data.source),
+    record,
+    title: [record.gate, record.session].filter(Boolean).join(" · "),
+    message: receiptText(record.at, record.source),
   };
 }

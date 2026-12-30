@@ -3,6 +3,7 @@ import {
   BLOCKS,
   findBlock,
   widgetIds,
+  originalWidgetId,
   type BlockKey,
   type ContentReport,
   type MemberHome,
@@ -71,8 +72,15 @@ export function visibleSlot(slot: MemberHomeSlot) {
 }
 
 export function slotFor(home: MemberHome, key: string, id?: string) {
+  const widget = widgetIds.find((kind) => kind === key);
+  if (!widget)
+    return home.slots.find(
+      (slot) => slot.kind === key && (!id || slotId(slot)?.toLowerCase() === id.toLowerCase()),
+    );
+  const original = originalWidgetId(widget);
+  const requested = id?.toLowerCase() ?? original;
   return home.slots.find(
-    (slot) => slot.kind === key && (!id || slotId(slot)?.toLowerCase() === id.toLowerCase()),
+    (slot) => slot.kind === key && (slotId(slot)?.toLowerCase() ?? original) === requested,
   );
 }
 
@@ -83,7 +91,11 @@ export function secondaryEntries(home: MemberHome) {
 export function widgetOpen(home: MemberHome, key: string, id?: string) {
   const slot = slotFor(home, key, id);
   if (slot) return visibleSlot(slot);
-  return !id && secondaryEntries(home).some((item) => item === key);
+  return (
+    !id &&
+    !home.slots.some((slot) => slot.kind === key) &&
+    secondaryEntries(home).some((item) => item === key)
+  );
 }
 
 export function ComponentPage({ kind, ...props }: WidgetProps & { kind: BlockKey }) {
@@ -92,7 +104,7 @@ export function ComponentPage({ kind, ...props }: WidgetProps & { kind: BlockKey
     return <p role="status">这个入口暂时不可用，请回活动主页查看。</p>;
   return (
     <Suspense fallback={<p role="status">正在打开…</p>}>
-      <Page {...props} />
+      <Page key={[props.eventId, kind, props.instanceId].join("/")} {...props} />
     </Suspense>
   );
 }

@@ -49,9 +49,9 @@ const rights: Record<ServiceHost | "api", Outgoing> = {
     identity,
     event: ["gates", "retentionDue", "chatAccess", "createChatDraft", "chat"],
     signup: ["matchEvent", "currentEvent", "standing"],
-    activity: ["enabledKinds"],
+    activity: ["enabledKinds", "creationSource", "automationAccess"],
     material: ["avatarImage"],
-    profile: ["interviewSelection", "storySources", "publishedUserIds"],
+    profile: ["interviewSelection", "storySources", "publishedUserIds", "ownDraftExcerpt"],
     match: ["sessionVisible", "applicationFacts", "skillChart"],
   },
   api: {

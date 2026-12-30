@@ -70,6 +70,18 @@ export function eventAccess(db: Db, cardsOf: CardReader) {
     brief: async (input: Parameters<typeof brief>[1]) => ({
       event: await brief({ db, cardsOf }, input),
     }),
+    async draftBrief(eventId: string) {
+      const [row] = await db
+        .select({
+          title: sql<string>`${events.info}->>'title'`,
+          description: sql<string>`${events.info}->>'description'`,
+        })
+        .from(events)
+        .where(and(eq(events.id, eventId), eq(events.status, "published")));
+      return row
+        ? [row.title, row.description].filter(Boolean).join("\n").slice(0, 1000)
+        : undefined;
+    },
     async widgetEntries(eventId: string, tx?: Transaction) {
       const [row] = await (tx ?? db)
         .select({ settings: events.settings })
@@ -91,13 +103,12 @@ export function eventHosts(
 
 export function createEventApi(
   service: ReturnType<typeof createEventService>,
-  plaza?: Pick<ReturnType<typeof createPlazaService>, "notificationAvailable">,
+  plaza?: Pick<ReturnType<typeof createPlazaService>, "notificationTarget">,
 ) {
   const api: InternalApi<typeof EVENT_INTERNAL> = {
     retentionDue: (input) => service.retentionDue(input),
-    notificationTarget: async (input) => ({
-      available: plaza ? await plaza.notificationAvailable(input) : false,
-    }),
+    notificationTarget: async (input) =>
+      plaza ? plaza.notificationTarget(input) : { available: false },
     gates: async (input) => ({ events: await service.gates(input) }),
     brief: async (input) => ({ event: await service.brief(input) }),
     invite: async ({ code }) => ({ invite: await service.invite(code) }),

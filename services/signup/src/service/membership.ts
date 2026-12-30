@@ -13,7 +13,7 @@ export async function membership(
   userId: string,
   tx?: Transaction,
 ) {
-  const row = await memberRow(tx ?? runtime.db, eventId, userId);
+  const row = await memberRow(tx ?? runtime.db, eventId, userId, tx !== undefined);
   return row ? present(row) : null;
 }
 

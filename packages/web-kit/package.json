@@ -27,6 +27,7 @@
     "./components/illustrations/frost-cloud": "./src/components/illustrations/frost-cloud.tsx",
     "./components/motion-preference": "./src/components/motion-preference.tsx",
     "./contacts": "./src/contacts.ts",
+    "./creation-draft": "./src/creation-draft/index.tsx",
     "./event/avatar": "./src/event/avatar.ts",
     "./event/copy-button": "./src/event/copy-button.tsx",
     "./event/format": "./src/event/format.ts",

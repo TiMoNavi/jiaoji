@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { verifyMembershipLock } from "./membership-lock.mjs";
+import { verifyRelayCapacity } from "./relay-capacity.mjs";
 import { changeMember, draft, join, member, publish, send } from "../registration-client.mjs";
 import { configure, mine, submit } from "../registration-forms.mjs";
 import { changeDuringJoin, lastSeat } from "./registration-locks.mjs";
@@ -182,6 +184,32 @@ async function rosterDuringJoin(runtime, host, person) {
   );
 }
 
+async function blockParticipants(register) {
+  const prefix = "blocks-" + randomUUID().slice(0, 8) + "-";
+  const host = await register(prefix + "host", "纸艺体验主办方");
+  const exiting = await register(prefix + "exit", "注销验证学员");
+  const first = await register(prefix + "one", "北门学员");
+  const second = await register(prefix + "two", "南门学员");
+  const ids = [host, exiting, first, second].map((person) => person.id);
+  verify(ids.every(Boolean) && new Set(ids).size === 4, "板块验证的虚构账号重复");
+  const event = await publish(await room(host, "接龙最后一席"));
+  for (const person of [exiting, first, second]) await join(event, person, "active");
+  await counts(event, 3, 0);
+  return { event, exiting, first, second };
+}
+
+async function verifyBlocks(runtime, register, step) {
+  const group = await stage("准备独立的板块并发测试场次", () => blockParticipants(register));
+  const { event, exiting, first, second } = group;
+  await stage("判权和注销互斥", async () => {
+    await verifyMembershipLock(runtime, event, exiting);
+    await counts(event, 2, 0);
+  });
+  step("已观察到注销事务被本次判权事务直接阻塞。提交后该成员资格已清理，其余两人仍在场");
+  await stage("接龙并发提交与旧回执", () => verifyRelayCapacity(runtime, event, first, second));
+  step("两名成员同时等接龙场次锁，最后一席只给一人。重新入场后旧提交失效，空位可重新登记");
+}
+
 async function run(runtime) {
   const { register, step } = await import("../http.mjs");
   const group = await stage("准备主办方与 50 名虚构参加者", () => accounts(register));
@@ -197,6 +225,7 @@ async function run(runtime) {
   step(
     "报名途中暂停、改审批、改必答题和改为仅名单均按新规则。5 次数据库故障未留下半份记录，重试成功",
   );
+  await verifyBlocks(runtime, register, step);
 }
 
 export async function verifyRegistrationRace(sqlOf) {

@@ -3,6 +3,7 @@
 import { ACTIVITY_KINDS } from "@jiaoji/schema";
 import type { ActivityView, CreateActivity, OwnedEvent, PhaseSchedule } from "@jiaoji/schema";
 import { Activity, useEffect, useState } from "react";
+import { ModulePermissions } from "./manage/module-permissions";
 import { useActivities } from "./activity-api";
 import { MemberRevision, useManagedReads, type ActivityUpdates } from "./manage/live";
 import { Feedback, useNow, useRead, useWrite } from "./manage/commands";
@@ -225,6 +226,7 @@ function AddModule({ manager }: { manager: Manager }) {
         }}
       >
         <NewFields {...{ kind, setKind, title, setTitle, count, suggested }} />
+        <ModulePermissions kind={kind} />
         {items.length >= 20 ? (
           <p role="status">本场已达到 20 个板块上限。</p>
         ) : (

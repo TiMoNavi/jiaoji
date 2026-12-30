@@ -50,10 +50,15 @@ export const DEFAULT_EVENT_SETTINGS: EventSettings = {
   album: { enabled: true },
 };
 
+/** 主办方开始改入口时看到的开关、来源和顺序。海报可独立更新。 */
+export const EntranceBaseline = EventSettings.omit({ poster_id: true });
+export type EntranceBaseline = z.infer<typeof EntranceBaseline>;
+
 /** 修改板块设置时只写要改的项 */
 export const EventSettingsEdit = z
   .object({
     entrances: EventEntrances,
+    baseline: EntranceBaseline,
     plaza: z.object({ enabled: z.boolean(), posting: PostingRule }).partial(),
     album: z.object({ enabled: z.boolean() }).partial(),
   })

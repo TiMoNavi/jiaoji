@@ -1,5 +1,5 @@
 import { outbox } from "@jiaoji/db";
-import { retiredWidgets } from "./widget-instances";
+import { checkBaseline, retiredWidgets, retireContents, discardImages } from "./widget-instances";
 import { outboxMessage } from "@jiaoji/schema";
 import { createFromTemplate, setup } from "../setup/service";
 import type { EventCreate } from "@jiaoji/schema";
@@ -30,6 +30,7 @@ function checkEnrollmentChanges(current: EventRow, edit: EventEdit) {
 /** 主办方每次只提交改动项。后台字段和未编辑的设置都要保留。 */
 function changedSettings(current: EventRow, settings: EventEdit["settings"]) {
   if (!settings) return undefined;
+  checkBaseline(current, settings);
   return {
     ...current.settings,
     ...(settings.entrances
@@ -116,6 +117,7 @@ export async function save(
   tx: Transaction,
   current: EventRow,
   edit: EventEdit,
+  removedObjects?: string[],
 ) {
   const { clock } = runtime;
 
@@ -133,6 +135,7 @@ export async function save(
     })
     .where(eq(events.id, eventId))
     .returning();
+  await retireContents(runtime, tx, current, row!, removedObjects);
   await notifyHomeChange(tx, current, row!);
   return alignProfile(tx, current, row!, clock());
 }
@@ -237,14 +240,16 @@ export async function update(
 ) {
   const { signups, db } = runtime;
 
+  const removedObjects: string[] = [];
   const items = edit.settings?.entrances?.widgets;
   const activities = items?.length ? (await setup(runtime, userId, eventId)).activities : [];
   const row = await db.transaction(async (tx) => {
     const current = await lockedRow(tx, eventId);
     await requireManager(signups, userId, eventId, "manage", tx);
     checkEntries(edit, activities);
-    return save(runtime, tx, current, edit);
+    return save(runtime, tx, current, edit, removedObjects);
   });
+  await discardImages(runtime, removedObjects);
   if (edit.join_policy === "open" && row.status === "published" && !row.settings.admissions_closed)
     await admitPending(runtime, eventId);
   return present(signups, row, userId);

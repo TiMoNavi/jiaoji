@@ -22,8 +22,12 @@ function dailyLimit(value: string | undefined, fallback: number) {
   return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : 0;
 }
 
+type Budget = Pick<DraftTask<unknown>, "dailyLimit" | "defaultLimit" | "fallback"> & {
+  kind: DraftTask<unknown>["kind"] | "creation";
+};
+
 /** 上海自然日。每次发出前原子预扣，重写也单独计次，超时、取消和失败都不返还。 */
-export async function reserve(redis: DraftOptions["redis"], id: string, task: DraftTask<unknown>) {
+export async function reserve(redis: DraftOptions["redis"], id: string, task: Budget) {
   const token = randomUUID();
   const day = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
   const key = createHash("sha256")

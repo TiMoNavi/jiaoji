@@ -18,7 +18,13 @@ import { presentOne } from "./presentation";
 import { removeObjects } from "./media";
 import { announce } from "./notifications";
 
-async function verifyUploads(tx: PostTransaction, eventId: string, userId: string, ids: string[]) {
+async function verifyUploads(
+  tx: PostTransaction,
+  eventId: string,
+  instanceId: string,
+  userId: string,
+  ids: string[],
+) {
   if (ids.length) {
     const mine = await tx
       .select({ id: eventPostImages.id })
@@ -27,6 +33,7 @@ async function verifyUploads(tx: PostTransaction, eventId: string, userId: strin
         and(
           inArray(eventPostImages.id, ids),
           eq(eventPostImages.eventId, eventId),
+          eq(eventPostImages.instanceId, instanceId),
           eq(eventPostImages.uploaderId, userId),
           isNull(eventPostImages.postId),
         ),
@@ -42,6 +49,7 @@ async function verifyUploads(tx: PostTransaction, eventId: string, userId: strin
 async function updatePictures(
   tx: PostTransaction,
   eventId: string,
+  instanceId: string,
   userId: string,
   postId: string,
   ids: string[],
@@ -49,10 +57,10 @@ async function updatePictures(
   const own = await tx
     .select({ id: eventPostImages.id, key: eventPostImages.storageKey })
     .from(eventPostImages)
-    .where(eq(eventPostImages.postId, postId))
+    .where(and(eq(eventPostImages.postId, postId), eq(eventPostImages.instanceId, instanceId)))
     .orderBy(asc(eventPostImages.position));
   const fresh = ids.filter((id) => !own.some((image) => image.id === id));
-  await verifyUploads(tx, eventId, userId, fresh);
+  await verifyUploads(tx, eventId, instanceId, userId, fresh);
   const dropped = own.filter((image) => !ids.includes(image.id));
   const imagesChanged =
     dropped.length > 0 || fresh.length > 0 || own.some((image, i) => ids[i] !== image.id);
@@ -96,11 +104,14 @@ export async function createPost(
   const rights = await allowedToPost(runtime, eventId, userId, input);
   const row = await db.transaction(async (tx) => {
     const ids = [...new Set(input.image_ids)];
-    await verifyUploads(tx, eventId, userId, ids);
+    const current = await access(runtime, eventId, userId, "posts", tx);
+    requirePublishing(current, input.kind);
+    await verifyUploads(tx, eventId, current.instanceId, userId, ids);
     const [created] = await tx
       .insert(eventPosts)
       .values({
         eventId,
+        instanceId: current.instanceId,
         authorId: userId,
         kind: input.kind,
         body: input.body,
@@ -132,11 +143,19 @@ export async function updatePost(
   const rights = await access(runtime, eventId, userId);
   const ids = [...new Set(input.image_ids)];
   const removed = await db.transaction(async (tx) => {
-    const current = await lockPost(tx, eventId, postId);
+    const latest = await access(runtime, eventId, userId, "posts", tx);
+    const current = await lockPost(tx, eventId, postId, latest.instanceId);
     if (current.authorId !== userId) throw new AppError("forbidden", "只能改自己的帖子");
-    requirePublishing(rights, current.kind);
+    requirePublishing(latest, current.kind);
     noContacts(input.body);
-    const { dropped, imagesChanged } = await updatePictures(tx, eventId, userId, postId, ids);
+    const { dropped, imagesChanged } = await updatePictures(
+      tx,
+      eventId,
+      latest.instanceId,
+      userId,
+      postId,
+      ids,
+    );
     if (input.body !== current.body || imagesChanged) {
       const [updated] = await tx
         .update(eventPosts)
@@ -148,7 +167,8 @@ export async function updatePost(
     return dropped.map((image) => image.key);
   });
   await removeObjects(runtime, removed);
-  return presentOne(runtime, eventId, userId, rights, await post(runtime, eventId, postId));
+  const updated = await post(runtime, eventId, postId, rights.instanceId);
+  return presentOne(runtime, eventId, userId, rights, updated);
 }
 
 export async function deletePost(
@@ -159,9 +179,9 @@ export async function deletePost(
 ) {
   const { db } = runtime;
 
-  const { organizer } = await access(runtime, eventId, userId);
   const keys = await db.transaction(async (tx) => {
-    const row = await lockPost(tx, eventId, postId);
+    const { organizer, instanceId } = await access(runtime, eventId, userId, "posts", tx);
+    const row = await lockPost(tx, eventId, postId, instanceId);
     if (!organizer && row.authorId !== userId) {
       throw new AppError("forbidden", "只能删自己的帖子");
     }
@@ -184,13 +204,15 @@ export async function pin(
 ) {
   const { db } = runtime;
 
-  const { organizer } = await access(runtime, eventId, userId);
-  if (!organizer) throw new AppError("forbidden", "只有主办方能置顶");
-  const [updated] = await db
-    .update(eventPosts)
-    .set({ pinned })
-    .where(visiblePost(eventId, postId))
-    .returning({ id: eventPosts.id });
-  if (!updated) throw new AppError("not_found", "这条帖子不存在，或已被撤下");
-  return { pinned };
+  return db.transaction(async (tx) => {
+    const { organizer, instanceId } = await access(runtime, eventId, userId, "posts", tx);
+    if (!organizer) throw new AppError("forbidden", "只有主办方能置顶");
+    const [updated] = await tx
+      .update(eventPosts)
+      .set({ pinned })
+      .where(visiblePost(eventId, postId, instanceId))
+      .returning({ id: eventPosts.id });
+    if (!updated) throw new AppError("not_found", "这条帖子不存在，或已被撤下");
+    return { pinned };
+  });
 }

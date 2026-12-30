@@ -48,8 +48,17 @@ export function sourceWidgetId(entry: Pick<WidgetEntry, "kind" | "source_id">) {
   return source ? (entry.source_id?.toLowerCase() ?? originalWidgetId(source)) : undefined;
 }
 export function findWidgetEntry(settings: EventSettings, kind: WidgetKind, id?: string) {
+  return widgetByInstance(widgetEntries(settings), kind, id);
+}
+
+export function widgetsOfKind(entries: readonly WidgetEntry[], kind: WidgetKind) {
+  return entries.filter((entry) => entry.kind === kind);
+}
+
+export function widgetByInstance(entries: readonly WidgetEntry[], kind: WidgetKind, id?: string) {
   const target = id === undefined ? originalWidgetId(kind) : id.toLowerCase();
-  return widgetEntries(settings).find((row) => row.kind === kind && widgetId(row) === target);
+  const found = widgetsOfKind(entries, kind).filter((row) => widgetId(row) === target);
+  return found.length === 1 ? found[0] : undefined;
 }
 
 /** 主办方读全部配置。参加者必须另按 open 裁剪，并在点击时复核。 */
@@ -68,4 +77,11 @@ export function widgetEntries(settings: EventSettings): WidgetEntry[] {
     );
   }
   return all.map((item) => ({ ...item, open: canOpen(item, new Set()) }));
+}
+
+/** 旧接口中仍有帖子和相册两个单项入口。由各自的说明唯一指定来源。 */
+export function originalSource(feature: "posting" | "photos") {
+  const kind = widgetIds.find((id) => blockDefinition(id).integration?.[feature]);
+  if (!kind) throw new Error("原有入口未声明来源");
+  return kind;
 }

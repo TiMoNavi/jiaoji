@@ -9,7 +9,8 @@ import { imageOf, recordsView } from "./read";
 
 function definition(kind: RecordKind): Description {
   const block = blockDefinition(kind);
-  if (block.engine !== "records" || !block.collection) throw new Error("缺少记录规则");
+  if ((block.engine !== "records" && block.engine !== "external") || !block.collection)
+    throw new Error("缺少记录规则");
   return { ...block, kind, collection: block.collection };
 }
 

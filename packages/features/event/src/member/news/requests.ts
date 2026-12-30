@@ -10,6 +10,7 @@ import {
   type NotificationKind,
   type NotificationTarget,
 } from "@jiaoji/schema";
+import { reportScopeMatches } from "@jiaoji/web-kit/event/report-content";
 import type { HomeDestination, SlotUpdate } from "../types";
 import { noticeFor, publicMessage, reportTitle, visibleSlot } from "../entries";
 
@@ -43,9 +44,16 @@ const destinations: Partial<Record<NotificationKind, HomeDestination>> = {
 // 通知只给举报编号，结果分别由广场和现场板块保管。两处都会重新核对本场和本人的权限。
 async function decision(target: NotificationTarget, signal: AbortSignal) {
   const event = `/events/${target.event_id}`;
-  const path = `/content-reports/${target.target_id}`;
+  const path =
+    `/content-reports/${target.target_id}` +
+    (target.instance_id ? "?instance_id=" + target.instance_id : "");
   const data = await api(event + path, "GET", undefined, signal).catch(async (failure) => {
-    if (signal.aborted || !(failure instanceof ApiFailure) || failure.code === "unauthorized")
+    if (
+      target.instance_id ||
+      signal.aborted ||
+      !(failure instanceof ApiFailure) ||
+      failure.code === "unauthorized"
+    )
       throw failure;
     return api(event + "/activities" + path, "GET", undefined, signal);
   });
@@ -54,6 +62,7 @@ async function decision(target: NotificationTarget, signal: AbortSignal) {
     report.id !== target.target_id ||
     report.event_id !== target.event_id ||
     report.version !== target.version ||
+    !reportScopeMatches(report, target.instance_id) ||
     report.status === "pending"
   )
     throw new ApiFailure("gone", "举报结果有变化，请刷新后重试。");
@@ -110,6 +119,7 @@ async function resolve(
     return {
       destination:
         target.target_id === eventId ? "announcement" : (publicMessage() ?? "announcement"),
+      ...(target.instance_id && target.target_id !== eventId ? { notice: target } : {}),
     };
   return { destination: destinations[target.kind] ?? "intro" };
 }

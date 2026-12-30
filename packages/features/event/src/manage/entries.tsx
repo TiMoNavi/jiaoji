@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { errorText } from "@jiaoji/api-client";
-import { blockDefinition } from "@jiaoji/schema";
+import { blockDefinition, EntranceBaseline } from "@jiaoji/schema";
 import type { EventEditorProps } from "./settings";
 import {
   conflictingEntries,
@@ -12,22 +12,23 @@ import {
   type EntryActivity,
   type EntryChoice,
 } from "./entries-model";
-import { collision, saveEntries, type EntryEdit } from "./entries-save";
+import { collision, reorder, saveEntries, type EntryEdit, type OrderDraft } from "./entries-save";
 import { entryLabels } from "./timeline-options";
+import { Widgets } from "./entries-widgets";
 import "./entries.css";
 
 type EntriesProps = EventEditorProps & { activities: readonly EntryActivity[] };
 function useEntries({ event, activities, onChange }: EntriesProps) {
-  const [draft, setDraft] = useState<string[]>();
+  const [draft, setDraft] = useState<OrderDraft>();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
-  const rows = gridChoices(event.settings, activities, draft);
+  const rows = gridChoices(draft?.baseline ?? event.settings, activities, draft?.order);
   const conflict = conflictingEntries(event.settings, activities);
-  async function save(change: EntryEdit) {
-    if (pending.current || conflict) return;
+  async function save(change: EntryEdit, baseline = EntranceBaseline.parse(event.settings)) {
+    if (pending.current || conflict) return false;
     const request = new AbortController();
     pending.current = request;
     setSaving(true);
@@ -35,20 +36,22 @@ function useEntries({ event, activities, onChange }: EntriesProps) {
     setNotice("");
     try {
       const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15_000)]);
-      const result = await saveEntries(event, activities, change, signal);
-      if (request.signal.aborted) return;
+      const result = await saveEntries(event, activities, change, signal, baseline);
+      if (request.signal.aborted) return false;
       onChange(result);
       if (change.order) setDraft(undefined);
-      setNotice(change.order ? "入口顺序已保存。" : "本场入口已更新。");
+      setNotice(change.order && !change.widgets ? "入口顺序已保存。" : "本场入口已更新。");
+      return true;
     } catch (reason) {
       if (!request.signal.aborted) setError(errorText(reason));
+      return false;
     } finally {
       pending.current = null;
       if (!request.signal.aborted) setSaving(false);
     }
   }
   function edit(value?: string[]) {
-    setDraft(value);
+    setDraft(value ? reorder(event.settings, value, draft) : undefined);
     setNotice("");
     setError("");
   }
@@ -136,17 +139,17 @@ function EntryRow({ row, index, count, saving, move }: RowProps) {
 function SaveOrder({
   save,
   saving,
-  rows,
+  draft,
   edit,
   moved,
-}: Pick<State, "save" | "saving" | "rows" | "edit"> & { moved: string }) {
+}: Pick<State, "save" | "saving" | "edit"> & { draft: OrderDraft; moved: string }) {
   return (
     <div className="org-row">
       <button
         type="button"
         className="ev-primary"
         disabled={saving}
-        onClick={() => void save({ order: rows.map(entryKey) })}
+        onClick={() => void save({ order: draft.order }, draft.baseline)}
       >
         保存顺序
       </button>
@@ -192,11 +195,27 @@ function Order(state: State) {
       ) : (
         <p className="org-muted">还没有入口，请先添加现场板块。</p>
       )}
-      {draft && <SaveOrder {...state} moved={moved} />}
+      {draft && <SaveOrder {...state} draft={draft} moved={moved} />}
     </>
   );
 }
 
+function EntryMessages({ state }: { state: State }) {
+  return (
+    <>
+      {state.error && (
+        <p role="alert" className="ev-error">
+          {state.error}
+        </p>
+      )}
+      {state.notice && (
+        <p role="status" className="org-muted">
+          {state.notice}
+        </p>
+      )}
+    </>
+  );
+}
 function EntryEditor(props: EntriesProps) {
   const state = useEntries(props);
   const { entrances } = props.event.settings;
@@ -218,17 +237,14 @@ function EntryEditor(props: EntriesProps) {
         disabled={blocked}
         toggle={() => void state.save({ people: entrances?.people === false })}
       />
+      <Widgets
+        settings={props.event.settings}
+        activities={props.activities}
+        disabled={blocked || !!state.draft}
+        save={state.save}
+      />
       {!state.conflict && <Order {...state} />}
-      {state.error && (
-        <p role="alert" className="ev-error">
-          {state.error}
-        </p>
-      )}
-      {state.notice && (
-        <p role="status" className="org-muted">
-          {state.notice}
-        </p>
-      )}
+      <EntryMessages state={state} />
     </section>
   );
 }

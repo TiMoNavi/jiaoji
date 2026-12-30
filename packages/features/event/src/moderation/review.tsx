@@ -88,7 +88,15 @@ async function decide(props: Props, review: Review) {
   }
 }
 
-function Original({ eventId, preview }: { eventId: string; preview: Preview | null }) {
+function Original({
+  eventId,
+  instanceId,
+  preview,
+}: {
+  eventId: string;
+  instanceId?: string;
+  preview: Preview | null;
+}) {
   if (!preview)
     return <p className="pz-mod-missing">原内容已不可见，无法保留。你可以按撤下处理这条举报。</p>;
   return (
@@ -96,7 +104,7 @@ function Original({ eventId, preview }: { eventId: string; preview: Preview | nu
       <strong>{preview.title}</strong>
       {preview.body && <p>{preview.body}</p>}
       {preview.images.map((id, index) => (
-        <img key={id} src={imageUrl(eventId, id)} alt={`原帖图片 ${index + 1}`} />
+        <img key={id} src={imageUrl(eventId, id, instanceId)} alt={`原帖图片 ${index + 1}`} />
       ))}
     </div>
   );
@@ -159,7 +167,7 @@ export function ReviewDialog(props: Props) {
       </div>
       <p className="pz-mod-reason">举报原因 · {reasonNames[row.reason]}</p>
       {!loaded && !error && <p role="status">正在核对原内容…</p>}
-      {loaded && <Original eventId={row.event_id} preview={preview} />}
+      {loaded && <Original eventId={row.event_id} instanceId={row.instance_id} preview={preview} />}
       {loaded && <Decisions review={review} />}
       {error && <p role="alert">{error}</p>}
       {loaded && (

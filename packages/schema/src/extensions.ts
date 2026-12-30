@@ -1,3 +1,4 @@
+import type { WindowDescription, AutomationDescription } from "./isolation";
 import type { CollectionDescription } from "./records";
 import type { ActivityKind, ActivityResource } from "./activity";
 import {
@@ -88,9 +89,10 @@ export interface BlockDescription {
     dependsOn?: WidgetKind;
     legacyId?: string;
     posting?: boolean;
+    photos?: boolean;
   };
-  automation?: unknown;
-  external?: unknown;
+  automation?: AutomationDescription;
+  external?: WindowDescription;
 }
 
 const blocks: Record<BlockKey, BlockDescription> = blockData;

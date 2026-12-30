@@ -1,11 +1,21 @@
 import { useEffect, useRef, useState } from "react";
-import { POST_BODY_MAX, Uuid, type PostKind } from "@jiaoji/schema";
+import {
+  POST_BODY_MAX,
+  Uuid,
+  originalSource,
+  originalWidgetId,
+  type PostKind,
+} from "@jiaoji/schema";
 import { plazaRequest } from "./plaza-api";
 import type { EditorProps } from "./post-editor-state";
 
-export function draftKey(eventId: string, userId: string) {
+export function draftKey(eventId: string, userId: string, instanceId?: string) {
   if (!Uuid.safeParse(userId).success || !Uuid.safeParse(eventId).success) return null;
-  return `jiaoji:event-draft:${eventId}:${userId}`;
+  if (instanceId !== undefined && !Uuid.safeParse(instanceId).success) return null;
+  const original = `jiaoji:event-draft:${eventId}:${userId}`;
+  return !instanceId || instanceId === originalWidgetId(originalSource("posting"))
+    ? original
+    : original + ":" + instanceId;
 }
 
 export function parseDraft(
@@ -24,9 +34,9 @@ export function parseDraft(
   }
 }
 
-async function draftOwner(eventId: string, signal: AbortSignal) {
+async function draftOwner(eventId: string, signal: AbortSignal, instanceId?: string) {
   const account = await plazaRequest<{ id: string }>("/account/me", "GET", undefined, signal);
-  return draftKey(eventId, account.id);
+  return draftKey(eventId, account.id, instanceId);
 }
 
 export function writeDraft(key: string, body: string, kind: PostKind) {
@@ -41,14 +51,14 @@ export function writeDraft(key: string, body: string, kind: PostKind) {
 
 type Restore = (body: string, kind: PostKind) => void;
 
-function useDraftOwner({ eventId, organizer, post }: EditorProps, restore: Restore) {
+function useDraftOwner({ eventId, instanceId, organizer, post }: EditorProps, restore: Restore) {
   const [key, setKey] = useState<string | null | undefined>(post ? null : undefined);
   useEffect(() => {
     if (post) return;
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(5_000)]);
     // 旧版只按活动保存，无法证明是本人的文字，因此不读取旧键。
-    draftOwner(eventId, signal)
+    draftOwner(eventId, signal, instanceId)
       .then((key) => {
         if (controller.signal.aborted) return;
         const draft = key && parseDraft(window.localStorage.getItem(key), organizer);
@@ -59,7 +69,7 @@ function useDraftOwner({ eventId, organizer, post }: EditorProps, restore: Resto
         if (!controller.signal.aborted) setKey(null);
       });
     return () => controller.abort();
-  }, [eventId, organizer, post]);
+  }, [eventId, instanceId, organizer, post]);
   return key;
 }
 

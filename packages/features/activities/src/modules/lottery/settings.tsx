@@ -164,7 +164,7 @@ function Draws({ drawing }: { drawing: Drawing }) {
   return (
     <div className="ec-stack">
       <div className="ec-stat">
-        <span>已中奖 {data.winners.length} 人</span>
+        <span>{data.winners.length} 条中奖记录</span>
         <strong>{status === "已开放" ? `还能抽 ${remaining} 人` : status}</strong>
       </div>
       {data.empty_reason && <p className="ec-note">{data.empty_reason}</p>}
@@ -173,7 +173,6 @@ function Draws({ drawing }: { drawing: Drawing }) {
           <DrawAction key={prize.id} prize={prize} drawing={drawing} />
         ))}
       </ul>
-      {data.winners.length > 0 && <h4>中奖名单</h4>}
     </div>
   );
 }
