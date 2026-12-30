@@ -63,10 +63,14 @@ export function checkSchedule(row: EventRow, profile: EventProfile) {
   );
 }
 
-export async function appendProfile(tx: Transaction, row: EventRow, profile: EventProfile) {
-  if (profile.phase_source) checkSchedule(row, profile);
+async function record(tx: Transaction, row: EventRow, profile: EventProfile) {
   await tx.insert(eventProfiles).values({ eventId: row.id, version: profile.version, profile });
   return profile;
+}
+
+export async function appendProfile(tx: Transaction, row: EventRow, profile: EventProfile) {
+  if (profile.phase_source) checkSchedule(row, profile);
+  return record(tx, row, profile);
 }
 
 /** 普通场换镜头时保留本场步骤和实际来源。只有修改时间才重新分配默认边界。 */
@@ -104,6 +108,13 @@ function revise(row: EventRow, previous: EventProfile | undefined, retime: boole
     phases,
     time_zone: previous.time_zone,
   };
+}
+
+/** 提前结束保留原始起止安排。只改活动资料时不按缩短后的时间重算或改写当前回顾。 */
+export async function reviseArchive(tx: Transaction, row: EventRow) {
+  const previous = await latestProfile(tx, row.id);
+  if (!previous) return appendProfile(tx, row, proposed(row, 1));
+  return record(tx, row, revise(row, previous, false));
 }
 
 export async function saveProfile(tx: Transaction, row: EventRow, retime = false) {

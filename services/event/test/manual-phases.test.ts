@@ -121,7 +121,12 @@ it("在活动中更新当前步骤需明确确认，当前不能删，后续步�
   const current = plan.current_phase!;
   const warning = await save(plan, phases);
   expect(warning.status).toBe(409);
-  expect(await warning.text()).toContain("117");
+  expect(await warning.json()).toMatchObject({
+    error: {
+      message: expect.stringContaining("117"),
+      details: { current_phase: current, affected_count: 117 },
+    },
+  });
   expect((await save(plan, phases, "meeting_1")).status).toBe(409);
   expect((await save(plan, phases.slice(1), current)).status).toBe(409);
   const result = PhaseSchedule.parse(await (await save(plan, phases, current)).json());
@@ -215,4 +220,26 @@ it("普通场发布后改类型不删除当前步骤、不清空手动切换，�
   expect(restored.phases).toEqual(before.phases);
   expect(restored.manual_phase).toBe(before.manual_phase);
   expect((await server.service.context(draft.id))?.profile.lens.lens).toBe("hackathon");
+});
+
+it("提前结束后仅改人数或面向人群，不按缩短后的时间重验，不回到原现场步骤", async () => {
+  const draft = await server.service.create(owner, riverStudio);
+  await server.service.publish(owner, draft.id);
+  const before = await server.service.phases(owner, draft.id);
+  await server.service.endNow(owner, draft.id);
+  const finished = await server.service.phases(peer, draft.id);
+  expect(finished.current_phase).toBe("after");
+  await server.service.update(owner, draft.id, { capacity: 227 });
+  await server.service.update(owner, draft.id, { audience: "社区伙伴" });
+  const after = await server.service.phases(peer, draft.id);
+  expect(after.current_phase).toBe(finished.current_phase);
+  expect(after.ended).toBe(true);
+  expect(after.phases).toEqual(before.phases);
+  expect((await server.service.context(draft.id))?.profile).toMatchObject({
+    size: 227,
+    audience: "社区伙伴",
+  });
+  await expect(
+    server.service.update(owner, draft.id, { ends_at: times.end }),
+  ).rejects.toMatchObject({ code: "conflict" });
 });

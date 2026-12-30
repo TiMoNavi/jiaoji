@@ -9,7 +9,7 @@ import { checkComplete, checkTimes, toDate } from "./validation";
 import type { EventRuntime } from "./runtime";
 import { events } from "../db";
 import { eq } from "drizzle-orm";
-import { saveProfile, latestProfile } from "./profile";
+import { saveProfile, latestProfile, reviseArchive } from "./profile";
 import { settle } from "../phases/advance";
 import { resetReminders } from "../retention/window";
 import { endedAt } from "./presentation";
@@ -148,6 +148,10 @@ async function alignProfile(tx: Transaction, current: EventRow, row: EventRow, n
     const phaseRevision = row.phaseRevision + 1;
     await tx.update(events).set({ phaseRevision }).where(eq(events.id, row.id));
     return { ...row, phaseRevision };
+  }
+  if (current.status === "published" && endedAt(current.info, now)) {
+    await reviseArchive(tx, row);
+    return row;
   }
   const profile = await saveProfile(tx, row, retime);
   const manual = row.info.untimed ? row.activePhase : row.manualPhase;
