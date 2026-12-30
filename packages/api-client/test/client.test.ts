@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import {
   ApiFailure,
+  api,
   fetchInvite,
   fetchLabState,
   postAttachment,
@@ -77,4 +78,20 @@ it("实验台不缓存，附超时信号并返回失败状态", async () => {
     "/state",
     { cache: "no-store", signal: expect.any(AbortSignal) },
   ]);
+});
+
+it("时段确认只传当前编号和受影响人数，其他错误或无效人数不能触发确认", async () => {
+  const details = { current_phase: "moving", affected_count: 3 };
+  const fail = (status: number, code: string, extra: Record<string, unknown>) =>
+    Response.json({ error: { code, details: { ...details, ...extra } } }, { status });
+  intercept()
+    .mockResolvedValueOnce(fail(409, "conflict", { private: "未提供" }))
+    .mockResolvedValueOnce(fail(403, "conflict", {}))
+    .mockResolvedValueOnce(fail(409, "conflict", { affected_count: -2 }))
+    .mockResolvedValueOnce(fail(409, "conflict", { affected_count: 1.5 }))
+    .mockResolvedValueOnce(fail(409, "conflict", { current_phase: "not an id" }))
+    .mockResolvedValueOnce(fail(409, "forbidden", {}));
+  const save = () => api("/events/demo/phases", "PUT", {});
+  await expect(save()).rejects.toHaveProperty("phaseImpact", details);
+  for (let i = 0; i < 5; i++) await expect(save()).rejects.toHaveProperty("phaseImpact", undefined);
 });
