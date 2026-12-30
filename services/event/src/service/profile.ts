@@ -44,6 +44,7 @@ export function proposed(
   return buildEventProfile({
     kind: row.kind as EventKind,
     ...(template ? { template } : {}),
+    entry: row.info.competition_entry,
     audience: row.audience,
     capacity: row.info.capacity,
     start: row.info.starts_at,

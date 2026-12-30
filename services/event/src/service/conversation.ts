@@ -12,6 +12,7 @@ import { save } from "./draft";
 import { randomUUID } from "node:crypto";
 import { checkComplete, checkTimes } from "./validation";
 import { countsOf } from "./members";
+import { checkChatAnnouncement } from "./announcement";
 
 type ProposedEdit = { propose: EventEdit };
 
@@ -85,7 +86,8 @@ async function answerEdit(
   }
   await setState({ ...state, pending: null });
   if (!action.apply) return current;
-  const saved = await save(runtime, tx, row, pending.edit, { creator });
+  checkChatAnnouncement(pending.edit);
+  const saved = await save(runtime, tx, row, pending.edit, { creator, userId });
   return owned(saved, await countsOf(runtime.signups, row.id, tx), userId);
 }
 
@@ -108,7 +110,7 @@ async function proposeDraft(
   const { kind, ...immediate } = action.propose;
   const updated =
     Object.keys(immediate).length > 0
-      ? owned(await save(runtime, tx, row, immediate), count, userId)
+      ? owned(await save(runtime, tx, row, immediate, { userId }), count, userId)
       : current;
   const nextBase = {
     ...updated.info,
@@ -194,6 +196,7 @@ export async function chat(
   return db.transaction(async (tx): Promise<OwnedEvent> => {
     const conversation = await lockedConversation(runtime, tx, eventId, conversationId, userId);
     if (action && "id" in action) return answerEdit(runtime, conversation, action, creator);
+    if (action) checkChatAnnouncement(action.propose);
     if (conversation.row.status === "draft") return proposeDraft(runtime, conversation, action);
     return proposeLive(conversation, action);
   });

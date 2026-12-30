@@ -79,10 +79,15 @@ export async function countsOf(tx: Db | Transaction, eventIds: string[]) {
 export const activeCount = async (tx: Db | Transaction, eventId: string) =>
   (await countsOf(tx, [eventId])).get(eventId.toLowerCase())?.active ?? 0;
 
+export function visibleJoinedAt(row: MemberRow) {
+  if (row.state === "pending" || row.state === "waitlisted") return null;
+  return row.joinedAt?.toISOString() ?? null;
+}
+
 export const present = (row: MemberRow): Membership => ({
   event_id: row.eventId,
   role: row.role as EventRole,
   duties: row.duties,
   state: row.state,
-  joined_at: row.joinedAt?.toISOString() ?? null,
+  joined_at: visibleJoinedAt(row),
 });

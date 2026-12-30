@@ -48,6 +48,14 @@ function save(plan: PhaseSchedule, phases: EventPhase[], confirm_current?: strin
 const jump = (plan: PhaseSchedule, phase_id: string) =>
   server.service.editPhases(admin, plan.event_id, { revision: plan.revision, phase_id });
 
+function memberPhases(plan: PhaseSchedule) {
+  return plan.phases.map((phase) => {
+    const visible = { ...phase };
+    delete visible.guide;
+    return visible;
+  });
+}
+
 async function publish() {
   const draft = await server.service.create(owner, details);
   await server.service.publish(owner, draft.id);
@@ -153,7 +161,11 @@ it("零步、十三步、六个小步和重复编号都不能保存，失败不�
   for (const invalid of [[], phases, [extra], [phases[0]!, phases[0]!]]) {
     expect((await save(plan, invalid, current)).status).toBe(422);
   }
-  expect(await server.service.phases(peer, plan.event_id)).toEqual(plan);
+  expect(await server.service.phases(owner, plan.event_id)).toEqual(plan);
+  expect(await server.service.phases(peer, plan.event_id)).toEqual({
+    ...plan,
+    phases: memberPhases(plan),
+  });
 });
 
 it("调整入口时不接受与已关闭活动同号的小组件、同号组件和重复顺序", async () => {
@@ -228,13 +240,15 @@ it("普通场发布后改类型不删除当前步骤、不清空手动切换，�
   const updated = await server.service.phases(peer, draft.id);
   expect(updated.current_phase).toBe(before.current_phase);
   expect(updated.manual_phase).toBe(before.manual_phase);
-  expect(updated.phases).toEqual(before.phases);
+  expect((await server.service.phases(owner, draft.id)).phases).toEqual(before.phases);
+  expect(updated.phases).toEqual(memberPhases(before));
   expect((await server.service.context(draft.id))?.profile.lens.lens).toBe("casual");
   await server.service.update(owner, draft.id, { capacity: 206 });
-  expect((await server.service.phases(peer, draft.id)).phases).toEqual(before.phases);
+  expect((await server.service.phases(peer, draft.id)).phases).toEqual(memberPhases(before));
   await server.service.update(owner, draft.id, { kind: "hackathon" });
   const restored = await server.service.phases(peer, draft.id);
-  expect(restored.phases).toEqual(before.phases);
+  expect((await server.service.phases(owner, draft.id)).phases).toEqual(before.phases);
+  expect(restored.phases).toEqual(memberPhases(before));
   expect(restored.manual_phase).toBe(before.manual_phase);
   expect((await server.service.context(draft.id))?.profile.lens.lens).toBe("hackathon");
 });
@@ -251,7 +265,8 @@ it("提前结束后仅改人数或面向人群，不按缩短后的时间重验�
   const after = await server.service.phases(peer, draft.id);
   expect(after.current_phase).toBe(finished.current_phase);
   expect(after.ended).toBe(true);
-  expect(after.phases).toEqual(before.phases);
+  expect((await server.service.phases(owner, draft.id)).phases).toEqual(before.phases);
+  expect(after.phases).toEqual(memberPhases(before));
   expect((await server.service.context(draft.id))?.profile).toMatchObject({
     size: 227,
     audience: "社区伙伴",

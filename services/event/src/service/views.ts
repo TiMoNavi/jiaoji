@@ -25,6 +25,7 @@ import { AppError } from "@jiaoji/server";
 import { memberCan, registrationState } from "@jiaoji/policy";
 import { gateOf, publication } from "./presentation";
 import { notFound } from "./access";
+import { announcementState } from "./announcement";
 
 async function membershipsFor(runtime: EventRuntime, userId: string) {
   const { signups } = runtime;
@@ -42,8 +43,10 @@ function eventSummary(
   event: EventRow,
   members: Awaited<ReturnType<typeof membershipsFor>>,
   totals: Map<string, number>,
+  userId: string,
 ): EventSummary {
   const member = members.get(event.id)!;
+  const creator = event.createdBy === userId.toLowerCase();
   return {
     id: event.id,
     status: event.status as EventStatus,
@@ -55,7 +58,7 @@ function eventSummary(
     starts_at: event.info.starts_at,
     ends_at: event.info.ends_at,
     location: event.info.location,
-    role: roleOf(member),
+    role: event.status === "cancelled" ? (creator ? "organizer" : "member") : roleOf(member),
     state: member.state as MemberState,
     member_count: totals.get(event.id) ?? 0,
   };
@@ -78,7 +81,7 @@ export async function mine(runtime: EventRuntime, userId: string): Promise<MyEve
       item.active,
     ]),
   );
-  const all = rows.map((event) => eventSummary(event, members, totals));
+  const all = rows.map((event) => eventSummary(event, members, totals, userId));
   return {
     organized: all.filter((item) => item.role === "organizer"),
     joined: all.filter((item) => item.role === "member"),
@@ -120,7 +123,10 @@ export async function invite(runtime: EventRuntime, code: string) {
     code: row.inviteCode!,
     join_policy: row.joinPolicy as JoinPolicy,
     people_visibility: row.peopleVisibility as PeopleVisibility,
-    announcement: row.announcement,
+    announcement:
+      row.status === "published" && announcementState(row).announcement_public
+        ? row.announcement
+        : "",
     settings: invitationSettings(row),
     registration:
       row.status === "cancelled" ? ("closed" as const) : registrationState(gateOf(row), clock()),
@@ -139,8 +145,9 @@ export async function hosts(
 
   const [row] = await db.select().from(events).where(eq(events.id, eventId));
   const viewer = row && (await memberOf(signups, row.id, userId));
+  if (!row || viewer?.event_id !== row.id) throw notFound();
   const organizer = memberCan(viewer, "manage");
-  if (!row || (!organizer && (viewer?.state !== "active" || row.status !== "published"))) {
+  if (!organizer && (viewer.state !== "active" || row.status !== "published")) {
     throw notFound();
   }
   const visible = organizer || row.peopleVisibility !== "organizer";
