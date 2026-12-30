@@ -1,18 +1,17 @@
-import { Uuid, ActivityKind } from "@jiaoji/schema";
-import { Album } from "../album";
+import { ComponentPage } from "./entries";
+import { destination } from "./destination";
 import { RegistrationPanel } from "../enrollment/details";
 import { About } from "../event-home";
 import { PeopleProvider, PeopleSection } from "../people-orb";
-import { Plaza } from "../plaza";
 import { memberAccess } from "./access";
-import { Feedback } from "./feedback";
 import { NotificationCenter } from "./news";
 import { type Panel, titleFor } from "./navigation";
 import type { HomeActions, MemberPageProps } from "./types";
 import { localTime } from "./time";
 import { Icon } from "./visuals";
 
-type PanelProps = MemberPageProps & HomeActions & { panel: Panel; back: () => void };
+type PanelProps = MemberPageProps &
+  HomeActions & { panel: Panel; search?: string; back: () => void };
 
 function Details({ home, event }: PanelProps) {
   const { starts_at: start, ends_at: end, location } = home.poster;
@@ -61,40 +60,45 @@ function Attendees({ event }: MemberPageProps) {
 }
 
 function Content(props: PanelProps) {
-  const { home, event, open, refresh, eventId, panel, renderActivities } = props;
-  const { manager } = memberAccess(event.viewer);
-  const slot = home.slots.find((item) => item.kind === panel);
-  const exit = slot?.status === "closed" && slot.kind === "team" && exitBoardId();
-  if (exit) return renderActivities("team", exit, home.time_zone, home.ended, true);
-  if (slot?.status === "closed" || (panel === "album" && !home.plaza.album))
+  const { home, event, open, refresh, eventId, panel, renderActivities, back } = props;
+  const target = destination(home, panel, props.search ?? "");
+  if (target.status === "expired")
+    return <p role="status">这张海报已失效，请返回活动主页查看其他安排。</p>;
+  if (target.status === "closed")
     return <p role="status">这个板块暂未开放，请返回主页查看其他安排。</p>;
-  if (slot?.status === "unavailable") return <RetryActivity refresh={refresh} />;
-  const kind = ActivityKind.safeParse(slot?.kind);
-  if (kind.success)
-    return renderActivities(kind.data, slot?.activity?.activity_id, home.time_zone, home.ended);
+  if (target.status === "retry") return <RetryActivity refresh={refresh} />;
+  if (target.status === "activity")
+    return renderActivities(target.kind, target.id, home.time_zone, home.ended, target.exit);
+  if (target.status === "widget")
+    return (
+      <ComponentPage
+        kind={target.kind}
+        eventId={eventId}
+        instanceId={target.id}
+        home={home}
+        organizer={memberAccess(event.viewer).manager}
+        settings={event.settings}
+        onClose={back}
+      />
+    );
   switch (panel) {
     case "news":
       return <NotificationCenter home={home} open={open} refresh={refresh} />;
     case "registration":
-      return <RegistrationPanel eventId={eventId} ended={home.ended} back={props.back} />;
+      return <RegistrationPanel eventId={eventId} ended={home.ended} back={back} />;
     case "announcement":
       return <p className="mh-copy">{home.announcement || "暂无公告"}</p>;
     case "live":
       return renderActivities(undefined, undefined, home.time_zone, home.ended);
-    case "plaza":
-      return <Plaza eventId={eventId} organizer={manager} canPost={home.plaza.can_post} />;
-    case "album":
-      return <Album eventId={eventId} />;
     case "members":
       return <Attendees {...props} />;
-    case "feedback":
-      return <Feedback eventId={eventId} />;
     default:
       return <Details {...props} />;
   }
 }
 
 export function Subpage(props: PanelProps) {
+  const id = new URLSearchParams(props.search).get("activity") ?? undefined;
   return (
     <div className="mh-subpage">
       <header>
@@ -103,7 +107,7 @@ export function Subpage(props: PanelProps) {
           活动主页
         </button>
         <h1 tabIndex={-1} id="mh-view-title">
-          {titleFor(props.home, props.panel)}
+          {titleFor(props.home, props.panel, id)}
         </h1>
       </header>
       <section className="mh-card" aria-labelledby="mh-view-title">
@@ -119,11 +123,4 @@ function RetryActivity({ refresh }: Pick<PanelProps, "refresh">) {
       暂时打不开，点此重试
     </button>
   );
-}
-
-/** 只有原队伍的明确链接才查询退出资格，普通关闭入口不请求板块数据。 */
-function exitBoardId() {
-  if (typeof location === "undefined") return;
-  const target = Uuid.safeParse(new URLSearchParams(location.search).get("activity"));
-  return target.success ? target.data.toLowerCase() : undefined;
 }

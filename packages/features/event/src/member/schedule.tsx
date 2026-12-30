@@ -1,4 +1,5 @@
-import type { ActivityHomeSession, MemberHome } from "@jiaoji/schema";
+import { blockDefinition, type ActivityHomeSession, type MemberHome } from "@jiaoji/schema";
+import { slotId } from "./entries";
 import type { HomeProps } from "./types";
 import { localTime } from "./time";
 
@@ -65,13 +66,31 @@ function Timeline({ mode, zone }: { mode: Schedule; zone: string }) {
 
 export function ScheduleCard({ home, open }: HomeProps) {
   const mode = home.schedule;
-  const full = home.slots.some((slot) => slot.kind === "schedule" && slot.activity);
+  const current =
+    mode.mode === "current"
+      ? mode.current
+      : mode.mode === "upcoming"
+        ? mode.upcoming[0]
+        : mode.mode === "break"
+          ? mode.next
+          : mode.mode === "recap"
+            ? mode.previous
+            : null;
+  const full = home.slots.find(
+    (slot) =>
+      slot.activity &&
+      blockDefinition(slot.kind).provides.includes("sessions") &&
+      (!current || slotId(slot) === current.activity_id),
+  );
   const retry = mode.mode === "unavailable";
   return (
     <section className="mh-card mh-agenda">
       <div className="mh-heading">
         <h2>{titles[mode.mode]}</h2>
-        <button type="button" onClick={() => open(retry ? "retry" : full ? "schedule" : "intro")}>
+        <button
+          type="button"
+          onClick={() => open(retry ? "retry" : (full?.kind ?? "intro"), full && slotId(full))}
+        >
           {retry ? "重试" : full ? "全部" : "活动详情"}
         </button>
       </div>
