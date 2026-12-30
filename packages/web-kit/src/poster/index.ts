@@ -5,3 +5,4 @@ export { Poster, type PosterProps } from "./poster";
 export { posterChoices, posterText, type Credit, type PosterSource } from "./model";
 export type { ReadPoster } from "./poster-dialog";
 export { invitationSource } from "./invitation";
+export { parsePosterTarget, posterPath, type PosterTarget } from "./route";

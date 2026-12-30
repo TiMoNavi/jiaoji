@@ -1,4 +1,4 @@
-import { posterData } from "@jiaoji/schema";
+import { InviteCode, posterData } from "@jiaoji/schema";
 import { truncate } from "./text-layout";
 
 export type PosterArt = {
@@ -67,9 +67,12 @@ export function descriptionFor(host: string, id?: string) {
 // 原作品与昵称可能早于提交校验。只取允许的文字，含联系方式或外部地址的整项不印。
 export function posterText(value?: string) {
   if (!value) return "";
-  const normalized = value.normalize("NFKC").replace(/[\s\u200b-\u200f\ufeff]/gu, "");
+  const normalized = value.normalize("NFKC").replace(/[\p{C}\p{Z}]/gu, "");
+  if (!normalized || /@|(?:https?|tel|mailto):|www\.|CONTACT_[A-Z_]+/iu.test(normalized)) return "";
+  if (/(?:\d[.()_-]*){7}/u.test(normalized)) return "";
+  if (/(?:wx|vx)(?:[:._=-][\w-]+|(?=\w*\d)[\w-]{3,})/iu.test(normalized)) return "";
   const contact =
-    /[\w.%+-]+@[\w.-]+\.[a-z]{2,}|(?:\d[().-]*){10,}|(?:微信(?:号)?|wechat|weixin|vx|v信|qq|电话|手机|邮箱)[:：]?[\w-]{3,}|\[(?:CONTACT_|手机号|邮箱|微信号)|(?:https?:\/\/|www\.)/iu;
+    /(?:微信号?|wechat|weixin|v信|qq号?|邮箱|手机号?|电话|联系方式)[:._=-]*[\w-]{3,}/iu;
   return contact.test(normalized) ? "" : value;
 }
 
@@ -104,7 +107,10 @@ export function posterModel(source: PosterSource, description: PosterDescription
     url: source.links[ticket.destination] ?? null,
     background: source.background ?? null,
     meta: truncate(text(ticket.meta), 10.4, 188),
-    large: text(ticket.large),
+    large:
+      ticket.large === "code" && ticket.destination === "invite"
+        ? (InviteCode.safeParse(source.values.code).data ?? text(ticket.large))
+        : text(ticket.large),
   };
 }
 export type PosterModel = ReturnType<typeof posterModel>;

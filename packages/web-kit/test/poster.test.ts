@@ -49,6 +49,8 @@ it("活动邀请保留题头、两列信息、票根和未发布提示，背景�
       }),
     );
   expect(draw(null)).toContain("发布后生成");
+  for (const invite of ["QQ2345", "VX2345", "WX2345"])
+    expect(draw(invite)).toContain(">" + invite + "</text>");
   const published = draw("FOLD23");
   for (const field of [
     "纸鸢工坊",
@@ -78,6 +80,10 @@ it("同一绘制器只印授权成员，隐去联系方式和文字里的外链"
   expect(output).not.toMatch(/abc567|不应显示|paper876|example.invalid|<image/);
   for (const value of [
     "微信号：p a p er",
+    "WX:paper876",
+    "QQ号：12345678",
+    "手机号：12345678",
+    "联系方式：paper876",
     "13 800 00 0000",
     "Ａ＠Ｂ．ｃｏｍ",
     "a\nb @foo.invalid",
@@ -106,6 +112,7 @@ it("成图和下载前再取一次，内容、本人意愿和对象变化或身�
   await expect(verify(structuredClone(sample))).resolves.toBeUndefined();
   for (const latest of [
     { ...sample, credits: [] },
+    { ...sample, revision: "同名但已换人" },
     { ...sample, values: { title: "已改名" } },
     { ...sample, links: { target: target + "x" } },
   ])

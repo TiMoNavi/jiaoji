@@ -49,6 +49,7 @@ type Props = { title: string; label?: string; className?: string } & (
   { source: PosterSource; read?: never } | { read: ReadPoster; source?: never }
 );
 type Ready = { source: PosterSource; read?: ReadPoster };
+type Attempt = Ready & { attempt: number };
 type SheetProps = Ready & { close: () => void; retry: () => void };
 
 export async function verifyPoster({ source, read }: Ready, signal: AbortSignal) {
@@ -61,7 +62,8 @@ export async function verifyPoster({ source, read }: Ready, signal: AbortSignal)
 function useSheet(props: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const active = useRef<AbortController | null>(null);
-  const [ready, setReady] = useState<Ready>();
+  const [ready, setReady] = useState<Attempt>();
+  const attempt = useRef(0);
   const [error, fail] = useState("");
   useEffect(() => () => active.current?.abort(), []);
   function clear() {
@@ -76,7 +78,7 @@ function useSheet(props: Props) {
     active.current = task;
     try {
       const source = props.read ? await props.read(task.signal) : props.source;
-      if (!task.signal.aborted) setReady({ source, read: props.read });
+      if (!task.signal.aborted) setReady({ source, read: props.read, attempt: ++attempt.current });
     } catch (reason) {
       if (!task.signal.aborted) fail(message(reason));
     }
@@ -243,6 +245,7 @@ function Sheet({ title, ...sheet }: SheetProps & { title: string }) {
 export function PosterDialog(props: Props) {
   const { dialog, ready, error, open, close, clear } = useSheet(props);
   const label = props.label ?? "分享海报";
+  const title = posterText(props.title) || "活动";
   return (
     <>
       <button type="button" className={props.className} onClick={() => void open()}>
@@ -255,7 +258,7 @@ export function PosterDialog(props: Props) {
         onClose={clear}
       >
         {ready ? (
-          <Sheet {...ready} title={posterText(props.title) || "活动"} close={close} retry={open} />
+          <Sheet key={ready.attempt} {...ready} title={title} close={close} retry={open} />
         ) : (
           <>
             <p role={error ? "alert" : "status"}>{error || "正在核对海报内容…"}</p>
