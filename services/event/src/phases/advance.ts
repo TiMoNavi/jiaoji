@@ -6,6 +6,7 @@ import { lockedRow, notFound } from "../service/access";
 import { endedAt } from "../service/presentation";
 import { latestProfile, readWithProfile } from "../service/profile";
 import type { EventRow, Transaction } from "../service/types";
+import { recordSettings } from "../updates/record";
 import { phaseAt } from "./clock";
 
 export function choice(
@@ -68,6 +69,9 @@ export async function settle(
       phase_version: phaseRevision,
     });
     await tx.insert(outbox).values(message);
+  } else {
+    // 沿用原有切换通知的触发规则。改文案、发布及空档也要让别处的后台重新读取。
+    await recordSettings(tx, row);
   }
   return { ...row, ...patch };
 }

@@ -1,5 +1,6 @@
 import { asc, eq } from "drizzle-orm";
 import { activities } from "../db";
+import { recordActivityChange } from "../service/updates";
 import { moduleOf } from "../service/states";
 import type { Transaction } from "../service/types";
 import type { RecordRow } from "./records";
@@ -19,5 +20,6 @@ export async function hideContent(tx: Transaction, report: RecordRow, now: Date)
       .update(activities)
       .set({ state: row.state, config: row.config, version: row.version, updatedAt: now })
       .where(eq(activities.id, row.id));
+    await recordActivityChange(tx, row);
   }
 }

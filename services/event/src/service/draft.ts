@@ -11,6 +11,7 @@ import { events } from "../db";
 import { eq } from "drizzle-orm";
 import { saveProfile, latestProfile, reviseArchive } from "./profile";
 import { settle } from "../phases/advance";
+import { recordSettings } from "../updates/record";
 import { resetReminders } from "../retention/window";
 import { endedAt } from "./presentation";
 import { AppError } from "@jiaoji/server";
@@ -143,15 +144,15 @@ async function alignProfile(tx: Transaction, current: EventRow, row: EventRow, n
     row.kind !== current.kind ||
     row.audience !== current.audience ||
     row.info.capacity !== current.info.capacity;
-  if (!changed) return row;
+  if (!changed) return recordSettings(tx, row);
   if (row.status === "draft" && !(await latestProfile(tx, row.id))) {
     const phaseRevision = row.phaseRevision + 1;
     await tx.update(events).set({ phaseRevision }).where(eq(events.id, row.id));
-    return { ...row, phaseRevision };
+    return recordSettings(tx, { ...row, phaseRevision });
   }
   if (current.status === "published" && endedAt(current.info, now)) {
     await reviseArchive(tx, row);
-    return row;
+    return recordSettings(tx, row);
   }
   const profile = await saveProfile(tx, row, retime);
   const manual = row.info.untimed ? row.activePhase : row.manualPhase;

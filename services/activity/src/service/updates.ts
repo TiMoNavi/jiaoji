@@ -4,7 +4,7 @@ import type { Row, Transaction } from "./types";
 
 /** 与板块本次写入一起提交。页面收到的只是重读范围。 */
 export function recordActivityChange(
-  tx: Transaction,
+  tx: Pick<Transaction, "insert">,
   { id, eventId }: Pick<Row, "id" | "eventId">,
 ) {
   return tx

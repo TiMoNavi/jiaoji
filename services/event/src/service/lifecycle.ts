@@ -9,6 +9,7 @@ import { freeCode } from "./invitation";
 import { eq } from "drizzle-orm";
 import { saveProfile, latestProfile } from "./profile";
 import { settle } from "../phases/advance";
+import { recordSettings } from "../updates/record";
 import { resetReminders } from "../retention/window";
 import { present } from "./presentation";
 import { AppError } from "@jiaoji/server";
@@ -68,7 +69,7 @@ export async function resetCode(runtime: EventRuntime, userId: string, eventId: 
       .set({ inviteCode: await freeCode(tx, current.inviteCode), updatedAt: clock() })
       .where(eq(events.id, eventId))
       .returning();
-    return row!;
+    return recordSettings(tx, row!);
   });
   return present(signups, changed, userId);
 }
@@ -119,7 +120,9 @@ export async function endNow(runtime: EventRuntime, userId: string, eventId: str
       .where(eq(events.id, eventId))
       .returning();
     const profile = await latestProfile(tx, row!.id);
-    return profile ? settle(tx, row!, profile, now, { revised: true, originalEnd: end }) : row!;
+    return profile
+      ? settle(tx, row!, profile, now, { revised: true, originalEnd: end })
+      : recordSettings(tx, row!);
   });
   return present(signups, ended, userId);
 }
