@@ -8,7 +8,7 @@ import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { eventMembers } from "../src/db";
 import { createSignupModule } from "../src";
-import { createSignupApi, eraseSignups } from "../src/public";
+import { createSignupApi, eraseSignups, invalidateActivityAdmissions } from "../src/public";
 
 let memory: Awaited<ReturnType<typeof createTestDb>>;
 let db: Db;
@@ -180,4 +180,33 @@ it("职责变更只让管理页重新核权，失败和重复提交不再通知"
     .from(outbox)
     .where(and(eq(outbox.key, eventId), eq(outbox.topic, "event.duties.changed")));
   expect(changes).toEqual([{ payload: { event_id: eventId } }, { payload: { event_id: eventId } }]);
+});
+
+it("板块清理回滚会恢复原入场，提交后普通成员移除，主办关系留下但旧表单失效", async () => {
+  const { module, gate, host, guest, closed } = await setup();
+  const roster = () => module.service.roster(gate.id);
+  const original = await roster();
+  const hostEntry = original.find((row) => row.id === host)!;
+  const remove = async (tx: Parameters<typeof invalidateActivityAdmissions>[0]) => {
+    await invalidateActivityAdmissions(tx, guest);
+    await invalidateActivityAdmissions(tx, host);
+  };
+  await expect(
+    db.transaction(async (tx) => {
+      await remove(tx);
+      throw new Error("板块清理中止");
+    }),
+  ).rejects.toThrow("板块清理中止");
+  expect(await roster()).toEqual(expect.arrayContaining(original));
+  await db.transaction(remove);
+  const remaining = await roster();
+  expect(remaining).toHaveLength(original.length - 1);
+  expect(remaining.find((row) => row.id === host)).toEqual({
+    ...hostEntry,
+    admission_id: expect.not.stringMatching(hostEntry.admission_id),
+  });
+  expect(remaining.find((row) => row.id === closed)).toEqual(
+    original.find((row) => row.id === closed),
+  );
+  expect(remaining.some((row) => row.id === guest)).toBe(false);
 });

@@ -1,7 +1,7 @@
 import { eraseActivityData, removeEventActivities, expireFeedback } from "@jiaoji/activity/public";
 import { createNotifyConsumer, notificationPoll } from "@jiaoji/notify/compose";
 import { eraseRosterUser, removeEventRoster, revokeClearance } from "@jiaoji/roster/public";
-import { eraseSignups } from "@jiaoji/signup/public";
+import { eraseSignups, invalidateActivityAdmissions } from "@jiaoji/signup/public";
 import {
   createConsumer,
   runLoop,
@@ -39,9 +39,16 @@ function cleanup(options: EventServiceOptions, modules: Modules, redis: Redis) {
   return [
     consumer("event-erase", (tx, userId) => eraseEventContent(tx, objects ?? null, userId)),
     consumer("signup-erase", eraseSignups),
-    consumer("activity-erase", eraseActivityData, {
-      "event.deleted": ({ payload }, tx) => removeEventActivities(tx, payload.event_id),
-    }),
+    consumer(
+      "activity-erase",
+      async (tx, userId) => {
+        await invalidateActivityAdmissions(tx, userId);
+        await eraseActivityData(tx, userId);
+      },
+      {
+        "event.deleted": ({ payload }, tx) => removeEventActivities(tx, payload.event_id),
+      },
+    ),
     consumer("roster-erase", eraseRosterUser, {
       "event.deleted": ({ payload }, tx) => removeEventRoster(tx, payload.event_id),
       "event.member.changed": async ({ payload }, tx) => {

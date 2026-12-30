@@ -2,7 +2,7 @@
 import { outbox, type Db } from "@jiaoji/db";
 import { outboxMessage } from "@jiaoji/schema";
 import type { InternalApi, SIGNUP_DIRECTORY, SIGNUP_INTERNAL } from "@jiaoji/schema";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { eventMembers } from "./db";
 import type { Transaction } from "./service/types";
 import type { SignupService } from "./service";
@@ -75,4 +75,13 @@ export async function eraseSignups(db: Pick<Db, "delete" | "insert">, userId: st
     outboxMessage("event.duties.changed", event_id, { event_id }),
   );
   if (changes.length) await db.insert(outbox).values(changes);
+}
+
+/** 与板块清理同一事务。主办关系保留，只让注销前已打开的表单失效。 */
+export async function invalidateActivityAdmissions(tx: Transaction, userId: string) {
+  await eraseSignups(tx, userId);
+  await tx
+    .update(eventMembers)
+    .set({ admissionId: sql`gen_random_uuid()` })
+    .where(and(eq(eventMembers.userId, userId), eq(eventMembers.role, "organizer")));
 }
