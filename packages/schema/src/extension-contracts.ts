@@ -14,8 +14,9 @@ export const WidgetInstance = z
     open: z.boolean(),
   })
   .superRefine((instance, ctx) => {
-    const definition: { integration?: { dependsOn?: string; posting?: boolean } } =
-      blockData[instance.kind];
+    const definition: {
+      integration?: { legacyId?: string; dependsOn?: string; posting?: boolean };
+    } = blockData[instance.kind];
     if (instance.posting && !definition.integration?.posting)
       ctx.addIssue({ code: "custom", message: "该入口不接受发帖权限" });
     if (
