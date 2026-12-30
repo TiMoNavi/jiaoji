@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { inspectPoster } from "./poster.mjs";
 import { inspectBlock, inspectKey } from "./validate.mjs";
 
 // 迁移前已开启的只读授权。只在装配时校验旧权限，不参与发现、排序或分派。
@@ -127,6 +128,7 @@ export function readSettings(base = root) {
       const item = parse(folder, file);
       if (!item || typeof item !== "object" || Array.isArray(item) || item.id !== id)
         throw new Error(id + "/" + file + " 的 id 应与目录名相同");
+      if (name === "poster") inspectPoster(item);
       items[id] = item;
       count++;
     }
