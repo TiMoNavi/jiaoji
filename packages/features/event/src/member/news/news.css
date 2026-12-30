@@ -133,6 +133,13 @@
   font-size: 13px;
 }
 
+.mh-news .mh-participation {
+  font-size: 13px;
+  text-align: left;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
 .mh-news-status {
   padding: 14px 0 8px;
   margin: 0;

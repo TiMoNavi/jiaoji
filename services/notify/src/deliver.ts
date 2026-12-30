@@ -2,11 +2,57 @@ import type { Db } from "@jiaoji/db";
 import { isExportReminder, type InternalApi, type NOTIFY_DELIVERY } from "@jiaoji/schema";
 import { log, type EventTx } from "@jiaoji/service-kit";
 import { and, asc, eq, gt, gte, lte, inArray, not, or, sql } from "drizzle-orm";
-import { currentPhase, now, published, type NotifySources } from "./access";
+import {
+  cancellationRecipient,
+  currentPhase,
+  eventStatus,
+  memberOf,
+  now,
+  sameAdmission,
+  type NotifySources,
+} from "./access";
 import { deliveryQueue, notifications, type Job } from "./db";
+
+async function filterRecipients(ids: string[], accepts: (id: string) => Promise<boolean>) {
+  const approved: string[] = [];
+  for (let start = 0; start < ids.length; start += 8) {
+    const batch = ids.slice(start, start + 8);
+    const results = await Promise.all(batch.map(accepts));
+    approved.push(...batch.filter((_, index) => results[index]));
+  }
+  return approved;
+}
+
+function addressedByEvent(job: Job) {
+  return (
+    job.kind === "approval" ||
+    job.kind === "event_cancelled" ||
+    job.kind === "event_change" ||
+    job.kind === "waitlist_promoted" ||
+    (job.kind === "announcement" && job.targetId === job.eventId && job.recipientIds !== null)
+  );
+}
+
+// 保存时已经锁定受众。取消后 activeMembers 为空，只能逐个核对原报名记录。
+async function addressed(job: Job, sources: NotifySources) {
+  if (!job.recipientIds || job.targetId !== job.eventId) return [];
+  return filterRecipients(job.recipientIds, async (id) => {
+    const member = await memberOf(sources, id, job.eventId);
+    if (!member) return false;
+    if (job.kind === "approval") return sameAdmission(member, job);
+    if (job.kind === "event_cancelled") return cancellationRecipient(member, job.eventId);
+    return (
+      member.event_id === job.eventId &&
+      member.role === "member" &&
+      member.state === "active" &&
+      sameAdmission(member, job)
+    );
+  });
+}
 
 async function audience(job: Job, sources: NotifySources) {
   const event_id = job.eventId;
+  if (addressedByEvent(job)) return addressed(job, sources);
   if (isExportReminder(job.kind)) {
     if (job.recipientIds !== null || job.targetId !== event_id) return [];
     const { ids } = await sources.signups.managers({ event_id });
@@ -15,16 +61,7 @@ async function audience(job: Job, sources: NotifySources) {
   const { ids } = await sources.signups.activeMembers({ event_id });
   const active = new Set(ids);
   if (job.recipientIds === null) return [...active];
-  const selected = job.recipientIds.filter((id) => active.has(id));
-  if (job.kind === "approval") {
-    // 本人可收到未获批、被移出的进度，但不能仅凭业务传入的账号向陌生人发信。
-    for (const user_id of job.recipientIds) {
-      if (active.has(user_id)) continue;
-      const { member } = await sources.signups.membership({ event_id, user_id });
-      if (member) selected.push(user_id);
-    }
-  }
-  return selected;
+  return job.recipientIds.filter((id) => active.has(id));
 }
 
 /** 消费延迟时重新核对，避免在导出窗口结束后补发。 */
@@ -39,24 +76,24 @@ async function stillRelevant(job: Job, sources: NotifySources, userId: string) {
   return result?.available === true;
 }
 
-async function verifiedRecipients(job: Job, sources: NotifySources, ids: string[]) {
-  if (!sources.notificationTarget) throw new Error("暂时无法核对收件人权限");
-  const approved: string[] = [];
-  for (let start = 0; start < ids.length; start += 8) {
-    const batch = ids.slice(start, start + 8);
-    const results = await Promise.all(batch.map((id) => stillRelevant(job, sources, id)));
-    approved.push(...batch.filter((_, index) => results[index]));
-  }
-  return approved;
+function needsTarget(job: Job) {
+  return (
+    isExportReminder(job.kind) ||
+    job.kind === "activity_update" ||
+    job.kind === "event_cancelled" ||
+    job.kind === "event_change" ||
+    (job.kind === "announcement" && addressedByEvent(job))
+  );
 }
 
 async function recipients(job: Job, sources: NotifySources) {
   const introduction = job.kind === "introduction" || job.kind === "introduction_result";
   if (introduction && job.recipientIds?.length !== 1) return [];
   if (job.kind === "activity_update" && !job.recipientIds) return [];
-  if (job.recipientIds?.length === 0 || !(await published(sources, job.eventId))) return [];
+  const status = job.kind === "event_cancelled" ? "cancelled" : "published";
+  if (job.recipientIds?.length === 0 || (await eventStatus(sources, job.eventId)) !== status)
+    return [];
   if (job.kind === "phase" && !(await currentPhase(sources, job))) return [];
-  if (job.kind === "approval" && job.targetId !== job.eventId) return [];
   const ids = await audience(job, sources);
   if (!ids.length) return [];
   const { cards } = await sources.identity.cards({ ids });
@@ -64,9 +101,9 @@ async function recipients(job: Job, sources: NotifySources) {
     cards.filter((person) => person.status === "active").map((person) => person.id),
   );
   const selected = ids.filter((id) => eligible.has(id));
-  return isExportReminder(job.kind) || job.kind === "activity_update"
-    ? verifiedRecipients(job, sources, selected)
-    : selected;
+  if (!needsTarget(job) || !selected.length) return selected;
+  if (!sources.notificationTarget) throw new Error("暂时无法核对收件人权限");
+  return filterRecipients(selected, (id) => stillRelevant(job, sources, id));
 }
 
 function unchanged(job: Job) {
@@ -77,7 +114,9 @@ function unchanged(job: Job) {
 async function notified(tx: EventTx, job: Job, at: Date) {
   const newer = and(
     eq(notifications.targetId, job.targetId),
-    gte(notifications.version, job.version),
+    job.kind === "event_change"
+      ? eq(notifications.version, job.version)
+      : gte(notifications.version, job.version),
   );
   const recent =
     job.kind === "activity_update"

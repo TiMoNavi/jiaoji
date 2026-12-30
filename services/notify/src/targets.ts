@@ -22,6 +22,8 @@ export function targetResolver(providers: Providers): Probe {
       case "export_ending":
       case "export_week":
       case "export_day":
+      case "event_change":
+      case "event_cancelled":
       case "announcement":
         return providers.event(input);
       case "activity_update":

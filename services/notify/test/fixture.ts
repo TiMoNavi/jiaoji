@@ -28,8 +28,10 @@ function sourceFixture() {
       activeMembers: async () => ({
         ids: [...members].filter(([, state]) => state === "active").map(([id]) => id),
       }),
-      membership: async ({ user_id }) => ({
-        member: members.has(user_id) ? { state: members.get(user_id)! } : null,
+      membership: async ({ user_id, event_id }) => ({
+        member: members.has(user_id)
+          ? { event_id, role: "member", state: members.get(user_id)! }
+          : null,
       }),
     },
     identity: {

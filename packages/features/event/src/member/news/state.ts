@@ -1,13 +1,19 @@
 import type { MemberHome, NotificationPage } from "@jiaoji/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { HomeActions } from "../types";
-import { actOnNotification, loadNotifications, newsError, type NewsAction } from "./requests";
+import {
+  actOnNotification,
+  loadNotifications,
+  newsError,
+  participationNotice,
+  type NewsAction,
+} from "./requests";
 
 export type NewsProps = HomeActions;
 
 type Operation = (signal: AbortSignal) => Promise<void>;
 
-function useRequest(snapshot?: MemberHome["notifications"]) {
+export function useRequest(snapshot?: MemberHome["notifications"]) {
   const current = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -74,8 +80,9 @@ export function useNews({ home, open, refresh, reconcile }: NewsProps, expanded:
     void run(async (signal) => {
       const result = await actOnNotification(home.event_id, action, signal);
       signal.throwIfAborted();
+      if (result.href) return window.location.assign(result.href);
       if (result.confirmed && reconcile) reconcile(result.confirmed);
-      else if (result.mark) refresh();
+      else if (result.mark || (action !== "all" && participationNotice(action.item))) refresh();
       if (result.destination) return open(result.destination, result.grantId, result.notice);
       if (result.message && action !== "all")
         setNotice({ id: action.item.id, message: result.message });
