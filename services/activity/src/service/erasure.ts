@@ -16,11 +16,7 @@ export async function eraseActivityData(
     .update(contentReports)
     .set({ resolvedBy: null, decisionId: null })
     .where(eq(contentReports.resolvedBy, userId));
-  await db
-    .delete(activityActions)
-    .where(
-      sql`${activityActions.actorId} = ${userId} or ${activityActions.input}->>'user_id' = ${userId}`,
-    );
+  // 与写入保持一致，先按板块编号加锁，再清理操作回执。
   const rows = await db
     .select()
     .from(activities)
@@ -29,6 +25,11 @@ export async function eraseActivityData(
     )
     .orderBy(asc(activities.id))
     .for("update");
+  await db
+    .delete(activityActions)
+    .where(
+      sql`${activityActions.actorId} = ${userId} or ${activityActions.input}->>'user_id' = ${userId}`,
+    );
   for (const row of rows) {
     const module = moduleOf(row.kind);
     await db

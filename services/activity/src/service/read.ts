@@ -2,19 +2,20 @@ import type { ActivityRuntime } from "./runtime";
 import { attendanceOverview } from "../attendance/boards";
 import { feedbackSections } from "../feedback";
 import type { OnsiteQuery } from "../framework";
-import type { Row, Viewer } from "./types";
+import type { Row, Snapshot, Viewer } from "./types";
+import { confirmViewer, type Participants } from "./authority";
 import type { ActivityList, OnsitePeople, ReportSection, ReportTable } from "@jiaoji/schema";
 import {
   assertBeforeEnd,
   assertOpen,
-  assertRunning,
+  deadlineOf,
   eventDeadline,
   manager,
   permits,
   viewer,
 } from "./permissions";
-import { context, membersOf, moduleOf, present } from "./states";
-import { find, listRows } from "./store";
+import { context, membersOf, moduleOf, present, sameRoster } from "./states";
+import { find, listRows, withEventLock } from "./store";
 import { AppError } from "@jiaoji/server";
 
 export async function list(
@@ -29,6 +30,7 @@ export async function list(
   const members = await membersOf(runtime, eventId);
   const snapshot = { actor, members, rows: await listRows(db, eventId) };
   const items = await Promise.all(snapshot.rows.map((row) => present(runtime, row, snapshot)));
+  await confirmViewer(runtime, eventId, snapshot);
   const { role, participant, onsite } = snapshot.actor;
   return { role, participant, onsite, items };
 }
@@ -57,36 +59,80 @@ export async function report(runtime: ActivityRuntime, userId: string, eventId: 
   }
   attendance.append(sections, tables);
   sections.push(...(await feedbackSections(runtime, userId, eventId)));
+  await confirmViewer(runtime, eventId, snapshot);
   return { sections, tables };
+}
+
+function expiredView() {
+  return new AppError("conflict", "内容或访问权限有变化，请刷新后再查看");
+}
+
+/** 读取昵称等耗时操作结束后才重新取场次和板块。给上游核验的也必须是同一次查询的完整配置。 */
+async function latestView(runtime: ActivityRuntime, row: Row, before: Participants) {
+  return withEventLock(runtime, row.eventId, before, async (tx, access) => {
+    const rows = await listRows(tx, row.eventId);
+    const current = rows.find((entry) => entry.id === row.id);
+    if (
+      !current ||
+      current.kind !== row.kind ||
+      current.version !== row.version ||
+      current.open !== row.open
+    )
+      throw expiredView();
+    return { ...access, rows, current };
+  });
+}
+
+function checkOnsite(actor: Viewer, row: Row, query: OnsiteQuery<never, never>) {
+  const action = moduleOf(row.kind).actions[query.targetsOf];
+  if (!actor.onsite || !action || !permits(action, actor)) {
+    throw new AppError("forbidden", "只有本场负责补签或确认任务的人能查看");
+  }
+  assertOpen(row, actor, action);
+}
+
+async function onsiteTargets(
+  runtime: ActivityRuntime,
+  row: Row,
+  snapshot: Snapshot,
+  query: OnsiteQuery<never, never>,
+  end: number | null,
+) {
+  const { actor, members } = snapshot;
+  if (!members.roles.has(actor.userId)) throw new AppError("not_found", "活动不存在");
+  const current = await context(runtime, row, snapshot);
+  if (actor.role !== "organizer") assertBeforeEnd(end, current.now);
+  query.checkAvailability(current);
+  return [...members.roles]
+    .filter(([id, role]) => role === "member" && members.admissions.has(id))
+    .map(([id]) => id)
+    .filter((id) => query.includeSelf || id !== actor.userId);
 }
 
 async function onsitePeople(
   runtime: ActivityRuntime,
   actor: Viewer,
   row: Row,
-  rows: Row[],
   query: OnsiteQuery<never, never>,
 ): Promise<OnsitePeople> {
-  const action = moduleOf(row.kind).actions[query.targetsOf];
-  if (!actor.onsite || !action || !permits(action, actor)) {
-    throw new AppError("forbidden", "只有本场负责补签或确认任务的人能查看");
-  }
-  assertOpen(row, actor, action);
+  checkOnsite(actor, row, query);
   const end = await eventDeadline(runtime, row.eventId);
   const members = await membersOf(runtime, row.eventId);
-  if (!members.roles.has(actor.userId)) throw new AppError("not_found", "活动不存在");
-
-  const current = await context(runtime, row, { actor, members, rows });
-  if (actor.role !== "organizer") assertBeforeEnd(end, current.now);
-  query.checkAvailability(current);
-  const ids = [...members.roles]
-    .filter(([id, role]) => role === "member" && members.admissions.has(id))
-    .map(([id]) => id)
-    .filter((id) => query.includeSelf || id !== actor.userId);
-
+  const before = { actor, members, rows: await listRows(runtime.db, row.eventId) };
+  const ids = await onsiteTargets(runtime, row, before, query, end);
   const cards = await runtime.cards(ids);
-  const references = query.references?.(members.admissions);
-  const items = ids.flatMap((user_id) => {
+  const latest = await latestView(runtime, row, before);
+  if (!sameRoster(members, latest.members)) throw expiredView();
+  checkOnsite(latest.actor, latest.current, query);
+  const allowed = await onsiteTargets(
+    runtime,
+    latest.current,
+    latest,
+    query,
+    deadlineOf(latest.event),
+  );
+  const references = query.references?.(latest.members.admissions);
+  const items = allowed.flatMap((user_id) => {
     const card = cards.get(user_id);
     const reference = references?.get(user_id);
     if (card?.status !== "active") return [];
@@ -105,49 +151,18 @@ export async function query(
   name: string,
   expectedVersion?: number,
 ) {
-  const { db } = runtime;
-
   const actor = await viewer(runtime, eventId, userId);
-  const { row, rows } = await db.transaction(async (tx) => {
-    const row = await find(tx, eventId, id);
-    return { row, rows: await listRows(tx, eventId) };
-  });
+  const row = await find(runtime.db, eventId, id);
   const queries = moduleOf(row.kind).queries ?? {};
   const query = Object.hasOwn(queries, name) ? queries[name] : undefined;
   if (!query) throw new AppError("not_found", "没有这个查询");
-  if ("targetsOf" in query) return onsitePeople(runtime, actor, row, rows, query);
+  if ("targetsOf" in query) return onsitePeople(runtime, actor, row, query);
+  if (!permits(query, actor)) throw new AppError("forbidden", "你不能查看这个");
   if (query.versioned && row.version !== expectedVersion) throw expiredView();
-  if (!permits(query, actor)) {
-    throw new AppError("forbidden", "你不能查看这个");
-  }
-  if (query.liveOnly) assertOpen(row, actor, { whenClosed: "nobody" });
-  const deadline = query.liveOnly ? await assertRunning(runtime, eventId, actor, true) : null;
   const members = await membersOf(runtime, eventId);
-  const execution = await context(runtime, row, { actor, members, rows });
-  assertBeforeEnd(deadline, execution.now);
-  const result = await query.run(execution);
-  if (query.versioned) await confirmRead(runtime, actor, row, members.admissions.get(userId));
-  return result;
-}
-
-function expiredView() {
-  return new AppError("conflict", "内容或访问权限有变化，请刷新后再查看");
-}
-
-async function confirmRead(runtime: ActivityRuntime, actor: Viewer, row: Row, admission?: string) {
-  const { eventId } = row;
-  const [next, members] = await Promise.all([
-    viewer(runtime, eventId, actor.userId),
-    membersOf(runtime, eventId),
-  ]);
-  if (
-    !admission ||
-    next.role !== actor.role ||
-    next.participant !== actor.participant ||
-    next.onsite !== actor.onsite ||
-    members.admissions.get(actor.userId) !== admission
-  )
-    throw expiredView();
-  const current = await find(runtime.db, eventId, row.id);
-  if (current.version !== row.version || current.open !== row.open) throw expiredView();
+  const latest = await latestView(runtime, row, { actor, members });
+  if (query.liveOnly) assertOpen(latest.current, latest.actor, { whenClosed: "nobody" });
+  const execution = await context(runtime, latest.current, latest);
+  if (query.liveOnly) assertBeforeEnd(deadlineOf(latest.event), execution.now);
+  return query.run(execution);
 }
