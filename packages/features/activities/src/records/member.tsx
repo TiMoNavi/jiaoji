@@ -2,7 +2,7 @@
 
 import { blockDefinition } from "@jiaoji/schema";
 import { Heading, Management, Confirm } from "../activity-controls";
-import { stageOf } from "../activity-state";
+import { stageOf, type Stage } from "../activity-state";
 import type { MemberPage } from "../module-pages";
 import { useCommand, useWrite } from "../manage/commands";
 import { rules, type RecordActivity } from "./view";
@@ -115,6 +115,17 @@ function Participation({ activity, eventId, onChange, ended }: Props) {
   );
 }
 
+export function hiddenPicture(activity: RecordActivity, stage: Stage) {
+  if (
+    !activity.data.content ||
+    activity.data.content.body ||
+    rules(activity).cardinality !== "none"
+  )
+    return;
+  if (stage === "past") return "图文展示已截止，配图已收起。";
+  if (stage === "ended") return "活动已结束，配图已收起。";
+}
+
 export function RecordMember(props: Props) {
   const { activity, eventId, organizer, ended, onChange } = props;
   const { data } = activity;
@@ -139,9 +150,7 @@ export function RecordMember(props: Props) {
       {opened && data.content && (
         <>
           {data.content.body && <p className="record-body">{data.content.body}</p>}
-          {data.has_image && stage === "active" && (
-            <RecordImage eventId={eventId} activity={activity} />
-          )}
+          <Picture eventId={eventId} activity={activity} stage={stage} />
           {rules(activity).cardinality !== "none" && (
             <Participation key={activity.id + "/" + activity.version} {...props} />
           )}
@@ -149,4 +158,20 @@ export function RecordMember(props: Props) {
       )}
     </>
   );
+}
+function Picture({
+  eventId,
+  activity,
+  stage,
+}: Pick<Props, "eventId" | "activity"> & { stage: Stage }) {
+  const message = hiddenPicture(activity, stage);
+  if (message)
+    return (
+      <p className="ac-empty" role="status">
+        {message}
+      </p>
+    );
+  if (stage === "active" && activity.data.has_image)
+    return <RecordImage eventId={eventId} activity={activity} />;
+  return null;
 }

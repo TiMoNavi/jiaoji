@@ -17,14 +17,24 @@ const icons = [
   ["日历", "M4 6h16v14H4zM4 10h16M8 3v5M16 3v5M8 14h3M13 14h3"],
 ];
 
+// 两代图片的列表摘要都可能是 stored。编辑中的草稿必须一直绑定开始时的实例和版本。
+export function beginEdit({ id, version, config }: RecordActivity) {
+  return { id, version, config };
+}
+
+export function changeSettings(draft: ReturnType<typeof beginEdit>, change: Partial<RecordConfig>) {
+  return { ...draft, config: { ...draft.config, ...change } };
+}
+
 function useSettings(props: Props) {
   const { activity, eventId, run } = props;
-  const form = useDraft(activity.config);
+  const revision = useDraft(beginEdit(activity));
+  const form = { ...revision, draft: revision.draft.config };
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState("");
   function patch(change: Partial<RecordConfig>) {
     setError("");
-    form.change({ ...form.draft, ...change });
+    revision.change(changeSettings(revision.draft, change));
   }
   async function save() {
     if (processing || form.stale || !form.changed) return;
@@ -33,7 +43,8 @@ function useSettings(props: Props) {
       setError("请检查题目和选项。题目需有标题，选择题至少要有两个不同的选项，末尾不要留空行。");
       return;
     }
-    if (await run(() => patchActivity(eventId, activity, { config: parsed.data }))) form.reset();
+    if (await run(() => patchActivity(eventId, revision.draft, { config: parsed.data })))
+      form.reset();
   }
   return {
     props,
@@ -99,7 +110,7 @@ function Content({ editor }: { editor: Editor }) {
         {description.settings.some((field) => field.key === "image") && (
           <ImageEditor
             {...{ activity, eventId }}
-            image={draft.image}
+            image={editor.form.stale && draft.image === "stored" ? undefined : draft.image}
             change={(image) => patch({ image })}
             pending={setProcessing}
           />
@@ -162,7 +173,7 @@ export function RecordSettings(props: Props) {
       }}
     >
       <p className="act-hint">{description.access.organizer}</p>
-      <fieldset disabled={processing || props.busy} className="record-inputs">
+      <fieldset disabled={processing || props.busy || form.stale} className="record-inputs">
         <IconPicker editor={editor} />
         <Content editor={editor} />
         <Preferences editor={editor} />
@@ -181,7 +192,7 @@ export function RecordSettings(props: Props) {
         >
           保存设置
         </button>
-        {form.changed && !processing && <Discard stale={form.stale} reset={form.reset} />}
+        {form.changed && !processing && <ResetSettings editor={editor} />}
       </div>
     </form>
   );
@@ -247,5 +258,17 @@ function Notice({ editor }: { editor: Editor }) {
         </small>
       )}
     </>
+  );
+}
+function ResetSettings({ editor }: { editor: Editor }) {
+  const { form } = editor;
+  if (!form.stale) return <Discard stale={false} reset={form.reset} />;
+  return (
+    <div role="alert" className="record-stack">
+      <p>这份设置在编辑期间有更新。当前修改没有保存，请先读取最新版本。</p>
+      <button className="ev-ghost" type="button" onClick={form.reset}>
+        放弃本次修改，读取最新设置
+      </button>
+    </div>
   );
 }

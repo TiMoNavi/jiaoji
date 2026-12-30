@@ -4,8 +4,10 @@ import { loadPages } from "../src/module-pages";
 import { displayOf } from "../src/module-view";
 import { stageOf } from "../src/activity-state";
 import { rules, type RecordActivity } from "../src/records/view";
+import { beginEdit, changeSettings } from "../src/records/settings";
+import { hiddenPicture } from "../src/records/member";
 import { localImage } from "../src/records/image";
-import { readForm } from "../src/records/answers";
+import { choicesFor, readForm } from "../src/records/answers";
 
 function sample(kind: RecordKind): RecordActivity {
   return {
@@ -83,4 +85,50 @@ it("本地选图在解码前拒绝伪装格式、SVG 和过大文件", async () 
     }),
   ])
     await expect(localImage(file)).rejects.toThrow(/请选择/);
+});
+
+it("两份配置同为 stored 时，换图草稿仍持有编辑时的版本，不能采用后到的版本", () => {
+  const first = sample("article");
+  first.config.image = "stored";
+  const next = { ...first, version: first.version + 1, config: { ...first.config } };
+  const initial = beginEdit(first);
+  const draft = changeSettings(initial, { image: "local image" });
+  const refreshed = beginEdit(next);
+  expect(initial.config).toEqual(refreshed.config);
+  expect(initial).not.toEqual(refreshed);
+  expect(changeSettings(draft, { body: "继续编辑" })).toEqual({
+    id: first.id,
+    version: first.version,
+    config: { ...first.config, image: "local image", body: "继续编辑" },
+  });
+});
+
+it("选填的单选题可以清空，核对记录不带空白选项；必填单选和多选不加空选项", () => {
+  const field: RecordField = {
+    id: "place",
+    label: "地点",
+    type: "single",
+    choices: ["北岸", "南岸"],
+  };
+  expect(choicesFor(field)).toEqual(["北岸", "南岸", ""]);
+  expect(choicesFor({ ...field, required: true })).toEqual(field.choices);
+  expect(choicesFor({ ...field, type: "multiple" })).toEqual(field.choices);
+  const form = new FormData();
+  form.set("place", "北岸");
+  form.set("other", "已填写");
+  form.set("place", "");
+  expect(readForm([field, { id: "other", label: "提示", type: "short" }], form)).toEqual({
+    other: "已填写",
+  });
+});
+
+it("纯配图在展示截止、整场结束后有明确说明，开放时和非图文不出现错误提示", () => {
+  const item = sample("article");
+  item.data.content = {};
+  expect(hiddenPicture(item, "past")).toContain("截止");
+  expect(hiddenPicture(item, "ended")).toContain("结束");
+  expect(hiddenPicture(item, "active")).toBeUndefined();
+  item.data.content.body = "仍可查看正文";
+  expect(hiddenPicture(item, "past")).toBeUndefined();
+  expect(hiddenPicture(sample("poll"), "past")).toBeUndefined();
 });

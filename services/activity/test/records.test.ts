@@ -11,7 +11,7 @@ import {
   type RecordKind,
 } from "@jiaoji/schema";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, it, expect } from "vitest";
+import { afterAll, beforeAll, it, expect, vi } from "vitest";
 import { activities, activityActions } from "../src/db";
 import { eraseActivityData } from "../src/service";
 import { assistantData } from "../src/assistant-data";
@@ -301,7 +301,8 @@ it("图片只在本场按权限单独读取，列表不带原图，助手只看�
     room.service.create(owner, room.id, { kind: "article", config: { image, body } });
   await expect(create("stored")).rejects.toMatchObject({ code: "validation_failed" });
   const card = await create(image);
-  const read = (user: string, query = "image") => room.service.query(user, room.id, card.id, query);
+  const read = (user: string, query = "image", version = 0) =>
+    room.service.query(user, room.id, card.id, query, version);
   expect(card.config).toMatchObject({ image: "stored" });
   expect(await read(owner, "preview")).toEqual({ image });
   await expect(read(guest, "preview")).rejects.toMatchObject({ code: "forbidden" });
@@ -312,7 +313,8 @@ it("图片只在本场按权限单独读取，列表不带原图，助手只看�
     open: true,
     config: card.config,
   });
-  expect(await read(guest)).toEqual({ image });
+  await expect(read(guest)).rejects.toThrow();
+  expect(await read(guest, "image", 1)).toEqual({ image });
   const ordinary = await room.service.list(guest, room.id);
   expect(JSON.stringify(ordinary)).not.toContain(image);
   const assistant = (await room.service.list(owner, room.id, "assistant")).items;
@@ -322,9 +324,43 @@ it("图片只在本场按权限单独读取，列表不带原图，助手只看�
   expect(JSON.stringify(assistant)).not.toContain(image);
   expect(MODULES.article.copySettings?.(card.config, {})).not.toHaveProperty("image");
   room.members.delete(guest);
-  await expect(read(guest)).rejects.toMatchObject({ code: "not_found" });
+  await expect(read(guest, "image", 1)).rejects.toMatchObject({ code: "not_found" });
 });
 
 it.each(["article", "survey", "poll", "relay"] as const)("新说明 %s 的助手权限默认关闭", (kind) => {
   expect(blockDefinition(kind).ai.every((access) => access.defaultEnabled === false)).toBe(true);
+});
+
+it("两位主办方只换图也要比版本，旧预览和旧图片地址不能读到新图", async () => {
+  const { card, service, id } = await opened("article", { image: png() });
+  const edit = (user: string, image: string) =>
+    service.update(user, id, card.id, { version: card.version, config: { image } });
+  const image = png(1, Buffer.from([0, 23, 22, 21, 255]));
+  const current = await edit(admin, image);
+  expect(current.config).toEqual(card.config);
+  await expect(edit(owner, png())).rejects.toMatchObject({ code: "conflict" });
+  const read = (who: string, query: string, version?: number) =>
+    service.query(who, id, card.id, query, version);
+  await expect(read(guest, "image")).rejects.toThrow();
+  await expect(read(guest, "image", card.version)).rejects.toThrow();
+  await expect(read(owner, "preview", card.version)).rejects.toThrow();
+  await expect(read(guest, "preview", current.version)).rejects.toMatchObject({
+    code: "forbidden",
+  });
+  await expect(read(guest, "image", current.version)).resolves.toEqual({ image });
+  await expect(read(owner, "preview", current.version)).resolves.toEqual({ image });
+});
+
+it("在核对名单时刚关闭图文，返回前不能继续交付旧图或错用其他实例的占位", async () => {
+  const { card, service, id, signups } = await opened("article", { image: png() });
+  const other = await service.create(owner, id, { kind: "article" });
+  await expect(
+    service.update(owner, id, other.id, { version: other.version, config: card.config }),
+  ).rejects.toMatchObject({ code: "validation_failed" });
+  const original = signups.roster;
+  vi.spyOn(signups, "roster").mockImplementationOnce(async (input) => {
+    await service.update(owner, id, card.id, { version: card.version, open: false });
+    return original(input);
+  });
+  await expect(service.query(guest, id, card.id, "image", card.version)).rejects.toThrow();
 });

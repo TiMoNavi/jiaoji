@@ -16,8 +16,13 @@ function definition(kind: RecordKind): Description {
 function imageQueries(description: Description): ActivityModule<RecordConfig, State>["queries"] {
   if (!description.settings.some((field) => field.key === "image")) return;
   return {
-    image: { roles: ["member", "organizer"], liveOnly: true, run: (context) => imageOf(context) },
-    preview: { roles: ["organizer"], run: (context) => imageOf(context, true) },
+    image: {
+      versioned: true,
+      roles: ["member", "organizer"],
+      liveOnly: true,
+      run: (context) => imageOf(context),
+    },
+    preview: { versioned: true, roles: ["organizer"], run: (context) => imageOf(context, true) },
   };
 }
 

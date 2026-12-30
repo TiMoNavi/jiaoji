@@ -9,8 +9,13 @@ type FormProps = {
   submit: (values: FieldAnswers) => Promise<boolean>;
 };
 
+export function choicesFor(field: RecordField) {
+  const choices = field.choices ?? [];
+  return field.type === "single" && !field.required ? [...choices, ""] : choices;
+}
+
 function Question({ field, index }: { field: RecordField; index: number }) {
-  const { type, id, required, choices } = field;
+  const { type, id, required } = field;
   const heading = (
     <span>
       {index + 1}. {field.label} <small>{required ? "必填" : "选填"}</small>
@@ -22,7 +27,7 @@ function Question({ field, index }: { field: RecordField; index: number }) {
         <legend>
           {heading} · {type === "multiple" ? "可多选" : "单选"}
         </legend>
-        {choices?.map((option) => (
+        {choicesFor(field).map((option) => (
           <label key={option}>
             <input
               name={id}
@@ -30,7 +35,7 @@ function Question({ field, index }: { field: RecordField; index: number }) {
               value={option}
               required={type === "single" && required}
             />
-            <span>{option}</span>
+            <span>{option || "暂不选择"}</span>
           </label>
         ))}
       </fieldset>
@@ -90,7 +95,7 @@ function useEntryForm({ activity, submit }: FormProps) {
     const form = event.currentTarget;
     if (review) {
       if (await submit(review)) {
-        form.reset();
+        HTMLFormElement.prototype.reset.call(form);
         setReview(undefined);
       }
       return;
