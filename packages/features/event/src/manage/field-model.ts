@@ -1,9 +1,11 @@
 import {
   EventEdit,
+  blockDefinition,
   creationCard,
   eventTemplate,
   joinOptions,
   waitlistEnabled,
+  type ActivityPresetStatus,
   type EventInfo,
   type OwnedEvent,
 } from "@jiaoji/schema";
@@ -20,7 +22,6 @@ export const fieldLabels = {
   capacity: "人数",
   registration_paused: "报名",
   join_deadline: "报名截止",
-  competition_entry: "参赛方式",
   subtitle: "副标题",
   keywords: "关键词",
   organizer_name: "主办方",
@@ -35,12 +36,17 @@ export function fieldOf(anchor: string) {
   const field = anchor.replace(/^change-/, "");
   return Object.hasOwn(fieldLabels, field) ? (field as Field) : undefined;
 }
-export const entryModes = { individual: "个人", team: "组队", either: "个人或组队都行" };
 export function competitionField(event: OwnedEvent) {
   return (
     !!event.info.competition_entry ||
     !!creationCard(eventTemplate(event.template_id ?? event.kind)).competition
   );
+}
+export function competitionLink(setup?: ActivityPresetStatus) {
+  const boards = setup?.activities.filter(({ kind }) =>
+    blockDefinition(kind).provides.includes("entries"),
+  );
+  return boards?.length === 1 ? "#event-activity-" + boards[0]!.id : "#event-activities";
 }
 export function scheduleText(info: EventInfo) {
   if (info.untimed) return "不设时间，手动推进";
@@ -69,8 +75,6 @@ export function settingValue(name: Field, event: OwnedEvent) {
           : "正在开放";
     case "join_deadline":
       return toInputTime(event.join_deadline).replace("T", " ") || "不设截止";
-    case "competition_entry":
-      return info.competition_entry ? entryModes[info.competition_entry] : "还没选";
     case "audience":
       return event.audience || "没写";
     case "highlights":
@@ -89,7 +93,6 @@ export function editFields(event: OwnedEvent) {
   return {
     ...toFormState(event),
     time_pending: !!info.time_pending,
-    competition_entry: info.competition_entry,
     registration_paused: event.registration_paused,
     join_deadline: toInputTime(event.join_deadline),
     waitlist_enabled: info.capacity === null || waitlistEnabled(info),
@@ -113,7 +116,6 @@ export function fieldEdit(name: Field, form: EditState, event: OwnedEvent): Even
   if (name === "join_deadline")
     return { join_deadline: timeValue(form.join_deadline, event.join_deadline) };
   if (name === "registration_paused") return { registration_paused: form.registration_paused };
-  if (name === "competition_entry") return { competition_entry: form.competition_entry };
   const edit = toEdit(form);
   if (name === "capacity")
     return {

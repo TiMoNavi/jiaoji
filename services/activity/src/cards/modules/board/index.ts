@@ -80,7 +80,7 @@ export function progressOf(view: ActivityView, snapshot: CardSnapshot): Activity
     "teams" in source &&
     "my_team_id" in source &&
     source.teams.some((item) => !item.hidden && item.id === source.my_team_id);
-  const blocked = Boolean(view.links.teams) && !member;
+  const blocked = Boolean(view.links.teams) && !view.data.allow_solo && !member;
   const submitted = view.data.entries.some(
     (entry) =>
       entry.mine || entry.members.some((person) => person.user_id === snapshot.actor.userId),

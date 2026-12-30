@@ -146,14 +146,23 @@ it("日程补好后仍须重选签到环节，非学术活动可以明确解除�
     .update(activities)
     .set({ config: { items: [item] } })
     .where(eq(activities.id, source.id));
-  const status = () => api.presetStatus({ ...input, template_id: "custom" });
-  const issues = async () =>
-    (await status()).issues.filter((issue) => issue.activity_id === checkin.id);
-  expect((await issues())[0]?.message).toContain("整场");
-  await db.update(activities).set({ links: {} }).where(eq(activities.id, checkin.id));
-  expect(await issues()).toEqual([]);
-  const academic = await api.presetStatus({ ...input, template_id: "academic" });
-  expect(academic.issues.some((issue) => issue.activity_id === checkin.id)).toBe(true);
+  // 复制不查名单。复制完成后的设置检查还会核对新场的评委资格。
+  const roster = vi.spyOn(signups, "roster").mockImplementation(async ({ event_id }) => {
+    expect(event_id).toBe(input.event_id);
+    return { members: [] };
+  });
+  try {
+    const issues = async (template_id: "custom" | "academic") =>
+      (await api.presetStatus({ ...input, template_id })).issues.filter(
+        (issue) => issue.activity_id === checkin.id,
+      );
+    expect((await issues("custom"))[0]?.message).toContain("整场");
+    await db.update(activities).set({ links: {} }).where(eq(activities.id, checkin.id));
+    expect(await issues("custom")).toEqual([]);
+    expect(await issues("academic")).not.toEqual([]);
+  } finally {
+    roster.mockRestore();
+  }
 });
 
 it("只保留板块规则，评分项、任务、奖项全部更换编号", async () => {

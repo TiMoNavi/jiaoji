@@ -46,6 +46,8 @@ function changedSettings(current: EventRow, settings: EventEdit["settings"]) {
 }
 
 function checkInfo(current: EventRow, info: EventInfo, now: Date) {
+  if (info.competition_entry !== current.info.competition_entry)
+    throw new AppError("conflict", "创建时的参赛方式已固定，请到现场查看和调整作品板块");
   const published = current.status === "published";
   const manualEnd = published && current.info.untimed && endedAt(current.info, now);
   if (published && endedAt(current.info, now) && timeChanged(current.info, info))
@@ -177,8 +179,8 @@ function checkEntries(edit: EventEdit, activities: readonly { id: string }[] = [
 export async function create(runtime: EventRuntime, userId: string, edit: EventCreate) {
   checkEntries(edit);
   if (edit.template_id || edit.request_id) return createFromTemplate(runtime, userId, edit);
-  const { db } = runtime;
-
+  if (edit.competition_entry)
+    throw new AppError("validation_failed", "请先选择支持参赛方式的活动模板");
   const {
     kind,
     audience,
@@ -192,7 +194,7 @@ export async function create(runtime: EventRuntime, userId: string, edit: EventC
   } = edit;
   const info = EventInfo.parse({ ...EMPTY_EVENT_INFO, ...changes });
   checkTimes(info);
-  const created = await db.transaction(async (tx) => {
+  const created = await runtime.db.transaction(async (tx) => {
     const [row] = await tx
       .insert(events)
       .values({

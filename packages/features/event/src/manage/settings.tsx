@@ -8,7 +8,15 @@ import { AssistantPanel } from "./assistant";
 import { ContinueEditing, DraftProposal, PosterEditor } from "./creative";
 import { Detail, Group, Item } from "./ui";
 import { FieldEditor } from "./field-editor";
-import { competitionField, fieldLabels, fieldOf, settingValue, type Field } from "./field-model";
+import {
+  competitionField,
+  competitionLink,
+  fieldLabels,
+  fieldOf,
+  settingValue,
+  type Field,
+} from "./field-model";
+import { entryLabels } from "../create-event/model";
 import { OwnerActions, OwnerDialog } from "./actions";
 
 export type EventEditorProps = {
@@ -38,14 +46,40 @@ export function FieldRow({
   );
 }
 
-function Basics({ event, ended, pending }: Workspace) {
+function CompetitionSetting({ event, pending, setup }: Workspace) {
+  if (!competitionField(event)) return null;
+  const entry = event.info.competition_entry;
+  return (
+    <div id="event-change-competition_entry">
+      <Item label="创建时的参赛方式" value={entry ? entryLabels[entry] : "未单独指定"} />
+      <p className="ap-hint">
+        {entry && "创建时的选择已固定。"}
+        {!pending && event.status !== "cancelled" && (
+          <>
+            当前提交方式以
+            <a className="ap-link" href={competitionLink(setup.data)}>
+              现场的作品板块
+            </a>
+            为准。
+          </>
+        )}
+        <a href="/organizer/new" className="ap-link">
+          另办一场
+        </a>
+      </p>
+    </div>
+  );
+}
+
+function Basics(state: Workspace) {
+  const { event, ended, pending } = state;
   const basics: Field[] = ["title", "time", "location", "description"];
-  if (competitionField(event)) basics.push("competition_entry");
   return (
     <Group title="活动" id="event-edit">
       {basics.map((name) => (
         <FieldRow event={event} name={name} key={name} readOnly={ended || pending} />
       ))}
+      <CompetitionSetting {...state} />
     </Group>
   );
 }
@@ -197,8 +231,7 @@ function SingleSetting(state: Workspace) {
   const { route, event, ended, pending } = state;
   if (ended || pending) return null;
   const name = fieldOf(route.anchor);
-  if (name && (name !== "competition_entry" || competitionField(event)))
-    return <FieldEditor key={name} name={name} {...state} />;
+  if (name) return <FieldEditor key={name} name={name} {...state} />;
   if (route.anchor === "poster") return <PosterEditor {...state} />;
   if (route.anchor === "proposal" && event.status === "draft") return <DraftProposal {...state} />;
   if (route.anchor === "visibility") return <Visibility {...state} />;

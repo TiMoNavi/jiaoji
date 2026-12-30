@@ -9,7 +9,7 @@ import type { Action } from "./actions";
 
 type FormProps<T> = { initial?: T; busy: boolean; act: Action; close: () => void };
 type Editor<T> = FormProps<T> & { eventId: string; activityId: string };
-type ProjectProps = Editor<EntryView> & { teamId: string | null };
+type ProjectProps = Editor<EntryView> & { teamId: string | null; userId: string };
 function Controls({
   busy,
   disabled,
@@ -59,9 +59,9 @@ function useSubmission(act: Action, owner?: string) {
   return { send, checking, failure };
 }
 
-function useMemberDraft(act: Action, initial: DraftValues) {
+function useMemberDraft(act: Action, initial: DraftValues, userId?: string) {
   const [values, set] = useState(initial);
-  const [owner, bind] = useState<string>();
+  const [owner, bind] = useState<string | undefined>(userId);
   const update = (next: DraftValues) => set((before) => ({ ...before, ...next }));
   const apply = (next: DraftValues, _withTemplate: boolean, account: string) => {
     bind(account);
@@ -185,14 +185,18 @@ export function TeamForm(props: Editor<TeamView>) {
   );
 }
 
-function useProject({ initial, act, close, teamId }: ProjectProps) {
-  const draft = useMemberDraft(act, {
-    title: initial?.title ?? "",
-    summary: initial?.summary ?? "",
-    tagline: initial?.tagline ?? "",
-    progress: initial?.progress ?? "",
-    gaps: initial?.gaps.join("、") ?? "",
-  });
+function useProject({ initial, act, close, teamId, userId }: ProjectProps) {
+  const draft = useMemberDraft(
+    act,
+    {
+      title: initial?.title ?? "",
+      summary: initial?.summary ?? "",
+      tagline: initial?.tagline ?? "",
+      progress: initial?.progress ?? "",
+      gaps: initial?.gaps.join("、") ?? "",
+    },
+    userId,
+  );
   const [url, link] = useState(initial?.url ?? "");
   const title = draft.field("title");
   const summary = draft.field("summary");

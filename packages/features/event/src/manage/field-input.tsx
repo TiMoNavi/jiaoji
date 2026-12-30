@@ -1,6 +1,6 @@
 import { JOIN_POLICIES, joinOptions } from "@jiaoji/schema";
 
-import { fieldLabels, entryModes, type Field, type EditState } from "./field-model";
+import { fieldLabels, type Field, type EditState } from "./field-model";
 
 export type FieldProps = {
   name: Field;
@@ -158,25 +158,7 @@ function Enrollment(props: FieldProps) {
         </button>
       </>
     );
-  return <Competition {...props} />;
-}
-
-function Competition({ form, set }: FieldProps) {
-  return (
-    <>
-      {Object.entries(entryModes).map(([key, value]) => (
-        <label key={key} className="org-check">
-          <input
-            type="radio"
-            name="entry"
-            checked={form.competition_entry === key}
-            onChange={() => set("competition_entry", key as keyof typeof entryModes)}
-          />
-          {value}
-        </label>
-      ))}
-    </>
-  );
+  return null;
 }
 
 function Multiline({ name, form, set }: FieldProps & { name: "description" | "notes" }) {
@@ -292,7 +274,6 @@ export function FieldInput(props: FieldProps) {
     case "capacity":
     case "registration_paused":
     case "join_deadline":
-    case "competition_entry":
       return <Enrollment {...props} />;
     default:
       return (

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { ActivityKind } from "@jiaoji/schema";
 import { presetRows } from "../../src/presets/definitions";
+import { MODULES } from "../../src/registry";
 import type { Row } from "../../src/service/types";
 import { session } from "./preset-samples";
 
@@ -60,11 +61,30 @@ function competition(eventId: string) {
   return [team, board, contest];
 }
 
+// 旧休闲局有打卡和抽奖，不能用新建活动的默认板块推断旧场配置。
+function previousBlock(eventId: string, kind: ActivityKind): Row {
+  const module = MODULES[kind];
+  return {
+    id: randomUUID(),
+    eventId,
+    kind,
+    kindVersion: module.version,
+    title: module.title,
+    config: module.defaultConfig(),
+    state: module.initialState(),
+    links: {},
+    open: true,
+    version: 0,
+    createdAt: new Date(previousDate),
+    updatedAt: new Date(previousDate),
+  };
+}
+
 function picnic(eventId: string) {
-  const rows = presetRows(eventId, "casual");
-  const checkin = find(rows, "checkin");
-  const tasks = find(rows, "tasks");
-  const lottery = find(rows, "lottery");
+  const checkin = previousBlock(eventId, "checkin");
+  const tasks = previousBlock(eventId, "tasks");
+  const lottery = previousBlock(eventId, "lottery");
+  lottery.links = { attendees: checkin.id, completions: tasks.id };
   tasks.config = {
     tasks: [
       { id: randomUUID(), title: "集章", description: privateAnswer, verify: "code" },
