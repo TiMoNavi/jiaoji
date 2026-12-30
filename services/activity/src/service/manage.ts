@@ -1,11 +1,10 @@
 import { outbox } from "@jiaoji/db";
-import { openingNotice } from "../update-notice";
+import { noticeBatches, openingNotice } from "../update-notice";
 import { initialOpening } from "./block-policy";
 import type { Row, Snapshot, Transaction } from "./types";
 import {
   ACTIVITY_LIMIT,
   blockDefinition,
-  outboxMessage,
   type CreateActivity,
   type UpdateActivity,
 } from "@jiaoji/schema";
@@ -101,15 +100,7 @@ async function syncConfiguration(
   if (!notification?.recipients.length) return;
   if (!blockDefinition(moduleOf(current.kind).kind).notifications.includes(notification.kind))
     throw new AppError("validation_failed", "此板块没有登记这类通知");
-  const message = outboxMessage("notification.requested", next.eventId, {
-    event_id: next.eventId,
-    kind: notification.kind,
-    target_id: next.id,
-    version: next.version,
-    recipient_ids: notification.recipients,
-    occurred_at: now.toISOString(),
-  });
-  await tx.insert(outbox).values(message);
+  await tx.insert(outbox).values(noticeBatches(next, notification, now));
 }
 
 export async function update(

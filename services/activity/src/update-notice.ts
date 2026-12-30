@@ -1,4 +1,9 @@
-import { findBlock, type BlockDescription } from "@jiaoji/schema";
+import {
+  findBlock,
+  outboxMessage,
+  type BlockDescription,
+  type DirectNotificationKind,
+} from "@jiaoji/schema";
 import { isUpcoming } from "./opening";
 import type { Row } from "./service/types";
 
@@ -34,4 +39,28 @@ export function openingNotice(
 ) {
   if (before.open || !acceptsUpdates(next, now)) return;
   return { kind: "activity_update" as const, recipients: [...members.keys()] };
+}
+
+/** 只保存开放当时已在场的人。小批投递让每一批都能在写入前重新核对权限。 */
+export function noticeBatches(
+  row: Pick<Row, "eventId" | "id" | "version">,
+  send: { kind: DirectNotificationKind; recipients: string[] },
+  now: Date,
+) {
+  const size = send.kind === "activity_update" ? 8 : 5000;
+  const recipients = [...new Set(send.recipients)];
+  const messages = [];
+  for (let offset = 0; offset < recipients.length; offset += size) {
+    messages.push(
+      outboxMessage("notification.requested", row.eventId, {
+        event_id: row.eventId,
+        kind: send.kind,
+        target_id: row.id,
+        version: row.version,
+        recipient_ids: recipients.slice(offset, offset + size),
+        occurred_at: now.toISOString(),
+      }),
+    );
+  }
+  return messages;
 }
