@@ -35,7 +35,7 @@ function published(): EventGate {
   };
 }
 
-async function setup() {
+async function setup(clock?: () => Date) {
   const gate = published();
   const host = randomUUID(),
     guest = randomUUID(),
@@ -57,8 +57,9 @@ async function setup() {
       ),
   );
   const module = createSignupModule(db, async () => host, "https://paper.invalid", {
-    events: { gates: async () => ({ events: [gate] }), lockedGate: vi.fn() },
-    rosters: { eligibleUsers: vi.fn() },
+    clock,
+    events: { gates: async () => ({ events: [gate] }), lockedGate: vi.fn(async () => gate) },
+    rosters: { eligibleUsers: async (_tx, _eventId, ids) => ids },
     cards,
   });
   await module.service.found(gate.id, host);
@@ -209,4 +210,189 @@ it("板块清理回滚会恢复原入场，提交后普通成员移除，主办�
     original.find((row) => row.id === closed),
   );
   expect(remaining.some((row) => row.id === guest)).toBe(false);
+});
+
+it("普通审核、在场移出和暂无空位的候补撤销不等待远端账号服务", async () => {
+  const { module, gate, host, guest, waiting, cards } = await setup();
+  gate.capacity = 1;
+  const { service } = module;
+  async function undo(id: string, action: "reject" | "remove") {
+    const decision = await service.requestAction({
+      by: host,
+      eventId: gate.id,
+      ids: [id],
+      action,
+      undoable: true,
+    });
+    expect(decision).toBeDefined();
+    await service.undo(host, gate.id, decision!.id, id);
+  }
+  await undo(waiting, "reject");
+  await undo(guest, "remove");
+  await db
+    .update(eventMembers)
+    .set({ state: "waitlisted", waitlistedAt: new Date() })
+    .where(eq(eventMembers.userId, waiting));
+  await undo(waiting, "remove");
+  expect(cards).not.toHaveBeenCalled();
+});
+it("预核期间已经预约又撤销，迟到的同一次审核不重新预约", async () => {
+  const { module, gate, host, waiting, cards } = await setup();
+  const { service } = module;
+  const read = cards.getMockImplementation()!;
+  const schedule = () =>
+    service.requestAction({
+      by: host,
+      eventId: gate.id,
+      ids: [waiting],
+      action: "approve",
+      undoable: true,
+    });
+  cards.mockImplementationOnce(async (ids) => {
+    const booked = await schedule();
+    await service.undo(host, gate.id, booked!.id, waiting);
+    return read(ids);
+  });
+  await expect(schedule()).rejects.toMatchObject({ code: "conflict" });
+  const [applicant] = await db.select().from(eventMembers).where(eq(eventMembers.userId, waiting));
+  expect(applicant).toMatchObject({ state: "pending", pendingDecision: null });
+});
+
+async function heldSeat() {
+  let now = Date.now();
+  const { module, gate, host, waiting, cards } = await setup(() => new Date(now));
+  const { service } = module;
+  gate.capacity = 3;
+  await db
+    .update(eventMembers)
+    .set({ state: "waitlisted", waitlistedAt: new Date() })
+    .where(eq(eventMembers.userId, waiting));
+  const decision = await service.requestAction({
+    eventId: gate.id,
+    by: host,
+    ids: [waiting],
+    action: "remove",
+    undoable: true,
+  });
+  return {
+    gate,
+    cards,
+    waiting,
+    host,
+    service,
+    advance: () => {
+      now += 6500;
+    },
+    undo: () => service.undo(host, gate.id, decision!.id, waiting),
+    person: async () =>
+      (await db.select().from(eventMembers).where(eq(eventMembers.userId, waiting)))[0],
+    notices: () =>
+      db
+        .select({ payload: outbox.payload })
+        .from(outbox)
+        .where(and(eq(outbox.key, gate.id), eq(outbox.topic, "notification.requested"))),
+  };
+}
+
+it("队首移出撤销先提交，核对创建者超过五秒仍能按原顺位补进来", async () => {
+  const { cards, waiting, service, advance, undo, person, notices } = await heldSeat();
+  const read = cards.getMockImplementation()!;
+  cards.mockImplementationOnce(async (ids) => {
+    advance();
+    return read(ids);
+  });
+  await undo();
+  expect(cards).toHaveBeenCalledOnce();
+  await service.finishReviews();
+  expect(await person()).toMatchObject({ state: "active", pendingDecision: null });
+  expect(await notices()).toMatchObject([
+    { payload: { kind: "waitlist_promoted", recipient_ids: [waiting] } },
+  ]);
+});
+
+it("补位预核超时不影响撤销，普通职责变更不放人，重放专用刷新消息只递补一次", async () => {
+  const { gate, cards, service, advance, undo, person, notices } = await heldSeat();
+  cards.mockRejectedValueOnce(new Error("超时"));
+  await undo();
+  advance();
+  await service.finishReviews();
+  expect(await person()).toMatchObject({ state: "waitlisted", pendingDecision: null });
+  expect(await notices()).toEqual([]);
+  const messages = await db
+    .select({ key: outbox.key, payload: outbox.payload })
+    .from(outbox)
+    .where(eq(outbox.topic, "event.duties.changed"));
+  const related = messages.filter(
+    (row) => (row.payload as { event_id: string }).event_id === gate.id,
+  );
+  expect(related).toHaveLength(3);
+  expect(related.filter((row) => row.key === gate.id)).toHaveLength(2);
+  const key = related.find((row) => row.key !== gate.id)!.key;
+  const retry = (marker: string) =>
+    db.transaction((tx) => service.resumeWaitlist(tx, gate.id, marker, async () => gate));
+  await retry(gate.id);
+  expect(cards).toHaveBeenCalledOnce();
+  expect(await person()).toMatchObject({ state: "waitlisted" });
+  await retry(key);
+  await retry(key);
+  expect(cards).toHaveBeenCalledTimes(2);
+  expect(await person()).toMatchObject({ state: "active" });
+  expect(await notices()).toHaveLength(1);
+});
+
+it("撤销后仍在核对创建者，后面的候补和被移出者都不能抢走已轮到的空位", async () => {
+  const { gate, cards, host, service, undo, person, notices } = await heldSeat();
+  const later = randomUUID();
+  const removed = randomUUID();
+  await db.insert(eventMembers).values([
+    {
+      userId: later,
+      eventId: gate.id,
+      state: "waitlisted",
+      waitlistedAt: new Date(Date.now() + 1000),
+    },
+    { userId: removed, eventId: gate.id, state: "removed" },
+  ]);
+  const read = cards.getMockImplementation()!;
+  const attempts: PromiseSettledResult<unknown>[] = [];
+  cards.mockImplementationOnce(async (ids) => {
+    attempts.push(
+      ...(await Promise.allSettled([
+        service.requestAction({ by: host, eventId: gate.id, ids: [later], action: "promote" }),
+        service.setMember(host, gate.id, removed, "approve"),
+      ])),
+    );
+    return read(ids);
+  });
+  await undo();
+  expect(attempts).toMatchObject([
+    { status: "rejected", reason: { code: "conflict" } },
+    { status: "rejected", reason: { code: "conflict" } },
+  ]);
+  expect(await person()).toMatchObject({ state: "active" });
+  expect(await notices()).toHaveLength(1);
+});
+
+it("仍在撤销期的审核会拦住改为直接报名，撤销后再改能放行原申请", async () => {
+  const {
+    gate,
+    host,
+    waiting,
+    module: { service },
+  } = await setup();
+  gate.join_policy = "approval";
+  const decision = await service.requestAction({
+    by: host,
+    eventId: gate.id,
+    ids: [waiting],
+    action: "reject",
+    undoable: true,
+  });
+  const open = () =>
+    db.transaction((tx) => service.fillWaitlist(tx, { ...gate, join_policy: "open" }, true));
+  await db.transaction((tx) => service.fillWaitlist(tx, { ...gate, capacity: 5 }));
+  await expect(open()).rejects.toMatchObject({ code: "conflict" });
+  await service.undo(host, gate.id, decision!.id, waiting);
+  await open();
+  expect((await service.membership(gate.id, waiting))?.state).toBe("active");
 });

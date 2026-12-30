@@ -1,7 +1,6 @@
 import { eraseActivityData, removeEventActivities, expireFeedback } from "@jiaoji/activity/public";
 import { createNotifyConsumer, notificationPoll } from "@jiaoji/notify/compose";
 import { eraseRosterUser, removeEventRoster, revokeClearance } from "@jiaoji/roster/public";
-import { eraseSignups, invalidateActivityAdmissions } from "@jiaoji/signup/public";
 import {
   createConsumer,
   runLoop,
@@ -19,6 +18,11 @@ import type { Modules } from "./modules";
 
 type Erase = (tx: EventTx, userId: string) => Promise<void>;
 type Handlers = ConsumerOptions["handlers"];
+const signupHandlers = (modules: Modules): Handlers => ({
+  "event.duties.changed": ({ key, payload }, tx) =>
+    modules.resumeWaitlist(tx, payload.event_id, key),
+});
+
 // 保持四个旧消费组的独立进度。升级时已读记录不回放，尚未确认的消息仍按原组处理。
 function cleanup(options: EventServiceOptions, modules: Modules, redis: Redis) {
   const { db, objects } = options;
@@ -38,11 +42,11 @@ function cleanup(options: EventServiceOptions, modules: Modules, redis: Redis) {
     });
   return [
     consumer("event-erase", (tx, userId) => eraseEventContent(tx, objects ?? null, userId)),
-    consumer("signup-erase", eraseSignups),
+    consumer("signup-erase", modules.eraseParticipant, signupHandlers(modules)),
     consumer(
       "activity-erase",
       async (tx, userId) => {
-        await invalidateActivityAdmissions(tx, userId);
+        await modules.eraseParticipant(tx, userId, true);
         await eraseActivityData(tx, userId);
       },
       {
@@ -61,6 +65,7 @@ function cleanup(options: EventServiceOptions, modules: Modules, redis: Redis) {
 
 export async function startJobs(options: EventServiceOptions, modules: Modules, redisUrl?: string) {
   const { db, clock = () => new Date() } = options;
+  onShutdown(runLoop("生效已过撤销期的报名操作", modules.finishReviews, 500));
   onShutdown(runLoop("时段切换", () => advanceDuePhases(db), 5_000));
   onShutdown(runLoop("资料导出提醒", () => sendRetentionReminders(db), 60_000));
   onShutdown(

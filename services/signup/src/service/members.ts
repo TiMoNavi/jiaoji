@@ -24,6 +24,8 @@ export async function memberEvents(runtime: SignupRuntime, userId: string): Prom
 
 export async function activeIds(runtime: SignupRuntime, eventId: string) {
   const { db } = runtime;
+  const [event] = (await runtime.events.gates({ event_ids: [eventId] })).events;
+  if (event?.id !== eventId.toLowerCase() || event.status !== "published") return [];
 
   const rows = await db
     .select({ userId: eventMembers.userId })
@@ -47,13 +49,13 @@ export async function memberRow(
     .select()
     .from(eventMembers)
     .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.userId, userId)));
-  // 注销按整个人清理，不逐场取咨询锁。事务内用本行的共享锁让它与最后一次判权互斥。
+  // 与删除本行互斥，确保当次入场资格能保留到调用方的操作提交。
   const [row] = await (lock ? selection.for("share") : selection);
   return row;
 }
 
 export async function countsOf(tx: Db | Transaction, eventIds: string[]) {
-  const result = new Map<string, { active: number; pending: number }>();
+  const result = new Map<string, { active: number; pending: number; waitlisted?: number }>();
   if (eventIds.length === 0) return result;
   const rows = await tx
     .select({
@@ -68,6 +70,7 @@ export async function countsOf(tx: Db | Transaction, eventIds: string[]) {
     const entry = result.get(row.eventId) ?? { active: 0, pending: 0 };
     if (row.state === "active") entry.active = row.total;
     if (row.state === "pending") entry.pending = row.total;
+    if (row.state === "waitlisted") entry.waitlisted = row.total;
     result.set(row.eventId, entry);
   }
   return result;

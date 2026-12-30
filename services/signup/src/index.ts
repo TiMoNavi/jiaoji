@@ -9,7 +9,22 @@ import { createSignupService } from "./service";
 
 export type SignupAuthentication = (request: Request) => Promise<string | null>;
 
-const memberInput = z.object({ action: MemberAction });
+const cancelInput = z.strictObject({ action: z.literal("undo"), decision_id: Uuid });
+const memberInput = z.union([
+  cancelInput,
+  z.strictObject({
+    action: MemberAction.or(z.literal("promote")),
+    undoable: z.boolean().optional(),
+  }),
+]);
+const batchInput = z.union([
+  cancelInput,
+  z.strictObject({
+    action: z.enum(["approve", "reject", "remove", "promote"]),
+    user_ids: z.array(Uuid).min(1).max(1000),
+    undoable: z.literal(true).optional(),
+  }),
+]);
 
 function protectMemberRoutes(api: Hono) {
   const limit = bodyLimit({
@@ -48,6 +63,42 @@ function registerJoining(
   });
 }
 
+function registerChanges(
+  api: Hono,
+  service: ReturnType<typeof createSignupService>,
+  writer: ReturnType<typeof httpGuards>["writer"],
+) {
+  api.patch("/events/:id/members/batch", async (c) => {
+    const by = await writer(c);
+    const id = eventId(c);
+    const input = await jsonBody(c, batchInput);
+    if (input.action === "undo") {
+      await service.undo(by, id, input.decision_id);
+      return c.body(null, 204);
+    }
+    const decision = await service.requestAction({
+      by,
+      eventId: id,
+      ids: input.user_ids,
+      action: input.action,
+      undoable: true,
+    });
+    return decision ? c.json({ decision }, 202) : c.body(null, 204);
+  });
+  api.patch("/events/:id/members/:userId", async (c) => {
+    const by = await writer(c);
+    const id = eventId(c);
+    const target = memberId(c.req.param("userId"));
+    const input = await jsonBody(c, memberInput);
+    if (input.action === "undo") {
+      await service.undo(by, id, input.decision_id, target);
+      return c.body(null, 204);
+    }
+    const decision = await service.requestAction({ by, eventId: id, ids: [target], ...input });
+    return decision ? c.json({ decision }, 202) : c.body(null, 204);
+  });
+}
+
 export function createSignupModule(
   db: Db,
   authenticate: SignupAuthentication,
@@ -61,13 +112,7 @@ export function createSignupModule(
   const register: ApiModule = (api: Hono) => {
     protectMemberRoutes(api);
     registerJoining(api, service, writer);
-    api.patch("/events/:id/members/:userId", async (c) => {
-      const userId = await writer(c);
-      const target = memberId(c.req.param("userId"));
-      const { action } = await jsonBody(c, memberInput);
-      await service.setMember(userId, eventId(c), target, action);
-      return c.body(null, 204);
-    });
+    registerChanges(api, service, writer);
     api.put("/events/:id/members/:userId/duties", async (c) => {
       const userId = await writer(c);
       const target = memberId(c.req.param("userId"));

@@ -31,6 +31,7 @@ function event(policy: EventGate["join_policy"]): EventGate {
     join_deadline: null,
     ends_at: null,
     capacity: 1,
+    waitlist_enabled: false,
     created_at: "2027-04-11T00:00:00Z",
   };
 }

@@ -4,7 +4,7 @@ import { AppError } from "@jiaoji/server";
 import { outbox, type Db } from "@jiaoji/db";
 import type { Transaction } from "./types";
 import { memberCan } from "@jiaoji/policy";
-import { activeCount, memberRow, notFound } from "./members";
+import { memberRow, notFound } from "./members";
 
 export async function gate(
   runtime: SignupRuntime,
@@ -39,13 +39,6 @@ export async function requireManager(tx: Db | Transaction, userId: string, event
 }
 
 export { lockEvent } from "@jiaoji/db";
-
-export async function assertSeat(tx: Transaction, event: EventGate) {
-  const { capacity, id } = event;
-  if (capacity !== null && (await activeCount(tx, id)) >= capacity) {
-    throw new AppError("conflict", "名额已满");
-  }
-}
 
 export const ended = (event: EventGate, now: Date) =>
   event.ends_at !== null && Date.parse(event.ends_at) <= now.getTime();

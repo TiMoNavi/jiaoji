@@ -1,0 +1,147 @@
+import { afterEach, expect, it, vi } from "vitest";
+import type { ActivityList, EventMember, MemberState } from "@jiaoji/schema";
+import { visibleMembers } from "../src/enrollment/members";
+import { attendanceDesks, markAttendance } from "../src/manage/attendees/attendance";
+import { excerpts } from "../src/manage/attendees/answers";
+import { groupReceipts, outcome, mayUndo } from "../src/manage/attendees/receipts";
+
+const decision = {
+  id: "一批",
+  action: "approve" as const,
+  by: "管理人",
+  due: "2030-06-01T08:00:00Z",
+};
+function member(user_id: string, state: MemberState): EventMember {
+  return {
+    user_id,
+    state,
+    role: "member",
+    display_name: "同名",
+    duties: [],
+    has_profile: false,
+    joined_at: null,
+  };
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+it("按服务端队列顺序列候补，保留同名成员，不混入已经离开和移出的人", () => {
+  const items = [
+    member("乙", "waitlisted"),
+    member("用户", "left"),
+    member("甲", "waitlisted"),
+    member("申请", "pending"),
+    member("离开", "removed"),
+    member("已到", "active"),
+  ];
+  const { shown, counts } = visibleMembers({ items, filter: "waitlisted" });
+  expect(shown.map((row) => row.user_id)).toEqual(["乙", "甲"]);
+  expect(counts).toEqual({ pending: 1, active: 1, waitlisted: 2, removed: 1 });
+});
+
+it("审核者和创建者能撤销，其他管理员只能看处理进度", () => {
+  expect(mayUndo(false, "管理人", decision)).toBe(true);
+  expect(mayUndo(true, undefined, decision)).toBe(true);
+  expect(mayUndo(false, "其他人", decision)).toBe(false);
+  expect(mayUndo(false, undefined, decision)).toBe(false);
+});
+
+it("撤销栏按批次合并，多人审核按复读后的实际结果提示排队或失败", () => {
+  const items = [member("甲", "pending"), member("乙", "pending")];
+  const groups = groupReceipts(items.map((row) => ({ ...row, pending_decision: decision })));
+  expect(groups).toHaveLength(1);
+  expect(outcome(groups[0], items)).toContain("未全部生效");
+  expect(outcome(groups[0], [member("甲", "active"), member("乙", "waitlisted")])).toContain(
+    "1 人排入候补",
+  );
+  expect(outcome({ ...groups[0], action: "reject" }, [])).toContain("不通过");
+  expect(
+    outcome(
+      { ...groups[0], action: "remove" },
+      items.map((row) => member(row.user_id, "removed")),
+    ),
+  ).toBe("已移出。");
+});
+
+it("卡片只预览第一条启用且非联系方式的回答，选项用中文说明", () => {
+  const question = { required: false, active: true, kind: "short_text" as const };
+  const result = excerpts({
+    form: {
+      event_id: "活动",
+      version: 1,
+      enabled: true,
+      questions: [
+        { ...question, id: "contact", label: "联系", target: "contact", contact_purpose: "通知" },
+        { ...question, id: "old", label: "已停用", active: false },
+        {
+          ...question,
+          id: "session",
+          kind: "single_choice",
+          label: "听哪场",
+          options: [{ id: "noon", label: "中午" }],
+        },
+      ],
+    },
+    items: [
+      {
+        user_id: "一人",
+        answers: [
+          { question_id: "contact", value: "仅供主办方查看" },
+          { question_id: "session", value: ["noon"] },
+        ],
+      },
+      { user_id: "另一人", answers: [{ question_id: "old", value: "旧回答" }] },
+    ],
+  });
+  expect([...result]).toEqual([["一人", { question: "听哪场", answer: "中午" }]]);
+});
+
+it("补签选择正确的场次并排除历史入场记录，普通成员不显示管理信息", () => {
+  const data: ActivityList = {
+    role: "organizer",
+    participant: false,
+    onsite: true,
+    items: [
+      {
+        kind: "checkin",
+        title: "签到",
+        id: "第一场",
+        version: 1,
+        open: true,
+        links: {},
+        config: { item_id: null, opens_at: null },
+        data: {
+          checked_in_at: null,
+          session_label: "主会场",
+          present: [
+            { user_id: "甲", at: "2030-06-01T08:00:00Z", by: "scan" },
+            { user_id: "乙", at: "2030-06-01T08:00:00Z", by: "organizer", historical: true },
+          ],
+        },
+      },
+    ],
+  };
+  expect(attendanceDesks(data)).toEqual([
+    { id: "第一场", title: "签到 · 主会场", open: true, done: new Set(["甲"]) },
+  ]);
+  expect(attendanceDesks({ ...data, role: "member" })).toEqual([]);
+});
+
+it("补签带上本次核对号，网络中断重发同一次操作，不同入场和纠正用新编号", async () => {
+  const request = vi
+    .fn<typeof fetch>()
+    .mockRejectedValueOnce(new Error("模拟超时"))
+    .mockImplementation(async () => Response.json({}));
+  vi.stubGlobal("fetch", request);
+  const mark = markAttendance();
+  const path = "/events/活动/activities/现场";
+  await expect(mark(path, "甲", true, "本次")).rejects.toThrow("网络");
+  await mark(path, "甲", true, "本次");
+  await mark(path, "甲", false, "本次");
+  await mark(path, "甲", true, "又一次");
+  const packets = request.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+  expect(packets[0]).toEqual(packets[1]);
+  expect(packets[1].input).toEqual({ user_id: "甲", present: true, checkin_ref: "本次" });
+  expect(packets[2].input.present).toBe(false);
+  expect(new Set(packets.map((packet) => packet.request_id)).size).toBe(3);
+});
