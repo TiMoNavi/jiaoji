@@ -80,12 +80,16 @@ export function submitAnswers(participant: Participant, packet: RegistrationSubm
   );
 }
 
-export function loadForm(eventId: string) {
-  return api<RegistrationFormResult>(formPath(eventId), "GET", undefined, timeout());
+function requestTimeout(signal?: AbortSignal) {
+  return signal ? AbortSignal.any([signal, timeout()]) : timeout();
 }
 
-export function changeForm(eventId: string, input: RegistrationFormChange) {
-  return api<RegistrationFormResult>(formPath(eventId), "PUT", input, timeout());
+export function loadForm(eventId: string, signal?: AbortSignal) {
+  return api<RegistrationFormResult>(formPath(eventId), "GET", undefined, requestTimeout(signal));
+}
+
+export function changeForm(eventId: string, input: RegistrationFormChange, signal?: AbortSignal) {
+  return api<RegistrationFormResult>(formPath(eventId), "PUT", input, requestTimeout(signal));
 }
 
 export function readResponses(eventId: string, version: number, userId?: string) {

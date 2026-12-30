@@ -1,6 +1,7 @@
-import { verifyEnrollment } from "./enrollment";
+import { isDeepStrictEqual } from "node:util";
+import { checkInitialDraft, verifyEnrollment } from "./enrollment";
 import type { EventRuntime } from "./runtime";
-import { outboxMessage, posterKey } from "@jiaoji/schema";
+import { eventTemplate, outboxMessage, posterKey, type PublishPreview } from "@jiaoji/schema";
 import { checkSetup } from "../setup/service";
 import { lockedRow, requireEditable, requireManager } from "./access";
 import { checkComplete, checkTimes } from "./validation";
@@ -13,7 +14,7 @@ import { recordSettings } from "../updates/record";
 import { resetReminders } from "../retention/window";
 import { present } from "./presentation";
 import { AppError } from "@jiaoji/server";
-import type { Transaction } from "./types";
+import type { EventRow, Transaction } from "./types";
 import { outbox } from "@jiaoji/db";
 
 /** 删草稿时顺手把海报图清掉 */
@@ -23,13 +24,48 @@ async function dropPoster(runtime: EventRuntime, eventId: string, id?: string) {
   if (id) await objects?.delete([posterKey(eventId, id)]).catch(() => undefined);
 }
 
-export async function publish(runtime: EventRuntime, userId: string, eventId: string) {
+/** 在同一把场次锁内核对三屏预览，重试已发布的场次也不能跳过核对。 */
+async function verifyPreview(
+  runtime: EventRuntime,
+  tx: Transaction,
+  row: EventRow,
+  userId: string,
+  preview: PublishPreview,
+) {
+  checkInitialDraft(row, userId, preview, true);
+  if (
+    row.templateId !== preview.template_id ||
+    row.kind !== eventTemplate(preview.template_id).kind ||
+    row.joinPolicy !== preview.join_policy ||
+    row.registrationPaused ||
+    row.settings.admissions_closed ||
+    row.joinDeadline ||
+    !isDeepStrictEqual(row.info, preview.info)
+  )
+    throw new AppError("conflict", "原活动和预览不同，请打开原活动核对");
+  const unavailable = () => new AppError("unavailable", "暂时无法核对报名资料，请先查看原活动");
+  if (!runtime.rosters.verifyRegistration) throw unavailable();
+  try {
+    await runtime.rosters.verifyRegistration(tx, row.id, preview.registration);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw unavailable();
+  }
+}
+
+export async function publish(
+  runtime: EventRuntime,
+  userId: string,
+  eventId: string,
+  preview?: PublishPreview,
+) {
   const { signups, db, clock } = runtime;
 
   const changed = await db.transaction(async (tx) => {
     const current = await lockedRow(tx, eventId);
     await requireManager(signups, userId, eventId, "own", tx);
     requireEditable(current);
+    if (preview) await verifyPreview(runtime, tx, current, userId, preview);
     if (current.status === "published") return current;
     checkSetup(current);
     checkTimes(current.info);

@@ -41,14 +41,19 @@ async function current(tx: Transaction, eventId: string, code?: string) {
 export async function lockedGate(tx: Transaction, eventId: string, code?: string) {
   return gateOf(await current(tx, eventId, code));
 }
-export function checkInitialDraft(row: EventRow, userId: string, setup: InitialSetup) {
+export function checkInitialDraft(
+  row: EventRow,
+  userId: string,
+  setup: InitialSetup,
+  allowPublished = false,
+) {
   if (
     userId.toLowerCase() !== setup.expected_user_id.toLowerCase() ||
     row.createdBy !== userId.toLowerCase()
   )
     throw new AppError("forbidden", "请使用创建活动时的账号再试");
   if (
-    row.status !== "draft" ||
+    (row.status !== "draft" && !(allowPublished && row.status === "published")) ||
     row.setupPending ||
     row.setupSourceId ||
     row.setupRequest !== setup.request_id.toLowerCase() ||

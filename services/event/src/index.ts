@@ -4,7 +4,14 @@
 import { httpGuards, jsonBody, uuidParam } from "@jiaoji/server";
 import type { Db } from "@jiaoji/db";
 
-import { CancelEvent, EventCreate, EventEdit, POST_IMAGE_BYTES, Uuid } from "@jiaoji/schema";
+import {
+  CancelEvent,
+  EventCreate,
+  EventEdit,
+  POST_IMAGE_BYTES,
+  PublishPreview,
+  Uuid,
+} from "@jiaoji/schema";
 
 import { memoryRateLimiter, type RateLimiter } from "@jiaoji/service-kit";
 import type { Hono } from "hono";
@@ -97,7 +104,7 @@ function registerDraft(api: Hono, routes: EventRoutes) {
   api.post("/events/:id/recap", async (c) => {
     const userId = await writer(c);
     const id = uuidParam(c, "id", "活动不存在");
-    if (c.req.raw.body) await jsonBody(c, z.strictObject({}));
+    if (await c.req.text()) await jsonBody(c, z.strictObject({}));
     await countDraft(userId);
     return c.json(await recap(id, userId, () => signedIn(c), c.req.raw.signal));
   });
@@ -145,9 +152,13 @@ function registerEvent(api: Hono, { service, signedIn, writer }: EventRoutes) {
     await service.remove(userId, uuidParam(c, "id", "活动不存在"));
     return c.body(null, 204);
   });
-  api.post("/events/:id/publish", async (c) =>
-    c.json(await service.publish(await writer(c), uuidParam(c, "id", "活动不存在"))),
-  );
+  api.post("/events/:id/publish", async (c) => {
+    const userId = await writer(c);
+    const id = uuidParam(c, "id", "活动不存在");
+    // Node 也会为空的 POST 提供流。仅旧后台的空请求体不带三屏预览。
+    const preview = (await c.req.text()) ? await jsonBody(c, PublishPreview) : undefined;
+    return c.json(await service.publish(userId, id, preview));
+  });
   api.post("/events/:id/code", async (c) =>
     c.json(await service.resetCode(await writer(c), uuidParam(c, "id", "活动不存在"))),
   );

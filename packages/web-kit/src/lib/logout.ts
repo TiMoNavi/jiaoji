@@ -2,10 +2,13 @@
 
 import { useSyncExternalStore } from "react";
 import { api, ApiFailure } from "@jiaoji/api-client";
+import { clearOtherEventRosters } from "./event-draft-storage";
 
 export const LOGOUT_SIGNAL = "jiaoji-account-logout";
 
 function announceLogout() {
+  // 当前标签不会收到自己写入产生的 storage 事件。
+  clearOtherEventRosters();
   try {
     // 仅用变化值触发其他窗口的 storage 事件，不记录账号或会话内容。
     window.localStorage.setItem(LOGOUT_SIGNAL, String(Date.now()));

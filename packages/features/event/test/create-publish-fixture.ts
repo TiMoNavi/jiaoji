@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, vi } from "vitest";
 import {
   DEFAULT_EVENT_SETTINGS,
+  PublishPreview,
   RegistrationFormChange,
   RosterImport,
   startingTemplates,
@@ -30,6 +31,10 @@ export function memory() {
   const data = new Map<string, string>();
   return {
     data,
+    get length() {
+      return data.size;
+    },
+    key: (index: number) => [...data.keys()][index] ?? null,
     getItem: (k: string) => data.get(k) ?? null,
     setItem: (k: string, v: string) => data.set(k, v),
     removeItem: (k: string) => data.delete(k),
@@ -97,33 +102,55 @@ export function roster(): RosterOverview {
 }
 
 type Call = { method: string; path: string; body: unknown };
-function service(form: Form) {
-  const calls: Call[] = [];
-  const event = activity(form);
-  const state = {
-    event,
+
+function imported(previous: number, receipt: string) {
+  return {
+    added: 2 - previous,
+    updated: previous,
+    skipped: 0,
+    issues: [],
+    roster_receipt: receipt,
+  };
+}
+
+function serviceState(form: Form) {
+  return {
+    event: activity(form),
     account: owner,
+    receipt: randomUUID(),
     form: null as unknown,
     roster: { ...roster(), total: 0, methods: [], entries: [] } as RosterOverview,
   };
+}
+
+function service(form: Form) {
+  const calls: Call[] = [];
+  const state = serviceState(form);
   function handle(call: Call) {
     const { method, path, body } = call;
     if (path === "/api/account/me") return { id: state.account };
     if (path === "/api/events" && method === "POST") return state.event;
     if (path === target && method === "GET") return state.event;
     if (path === target + "/roster/form") {
-      if (method === "PUT")
-        state.form = { ...RegistrationFormChange.parse(body), event_id: eventId, version: 1 };
+      if (method === "PUT") {
+        const { enabled, questions } = RegistrationFormChange.parse(body);
+        state.form = { enabled, questions, event_id: eventId, version: 1 };
+      }
       return { form: state.form };
     }
-    if (path === target + "/roster") return state.roster;
+    if (path === target + "/roster") {
+      if (state.event.status === "published" && state.roster.total)
+        return { ...state.roster, roster_receipt: state.receipt };
+      return state.roster;
+    }
     if (path === target + "/roster/import") {
       RosterImport.parse(body);
       const previous = state.roster.total;
       state.roster = roster();
-      return { added: 2 - previous, updated: previous, skipped: 0, issues: [] };
+      return imported(previous, state.receipt);
     }
     if (path === target + "/publish") {
+      PublishPreview.parse(body);
       state.event = { ...state.event, status: "published", code: "MAP234" };
       return state.event;
     }

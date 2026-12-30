@@ -176,6 +176,7 @@ export function landingFor(requested?: string | null, enteredCode?: string): str
 }
 
 export { LOGOUT_SIGNAL, logout, useLogout } from "./logout";
+export { eventDraftKey, clearOtherEventRosters } from "./event-draft-storage";
 
 /** 去登录，回来时落到 returnTo（默认当前页） */
 export function goLogin(returnTo?: string) {
