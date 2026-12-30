@@ -25,7 +25,7 @@ const personalTitle =
 const professional =
   /(?:\p{L}(?:工程师|设计师|摄影师|教练|顾问)|\p{L}师(?:的|教|讲|说|谈|聊|带|分享|示范|解读|课堂|课程)|\p{L}教(?:你|您|大家))/u;
 const speaker =
-  /(?:主讲|领讲|开讲|讲者|(?:讲解|宣讲|演讲|发言|主理|发起|策划)(?:人|者|员)|分享者|主持|领衔|嘉宾|特邀|受邀|亲授|亲临|坐镇)/u;
+  /(?:主讲|领讲|开讲|讲者|讲解[者员]|(?:宣讲|演讲|发言|主理|发起|策划)(?:人|者|员)|分享者|主持|领衔|嘉宾|特邀|受邀|亲授|亲临|坐镇)/u;
 const institution = /(?:大学(?!生)|学院|研究院|研究所|基金会|协会|委员会|出版社|公司|集团)/u;
 const endorsement =
   /(?:主办|承办|协办|联办|赞助|冠名|出品|背书|联名|鸣谢|认证|授权|官方|合作伙伴|支持(?:单位|机构|方)|(?:独家|特别|技术|学术|战略|友情|工作室|实验室|\p{L}力|全程|倾情)支持|\p{L}{3}支持(?=[、，,。!！]|$))/u;
@@ -34,16 +34,22 @@ const collaboration =
 const englishAttribution =
   /\b(?:dr|prof|professor|phd|speaker|keynote|university|institute|foundation|(?:hosted|presented|supported|powered)\s+by)\b/iu;
 
-// 从“人”开始分词，区分“分享人 林小河”里的角色和“分享 人像摄影”里的主题。
 const chineseWords = new Intl.Segmenter("zh", { granularity: "word" });
-function namesSharer(text: string) {
-  for (const match of text.matchAll(/分享人/gu)) {
-    const subject = text.slice(match.index + "分享".length);
-    // 部分 ICU 词典会把“人机交互”切成单独的“人”和“机”。
-    if (subject.startsWith("人机")) continue;
-    if (chineseWords.segment(subject).containing(0)?.segment === "人") return true;
-  }
-  return false;
+const speakerRole = /(?:分[\s·—-]*享|讲[\s·—-]*解)[\s·—-]*人/gu;
+function namesSpeaker(text: string) {
+  return text.split(/[、,]/u).some((term) => {
+    for (const match of term.matchAll(speakerRole)) {
+      const end = match.index + match[0].length;
+      // 先认“分享人 + 分隔符”和“主题 + 分享人”，避免分词把角色末字和姓氏合成一个词。
+      if (/[\s·—-]/u.test(term[end] ?? "")) return true;
+      if (!/^(?:一起|一同|共同)?$/u.test(term.slice(0, match.index).trim())) return true;
+      // 动词开头才需要区分“分享人”和“分享 人像摄影”。只看首词，部分词典会拆开“人机”。
+      const subject = term.slice(end - 1, end + 7);
+      if (subject.startsWith("人机")) continue;
+      if (chineseWords.segment(subject).containing(0)?.segment === "人") return true;
+    }
+    return false;
+  });
 }
 
 // 只有名称、短标签可用名词短语；一句话、正文等不能凭字段长度或开头一个动词放行。
@@ -51,7 +57,7 @@ const predicate =
   /(?:正在|目前|已经|遍布|投入|使用|覆盖|入驻|签约|销售|销量|用户量|客户|合作方|研发了|做出|拥有|来自|坐落|位于|取得|验证|得到|达到|超过|拿下|售罄|配套|包食|包住|成果|承办|授课|讲授|指导|限时|仅限|全国|全球|他人|团队成员|了|在用|active|currently|customers?|inuse)/iu;
 const phrase = /^[\p{L}·—-]{1,24}$/u;
 const invitation =
-  /^(?:(?:欢迎|邀请|期待)(?:大家|你|您)?(?:前来|来|一起|一同|共同)?(?:参加|参与|交流|讨论|体验|分享|加入|见面|来玩)|(?:一起|一同|共同)?(?:交流|体验|探索|分享|讨论|学习)[\p{L}]{1,10})(?:吧|呀)?[。！!]?$/u;
+  /^(?:(?:欢迎|邀请|期待)(?:大家|你|您)?(?:前来|来|一起|一同|共同)?(?:参加|参与|交流|讨论|体验|分享|加入|见面|来玩)|(?:一起|一同|共同)?(?:交流|体验|探索|分享|讲解(?=人)|讨论|学习)[\p{L}]{1,10})(?:吧|呀)?[。！!]?$/u;
 const intention =
   /^用(?!户|量|于|过)[\p{L}]{1,6}(?:提示|探索|表达|描绘|讲述|呈现)[\p{L}]{1,6}[。！!]?$/u;
 
@@ -64,7 +70,7 @@ function supportedCopy(field: DraftFieldSpec, value: string) {
     [personalTitle, professional, speaker, institution, endorsement, collaboration].some((test) =>
       test.test(words),
     ) ||
-    namesSharer(words) ||
+    namesSpeaker(normalized) ||
     englishAttribution.test(normalized)
   )
     return false;
@@ -94,7 +100,7 @@ const conditional = /(?:如果|假如|倘若|要是|除非|只有|若能|若是|
 const unresolved =
   /(?:不|未|没|是否|能否|可否|会否|拒绝|禁止|取消|暂停|暂缓|撤销|排除|放弃|无法|别用|别叫|别写|别提|暂定|再定|再说|备选|候选|可能|也许|或许|考虑|(?:待|需要?)(?:议|定|确认|确定|敲定|决定|商量|讨论|核实|审批))/u;
 const pendingClause =
-  /^(?:还|尚|暂时?|仍|有|先|目前)*(?:(?:待|需要?|没(?:有)?|未|不)(?:议|定|确认|确定|决定|敲定|商量|讨论|核实|审批|想好)|暂定|再定|再说|取消|暂停|暂缓)$/u;
+  /^(?:还|尚|暂时?|仍|有|先|目前|已经?)*(?:(?:待|需要?|没(?:有)?|未|不)(?:议|定|确认|确定|决定|敲定|商量|讨论|核实|审批|想好)|暂定|再定|再说|取消|暂停|暂缓|撤销|放弃|(?:不再?|别)(?:用|叫|写|提))了?$/u;
 
 // 名称和标签允许借用口述里的主题词。只检查这些词所在的分句及相连的条件，
 // 以免“想办纸桥工坊，还没确认讲者”把已经确定的名称一并挡掉。

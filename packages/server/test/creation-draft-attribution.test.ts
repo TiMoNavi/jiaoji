@@ -16,8 +16,40 @@ it("原话没提到的职业和背书不能用简介或多个标签带入", () =
 });
 
 it.each([
+  "纸桥分享人 马小桥",
+  "纸桥分享人·马小桥",
+  "纸桥分享人—马小桥",
+  "纸桥分享人马小桥",
+  "分享人 马小桥",
+  "分·享人-马小桥",
+  "纸桥讲解人马小桥",
+  "讲解人·文小河",
+  "纸桥讲解者林小河",
+  "纸桥讲解员林小河",
+])("不能把“%s”写成未经确认的署名", (name) => {
+  for (const id of ["event", "team", "project"]) {
+    expect(verifyCreation(findDraft(id)!, idea, { title: name, name }), id).toBeUndefined();
+  }
+  const result = verifyCreation(event, idea, { title, keywords: ["手工", name] });
+  expect(result?.fields).toEqual([{ key: "title", value: title, origin: "ai" }]);
+});
+
+it("本人完整说出的署名保留分隔符和原话标记", () => {
+  const name = "纸桥分享人 马小桥";
+  const result = verifyCreation(event, name + "。", { title: name, keywords: name });
+  expect(result?.fields).toEqual([
+    { key: "title", value: name, origin: "said", quote: name },
+    { key: "keywords", value: name, origin: "said", quote: name },
+  ]);
+});
+
+it.each([
   "分享人像摄影",
   "分享人机交互",
+  "分享人工智能",
+  "讲解人像摄影",
+  "讲解人机交互",
+  "讲解人工智能",
   "分享人际沟通",
   "分享人力资源",
   "分享人体速写",
@@ -25,7 +57,7 @@ it.each([
   "分享人物速写",
   "分享人生故事",
   "分享人类学",
-])("主题“%s”没有指定分享人", (subject) => {
+])("主题“%s”没有指定讲者", (subject) => {
   const result = verifyCreation(event, idea, {
     title: subject,
     description: "一起" + subject,
@@ -53,6 +85,10 @@ it.each([
   "纸桥工坊？",
   "暂 不 用 纸 桥\n工 坊。",
   "取消纸桥工坊。",
+  "纸桥工坊，取消了。",
+  "纸桥工坊，已经取消。",
+  "纸桥工坊，不用了。",
+  "纸桥工坊，先别用。",
 ])("名称和任一标签都不能从“%s”截出肯定说法", (source) => {
   for (const id of ["event", "team", "project"]) {
     expect(verifyCreation(findDraft(id)!, source, { title, name: title }), id).toBeUndefined();
@@ -71,6 +107,8 @@ it.each(["未来工坊", "不倒翁", "无限可能"])("名称“%s”本身的�
 it.each([
   "想办一次纸桥工坊。还没确认讲者。",
   "想办一次纸桥工坊，不需要报名。",
+  "纸桥工坊，取消了报名。",
+  "纸桥工坊，先别用胶水。",
   "还不确定讲者，想办纸桥工坊。",
 ])("其他事没确认时，仍允许从口述中取普通名称和标签 %s", (source) => {
   const result = verifyCreation(event, source, { title, keywords: [title, "手作"] });
