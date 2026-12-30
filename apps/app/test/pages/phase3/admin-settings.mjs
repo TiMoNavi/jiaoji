@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { ACTIVITY_KINDS } from "@jiaoji/schema";
+import { ACTIVITY_BLOCKS, AUTOMATION_ATTEMPT_FEN } from "@jiaoji/schema";
 import { button, link, manage } from "./scenes/browser.mjs";
 import { accounts } from "./scenes/stage.mjs";
 import { submitSample } from "./admin-actions.mjs";
+import { sampleKinds } from "./admin-fixtures.mjs";
 import {
   choose,
   confirmAction,
@@ -24,7 +25,7 @@ async function presets(ctx) {
   await selected(ctx, agenda);
   assert.deepEqual(
     list.items.map((item) => item.kind),
-    ACTIVITY_KINDS,
+    sampleKinds,
   );
   assert.deepEqual(
     await page.locator(".ec-module strong").allTextContents(),
@@ -32,7 +33,49 @@ async function presets(ctx) {
   );
   for (const item of list.items)
     assert.equal(await availability(page, item).getAttribute("data-open"), "true");
+  await page
+    .locator('#event-now [data-status="degraded"]')
+    .filter({ hasText: "更新可能慢一点" })
+    .waitFor();
+  await page
+    .locator("#event-now")
+    .getByText(/正在自动重连/)
+    .waitFor();
+  const order = page.locator("#event-entries .entry-order");
+  for (const item of list.items) await order.getByText(item.title, { exact: true }).waitFor();
   await photo("boards", page.locator("#event-activities"), "start");
+}
+
+async function catalog({ page, state }) {
+  const form = page.locator("#event-activities .ec-new");
+  const before = state.changes.length;
+  await form.locator("summary").click();
+  const select = form.getByLabel("类型");
+  assert.deepEqual(
+    await select.locator("option").evaluateAll((options) => options.map((o) => [o.value, o.text])),
+    ACTIVITY_BLOCKS.map(({ kind, title }) => [kind, title]),
+  );
+  for (const block of ACTIVITY_BLOCKS) {
+    if (sampleKinds.includes(block.kind)) continue;
+    await select.selectOption(block.kind);
+    await button(form, "添加" + block.title).waitFor();
+    assert.equal(await form.getByLabel("板块名称").getAttribute("placeholder"), block.title);
+    const notice = form.getByRole("status");
+    if (block.external) {
+      await notice.getByText("这个外部窗口申请以下权限").waitFor();
+      assert.equal(await notice.getByRole("listitem").count(), block.external.permissions.length);
+      await notice.getByText(/添加后默认关闭.*同意本版权限后才能打开/).waitFor();
+    } else if (block.automation) {
+      await notice.getByText("仅主办方可发起和查看").waitFor();
+      await notice.getByText(/只读取当次手写笔记.*不会自动发布/).waitFor();
+      const cost = "每次请求预留 " + AUTOMATION_ATTEMPT_FEN + " 分，重试另计";
+      await notice.getByText(cost).waitFor();
+      await notice.getByText("共用 " + block.automation.maximumFen + " 分额度").waitFor();
+      await notice.getByText(/删除重建也共用。添加后默认关闭/).waitFor();
+    } else assert.equal(await notice.count(), 0);
+  }
+  await form.locator("summary").click();
+  assert.equal(state.changes.length, before, "浏览说明不得添加板块或触发起草");
 }
 
 async function schedule(ctx) {
@@ -58,9 +101,17 @@ async function schedule(ctx) {
   await panel.getByLabel("筛选会场").selectOption("体验厅");
   assert.equal(await panel.locator(".ec-sessions > li").count(), 1);
   await photo("sessions", panel, "start");
-  await save(ctx, button(row, "设置分场签到"), /触感地图试玩.*单独添加签到板块/);
+  await save(ctx, button(row, "设置分场签到"), /触感地图试玩.*单独添加签到板块[\s\S]*手动开放/);
   await selected(ctx, state.gate);
-  await availability(ctx.page, state.boards.checkin).filter({ hasText: "签到 × 2" }).waitFor();
+  assert.equal(state.gate.open, false);
+  await panel
+    .locator("header")
+    .getByText(/已关闭/)
+    .waitFor();
+  assert.equal(await link(panel, "打开签到大屏").count(), 0);
+  await availability(ctx.page, state.boards.checkin)
+    .filter({ hasText: /^签到$/ })
+    .waitFor();
 }
 
 async function gateTiming(ctx) {
@@ -75,6 +126,10 @@ async function gateTiming(ctx) {
     agenda.id + ":" + gate.config.item_id,
   );
   await setTimes(ctx, gate, "14:10");
+  assert.equal(gate.open, false, "修改时间不能自动开放分场签到");
+  await save(ctx, button(panel, "重新开放"));
+  assert.equal(gate.open, true);
+  await availability(ctx.page, state.boards.checkin).filter({ hasText: "签到 × 2" }).waitFor();
   await panel
     .locator("header")
     .getByText(/未到开放时间/)
@@ -88,6 +143,9 @@ async function gateTiming(ctx) {
     "/organizer/" + state.event.home.event_id + "/checkin/" + gate.id,
   );
   await choose(ctx, agenda);
+  await panel.locator("summary").filter({ hasText: "重命名或删除板块" }).click();
+  assert(await button(panel, "删除板块").isDisabled(), "日程仍关联分场签到时不能删除");
+  await panel.getByText(/正在使用这个板块，断开关联后才能删除/).waitFor();
   const row = panel.locator(".ec-sessions > li").filter({ hasText: title });
   assert.equal(await button(row, "删除环节").count(), 0);
   await button(row, "查看签到").click();
@@ -153,7 +211,10 @@ async function submissions(ctx) {
   await save(ctx, () => submitBy.selectOption(team.id));
   assert.equal(await submitBy.inputValue(), team.id);
   await panel.locator("summary").filter({ hasText: "重命名或删除板块" }).click();
-  assert(await button(panel, "删除板块").isDisabled());
+  const remove = button(panel, "删除板块");
+  assert(await remove.isEnabled(), "比赛改为手动录入名单后可以独立存在");
+  await confirmAction(page, remove, /记录、附件.*关闭板块[\s\S]*由你录入参赛名单/, false);
+  assert.equal(state.boards.contest.links.entries, projects.id, "取消删除要保留作品来源");
   submitSample(state);
   await page.reload();
   await selected(ctx, projects);
@@ -166,7 +227,15 @@ async function submissions(ctx) {
 }
 
 export async function settings(ctx) {
-  for (const test of [presets, schedule, gateTiming, ownerCorrection, teams, submissions]) {
+  for (const test of [
+    presets,
+    catalog,
+    schedule,
+    gateTiming,
+    ownerCorrection,
+    teams,
+    submissions,
+  ]) {
     await test(ctx);
     console.info("主办板块", ctx.page.viewportSize().width, test.name);
   }

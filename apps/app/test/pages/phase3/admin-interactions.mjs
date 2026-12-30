@@ -14,6 +14,8 @@ const surfaces = [
   ".ec-projection",
   ".ec-projector[open]",
   ".ec-receipt",
+  ".jr-scene",
+  ".jr-paper",
 ].join(",");
 
 // 仅认可同一演员、同一接口、同一状态码的预期拒绝。不屏蔽其余控制台和页面异常。

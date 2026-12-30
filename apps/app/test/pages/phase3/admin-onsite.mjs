@@ -44,24 +44,31 @@ async function project(ctx) {
 async function scan(ctx, address) {
   const { page, state, photo } = ctx;
   await page.goto(address);
-  const receipt = page.locator(".ec-receipt");
+  const receipt = page.locator('.jr-scene[data-page="true"]');
   const entry = link(receipt, "进入活动主页");
   await entry.waitFor();
   assert.equal(await entry.getAttribute("href"), "/e/" + state.event.member.code);
-  const success = await receipt.getByRole("status").innerText();
-  assert.equal(success, "签到成功（13:20）");
+  const status = page.locator('.jr-announcement[role="status"]');
+  const success = await status.innerText();
+  assert.equal(success, "签到成功（13:20） · " + state.gate.title);
+  assert.equal(await receipt.getByRole("heading", { level: 1 }).innerText(), "签到成功");
+  assert.equal(await receipt.locator("time").innerText(), "13:20");
+  await receipt.getByText(state.gate.title, { exact: true }).waitFor();
+  await receipt.getByText("扫码签到", { exact: true }).waitFor();
   await photo("receipt", receipt);
   await page.reload();
   await entry.waitFor();
-  assert.equal(await receipt.getByRole("status").innerText(), success);
+  assert.equal(await status.innerText(), success);
   assert.equal(state.gate.data.present.length, 1, "重复扫码不得重复计数");
   await entry.click();
   await page.locator("#member-quest").waitFor();
   state.expired = true;
   await page.goto(address);
-  await receipt.getByText(/签到码已失效/).waitFor();
-  assert.equal(await entry.count(), 0);
-  await photo("expired", receipt);
+  const expired = page.locator(".ec-receipt");
+  await expired.getByText(/签到码已失效/).waitFor();
+  assert.equal(await link(page, "进入活动主页").count(), 0);
+  assert.equal(await receipt.count(), 0);
+  await photo("expired", expired);
   state.expired = false;
 }
 

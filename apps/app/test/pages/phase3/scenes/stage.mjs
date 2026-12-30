@@ -95,14 +95,25 @@ export function setViewer(state, membership) {
 
 // 同一场活动的五次快照沿用板块和日程的编号，保留首页聚合器产出的主线和可用动作。
 function align(home, ids) {
-  for (const { activity, kind } of home.slots) {
+  const mapped = new Map();
+  const counts = new Map();
+  for (const slot of home.slots) {
+    const { activity, kind } = slot;
     if (!activity) continue;
-    ids[kind] ??= activity.activity_id;
-    activity.activity_id = ids[kind];
+    // 这组虚构快照的同类入口顺序固定，给每个实例各留一个编号。
+    const index = counts.get(kind) ?? 0;
+    counts.set(kind, index + 1);
+    const key = index ? kind + ":" + index : kind;
+    ids[key] ??= activity.activity_id;
+    mapped.set(activity.activity_id, ids[key]);
+    activity.activity_id = ids[key];
+    if (slot.instance_id) slot.instance_id = ids[key];
   }
+  for (const action of [home.main.button, ...home.main.steps])
+    if (mapped.has(action.activity_id)) action.activity_id = mapped.get(action.activity_id);
   const { current, next, previous, upcoming = [] } = home.schedule;
   for (const item of [current, next, previous, ...upcoming].filter(Boolean)) {
-    item.activity_id = ids.schedule;
+    item.activity_id = mapped.get(item.activity_id) ?? item.activity_id;
     ids[item.title] ??= item.target_id;
     item.target_id = ids[item.title];
   }

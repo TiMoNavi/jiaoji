@@ -1,7 +1,6 @@
 // 只为本机页面提供虚构输入，沿用录屏中的活动、角色和七个板块。
 import assert from "node:assert/strict";
 import {
-  ACTIVITY_KINDS,
   BoardConfig,
   CheckinConfig,
   ContestConfig,
@@ -26,12 +25,13 @@ const schemas = {
   tasks: TasksConfig,
   lottery: LotteryConfig,
 };
+export const sampleKinds = Object.keys(schemas);
 
 function initial(state) {
   const { team, projects, group, checkin, tasks, lottery, list } = state.boards;
   assert.deepEqual(
     list.items.map((item) => item.kind),
-    ACTIVITY_KINDS,
+    sampleKinds,
   );
   team.data.teams = [group];
   projects.data.by_team = false;
@@ -70,7 +70,7 @@ function list(state, role) {
   const all = state.boards.list.items;
   const items = host
     ? all
-    : all.filter((item) => ["schedule", "checkin", "tasks"].includes(item.kind));
+    : all.filter((item) => item.open && ["schedule", "checkin", "tasks"].includes(item.kind));
   return {
     role: host ? "organizer" : "member",
     participant: !host,
@@ -92,6 +92,7 @@ function addGate(state, body) {
   const input = CreateActivity.parse(body);
   assert.deepEqual(input, {
     kind: "checkin",
+    open: false,
     title: "体验厅 · 触感地图试玩签到",
     config: { item_id: session.id },
     links: { sessions: agenda.id },
@@ -101,7 +102,6 @@ function addGate(state, body) {
     config: CheckinConfig.parse(input.config),
     id: key(63),
     version: 0,
-    open: true,
     data: { checked_in_at: null, present: [], expected: people.length },
   };
   list.items.push(state.gate);
@@ -181,6 +181,12 @@ function write(state, item, call, subpath) {
 function respond(state, call) {
   const { path, role, method } = call;
   if (path === eventPath + "/phases" && method === "GET") return { json: schedule(state) };
+  if (path === eventPath + "/updates") {
+    assert.equal(role, "host");
+    assert.equal(method, "GET");
+    // 立即结束模拟流，让后台走断线重连和定时补读。实时推送由联调单独验证。
+    return { contentType: "text/event-stream", body: "" };
+  }
   if (!path.startsWith(root + "/") && path !== root) return;
   if (path === root + "/content-reports") return;
   if (path === root) {

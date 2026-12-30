@@ -8,7 +8,7 @@ import { chromium } from "playwright";
 import { openFixtures } from "./backend.mjs";
 import { outputFolder, viewports } from "./capture.mjs";
 import { film } from "./scenes/browser.mjs";
-import { adminCase, root } from "./admin-fixtures.mjs";
+import { adminCase, root, sampleKinds } from "./admin-fixtures.mjs";
 import { actor } from "./admin-interactions.mjs";
 import { settings } from "./admin-settings.mjs";
 import { awards } from "./admin-awards.mjs";
@@ -17,7 +17,7 @@ import { onsite } from "./admin-onsite.mjs";
 function verify(state, images) {
   const { changes, calls, rejections, gate } = state;
   const updates = changes.filter((row) => row.role === "host" && row.change === "update");
-  assert.deepEqual(new Set(updates.map((row) => row.kind)), new Set(ACTIVITY_KINDS));
+  assert.deepEqual(new Set(updates.map((row) => row.kind)), new Set(sampleKinds));
   assert.equal(new Set(images).size, images.length);
   assert.equal(changes.filter((row) => row.change === "scan").length, 2);
   const writes = calls.filter((row) => row.method !== "GET");
@@ -49,7 +49,8 @@ export async function reviewAdminBoards(browser, fixtures, viewport, folder) {
   return {
     source: "本机产品页面，虚构角色和模拟接口。二维码取自签到投影，提交、评分与中奖结果预置。",
     viewport,
-    boards: ACTIVITY_KINDS,
+    boards: sampleKinds,
+    availableKinds: ACTIVITY_KINDS,
     changes: state.changes,
     expectedRejections: state.rejections.map(({ status, role }) => ({ status, role })),
     images,

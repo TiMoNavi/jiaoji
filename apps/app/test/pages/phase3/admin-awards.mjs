@@ -8,7 +8,9 @@ async function judging(ctx) {
   const { state, panel, photo } = ctx;
   const { contest, projects } = state.boards;
   await choose(ctx, contest);
-  assert.equal(await panel.getByLabel("评审对象").inputValue(), projects.id);
+  assert.equal(await panel.getByLabel("参赛的是").inputValue(), "entries");
+  assert.equal(await panel.getByLabel("作品来源").inputValue(), projects.id);
+  assert.equal(await panel.getByLabel("怎么算成绩").inputValue(), "combined");
   await setTimes(ctx, contest, "13:10", "16:00");
   await panel.getByLabel("赛道（用顿号分开）").fill("无障碍、开源硬件");
   await panel.getByLabel("每人观众票").fill("2");
@@ -38,6 +40,8 @@ async function publication(ctx) {
   await page.reload();
   await selected(ctx, contest);
   assert(await panel.getByLabel("评分项 1", { exact: true }).isDisabled());
+  assert(await panel.getByLabel("参赛的是").isDisabled());
+  assert(await panel.getByLabel("怎么算成绩").isDisabled());
   await panel.getByText("实时汇总 · 仅管理者可见").waitFor();
   await save(ctx, button(panel, "公布名次"), /打分和投票会停止.*确认公布/);
   assert.equal(contest.data.published_at, state.event.home.as_of);
@@ -96,12 +100,13 @@ async function draw(ctx) {
   const { panel, photo, state } = ctx;
   const { lottery } = state.boards;
   await save(ctx, button(panel, "开奖"), /手绘地图集.*抽出 2 人/);
-  const winners = panel.locator(".act-team .act-rows li");
+  await panel.getByRole("heading", { name: "幸运开奖" }).waitFor();
+  const winners = panel.locator('.jr-prizes[data-controls="true"] > li > ul > li');
   assert.deepEqual(await winners.locator("span").allTextContents(), ["顾言", "知遥"]);
   assert(await panel.getByLabel("签到要求").isDisabled());
   assert(await panel.getByLabel("打卡要求").isDisabled());
   const first = winners.filter({ hasText: "顾言" });
-  await save(ctx, button(first, "作废"), /作废.*顾言.*不再参加/);
+  await save(ctx, button(first, "作废“顾言”的“手绘地图集”中奖记录"), /作废.*顾言.*不再参加/);
   assert.equal(lottery.data.winners.length, 1);
   await save(ctx, button(panel, "补抽"), /手绘地图集.*抽出 1 人/);
   assert.deepEqual(await winners.locator("span").allTextContents(), ["知遥", "向晴"]);
