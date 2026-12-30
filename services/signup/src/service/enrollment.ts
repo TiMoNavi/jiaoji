@@ -1,3 +1,5 @@
+import { outbox } from "@jiaoji/db";
+import { outboxMessage } from "@jiaoji/schema";
 import { notifyDecisions } from "./decisions";
 import type { SignupRuntime } from "./runtime";
 import type { Transaction } from "./types";
@@ -32,6 +34,10 @@ async function grant(
     });
   if (member?.state === "pending") await notifyDecisions(tx, eventId, [userId], now);
   if (member?.state !== "active") await announce(tx, eventId, userId, "active");
+  else if (merged.length > existing.length)
+    await tx
+      .insert(outbox)
+      .values(outboxMessage("event.duties.changed", eventId, { event_id: eventId }));
 }
 
 export async function admit(

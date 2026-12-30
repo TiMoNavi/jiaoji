@@ -144,6 +144,22 @@ it("邀请码失效或规则变化后，首次读取的旧门槛不能用于写�
   await expect(locked()).rejects.toMatchObject({ code: "not_found" });
 });
 
+it("因主办方注销暂停入场，只发送一次不含身份信息的设置变化提醒", async () => {
+  const { create, publish } = studio();
+  const { id } = await create("approval");
+  await publish(id);
+  const changes = async () => {
+    const rows = await db.select().from(outbox).where(eq(outbox.key, id));
+    return rows.filter((row) => row.topic === "event.settings.changed").map((row) => row.payload);
+  };
+  const before = await changes();
+  await db.transaction(async (tx) => {
+    await eraseEventContent(tx, null, owner);
+    await eraseEventContent(tx, null, owner);
+  });
+  expect(await changes()).toEqual([...before, { event_id: id }]);
+});
+
 it("创建者注销后按码、按场次、名单核验和报名事务都须停止新入场，普通暂停可恢复", async () => {
   const { create, publish, api, service } = studio();
   const { id } = await create("approval");

@@ -1,5 +1,6 @@
 /** signup 对其他服务开放的接口。其他服务不直接查它的表。 */
-import type { Db } from "@jiaoji/db";
+import { outbox, type Db } from "@jiaoji/db";
+import { outboxMessage } from "@jiaoji/schema";
 import type { InternalApi, SIGNUP_DIRECTORY, SIGNUP_INTERNAL } from "@jiaoji/schema";
 import { and, eq, ne } from "drizzle-orm";
 import { eventMembers } from "./db";
@@ -63,8 +64,13 @@ export function createSignupApi(
 }
 
 /** 账号注销：参加别人活动的记录删掉。自己主办的活动不随账号删除（13 第 12 节，待定） */
-export async function eraseSignups(db: Pick<Db, "delete">, userId: string) {
-  await db
+export async function eraseSignups(db: Pick<Db, "delete" | "insert">, userId: string) {
+  const affected = await db
     .delete(eventMembers)
-    .where(and(eq(eventMembers.userId, userId), ne(eventMembers.role, "organizer")));
+    .where(and(eq(eventMembers.userId, userId), ne(eventMembers.role, "organizer")))
+    .returning({ event_id: eventMembers.eventId });
+  const changes = affected.map(({ event_id }) =>
+    outboxMessage("event.duties.changed", event_id, { event_id }),
+  );
+  if (changes.length) await db.insert(outbox).values(changes);
 }
