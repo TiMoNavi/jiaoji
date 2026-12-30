@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createTestDb } from "@jiaoji/db/testing";
 import type { Db } from "@jiaoji/db";
-import { type ActivityPresetStatus, OwnedEvent } from "@jiaoji/schema";
+import { type ActivityPresetStatus, defaultTemplateId, OwnedEvent } from "@jiaoji/schema";
 import { admin, owner, peer, phaseServer } from "./fixtures/phase-app";
 import { riverStudio, slots, times } from "./fixtures/phase-samples";
 import { drafts } from "./fixtures/preset-drafts";
@@ -41,6 +41,19 @@ async function start(body: unknown) {
   expect(response.status).toBe(201);
   return OwnedEvent.parse(await response.json());
 }
+
+it("仅交活动类别的旧学术场沿用整场签到，后台和现场都不强制分场", async () => {
+  const { service } = server;
+  const { id } = await service.create(owner, { ...riverStudio, kind: "academic" });
+  expect(await service.setup(owner, id)).toMatchObject({ template_id: "academic" });
+  expect(activities.presetStatus).toHaveBeenCalledWith({
+    event_id: id,
+    user_id: owner,
+    template_id: defaultTemplateId,
+  });
+  await service.publish(owner, id);
+  expect(await service.gates({ event_ids: [id] })).toMatchObject([{ template_id: null }]);
+});
 
 it.each(drafts)(
   "模板 %s 的报名、时段、成员、发帖、相册和私密需要各自生效",
