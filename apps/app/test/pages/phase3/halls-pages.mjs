@@ -3,7 +3,13 @@ import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ActivityAction, CheckinConfig, EventReport, ScheduleConfig } from "@jiaoji/schema";
+import {
+  ActivityAction,
+  CheckinConfig,
+  EventReport,
+  MemberHome,
+  ScheduleConfig,
+} from "@jiaoji/schema";
 import { chromium } from "playwright";
 import { openFixtures } from "./backend.mjs";
 import { outputFolder, shot, viewports } from "./capture.mjs";
@@ -121,8 +127,35 @@ function mark(state, call, west) {
   return { json: west };
 }
 
+// 带分场编号的直达链接必须在当次首页有对应入口，不能借另一场的签到入口进入。
+function memberHome(state) {
+  const home = state.event.home;
+  const slots = home.slots.flatMap((slot) => {
+    if (slot.instance_id !== state.gates[0].id) return [slot];
+    return state.gates.map((gate, index) => {
+      const checked = gate.data.present.some((row) => row.user_id === accounts.member.id);
+      const status = checked ? "completed" : "available";
+      const activity = {
+        ...slot.activity,
+        activity_id: gate.id,
+        title: gate.title,
+        schedule_id: gate.links.sessions,
+        item_id: gate.config.item_id,
+        checked_in: checked,
+        actions: checked ? ["view"] : ["view", "scan"],
+        status,
+      };
+      const detail = checked ? "已签到" : "扫码签到";
+      return { ...slot, instance_id: gate.id, label: labels[index], status, detail, activity };
+    });
+  });
+  return MemberHome.parse({ ...home, slots });
+}
+
 function replies(state, call) {
   const { path, method, role, url } = call;
+  if (role === "member" && method === "GET" && path === eventPath + "/home")
+    return { json: memberHome(state) };
   const [east, west] = state.gates;
   const report = "/reports" + eventPath;
   if (path === report || path === report + "/export") {
@@ -207,12 +240,14 @@ async function scan(ctx, staff, member) {
     code: state.event.member.code,
   });
   await member.goto(address);
-  const receipt = member.locator(".ec-receipt");
-  await receipt.getByText(/签到成功/).waitFor();
+  const receipt = member.locator('.jr-scene[data-page="true"]');
+  const success = receipt.getByRole("heading", { name: "签到成功", level: 1 });
+  await success.waitFor();
   assert((await receipt.innerText()).includes(labels[0]));
+  assert.equal(await receipt.locator(".jr-reference").innerText(), mine);
   await capture(ctx, member, receipt, "scan");
   await member.reload();
-  await receipt.getByText(/签到成功/).waitFor();
+  await success.waitFor();
   assert.equal(east.data.present.length, 1);
 }
 
