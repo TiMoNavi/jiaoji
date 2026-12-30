@@ -5,6 +5,13 @@
 - 最新答复原话（2026-12-30 22:52，北京时间，[#57 产品方留言](https://github.com/TiMoNavi/jiaoji/pull/57#issuecomment-8224707208)）：“停点 3B 还不通过。先重做‘发布活动’和‘管理活动’，做完在停点 3B 再停一次，不要开始阶段 4。”“如果你是活动方，目前发布活动这个流程，不是非常反人类吗？这个得改，发布活动和管理活动。”
 - “服务合成 7 个、步骤自己排、板块统一说明、团队和项目海报、扩展手册都收下，不用重做。停点说明里请产品方确认的三项，都按 A。” 本轮按[批复](reviews/stop-3b.md)第 9 节交付，继续更新 #57。
 
+## 2026-12-30 · 四处场次锁已合并，补齐旧入口 · `codex/phase-3b`
+
+- `codex/p3b-r57-foundation` 的 `4f54deb0` 已合入。主代理 22:59–23:01，独审 r57_review_combined_lock 23:01–23:02。`pnpm -C packages/db exec vitest run test/event-lock.test.ts --maxWorkers=1` 通过 1 项，数据库与活动、报名、名单、板块五包 `tsc --noEmit`，6 文件 Prettier、ESLint 和 `git diff --check` 均通过。场次编号仍按小写取事务锁，保留活动行锁、双场次顺序和名单排队。真实并发待联调。
+- 0R 核对还需覆盖 `/organizer/new`、`/organizer/new/form` 和直接到签到任务台的 `/organizer/:id/checkin/:activityId?code=…#desk`。前两条进同一套三屏发布，已有活动的 AI 修改与历史对话仍可回到原功能。签到台继续独立。旧链接保留原页签、指定实例和返回路径。换背景、换邀请码、手动结束和未完成草稿的恢复不能丢。
+- GitHub 运行 [52727482749](https://github.com/TiMoNavi/jiaoji/actions/runs/52727482749) 的 6 项中，仅 test 失败。任务 `163188311500` 的广场用例在 5,166 毫秒超时，其他 716 项通过、8 项按能力跳过。后面单独量原因，不放宽时限。
+- 接着在 `codex/p3b-r57-contracts` 定共用格式、迁移与表单用语，审过后再并行开四组。
+
 ## 2026-12-30 · 3B 修订开工及分工 · `codex/phase-3b`
 
 - 22:54 `git fetch --all --prune` 并核对远端分支与合并请求。GitHub 连接器代替本机未安装的 gh。最新 `origin/main` 的 `3233acd8` 仅新增批复、可点样稿两份文件，合入为 `d8a94fd2`。#54–#57 均未合入主线。工作树起点 `02763dc7` 干净。
