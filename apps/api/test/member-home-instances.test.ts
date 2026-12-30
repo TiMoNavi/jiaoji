@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import {
   blockDefinition,
+  originalWidgetId,
+  type WidgetInstance,
   EventPhase,
   type ActivityHomeModule,
   type PhaseGuide,
@@ -260,4 +262,78 @@ it("跨来源编号重合或无法核对时不给出错误组件，大小写不�
     throw new Error("暂时离线");
   };
   expect(JSON.stringify(await read(sources))).not.toContain("重号组件");
+});
+
+function channels() {
+  const { event, sources, guide, member } = edition();
+  const first: WidgetInstance = {
+    kind: "plaza",
+    id: originalWidgetId("plaza"),
+    title: "只读广场",
+    open: true,
+    posting: "organizer",
+  };
+  const more = { ...first, id: randomUUID(), posting: "members" as const, title: "自由交流" };
+  const album: WidgetInstance = {
+    kind: "album",
+    id: randomUUID(),
+    title: "本次相册",
+    open: true,
+    source_id: first.id,
+  };
+  event.settings.entrances = {
+    widgets: [more, first, album],
+    order: [more.id, first.id, album.id],
+  };
+  guide.button = { target: "plaza", label: "看原件" };
+  return { event, sources, member, first, more, album };
+}
+it("广场发帖权限独立，关闭指定来源后相册不借另一份，旧引导也不指向新入口", async () => {
+  const { event, sources, member, first, more, album } = channels();
+  const page = await read(sources);
+  expect(page.slots).toMatchObject([
+    { instance_id: more.id, can_post: true },
+    { instance_id: first.id, can_post: false },
+    { instance_id: album.id },
+  ]);
+  expect(page.main.button.activity_id).toBe(first.id);
+  expect(page.plaza.can_post).toBe(false);
+  member.duties = ["admin"];
+  expect((await read(sources)).slots[1]?.can_post).toBe(true);
+  first.open = false;
+  const closed = await read(sources);
+  expect(closed.main.button.target).toBe("info");
+  expect(closed.slots.map((entry) => entry.instance_id)).toEqual([more.id]);
+  for (const hidden of [first, album]) {
+    expect(JSON.stringify(closed)).not.toContain(hidden.id);
+    expect(JSON.stringify(closed)).not.toContain(hidden.title);
+  }
+  album.source_id = more.id;
+  expect((await read(sources)).slots.map((entry) => entry.instance_id)).toEqual([
+    more.id,
+    album.id,
+  ]);
+  event.settings.plaza.enabled = false;
+  expect((await read(sources)).slots).toEqual([]);
+});
+
+it("反馈只在活动结束后给参加者看，配置多份时互不替代", async () => {
+  const { event, sources, member, activity } = edition();
+  const first: WidgetInstance = {
+    kind: "feedback",
+    id: randomUUID(),
+    title: "下午评价",
+    open: true,
+  };
+  const second = { ...first, id: randomUUID(), title: "上午评价" };
+  event.settings.entrances = { widgets: [first, second], order: [second.id, first.id] };
+  const ids = async () =>
+    (await read(sources)).slots.map((entry) => entry.instance_id).filter(Boolean);
+  expect(await ids()).toEqual([]);
+  event.ended = activity.ended = true;
+  expect(await ids()).toEqual([second.id, first.id]);
+  first.open = false;
+  expect(await ids()).toEqual([second.id]);
+  member.role = "organizer";
+  expect(await ids()).toEqual([]);
 });
