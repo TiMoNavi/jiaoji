@@ -4,7 +4,7 @@ import { useResource } from "./resources";
 import { editable, timeField } from "./timeline-model";
 import { TimelineEditor } from "./timeline-editor";
 import { spanText } from "./timeline-rows";
-import { SwitchPhase } from "./timeline-now";
+
 import { entryChoices } from "./entries-model";
 import type { Setup } from "./overview-model";
 import "./timeline.css";
@@ -86,38 +86,23 @@ export function useTimeline(event: OwnedEvent) {
   return { ...state, editing, edit, notice, announce, saved };
 }
 
-type NowProps = { event: OwnedEvent; state: ReturnType<typeof useTimeline>; compact?: boolean };
-type ToolProps = NowProps & { ended: boolean; setup?: Setup; hideNow?: boolean };
-
-export function TimelineNow({ event, state, compact }: NowProps) {
-  const plan = state.data;
-  if (!plan || event.status !== "published" || plan.legacy || plan.ended) return null;
-  return (
-    <SwitchPhase
-      key={plan.revision}
-      compact={compact}
-      plan={plan}
-      count={event.member_count}
-      disabled={state.editing || !!state.loading}
-      onChange={(next, message) => {
-        state.replace(next);
-        state.announce(message);
-      }}
-    />
-  );
-}
-
+type ToolProps = {
+  event: OwnedEvent;
+  state: ReturnType<typeof useTimeline>;
+  ended: boolean;
+  setup?: Setup;
+};
 function TimelineTools({ state, event, ended, setup }: ToolProps) {
   const { data: plan, editing, edit, announce, saved } = state;
   if (!plan) return null;
   if (ended) return <Preview plan={plan} />;
   const { info } = event;
   const timed = info.starts_at && info.ends_at;
-  if (!editing && (!editable(plan) || (!info.untimed && !timed)))
+  if (!editing && (!editable(plan) || (!info.untimed && !info.time_pending && !timed)))
     return (
       <>
         <Preview plan={plan} />
-        <a href="#event-edit">请补齐活动起止时间，或勾选不设时间</a>
+        <a href="#event-edit">请先填写起止时间，或选择时间待定、手动推进</a>
       </>
     );
   if (plan.legacy && !editing)
@@ -145,7 +130,7 @@ function TimelineTools({ state, event, ended, setup }: ToolProps) {
 }
 
 export function Timeline(props: ToolProps) {
-  const { state, event, hideNow } = props;
+  const { state, event } = props;
   const { data: plan } = state;
   const ended = props.ended || !!plan?.ended;
   return (
@@ -171,8 +156,14 @@ export function Timeline(props: ToolProps) {
           {state.notice}
         </p>
       )}
-      {plan && <small>{mode(plan, event.status === "published", ended)}</small>}
-      {!hideNow && !ended && <TimelineNow event={event} state={state} />}
+      {plan && (
+        <small>
+          {event.info.time_pending
+            ? "时间待定，可先安排步骤。"
+            : mode(plan, event.status === "published", ended)}
+        </small>
+      )}
+
       <TimelineTools {...props} ended={ended} />
     </section>
   );

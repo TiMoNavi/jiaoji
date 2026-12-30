@@ -247,7 +247,7 @@ function EditRow({ editor, index }: { editor: ScheduleEditor; index: number }) {
     <TimelineFields
       value={value}
       entries={entries}
-      untimed={!!info.untimed}
+      untimed={!!info.untimed || !!info.time_pending}
       impact={plan.current_phase === value.id ? count : undefined}
       change={(patch) => editor.change(index, patch)}
       blocked={deletionIssue(fields, value.id, plan.current_phase)}
@@ -284,7 +284,7 @@ export function TimelineEditor(props: EditorProps) {
       aria-busy={command.busy}
     >
       <EditorHeader editor={editor} />
-      {!info.untimed && <TimeZone editor={editor} />}
+      {!info.untimed && !info.time_pending && <TimeZone editor={editor} />}
       {plan.upgrade_note && <p className="org-note">{plan.upgrade_note}</p>}
       <TimelineRows
         fields={fields}

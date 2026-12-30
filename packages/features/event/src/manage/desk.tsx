@@ -1,43 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Workspace } from "../manage";
-import { AssistantPanel } from "./assistant";
 import { Entries } from "./entries";
-import { Timeline, TimelineNow } from "./timeline";
-import { timeField } from "./timeline-model";
+import { Timeline } from "./timeline";
+import { PhaseDialog } from "./timeline-now";
+import { Sections } from "./sections";
+import { Group, Item, Detail } from "./ui";
 import { captions } from "./timeline-options";
+import { liveSteps } from "./overview-model";
+import { timeField } from "./timeline-model";
 import { spanText } from "./timeline-rows";
 import { recentChanges, type Change, type Summary } from "./recent";
 import "./desk.css";
-
-const connection = { connecting: "正在连接", live: "即时更新", degraded: "更新可能慢一点" };
-
-function NowStep({ timeline, event, ended }: Workspace) {
-  const plan = timeline.data;
-  const current =
-    plan &&
-    captions(plan.phases, (step) => step.label).find((step) => step.id === plan.current_phase);
-  const caption =
-    event.status === "draft"
-      ? "尚未发布"
-      : ended
-        ? "活动已结束"
-        : plan?.in_gap
-          ? "自由交流"
-          : "等待开始";
-  const span =
-    current &&
-    plan &&
-    spanText(
-      timeField(current.starts_at, plan.time_zone),
-      timeField(current.until, plan.time_zone),
-    );
-  return (
-    <div className="desk-step">
-      <h2>{ended ? caption : (current?.caption ?? caption)}</h2>
-      {!ended && span && <small>{span}</small>}
-    </div>
-  );
-}
 
 function useRecent({ event, live }: Workspace) {
   const { member_count, pending_count } = event;
@@ -88,105 +61,224 @@ function Feed({ visible }: ReturnType<typeof useRecent>) {
   );
 }
 
-function Totals({
-  event,
-  history,
-}: {
-  event: Workspace["event"];
-  history: ReturnType<typeof useRecent>;
-}) {
-  const { recent, boards } = history;
-  const rank = (id: string) => (recent.indexOf(id) < 0 ? Infinity : recent.indexOf(id));
-  const visible = [...boards].sort((a, b) => rank(a.id) - rank(b.id)).slice(0, 2);
-  return (
-    <dl className="desk-totals">
-      <div>
-        <dt>已入场</dt>
-        <dd>{event.member_count}</dd>
-      </div>
-      {visible.map((item) => (
-        <div key={item.id}>
-          <dt>{item.caption}</dt>
-          <dd>{item.detail}</dd>
-        </div>
-      ))}
-    </dl>
-  );
+function StepRead({ timeline }: Workspace) {
+  if (timeline.error)
+    return (
+      <p role="alert">
+        {timeline.error}{" "}
+        <button className="ap-link" onClick={timeline.load}>
+          重试
+        </button>
+      </p>
+    );
+  return timeline.data ? null : <p role="status">正在读取步骤…</p>;
+}
+function stepHint({ stage, event, ended }: Workspace) {
+  if (ended) return "活动记录";
+  if (event.info.time_pending) return "时间待定";
+  return stage === "进行中" ? "按现场进度切换" : "开始后可以切换";
 }
 
-function Now(workspace: Workspace) {
-  const { event, live, timeline, ended, setup } = workspace;
-  const issueCount = setup.data?.issues.length ?? 0;
-  const history = useRecent(workspace);
-  return (
-    <section className="ap-card org-stack desk-now" id="event-now" aria-label="现在">
-      <div className="org-heading">
-        <span className="desk-now-tag">现在</span>
-        <span role="status" className="desk-status" data-status={live.status}>
-          {connection[live.status]}
-        </span>
-      </div>
-      <NowStep {...workspace} />
-      <Totals event={event} history={history} />
-      {event.status === "draft" && (
-        <a href="#event-overview" className="ev-primary">
-          查看发布前检查
-        </a>
-      )}
-      {!ended && <TimelineNow event={event} state={timeline} compact />}
-      {event.pending_count > 0 && (
-        <a className="desk-task" href="#event-members">
-          有 {event.pending_count} 个入场申请等你处理
-        </a>
-      )}
-      {issueCount > 0 && (
-        <a className="desk-task" href="#event-activities">
-          有 {issueCount} 项现场设置待完善
-        </a>
-      )}
-      <Feed {...history} />
-      {live.status === "degraded" && <small>正在自动重连，期间会定时读取最新数据。</small>}
-    </section>
-  );
-}
+function CurrentSteps(state: Workspace) {
+  const { timeline, ended, event } = state;
+  const { data: plan, notice } = timeline;
+  const [target, choose] = useState<string | null>();
 
-function Workbench({ event, onChange, ActivityManager, live, setup, timeline, ended }: Workspace) {
-  const { activity, event: settings, enrollment } = live.versions;
+  const changeable =
+    event.status === "published" && !event.info.time_pending && !ended && !plan?.legacy;
+  const hint = stepHint(state);
   return (
-    <div className="desk-work org-stack">
-      <Timeline event={event} ended={ended} state={timeline} setup={setup.data} hideNow />
-      <ActivityManager
-        eventId={event.id}
-        event={event}
-        schedule={timeline.data}
-        issues={setup.data?.issues}
-        onChange={setup.refresh}
-        revision={activity + settings + enrollment}
-        enrollment={enrollment}
-        onSummary={live.summary}
-      />
-      {!ended && setup.data && (
-        <Entries event={event} onChange={onChange} activities={setup.data.activities} />
+    <div className="console-column">
+      <Group title="当天怎么走" hint={hint} id="event-timeline">
+        <StepRead {...state} />
+        {plan && <Steps state={state} plan={plan} choose={changeable ? choose : undefined} />}
+      </Group>
+      {notice && (
+        <p role="status" className="ap-ok">
+          {notice}
+        </p>
+      )}
+      <div className="org-row">
+        <a className="ap-link" href="#event-steps">
+          {ended ? "查看步骤详情" : plan?.legacy ? "查看原步骤和升级预览" : "编辑活动步骤"}
+        </a>
+        {changeable && plan && <StepControls plan={plan} choose={choose} />}
+      </div>
+      {target !== undefined && (
+        <PhaseDialog state={state} target={target} close={() => choose(undefined)} />
       )}
     </div>
   );
 }
 
-export function ControlDesk(state: Workspace) {
-  const { event, ended, live } = state;
-  const { assistant, event: settings } = live.versions;
-  const [permissions, refresh] = useState(0);
-  const configuration = JSON.stringify(live.boards.map((item) => [item.id, item.version]));
-  useEffect(() => refresh((n) => n + 1), [configuration]);
+type StepProps = {
+  state: Workspace;
+  plan: NonNullable<Workspace["timeline"]["data"]>;
+  choose?: (value: string) => void;
+};
+function StepControls({
+  plan,
+  choose,
+}: Pick<StepProps, "plan"> & { choose: (value: string | null) => void }) {
+  const timed = plan.phases.some((step) => step.starts_at || step.until);
+  const steps = captions(plan.phases, (step) => step.label);
+  const current = steps.find((step) => step.id === plan.current_phase);
   return (
-    <div className="desk-grid">
-      <Now {...state} />
-      <Workbench {...state} />
+    <>
+      <select
+        className="ap-select"
+        aria-label="指定活动步骤"
+        value=""
+        onChange={(e) => choose(e.target.value)}
+      >
+        <option value="" disabled>
+          指定步骤
+        </option>
+        {steps.map((step) => (
+          <option value={step.id} key={step.id} disabled={step.id === plan.current_phase}>
+            {step.caption}
+            {step.id === plan.current_phase ? "（现在）" : ""}
+          </option>
+        ))}
+      </select>
+      {timed && plan.manual_phase && (
+        <button type="button" className="ap-link" onClick={() => choose(null)}>
+          恢复自动
+        </button>
+      )}
+      {timed && !plan.manual_phase && current && (
+        <button type="button" className="ap-link" onClick={() => choose(current.id)}>
+          停在当前步骤
+        </button>
+      )}
+    </>
+  );
+}
+
+function Steps({ state, plan, choose }: StepProps) {
+  const today = liveSteps(plan);
+  const steps = today.length ? today : captions(plan.phases, (item) => item.label);
+  const showNow =
+    !state.ended && !state.event.info.time_pending && state.event.status === "published";
+  return (
+    <ol className="console-flow">
+      {steps.map((step, index) => {
+        const current = showNow && step.id === plan.current_phase;
+        const span = spanText(
+          timeField(step.starts_at, plan.time_zone),
+          timeField(step.until, plan.time_zone),
+        );
+        return (
+          <li key={step.id} aria-current={current ? "step" : undefined}>
+            <span>{index + 1}</span>
+            <div>
+              <b>{step.caption}</b>
+              {(step.starts_at || step.until) && <small>{span}</small>}
+            </div>
+            {current ? (
+              <small>{plan.in_gap ? "自由交流" : "现在"}</small>
+            ) : (
+              choose &&
+              state.stage === "进行中" && (
+                <button type="button" className="ap-link" onClick={() => choose(step.id)}>
+                  切到这里
+                </button>
+              )
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function Boards({ event, ActivityManager, live, setup, timeline }: Workspace) {
+  const { activity, event: settings, enrollment } = live.versions;
+  return (
+    <ActivityManager
+      eventId={event.id}
+      event={event}
+      schedule={timeline.data}
+      issues={setup.data?.issues}
+      onChange={setup.refresh}
+      revision={activity + settings + enrollment}
+      enrollment={enrollment}
+      onSummary={live.summary}
+    />
+  );
+}
+
+function RoomLinks(state: Workspace) {
+  const { ended, setup } = state;
+  return (
+    <>
+      {setup.error && (
+        <p role="alert">
+          {setup.error}{" "}
+          <button className="ap-link" onClick={setup.load}>
+            重新读取现场设置
+          </button>
+        </p>
+      )}
       {!ended && (
-        <div className="desk-assistant">
-          <AssistantPanel eventId={event.id} revision={assistant + settings + permissions} />
+        <div className="console-rows">
+          <Item label="主页入口" value="入口排序、画像和找人" href="#event-entries" action="设置" />
+          <Item label="广场与相册" value="开放范围和发帖权限" href="#event-content" action="设置" />
         </div>
       )}
+    </>
+  );
+}
+
+function RoomDetail(state: Workspace) {
+  const { event, ended, timeline, route, setup } = state;
+  const panel = route.anchor;
+  useEffect(() => () => timeline.edit(false), [timeline.edit]);
+  if (panel === "steps")
+    return <Timeline event={event} ended={ended} state={timeline} setup={setup.data} />;
+  if (panel === "content") return <Sections {...state} />;
+  if (!setup.data)
+    return (
+      <p role="status">
+        {setup.error || "正在读取主页入口…"}
+        {setup.error && (
+          <button type="button" className="ap-link" onClick={setup.load}>
+            重新读取
+          </button>
+        )}
+      </p>
+    );
+  return <Entries {...state} activities={setup.data.activities} />;
+}
+
+export function ControlDesk(state: Workspace) {
+  const { event, route, ended } = state;
+  const history = useRecent(state);
+  if (event.status === "cancelled")
+    return (
+      <p>
+        活动已取消，现场已关闭。
+        <a className="ap-link" href="#event-report">
+          查看数据与导出
+        </a>
+      </p>
+    );
+  if (route.anchor === "steps" || (!ended && ["entries", "content"].includes(route.anchor)))
+    return (
+      <Detail tab="live">
+        <RoomDetail {...state} />
+      </Detail>
+    );
+  return (
+    <div className="console-room">
+      <div className="console-column">
+        <CurrentSteps {...state} />
+        <Feed {...history} />
+      </div>
+      <div className="console-column">
+        <Boards {...state} />
+        <RoomLinks {...state} />
+      </div>
     </div>
   );
 }

@@ -1,8 +1,11 @@
 import type { PeopleVisibility, OwnedEvent } from "@jiaoji/schema";
-import { useLiveField } from "./live";
+import { Poster } from "../poster";
+import { PosterDialog } from "../poster-dialog";
+import { scheduleText } from "./field-model";
+import type { Workspace } from "../manage";
+import { Sheet } from "./ui";
 import { useState } from "react";
 
-import { api, errorText } from "@jiaoji/api-client";
 import { CopyButton } from "@jiaoji/web-kit/event/copy-button";
 import type { EventEditorProps } from "./settings";
 import { useCommand } from "./resources";
@@ -64,7 +67,6 @@ export function SharePanel(props: InvitationProps) {
   const url = `${window.location.origin}/e/${code}`;
   return (
     <section id="event-invite" className="ap-card ap-share">
-      <h2>{props.ended ? "原邀请信息" : "邀请别人参加"}</h2>
       <div className="ap-share-code">
         <span>{code}</span>
         <CopyButton value={code} label="复制邀请码" />
@@ -83,7 +85,25 @@ export function SharePanel(props: InvitationProps) {
           {error}
         </p>
       )}
+      {!props.ended && <InviteCopy event={props.event} url={url} />}
     </section>
+  );
+}
+function InviteCopy({ event, url }: { event: OwnedEvent; url: string }) {
+  const value = [
+    "一起来参加“" + event.info.title + "”吧！",
+    scheduleText(event.info),
+    event.info.location,
+    url,
+  ].join("\n");
+  return (
+    <div className="org-stack">
+      <b>发到微信群</b>
+      <p className="org-note" style={{ whiteSpace: "pre-line" }}>
+        {value}
+      </p>
+      <CopyButton value={value} label="复制这段话" />
+    </div>
   );
 }
 
@@ -93,145 +113,101 @@ const VISIBILITY: { value: PeopleVisibility; title: string; text: string }[] = [
   { value: "public", title: "所有人", text: "拿到链接就能看到名单" },
 ];
 
-function useVisibility({ event, onChange }: EventEditorProps) {
-  const [saving, setSaving] = useState<PeopleVisibility | null>(null);
-  const [error, setError] = useState("");
-
-  async function choose(value: PeopleVisibility) {
-    if (value === event.people_visibility) return;
-    setSaving(value);
-    setError("");
-    try {
-      onChange(
-        await api<OwnedEvent>(
-          `/events/${event.id}`,
-          "PATCH",
-          { people_visibility: value },
-          AbortSignal.timeout(15000),
-        ),
-      );
-    } catch (failure) {
-      setError(errorText(failure));
-    } finally {
-      setSaving(null);
-    }
+function useVisibility({ event, onChange, route }: Workspace) {
+  const [selected, setSelected] = useState<PeopleVisibility>();
+  const { run, busy, issue } = useCommand();
+  function choose(value: PeopleVisibility) {
+    if (value === event.people_visibility || busy) return;
+    setSelected(value);
+    void run<OwnedEvent>("/events/" + event.id, "PATCH", { people_visibility: value }, (saved) => {
+      onChange(saved);
+      route.close();
+    });
   }
-  return { saving, error, choose };
+  return { saving: busy ? selected : null, error: issue, choose, busy };
 }
-
 /** 参加者名单给谁看。只能由主办方在这里点，AI 工具改不了 */
-export function Visibility(props: EventEditorProps) {
+export function Visibility(props: Workspace) {
   const { event } = props;
-  const { saving, error, choose } = useVisibility(props);
+  const { saving, error, choose, busy } = useVisibility(props);
   return (
-    <section id="event-visibility" className="ap-card ap-visibility">
-      <h2>参加者名单给谁看</h2>
-      <div role="radiogroup" aria-label="参加者名单给谁看">
-        {VISIBILITY.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            role="radio"
-            aria-checked={event.people_visibility === option.value}
-            disabled={saving !== null}
-            onClick={() => choose(option.value)}
-          >
-            <b>{option.title}</b>
-            <span>{saving === option.value ? "正在保存…" : option.text}</span>
-          </button>
-        ))}
+    <Sheet title="名单权限" busy={busy} close={() => props.route.close()}>
+      <section id="event-visibility" className="ap-card ap-visibility">
+        <h2>参加者名单给谁看</h2>
+        <div role="radiogroup" aria-label="参加者名单给谁看">
+          {VISIBILITY.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              role="radio"
+              aria-checked={event.people_visibility === option.value}
+              disabled={saving !== null}
+              onClick={() => choose(option.value)}
+            >
+              <b>{option.title}</b>
+              <span>{saving === option.value ? "正在保存…" : option.text}</span>
+            </button>
+          ))}
+        </div>
+        <p className="ap-hint">名单里只有昵称，没有联系方式。</p>
+        {error && (
+          <p role="alert" className="ev-error">
+            {error}
+          </p>
+        )}
+      </section>
+    </Sheet>
+  );
+}
+
+function InvitationArt({ event, stage }: Pick<Workspace, "event" | "stage">) {
+  const code = event.code;
+  const poster = {
+    eventId: event.id,
+    posterId: event.settings.poster_id,
+    info: event.info,
+    code,
+    url: code ? window.location.origin + "/e/" + code : null,
+  };
+  return (
+    <aside className="ap-card org-poster">
+      <div className="org-print">
+        <Poster id="organizer" {...poster} />
       </div>
-      <p className="ap-hint">名单里只有昵称，没有联系方式。</p>
-      {error && (
-        <p role="alert" className="ev-error">
-          {error}
-        </p>
-      )}
-    </section>
+      <div className="org-stack">
+        <b>{code ? "邀请海报" : "海报预览"}</b>
+        {code ? (
+          <>
+            <PosterDialog title={event.info.title} label="海报与二维码" className="ev-ghost">
+              <Poster id="share" {...poster} />
+            </PosterDialog>
+            <a className="ap-link" href={"/e/" + code}>
+              查看邀请页
+            </a>
+          </>
+        ) : (
+          <small>创建者发布后，海报会带上本场邀请码和二维码。</small>
+        )}
+        {stage === "已结束" && <small>活动已结束，原邀请不再接受新报名。</small>}
+      </div>
+    </aside>
   );
 }
 
-function useAnnouncement({ event, onChange }: EventEditorProps) {
-  const [text, setText] = useLiveField(event.announcement);
-  const [state, setState] = useState<"" | "saving" | "saved">("");
-  const [error, setError] = useState("");
-
-  async function save(announcement = text.trim()) {
-    setState("saving");
-    setError("");
-    try {
-      onChange(
-        await api<OwnedEvent>(
-          `/events/${event.id}`,
-          "PATCH",
-          { announcement },
-          AbortSignal.timeout(15000),
-        ),
-      );
-      setText(announcement);
-      setState("saved");
-    } catch (failure) {
-      setError(errorText(failure));
-      setState("");
-    }
-  }
-  function withdraw() {
-    void save("");
-  }
-  return { text, setText, state, setState, error, save, withdraw };
-}
-
-type AnnouncementActions = ReturnType<typeof useAnnouncement> & { current: string };
-function PublishAnnouncement({ current, text, state, save, withdraw }: AnnouncementActions) {
+export function Invitation(state: Workspace) {
+  const { event, ended, route } = state;
   return (
-    <div className="ap-buttons">
-      <button
-        type="button"
-        className="ev-primary"
-        disabled={state === "saving" || text.trim() === current}
-        onClick={() => void save()}
-      >
-        {current ? "更新公告" : "发布公告"}
-      </button>
-      {current && (
-        <button type="button" className="ap-link" disabled={state === "saving"} onClick={withdraw}>
-          撤下
-        </button>
+    <Sheet
+      title={event.code ? (ended ? "原邀请信息" : "发邀请") : "海报预览"}
+      close={() => route.close()}
+    >
+      <InvitationArt {...state} />
+      {event.code && <SharePanel {...state} code={event.code} ended={ended} />}
+      {!ended && !state.pending && (
+        <a className="ap-link" href="#event-poster">
+          修改海报背景
+        </a>
       )}
-      {state === "saved" && (
-        <span role="status" className="ap-ok">
-          {text ? "已显示在活动主页" : "已撤下公告"}
-        </span>
-      )}
-    </div>
-  );
-}
-
-/** 公告：显示在活动主页最上面，适合通知场地、时间的临时变化 */
-export function Announcement(props: EventEditorProps) {
-  const state = useAnnouncement(props);
-  const { text, setText, setState, error } = state;
-  return (
-    <section id="event-announcement" className="ap-card">
-      <h2>活动公告</h2>
-      <textarea
-        className="ap-textarea"
-        rows={3}
-        maxLength={500}
-        disabled={state.state === "saving"}
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          setState("");
-        }}
-        placeholder="例如：场地改到 3 号楼，周六 8:30 开始签到"
-      />
-      <PublishAnnouncement {...state} current={props.event.announcement} />
-      {error && (
-        <p role="alert" className="ev-error">
-          {error}
-        </p>
-      )}
-    </section>
+    </Sheet>
   );
 }

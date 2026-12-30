@@ -1,5 +1,9 @@
 import {
   ACTIVITY_BLOCKS,
+  phaseAttributes,
+  waitlistEnabled,
+  type PhaseSchedule,
+  type ActivityList,
   blockDefinition,
   templateMap,
   missingForPublish,
@@ -8,6 +12,7 @@ import {
   type EventTemplateId,
   type OwnedEvent,
 } from "@jiaoji/schema";
+import { captions } from "./timeline-options";
 import { gridChoices } from "./entries-model";
 import type { RosterState } from "../roster-data";
 import { rosterProblem } from "../enrollment-rules";
@@ -24,7 +29,9 @@ const memberActivities = ACTIVITY_BLOCKS.filter(hasMemberPage);
 export function activityList(setup: Setup, event: OwnedEvent) {
   const items = memberActivities.map(({ kind, home, label }) => {
     const matching = setup.activities.filter((item) => item.kind === kind);
-    const opened = matching.filter((item) => item.open);
+    const opened = matching.filter(
+      (item) => item.open && !setup.issues.some((issue) => issue.activity_id === item.id),
+    );
     const destination = opened[0] ?? matching[0];
     const link = destination ? "#event-activity-" + destination.id : "#event-activities";
     return { label: home.panelTitle ?? label, link, count: opened.length };
@@ -50,9 +57,11 @@ export function activityList(setup: Setup, event: OwnedEvent) {
   }));
 }
 
-export type Stage = "草稿" | "未开始" | "进行中" | "已结束";
+export type Stage = "草稿" | "未开始" | "进行中" | "已结束" | "已取消";
 export function eventStage(event: OwnedEvent, now: number): Stage {
   if (event.status === "draft") return "草稿";
+  if (event.status === "cancelled") return "已取消";
+  if (event.info.time_pending) return "未开始";
   if (event.info.ends_at && Date.parse(event.info.ends_at) <= now) return "已结束";
   if (event.info.untimed) return "进行中";
   return event.info.starts_at && Date.parse(event.info.starts_at) <= now ? "进行中" : "未开始";
@@ -73,42 +82,175 @@ export function publishIssues(
   }
   if (setup?.state === "pending")
     problems.push({ message: "请创建者接着完成原草稿配置", href: "#event-setup" });
-  for (const issue of setup?.issues ?? []) {
-    problems.push({ message: issue.message, href: "#event-activity-" + issue.activity_id });
-  }
+
   return problems;
 }
 
-export function afterPublish(event: OwnedEvent, stage: Stage, setup?: Setup) {
+export function pendingTasks(setup: Setup) {
+  const issues = new Map(setup.issues.map((issue) => [issue.activity_id, issue.message]));
+  return captions(setup.activities, (row) => row.title)
+    .filter((item) => issues.has(item.id))
+    .map((item) => ({
+      ...item,
+      message: issues.get(item.id)!,
+      href: "#event-activity-" + item.id,
+      icon: blockDefinition(item.kind).icon,
+    }));
+}
+
+function registrationHint(event: OwnedEvent) {
+  if (event.pending_count) return "通过或不通过后，撤销时间结束才会发站内通知。";
+  if (event.registration_paused) return "普通报名已暂停，可在设置中恢复。";
+  if (event.join_deadline && Date.parse(event.join_deadline) <= Date.now())
+    return "报名已截止，可在设置中修改。";
+  if (event.join_policy === "roster") return "只限名单上的人，核对后就能报名。";
+  if (!event.info.capacity) return "人数不限，继续转发吧。";
+  const left = event.info.capacity - event.member_count;
+  if (left > 0) return "还能来 " + left + " 人，转发一次看看。";
+  return waitlistEnabled(event.info) ? "名额满了，后来的人会排候补。" : "名额已满，候补已关闭。";
+}
+
+type Gate = ActivityList["items"][number];
+function linkedSession(gate: Gate, list: ActivityList) {
+  const scheduleId = gate.links.sessions;
+  const selected = "item_id" in gate.config ? gate.config.item_id : undefined;
+  if (!scheduleId && !selected) return true;
+  const schedule = list.items.find((item) => item.id === scheduleId);
+  if (!schedule?.open || !blockDefinition(schedule.kind).provides.includes("sessions"))
+    return false;
+  const { config } = schedule;
+  return (
+    "items" in config &&
+    Array.isArray(config.items) &&
+    config.items.some((item) => item.id === selected)
+  );
+}
+
+export function attendance(list: ActivityList | undefined, setup?: Setup, now = Date.now()) {
+  if (!list || list.role !== "organizer") return;
+  const present = new Set<string>();
+  const desks = list.items.flatMap((item) => {
+    const block = blockDefinition(item.kind);
+    if (!block.provides.includes("attendees") || !("checked_in_at" in item.data)) return [];
+    const rows = item.data.present?.filter((row) => !row.historical) ?? [];
+    for (const row of rows) present.add(row.user_id);
+    if (!block.actions.scan?.includes("member")) return [];
+    const ready =
+      item.open &&
+      linkedSession(item, list) &&
+      !setup?.issues.some((issue) => issue.activity_id === item.id);
+    const from = "opens_at" in item.config ? item.config.opens_at : null;
+    return [
+      {
+        id: item.id,
+        title: item.title,
+        session: item.data.session_label,
+        ready,
+        opening: from ? Date.parse(from) : 0,
+      },
+    ];
+  });
+  const marked = captions(desks, (row) => row.session || row.title);
+  const scheduled = marked.filter((row) => row.ready && row.opening > now);
+  const nextAt = scheduled.length ? Math.min(...scheduled.map((row) => row.opening)) : undefined;
+  return {
+    desks: marked.filter((row) => row.ready && row.opening <= now),
+    here: present.size,
+    ...(nextAt ? { nextAt } : {}),
+  };
+}
+export type Attendance = NonNullable<ReturnType<typeof attendance>>;
+
+export function liveSteps(plan: PhaseSchedule) {
+  return captions(plan.phases, (step) => step.label).filter(
+    (step) => phaseAttributes(plan.template_id, step).period === "live",
+  );
+}
+
+export function progress(plan?: PhaseSchedule) {
+  if (!plan) return {};
+  const steps = liveSteps(plan);
+  const list = captions(plan.phases, (step) => step.label);
+  const index = list.findIndex((step) => step.id === plan.current_phase);
+  const current = list[index];
+  const next = list.slice(index + 1).find((step) => steps.some((item) => item.id === step.id));
+  return { current, next, opening: !current || current.id === steps.at(0)?.id };
+}
+
+export type Priority = {
+  title: string;
+  href: string;
+  hint: string;
+  headline: string;
+  alternative?: { title: string; href: string };
+};
+function advance(event: OwnedEvent, plan?: PhaseSchedule) {
+  const { next } = progress(plan);
+  if (!plan || plan.legacy) return { title: "查看活动步骤", href: "#event-steps" };
+  if (next) return { title: "进入“" + next.caption + "”", href: "#event-next" };
+  return event.is_owner
+    ? { title: "结束活动", href: "#event-home-end" }
+    : { title: "查看现场板块", href: "#event-activities" };
+}
+
+function livePriority(event: OwnedEvent, plan?: PhaseSchedule, visits?: Attendance): Priority {
+  const { current, opening } = progress(plan);
+  const headline = plan?.in_gap ? "自由交流" : (current?.caption ?? "活动现场");
+  const step = advance(event, plan);
+  const missing = Math.max(0, event.member_count - (visits?.here ?? 0));
+  if (visits?.desks.length && missing > 0 && opening) {
+    return {
+      headline,
+      hint: visits.here + " 人到了，还差 " + missing + " 人。",
+      title: "打开签到码",
+      href: "#event-code",
+      alternative: step,
+    };
+  }
+  return {
+    headline,
+    hint: plan?.legacy
+      ? "原步骤已保留，确认升级后可以切换。"
+      : plan
+        ? "参加者手机上现在显示“" + headline + "”。"
+        : "正在读取活动步骤…",
+    ...step,
+  };
+}
+
+export function afterPublish(
+  event: OwnedEvent,
+  stage: Stage,
+  plan?: PhaseSchedule,
+  visits?: Attendance,
+): Priority {
+  if (stage === "已取消")
+    return {
+      headline: "活动已取消",
+      title: "查看记录与导出",
+      href: "#event-report",
+      hint: event.cancellation?.reason || "报名、签到和找人已停止，名单和记录保留。",
+    };
   if (stage === "已结束")
     return {
-      title: "查看活动复盘",
-      href: "#event-report",
-      hint: "本场已结束，不再接受报名或新的好友申请。请在明细保留期内导出需要的记录。",
+      title: "发回顾",
+      href: "#event-recap",
+      headline: visits ? (visits.here ? visits.here + " 个人来过" : "未记录签到") : "本场已结束",
+      hint: "趁大家还记得，发一份回顾。",
+      alternative: event.is_owner
+        ? { title: "照这场再办一次", href: "#event-home-duplicate" }
+        : undefined,
     };
-  if (event.pending_count)
-    return {
-      title: "处理 " + event.pending_count + " 份申请",
-      href: "#event-members",
-      hint: "先核对报名答案。通过后，参加者才能进入本场活动。",
-    };
-  if (setup?.issues.length)
-    return { title: "补齐现场设置", href: "#event-activities", hint: setup.issues[0].message };
-  if (stage === "进行中")
-    return {
-      title: "管理当前时段",
-      href: "#event-timeline",
-      hint: "按现场进度切换阶段，或交给活动时间自动切换。",
-    };
-  if (event.registration_paused)
-    return {
-      title: "检查报名设置",
-      href: "#event-registration",
-      hint: "普通报名已暂停。核对名单入场规则后再分享邀请。",
-    };
+  if (stage === "进行中") return livePriority(event, plan, visits);
+  const count = event.pending_count;
+  const invite = { title: "发邀请", href: "#event-invite" };
+  const hint = (event.info.time_pending ? "时间待定。" : "") + registrationHint(event);
+  if (!count) return { ...invite, hint, headline: "已经有 " + event.member_count + " 人报名" };
   return {
-    title: "邀请参加者",
-    href: "#event-invite",
-    hint: "下载带二维码的海报，或复制本场邀请链接。",
+    title: "去审核",
+    href: "#event-members",
+    hint,
+    headline: count + " 个人等你审核",
+    alternative: { ...invite, title: "再叫一些人来" },
   };
 }

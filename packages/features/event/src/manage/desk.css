@@ -1,156 +1,85 @@
-.organizer .desk-grid {
+.console .console-flow {
+  list-style: none;
+  padding: 6px;
+}
+.console-flow li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 58px;
+  padding: 9px 14px;
+  border-radius: 15px;
+}
+.console-flow li + li {
+  border-top: 1px solid var(--host-line);
+}
+.console-flow li[aria-current] {
+  background: var(--host-wash);
+}
+.console-flow li > span {
+  width: 26px;
+  height: 26px;
+  flex: none;
   display: grid;
-  gap: 16px;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "now" "work" "assistant";
-  align-items: start;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 14px;
+  font-weight: 650;
+  background: var(--host-line);
 }
-.desk-now {
-  grid-area: now;
+.console-flow li[aria-current] > span {
+  background: var(--host-v);
+  color: #fff;
 }
-.desk-assistant {
-  grid-area: assistant;
-  min-width: 0;
+.console-flow li > div {
+  flex: 1;
 }
-.organizer .desk-work {
-  grid-area: work;
-  gap: 16px;
+.console-flow small {
+  display: block;
 }
-.organizer .desk-now {
+.console-flow li button {
+  flex: none;
+  min-height: 40px;
+}
+.console-room .console-column {
   gap: 12px;
 }
-.organizer .desk-now-tag {
+.console-room .console-column > .org-row {
+  justify-content: space-between;
+}
+.console-room .console-column > .org-row .ap-link {
   display: inline-flex;
   align-items: center;
-  color: #394c10;
-  background: #e3f5ad;
-  border-radius: 99px;
-  padding: 5px 11px;
-  font-size: 14px;
-  font-weight: 700;
-}
-.desk-status {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-  font-size: 12px;
-  color: var(--org-muted);
-}
-.desk-status::before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #8471c2;
-}
-.desk-status[data-status="live"]::before {
-  background: #309541;
-}
-.desk-status[data-status="degraded"]::before {
-  background: #cc7000;
-}
-.organizer .desk-step h2 {
-  font-size: 23px;
-  line-height: 1.4;
-  margin: 0;
-}
-.desk-totals {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.desk-totals dt {
-  font-size: 13px;
-  color: var(--org-muted);
-}
-.desk-totals dd {
-  margin: 5px 0 0;
-  font-size: 15px;
-  line-height: 1.45;
-  text-wrap: balance;
-  word-break: keep-all;
-  color: var(--org-violet);
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-}
-.desk-totals > div:first-child dd {
-  font-size: 25px;
-  line-height: 1.1;
-}
-.desk-now .timeline-now {
-  background: none;
-  padding: 0;
-  gap: 10px;
-}
-.desk-now .timeline-actions {
-  display: flex;
-  gap: 8px;
-}
-.desk-now .timeline-actions .ev-primary {
-  width: 100%;
-  min-height: 44px;
-}
-.desk-now .timeline-actions > label {
-  min-width: 0;
-  max-width: 100%;
-}
-.desk-now .timeline-actions select {
-  max-width: 100%;
-}
-.desk-now a.desk-task {
-  justify-self: stretch;
-  display: block;
-  color: #84380b;
-  padding: 12px;
-  background: #fff1e2;
-  font-size: 14px;
-  border-radius: 12px;
-}
-.desk-assistant .org-capabilities {
-  margin: 0;
-  min-width: 0;
-}
-.desk-assistant .org-permission {
-  gap: 8px;
-}
-.organizer {
-  container: organizer / inline-size;
-}
-@container organizer (min-width: 810px) {
-  .organizer .desk-grid {
-    grid-template-columns: minmax(0, 1.9fr) minmax(298px, 1fr);
-    grid-template-areas: "work now" "work assistant";
-    grid-template-rows: auto 1fr;
-  }
-}
-@media (max-width: 480px) {
-  .organizer .desk-grid {
-    gap: 12px;
-  }
-  .desk-now .timeline-actions > button:not(.ev-primary) {
-    max-width: 100%;
-  }
-}
-.desk-totals > div,
-.desk-feed span {
-  min-width: 0;
-  overflow-wrap: anywhere;
+  min-height: 40px;
 }
 .desk-feed {
-  margin: 0;
-  padding: 0;
   list-style: none;
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: 14px;
 }
 .desk-feed li {
   display: flex;
   gap: 10px;
-  padding-top: 6px;
+  align-items: baseline;
 }
 .desk-feed time {
-  color: var(--org-muted);
-  font-variant-numeric: tabular-nums;
-  flex-shrink: 0;
+  font-size: 13px;
+  color: var(--host-mute);
+  flex: none;
+}
+.desk-feed span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@container organizer (min-width:850px) {
+  .console-room {
+    grid-template-columns: minmax(260px, 0.9fr) minmax(0, 1.55fr);
+    align-items: start;
+  }
+  .console-room:has(.ec-panel) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .console-room:has(.ec-panel) .console-flow {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  }
 }
