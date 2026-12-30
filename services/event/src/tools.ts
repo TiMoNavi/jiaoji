@@ -149,7 +149,10 @@ function saidInConversation(texts: string[], quote: string) {
 }
 function reject(texts: string[], op: EventDraftOp, audience: string): string | undefined {
   // 对话中的联系方式已经遮蔽，先检查写入值，避免把拒绝原因误报成找不到原话。
-  const text = JSON.stringify(op.value ?? "");
+  // 先逐个检查字符串，避免 JSON 转义换行和制表后认不出渠道后面的账号。
+  const text = JSON.stringify(op.value ?? "", (_key, value: unknown) =>
+    typeof value === "string" ? redactContacts(value).text : value,
+  );
   if (PLACEHOLDER.test(text) || redactContacts(text).items.length > 0) {
     return "联系方式不写进活动页面，请换个说法";
   }

@@ -174,6 +174,26 @@ it("读取和修改草稿都只在工具副本里遮蔽历史联系方式，保�
   });
 });
 
+it("字段内的换行和制表不能让微信号进入活动或透过旧草稿返回工具", async () => {
+  const { chat, identity, delegated, propose, service, read } = await scene();
+  const contact = "微信\nbridge_demo";
+  const result = eventPropose.output.parse(
+    await propose(delegated(), [
+      { field: "description", origin: "ai", value: contact },
+      { field: "keywords", origin: "ai", value: ["微信\tbridge"] },
+    ]),
+  );
+  expect(result.applied).toEqual([]);
+  expect(result.rejected.map((item) => item.reason)).toEqual([
+    "联系方式不写进活动页面，请换个说法",
+    "联系方式不写进活动页面，请换个说法",
+  ]);
+  expect((await chat.chat(identity)).info).toMatchObject({ description: "", keywords: [] });
+  await service.update(identity.user_id, identity.event_id, { description: contact });
+  expect(EventDraftView.parse(await read()).info.description).toBe("[微信号]");
+  expect((await chat.chat(identity)).info.description).toBe(contact);
+});
+
 it("待确认的类别只能由原会话本人确认，同一决定不重复执行", async () => {
   const { identity, delegated, propose, chat } = await scene();
   await propose(delegated(), [{ field: "kind", origin: "ai", value: "academic" }]);
