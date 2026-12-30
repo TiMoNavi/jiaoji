@@ -212,7 +212,7 @@ export async function view(context: Context): Promise<ContestData> {
   const { state, actor, upstream, config } = context;
   const manager = actor.role === "organizer" && !actor.purpose;
   if (!manager && !canDisplay(context)) return hidden();
-  const restricted = !manager && contestSource(config) === "members";
+  const restricted = contestSource(config) === "members";
   if (restricted && !(await context.canViewMembers?.())) return hidden();
   if (actor.purpose) return upstream.entries ? forAssistant(context, upstream.entries) : hidden();
   const entries = upstream.entries ?? [];

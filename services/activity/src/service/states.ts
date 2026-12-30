@@ -5,7 +5,7 @@ import type { AnyModule, ModuleContext, Resources } from "../framework";
 import { blockDefinition, type ActivityKind, type ActivityView } from "@jiaoji/schema";
 import { MODULES } from "../registry";
 import { currentAppointments } from "./judges";
-import { notFound } from "./permissions";
+import { notFound, viewer } from "./permissions";
 import { isUpcoming } from "../opening";
 import { AppError } from "@jiaoji/server";
 
@@ -29,6 +29,23 @@ export async function canViewMembers(runtime: Pick<ActivityRuntime, "events">, e
   const { events } = await runtime.events.gates({ event_ids: [eventId] });
   const event = events.find((item) => item.id.toLowerCase() === eventId.toLowerCase());
   return event?.status === "published" && ["members", "public"].includes(event.people_visibility);
+}
+
+async function verifyReader(runtime: ActivityRuntime, eventId: string, snapshot: Snapshot) {
+  const { actor, members } = snapshot;
+  const admission = members.admissions.get(actor.userId);
+  const [current, latest] = await Promise.all([
+    viewer(runtime, eventId, actor.userId),
+    membersOf(runtime, eventId),
+  ]);
+  if (
+    !admission ||
+    admission !== latest.admissions.get(actor.userId) ||
+    actor.role !== current.role ||
+    members.roles.get(actor.userId) !== latest.roles.get(actor.userId)
+  )
+    throw notFound();
+  return (actor.role === "organizer" && !actor.purpose) || canViewMembers(runtime, eventId);
 }
 
 function participantContext(runtime: ActivityRuntime, snapshot: Snapshot) {
@@ -104,7 +121,7 @@ export async function present(
   snapshot: Snapshot,
 ): Promise<ActivityView> {
   const visible = await context(runtime, row, snapshot);
-  visible.canViewMembers = () => canViewMembers(runtime, row.eventId);
+  visible.canViewMembers = () => verifyReader(runtime, row.eventId, snapshot);
   const data = await moduleOf(row.kind).view(visible);
   if (
     row.kind === "checkin" &&

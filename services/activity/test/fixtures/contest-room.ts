@@ -62,6 +62,8 @@ function participantCards(
 
 export function activity(db: Db, showNames = false) {
   const people = participants();
+  const cards = participantCards(people, showNames);
+  const hooks: { duringNames?: () => void } = {};
   const { eventId, signups } = people;
   const now = new Date("2031-05-21T03:00:00Z");
   const gate: EventGate = {
@@ -80,7 +82,11 @@ export function activity(db: Db, showNames = false) {
   const service = createActivityService(
     db,
     () => new Date(now),
-    participantCards(people, showNames),
+    async (ids) => {
+      const result = await cards(ids);
+      hooks.duringNames?.();
+      return result;
+    },
     signups,
     {
       gates: async ({ event_ids }) => ({ events: event_ids?.includes(eventId) ? [gate] : [] }),
@@ -93,7 +99,7 @@ export function activity(db: Db, showNames = false) {
     input: unknown = {},
     request_id: string = randomUUID(),
   ) => service.act(user, eventId, id, { action: name, input, request_id });
-  return { ...people, service, action, now, gate };
+  return { ...people, service, action, now, gate, hooks };
 }
 
 type Room = ReturnType<typeof activity>;

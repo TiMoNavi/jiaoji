@@ -61,6 +61,29 @@ const conflict = { code: "conflict" };
 const denied = { code: "forbidden" };
 const invalid = { code: "validation_failed" };
 
+it.each(["退场", "重入", "撤销管理权限", "收回名单"])(
+  "查昵称期间%s不能把旧身份获准的参赛信息带出去",
+  async (change) => {
+    const { create, host, visitor, hooks, signups, admissions, gate } = room();
+    const { get } = await create({ source: "members", scoring: "audience" });
+    const user = change === "撤销管理权限" ? host : visitor;
+    hooks.duringNames = () => {
+      if (change === "退场") admissions.delete(user);
+      if (change === "重入") admissions.set(user, randomUUID());
+      if (change === "撤销管理权限")
+        signups.standing = async () => ({
+          standing: { role: "member", participant: true, onsite: false },
+        });
+      if (change === "收回名单") gate.people_visibility = "organizer";
+    };
+    if (change === "收回名单") {
+      expect((await get(user)).data.entries).toEqual([]);
+    } else {
+      await expect(get(user)).rejects.toMatchObject({ code: "not_found" });
+    }
+  },
+);
+
 it("篮球赛只接指定的队伍，不开作品也能录比分、名次和导出；公布前仅管理者可见", async () => {
   const { service, host, eventId, makers, team, create, visitor } = room();
   const group = await service.create(host, eventId, { kind: "team" });
