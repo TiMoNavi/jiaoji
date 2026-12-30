@@ -7,6 +7,7 @@ import { useAct } from "../../teams/actions";
 import { Application, ApplicationResult, Applicants } from "./applications";
 import { TeamForm } from "../../teams/forms";
 import { activityHref, stageOf } from "../../activity-state";
+import { nextLinks } from "../../resource-links";
 import { teammateLink, myTeam } from "./state";
 import { Confirm, Gaps, Heading } from "../../activity-controls";
 import type { Team, BlockProps } from "../../activity-types";
@@ -62,6 +63,7 @@ export function TeamBlock(props: TeamProps) {
   return (
     <>
       <Heading {...props} summary={hint} />
+      <Related {...props} />
       {!own && active && <Creation state={state} />}
       {alert}
       {account === "unavailable" && (
@@ -78,6 +80,19 @@ export function TeamBlock(props: TeamProps) {
         ))}
       </div>
     </>
+  );
+}
+function Related({ activity, items, code }: TeamProps) {
+  const links = nextLinks(items, activity.id);
+  if (!links.length) return null;
+  return (
+    <div className="ac-actions">
+      {links.map(({ item, label }) => (
+        <a key={item.id} className="ac-link" href={activityHref(code, item)}>
+          {label}
+        </a>
+      ))}
+    </div>
   );
 }
 function Hidden({ state, team }: CardProps) {
