@@ -1,7 +1,7 @@
 import { ReportSection, ReportTable } from "../report";
 /** 活动板块（activity）的内部接口。改这里只影响它的提供方和调用方。 */
 import { z } from "zod";
-import { EventAccessFlags } from "../extension-contracts";
+import { CompetitionEntry, EventAccessFlags } from "../extension-contracts";
 import { Uuid } from "../common";
 import { ACTIVITY_LIMIT, ActivityKind } from "../activity";
 import { EventTemplateId } from "../phase-guide";
@@ -15,6 +15,7 @@ export const ActivityPresetInput = z.object({
   event_id: Uuid,
   user_id: Uuid,
   template_id: EventTemplateId,
+  competition_entry: CompetitionEntry.optional(),
 });
 export type ActivityPresetInput = z.infer<typeof ActivityPresetInput>;
 

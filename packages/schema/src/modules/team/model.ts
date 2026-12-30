@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { IsoDateTime } from "../../common";
-import type { Person } from "../../activity";
+import type { Person, PosterPerson } from "../../activity";
 export const TEAM_SIZE_LIMIT = 50;
 
 export const TeamConfig = z.object({
@@ -19,7 +19,7 @@ export interface TeamApplication {
 export interface TeamView {
   idea?: string;
   progress?: string;
-  poster_members?: Person[];
+  poster_members?: PosterPerson[];
   /** 被撤下的招募仅向队员留退出入口。不得展示或编辑原文，也不能再申请、审批。 */
   hidden?: boolean;
   id: string;

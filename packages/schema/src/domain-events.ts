@@ -42,6 +42,8 @@ export const DOMAIN_EVENTS = {
   "contact.revoked": z.object({ grant_id: Uuid, by: Uuid }),
   "activity.instance.changed": z.strictObject({ event_id: Uuid, activity_id: Uuid }),
   "event.settings.changed": z.strictObject({ event_id: Uuid }),
+  /** 管理者重新读取待处理数，不传人物、举报理由或对象。 */
+  "event.reports.changed": z.strictObject({ event_id: Uuid }),
   "event.duties.changed": z.strictObject({ event_id: Uuid }),
   /** 仅提醒推荐服务重读本场有效到场数，不投递签到人或签到记录。 */
   "activity.checkin.changed": z.strictObject({ event_id: Uuid }),

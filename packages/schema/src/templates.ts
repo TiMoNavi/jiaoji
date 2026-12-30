@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ActivityKind } from "./activity";
 import { EventKind, LensKind } from "./common";
 import { JoinPolicy, PeopleVisibility, PostingRule } from "./event";
-import { PhaseLayout, PhaseLimits, PhasePeriod } from "./extension-contracts";
+import { CompetitionEntry, PhaseLayout, PhaseLimits, PhasePeriod } from "./extension-contracts";
 import { EventTemplateId, PhaseGuide } from "./phase-guide";
 import { templateData, templateIds } from "./generated/extensions/catalog";
 
@@ -43,6 +43,17 @@ const creation = z.strictObject({
   competition: z.boolean().optional(),
 });
 export type CreationCard = z.infer<typeof creation>;
+const links = z.record(line, ActivityKind);
+const adjustment = z.strictObject({
+  omit: z.literal(true).optional(),
+  links: links.optional(),
+  config: z.record(key, z.json()).optional(),
+});
+const stepPreset = z.strictObject({
+  kind: ActivityKind,
+  links: links.optional(),
+  by_entry: z.partialRecord(CompetitionEntry, adjustment).optional(),
+});
 const shape = z.strictObject({
   creation: creation.optional(),
   id: EventTemplateId,
@@ -53,9 +64,7 @@ const shape = z.strictObject({
   order: z.int(),
   display: z.strictObject({ title: line, boards: line, prepare: line, visibility: line }),
   setup,
-  initial: z
-    .array(z.strictObject({ kind: ActivityKind, links: z.record(line, ActivityKind).optional() }))
-    .max(20),
+  initial: z.array(stepPreset).max(20),
   lens: LensKind,
   matchGoals: z.array(line.max(40)).max(10),
   facets: z.array(line).max(10),
@@ -102,6 +111,18 @@ export function creationGroups(templates: readonly StartingTemplate[] = starting
     groups.set(card.group, group);
   }
   return [...groups.values()].sort((a, b) => a.card.order - b.card.order);
+}
+
+/** 老场与旧调用没有参赛选择，保留原始连接。覆盖只在创建时使用。 */
+export function initialBoards(
+  template: Pick<StartingTemplate, "initial">,
+  entry?: CompetitionEntry,
+) {
+  return template.initial.flatMap(({ kind, links, by_entry }) => {
+    const change = entry && by_entry?.[entry];
+    if (change?.omit) return [];
+    return [{ kind, links: change?.links ?? links, config: change?.config }];
+  });
 }
 
 export function templateMap<T>(map: (item: StartingTemplate) => T) {

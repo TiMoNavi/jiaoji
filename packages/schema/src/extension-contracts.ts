@@ -38,6 +38,9 @@ export const PhasePeriod = z.enum(["before", "live", "after"]);
 export type PhasePeriod = z.infer<typeof PhasePeriod>;
 export const PhaseLimits = { min: 1, max: 12, maxSteps: 5 } as const;
 
+export const CompetitionEntry = z.enum(["individual", "team", "either"]);
+export type CompetitionEntry = z.infer<typeof CompetitionEntry>;
+
 /** 缺省时按旧场的作品连接、评委与投票配置解释。 */
 export const ContestSource = z.enum(["entries", "teams", "members", "manual"]);
 export type ContestSource = z.infer<typeof ContestSource>;
