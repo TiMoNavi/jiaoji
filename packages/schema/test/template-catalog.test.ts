@@ -10,6 +10,7 @@ import {
   eventTemplate,
   creationGroups,
   initialBoards,
+  initialProgram,
   phaseAttributes,
 } from "../src/index";
 
@@ -153,4 +154,37 @@ it("讲座经广场收集问题，普通听众可以发帖", () => {
   expect(live.map((phase) => phase.label)).toEqual(["签到", "分享", "提问"]);
   expect(live.at(-1)?.guide.button.target).toBe("plaza");
   expect(lecture.setup.posting).toBe("members");
+});
+
+it("只有明确参赛且声明比赛步骤时才使用新方案，旧模板不重排", () => {
+  for (const template of startingTemplates) {
+    const original = { phases: template.phases, matchGoals: template.matchGoals };
+    expect(initialProgram(template)).toEqual(original);
+    for (const choice of ["individual", "team", "either"] as const) {
+      const program = initialProgram(template, choice);
+      expect(program).toEqual(template.competitionPlan ?? original);
+      if (!template.competitionPlan) continue;
+      const inputs = {
+        revision: 0,
+        time_zone: "Asia/Shanghai",
+        template_id: template.id,
+        phases: program.phases,
+      };
+      expect(SavePhaseSchedule.parse(inputs)).toEqual(inputs);
+    }
+  }
+});
+
+it("比赛方案跟着说明走，换模板编号仍能使用同一套步骤", () => {
+  const competition = eventTemplate("hackathon");
+  const another = { ...eventTemplate("custom"), competitionPlan: competition.competitionPlan };
+  expect(initialProgram(another, "individual").phases.map((p) => p.label)).toEqual([
+    "报名",
+    "签到",
+    "比赛进行",
+    "评选",
+    "颁奖",
+    "回顾",
+  ]);
+  expect(initialProgram(another).phases).toEqual(eventTemplate("custom").phases);
 });

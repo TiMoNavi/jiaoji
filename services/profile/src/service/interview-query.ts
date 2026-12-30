@@ -8,7 +8,18 @@ import { profileHeads } from "../db";
 import { and, eq } from "drizzle-orm";
 import { checklistOf, metaOf, readinessOf, type FactRow } from "../model";
 import { activeMaterialIds, materialDigest } from "./materials";
-import { PROFILE_STAGES, type DraftDigest, type Fact } from "@jiaoji/schema";
+import { PROFILE_STAGES, type DraftDigest, type EventContext, type Fact } from "@jiaoji/schema";
+
+/** 访谈需要步骤和找人目标，板块引导的可见性由活动主页单独核对。 */
+function interviewEvent(event: EventContext | null) {
+  if (!event) return null;
+  const phases = event.profile.phases.map((phase) => {
+    const copy = { ...phase };
+    delete copy.guide;
+    return copy;
+  });
+  return { ...event, profile: { ...event.profile, phases } };
+}
 
 function summary(row: FactRow) {
   return {
@@ -37,7 +48,7 @@ export async function context(runtime: ProfileRuntime, userId: string) {
   const draft = builderDraft(loaded, materialIds);
   const step = session.firstStep ? { ...session.firstStep, materialIds } : null;
   return {
-    event,
+    event: interviewEvent(event),
     lens_kind: lens.lens,
     lens,
     phase: checklistOf({

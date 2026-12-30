@@ -170,6 +170,61 @@ test("拒绝未开启的上游和不匹配的资源", () => {
   assert.throws(() => checkTemplates({ art_walk: t }, blocks), /上游/);
 });
 
+function competitionWith(change) {
+  const example = structuredClone(template.hackathon);
+  example.id = example.kind = "town_games";
+  change(example.competitionPlan, example);
+  checkTemplates({ [example.id]: example }, blocks);
+}
+
+test("比赛步骤只随参赛开关生效，校验数量、编号、找人目标和每段文案", () => {
+  assert.doesNotThrow(() => competitionWith(() => {}));
+  for (const change of [
+    (_, item) => (item.competitionPlan = null),
+    (_, item) => {
+      item.creation.competition = false;
+      for (const board of item.initial) delete board.by_entry;
+    },
+    (plan) => (plan.extra = true),
+    (plan) => (plan.phases = []),
+    (plan) => (plan.phases = Array(13).fill(plan.phases[0])),
+    (plan) => plan.phases.push(plan.phases[0]),
+    (plan) => (plan.phases[0].id = "bad id"),
+    (plan) => (plan.phases[0].link = "unregistered"),
+    (plan) => (plan.phases[0].period = "missing"),
+    (plan) => (plan.phases[0].layout = "missing"),
+    (plan) => (plan.phases[0].label = " "),
+    (plan) => (plan.phases[0].goal = "很".repeat(61)),
+    (plan) => (plan.matchGoals = []),
+    (plan) => (plan.matchGoals = [" "]),
+    (plan) => (plan.matchGoals = ["很".repeat(41)]),
+    (plan) => (plan.matchGoals = Array(11).fill("交流")),
+  ])
+    assert.throws(() => competitionWith(change), /competitionPlan/);
+});
+
+test("引导不得引用未知、被略去或绑定具体场次的入口", () => {
+  for (const change of [
+    (guide) => (guide.steps = Array(6).fill(guide.button)),
+    (guide) => (guide.headline = ""),
+    (guide) => (guide.via = "other"),
+    (guide) => (guide.via = "team"),
+    (guide) => (guide.button.label = " "),
+    (guide) => (guide.button.target = "unknown"),
+    (guide) => (guide.steps[0].target = "unknown"),
+    (guide) => (guide.focus = ["unknown"]),
+    (guide) => (guide.button.target = "team"),
+    (guide) => (guide.steps[0].target = "team"),
+    (guide) => (guide.focus = ["team"]),
+    (guide) => (guide.focus = "board"),
+    (guide) => (guide.focus_ids = ["first"]),
+    (guide) => (guide.button.activity_id = "first"),
+    (guide) => (guide.steps[0].activity_id = "first"),
+    (guide) => (guide.button.href = "https://fiction.example"),
+  ])
+    assert.throws(() => competitionWith((plan) => change(plan.phases[0].guide)), /competitionPlan/);
+});
+
 test("读实际公共契约，模板不与镜头绑定，限制和实例引用同时生效", async () => {
   const s = await tsImport("../../packages/schema/src/index.ts", import.meta.url);
   const start = s.eventTemplate("academy");

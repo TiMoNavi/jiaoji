@@ -15,6 +15,30 @@ const cardFields = [
   "competition",
 ];
 const marks = ["circles", "cup", "screen", "columns", "cap", "plus"];
+const phaseFields = [
+  "id",
+  "label",
+  "goal",
+  "period",
+  "layout",
+  "guide",
+  "legacySteps",
+  "replaceLegacyButton",
+  "readOnlyFallback",
+];
+// 主页本身的入口。板块和小组件从本次读到的说明中取得，不能依赖上一次生成的索引。
+const destinations = new Set([
+  "profile",
+  "recommend",
+  "inbox",
+  "connections",
+  "announcement",
+  "recap",
+  "info",
+  "registration",
+  "materials",
+  "members",
+]);
 
 function fields(value, where, allowed) {
   assert(value && typeof value === "object" && !Array.isArray(value), where + " 需要对象");
@@ -130,6 +154,88 @@ function connections(template, blocks, entry) {
     }
     earlier.add(block.kind);
   }
+  return earlier;
+}
+
+function text(value, max, where) {
+  assert(
+    typeof value === "string" && value.trim() && value.trim().length <= max,
+    where + " 文案有误",
+  );
+}
+
+function checkPrompt(prompt, available, where) {
+  fields(prompt, where, ["label", "target"]);
+  text(prompt.label, 32, where + ".label");
+  assert(
+    destinations.has(prompt.target) || available.has(prompt.target),
+    where + " 不认识的操作入口 " + prompt.target,
+  );
+}
+
+function checkGuide(guide, available, where) {
+  fields(guide, where, ["headline", "steps", "button", "focus", "via"]);
+  text(guide.headline, 40, where + ".headline");
+  assert(["discover", "talk", "team"].includes(guide.via), where + " 找人方式有误");
+  assert(Array.isArray(guide.steps) && guide.steps.length <= 5, where + " 小步最多 5 个");
+  checkPrompt(guide.button, available, where + ".button");
+  for (const step of guide.steps) checkPrompt(step, available, where + ".steps");
+  assert(Array.isArray(guide.focus) && guide.focus.length <= 32, where + " 突出入口有误");
+  for (const kind of guide.focus) assert(available.has(kind), where + " 不认识的突出入口 " + kind);
+}
+
+function checkProgram(program, available, where, competition = false) {
+  const { phases, matchGoals } = program;
+  assert(
+    Array.isArray(phases) && phases.length >= 1 && phases.length <= 12,
+    where + " 应有 1 到 12 段",
+  );
+  assert(
+    Array.isArray(matchGoals) && matchGoals.length <= 10 && (!competition || matchGoals.length > 0),
+    where + " 找人目标数量有误",
+  );
+  for (const goal of matchGoals) text(goal, 40, where + ".matchGoals");
+  const ids = new Set();
+  for (const phase of phases) {
+    fields(phase, where + ".phases", phaseFields);
+    assert(
+      typeof phase.id === "string" && key.test(phase.id) && !ids.has(phase.id),
+      where + " 步骤编号无效或重复",
+    );
+    ids.add(phase.id);
+    const path = where + "." + phase.id;
+    text(phase.label, 20, path + ".label");
+    text(phase.goal, 60, path + ".goal");
+    assert(["before", "live", "after"].includes(phase.period), path + " 缺少步骤属性");
+    assert(
+      ["welcome", "recruiting", "workshop", "showcase", "review"].includes(phase.layout),
+      path + " 步骤布局有误",
+    );
+    checkGuide(phase.guide, available, path + ".guide");
+    if (phase.readOnlyFallback !== undefined)
+      checkPrompt(phase.readOnlyFallback, available, path + ".readOnlyFallback");
+  }
+}
+
+function checkCompetition(item, available) {
+  const plan = item.competitionPlan;
+  const where = item.id + ".competitionPlan";
+  if (plan !== undefined) {
+    assert(item.creation?.competition === true, where + " 仅开启参赛选项后可设置比赛步骤");
+    fields(plan, where, ["phases", "matchGoals"]);
+  }
+  if (!item.creation?.competition) return;
+  const shared = new Set(available.keys());
+  for (const entry of entries) {
+    const present = connections(item, available, entry);
+    for (const kind of shared)
+      if (available.get(kind).engine !== "widget" && !present.has(kind)) shared.delete(kind);
+  }
+  // 三种参赛方式共用一套步骤，不能引导个人参赛者进入已略去的板块。
+  if (plan === undefined) return;
+  checkProgram(plan, shared, where, true);
+  for (const { guide } of plan.phases)
+    assert(!available.has(guide.via) || shared.has(guide.via), where + " 找人方式引用已略去的入口");
 }
 
 export function checkTemplates(templates, blocks) {
@@ -144,30 +250,10 @@ export function checkTemplates(templates, blocks) {
     );
     assert(Number.isSafeInteger(item.order), id + " 需要排序值");
     assert(Array.isArray(item.initial) && item.initial.length <= 20, id + " 需要起始板块清单");
-    assert(
-      Array.isArray(item.phases) && item.phases.length >= 1 && item.phases.length <= 12,
-      id + " 应有 1 到 12 段",
-    );
-    const ids = new Set();
-    for (const phase of item.phases) {
-      assert(
-        typeof phase.id === "string" && key.test(phase.id) && !ids.has(phase.id),
-        id + " 步骤编号无效或重复",
-      );
-      ids.add(phase.id);
-      assert(["before", "live", "after"].includes(phase.period), id + " 缺少步骤属性");
-      assert(
-        Array.isArray(phase.guide?.steps) && phase.guide.steps.length <= 5,
-        id + " 小步最多 5 个",
-      );
-      for (const kind of phase.guide.focus)
-        assert(available.has(kind), id + " 不认识的突出入口 " + kind);
-    }
+    checkProgram(item, available, id);
     for (const step of item.initial) checkChoices(step, item);
     connections(item, available);
-    if (item.creation?.competition) {
-      for (const entry of entries) connections(item, available, entry);
-    }
+    checkCompetition(item, available);
   }
   checkGroups(Object.values(templates));
 }
