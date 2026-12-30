@@ -85,10 +85,9 @@ function inspectAutomation(block) {
       !Object.keys(block.needs).length,
     name + " 不接受隐式取材或自动发布",
   );
-  assert(
-    Object.values(block.actions).every((roles) => roles.length === 1 && roles[0] === "organizer"),
-    name + " 仅主办方可操作",
-  );
+  assert.deepEqual(block.pages, ["settings"], name + " 只能显示在主办方设置里");
+  assert.deepEqual(block.settings, [], name + " 只支持手动开关");
+  assert.deepEqual(block.actions, {}, name + " 不得声明其他操作");
 }
 /** 从板块来源与权限直接生成设置页草稿，不允许额外的取材或执行目标。 */
 export function addAutomationDrafts(blocks, drafts) {

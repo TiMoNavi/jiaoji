@@ -319,10 +319,19 @@ function action(node) {
   );
 }
 
+// 还要核对同文件中接收响应、处理超时的上层函数。例如 receiveTurn 调用 sendMessage。
+function includeCallers(turns, calls) {
+  for (const fn of turns) {
+    if (!fn || !ts.isFunctionDeclaration(fn) || !fn.name) continue;
+    for (const call of calls.get(fn.name.text) ?? []) turns.add(action(call));
+  }
+}
+
 // 允许同一页面分别提供表单和对话，但不能在发送对话的处理函数里改走起草接口。
 export function dialogCalls(issue) {
   const aliases = new Map();
   const turns = new Set();
+  const calls = new Map();
   const drafts = [];
   function symbol(node) {
     const key = name(node).split(".").at(-1);
@@ -333,6 +342,11 @@ export function dialogCalls(issue) {
       aliases.set(node.name.text, node.propertyName.text);
     if (!ts.isCallExpression(node)) return;
     if (symbol(node.expression) === "sendTurn") turns.add(action(node));
+    else if (ts.isIdentifier(node.expression)) {
+      const id = node.expression.text;
+      if (!calls.has(id)) calls.set(id, []);
+      calls.get(id).push(node);
+    }
     const path = node.arguments[0];
     if (
       ["draftStories", "draftApplication"].includes(symbol(node.expression)) ||
@@ -343,6 +357,7 @@ export function dialogCalls(issue) {
       drafts.push(node);
   }
   function finish() {
+    if (drafts.length) includeCallers(turns, calls);
     for (const draft of drafts)
       if (ts.findAncestor(draft, (part) => turns.has(part)))
         issue(draft, "对话不能改走表单的单次起草接口");

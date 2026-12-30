@@ -331,3 +331,12 @@ test("匹配评估构造与发送之间不得重写已核对的请求", () => {
   const send = "const response = await doFetch";
   changed(matcher, send, "init.body = another; " + send, /匹配评估/u);
 });
+
+test("发送的上一层处理超时时同样不能改用一次性起草", () => {
+  const file = "apps/app/lib/agent.ts";
+  const source = readFileSync(file, "utf8");
+  const start = "const response = await sendMessage(";
+  assert(source.includes(start));
+  assert.deepEqual(inspect(file, source), []);
+  rejected(file, source.replace(start, "if (retry) return draftStories(input); " + start), /起草/u);
+});

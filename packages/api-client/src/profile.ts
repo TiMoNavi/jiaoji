@@ -74,7 +74,8 @@ export async function readWindowAvatar(path: string, signal: AbortSignal) {
     signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
     cache: "no-store",
   });
-  if (!response.ok || response.headers.get("content-type")?.split(";")[0] !== "image/jpeg")
+  const type = response.headers.get("content-type")?.split(";")[0]?.trim() ?? "";
+  if (!response.ok || !/^image\/(?:jpeg|png|webp)$/i.test(type))
     throw new Error("未能核对头像，请稍后重试。");
   const blob = await response.blob();
   if (blob.size > 1024 * 1024) throw new Error("头像过大，请不带头像打开。");

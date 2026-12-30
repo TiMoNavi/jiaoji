@@ -125,3 +125,15 @@ it("窗口仅由主页读取同站头像，拒绝外站、非头像、其他格�
   await expect(read(file)).rejects.toThrow("未能核对");
   await expect(read(file)).rejects.toThrow("头像过大");
 });
+
+it.each(["image/jpeg", "image/webp", "image/png"])(
+  "已获准的小图支持后端头像格式 %s",
+  async (type) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("data", { headers: { "Content-Type": type } })),
+    );
+    const data = await readWindowAvatar("/api/avatars/bridge?v=2", new AbortController().signal);
+    expect(data.type).toBe(type);
+  },
+);

@@ -84,16 +84,25 @@ test("可选起草限定来源、操作者、读者和费用且不得自动发�
     maximumFen: 20,
     publish: "confirm",
   };
-  const inspect = (patch) =>
+  const inspect = (patch, overrides = {}) =>
     check({
       collection: undefined,
       external: undefined,
       engine: "automation",
       columns: [],
       actions: {},
+      pages: ["settings"],
+      ...overrides,
       automation: { ...rule, ...patch },
     });
   inspect({});
+  for (const change of [
+    { pages: [] },
+    { pages: ["settings", "member"] },
+    { settings: [{ control: "time", key: "opens_at", label: "开始时间" }] },
+    { actions: { publish: ["organizer"] } },
+  ])
+    assert.throws(() => inspect({}, change));
   for (const extra of [
     { actor: "member" },
     { sources: ["contact"] },
