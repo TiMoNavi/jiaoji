@@ -14,6 +14,7 @@ const env = {
   LIBRECHAT_API_KEY: "test-chat",
   POSTGRES_PASSWORD: "test-admin",
   JIAOJI_WINDOW_ALLOWLIST: "sample@1:" + "a".repeat(64),
+  CREATION_DRAFT_DAILY_LIMIT: "0",
 };
 test("七个业务进程各自只获得本组数据库登录，敏感配置不分给找人和入口", () => {
   const local = createLocalEnvironment(env);
@@ -23,6 +24,7 @@ test("七个业务进程各自只获得本组数据库登录，敏感配置不�
       child.JIAOJI_WINDOW_ALLOWLIST,
       name === "event" ? env.JIAOJI_WINDOW_ALLOWLIST : undefined,
     );
+    equal(child.CREATION_DRAFT_DAILY_LIMIT, name === "agent" ? "0" : undefined);
     equal(
       child.CONTACT_ENCRYPTION_KEY,
       name === "contact" ? env.CONTACT_ENCRYPTION_KEY : undefined,
