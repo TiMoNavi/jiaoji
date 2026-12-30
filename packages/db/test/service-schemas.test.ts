@@ -55,28 +55,42 @@ async function checkCodes(pg: PGlite) {
   ).rejects.toThrow(/contact_qr_audience/);
 }
 
+async function migrateLegacyDatabase(pg: PGlite) {
+  const tags = tagsOf(history!);
+  const at = tags.indexOf("0013_service_schemas");
+  for (const tag of tags.slice(0, at)) await apply(pg, tag);
+
+  const user = "00000000-0000-4000-8000-000000000001";
+  await pg.exec(`
+    INSERT INTO users (id, display_name) VALUES ('${user}', '甲');
+    INSERT INTO contact_channels (user_id, kind, audience) VALUES ('${user}', 'wechat_id', 'public');
+    INSERT INTO contact_qr_codes (user_id, wechat, social)
+      VALUES ('${user}', decode('0002ff','hex'), decode('03ff00','hex'));
+    INSERT INTO outbox (topic, key, payload) VALUES ('account.deletion_requested', '${user}', '{}');
+  `);
+  await apply(pg, "0013_service_schemas");
+  await seedCodes(pg);
+  for (const tag of tags.slice(at + 1)) await apply(pg, tag);
+  // 之后各服务自己的迁移：后来新增的服务在这里建自己的 schema，建完才能授权
+  for (const folder of services) {
+    for (const tag of tagsOf(folder)) await apply(pg, tag, folder);
+  }
+}
+
+async function checkGrantsAfterRoleScriptRerun(pg: PGlite) {
+  for (const statement of roleStatements) await pg.exec(statement);
+  await pg.exec("GRANT jiaoji_onboarding TO jiaoji_identity");
+  for (const statement of roleStatements) await pg.exec(statement);
+  const privileges = await pg.query(
+    "SELECT has_schema_privilege('jiaoji_identity','onboarding','USAGE') AS single,has_schema_privilege('jiaoji_identity_host','onboarding','USAGE') AS grouped",
+  );
+  expect(privileges.rows).toEqual([{ single: false, grouped: true }]);
+}
+
 describe("分 schema 迁移", () => {
   it("旧库里的数据搬到各自的 schema，受限账号只碰得到自己的", async () => {
     const pg = new PGlite({ extensions: { vector, citext } });
-    const tags = tagsOf(history!);
-    const at = tags.indexOf("0013_service_schemas");
-    for (const tag of tags.slice(0, at)) await apply(pg, tag);
-
-    const user = "00000000-0000-4000-8000-000000000001";
-    await pg.exec(`
-      INSERT INTO users (id, display_name) VALUES ('${user}', '甲');
-      INSERT INTO contact_channels (user_id, kind, audience) VALUES ('${user}', 'wechat_id', 'public');
-      INSERT INTO contact_qr_codes (user_id, wechat, social)
-        VALUES ('${user}', decode('0002ff','hex'), decode('03ff00','hex'));
-      INSERT INTO outbox (topic, key, payload) VALUES ('account.deletion_requested', '${user}', '{}');
-    `);
-    await apply(pg, "0013_service_schemas");
-    await seedCodes(pg);
-    for (const tag of tags.slice(at + 1)) await apply(pg, tag);
-    // 之后各服务自己的迁移：后来新增的服务在这里建自己的 schema，建完才能授权
-    for (const folder of services) {
-      for (const tag of tagsOf(folder)) await apply(pg, tag, folder);
-    }
+    await migrateLegacyDatabase(pg);
 
     const moved = await pg.query<{ users: number; channels: number; events: number }>(`
       SELECT (SELECT count(*) FROM identity.users)::int AS users,
@@ -86,14 +100,7 @@ describe("分 schema 迁移", () => {
     // 发件箱的自增序列跟着表走
     await pg.exec(`INSERT INTO shared.outbox (topic, key, payload) VALUES ('x', 'y', '{}')`);
 
-    // 角色脚本可以重复跑
-    for (const statement of roleStatements) await pg.exec(statement);
-    await pg.exec("GRANT jiaoji_onboarding TO jiaoji_identity");
-    for (const statement of roleStatements) await pg.exec(statement);
-    const privileges = await pg.query(
-      "SELECT has_schema_privilege('jiaoji_identity','onboarding','USAGE') AS single,has_schema_privilege('jiaoji_identity_host','onboarding','USAGE') AS grouped",
-    );
-    expect(privileges.rows).toEqual([{ single: false, grouped: true }]);
+    await checkGrantsAfterRoleScriptRerun(pg);
     await pg.exec(`SET ROLE ${CONTACT_ROLE}`);
     await pg.query("SELECT * FROM contact.contact_channels");
     await checkCodes(pg);
