@@ -1,4 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { toolCalls } from "@jiaoji/agent/db";
+import { capabilityCalls } from "@jiaoji/assistant/db";
+import { createTestDb } from "@jiaoji/db/testing";
+import type { Db } from "@jiaoji/db";
 import { createApp } from "@jiaoji/server";
 import { createMatchModule } from "@jiaoji/match";
 import { ids, setup, matchGateway } from "./support/match-chain";
@@ -353,25 +357,40 @@ describe("找人接入主链路：REST 详情", () => {
   });
 });
 describe("找人接入主链路：经过 MCP 网关", () => {
+  let memory: Awaited<ReturnType<typeof createTestDb>>;
+  beforeAll(async () => {
+    memory = await createTestDb();
+  }, 60_000);
+  afterAll(async () => memory?.pg.close());
+
   it("委派有效时，match_find 的卡片作为 ui.directive 进入这一轮的事件流；无委派被拒绝", async () => {
-    const { gateway, redis, runId, rpc, events, audits, delegate } = await matchGateway();
-    const refused = await gateway.request(rpc("match_find", { query: "找 MR 队友" }));
-    expect(((await refused.json()) as { result: { isError: boolean } }).result.isError).toBe(true);
-    await delegate(redis, runId, {
-      userId: ids.me,
-      conversationId: "00000000-0000-4000-8000-0000000000c1",
-      turn: 1,
+    const db = memory.db as unknown as Db;
+    const { call, runId, events, grant, eventId, conversationId } = await matchGateway(db);
+    const find = () => call("match_find", { query: "找 MR 队友", about_me: "我擅长做 MR" });
+    const refusal = { isError: true, content: [{ text: expect.stringContaining("委派") }] };
+    await expect(find()).resolves.toMatchObject(refusal);
+    expect(events).toHaveLength(0);
+    await grant();
+    const result = await find();
+    expect(result.isError).toBe(false);
+    const found = JSON.parse(result.content[0]!.text) as { run_id: string };
+    expect(found).toMatchObject({
+      status: "ok",
+      run_id: expect.any(String),
+      conclusion: { kind: "people" },
     });
-    const response = await gateway.request(
-      rpc("match_find", { query: "找 MR 队友", about_me: "我擅长做 MR" }),
-    );
-    const body = (await response.json()) as {
-      result: { isError?: boolean; content: { text: string }[] };
-    };
-    expect(body.result.isError).toBeFalsy();
-    expect(JSON.parse(body.result.content[0]!.text)).toMatchObject({ status: "ok" });
-    expect(events.map((e) => e.type)).toEqual(["tool.started", "ui.directive", "tool.finished"]);
-    expect(events[1]!.data).toMatchObject({ tool: "ui.show_people" });
-    expect(audits).toEqual(["match.find:true"]);
+    await expect(find()).resolves.toMatchObject(refusal);
+    const tool = "match.find";
+    const people = expect.arrayContaining([expect.objectContaining({ id: ids.mr })]);
+    const card = { tool: "ui.show_people", args: { run_id: found.run_id, people } };
+    expect(events).toMatchObject([
+      { type: "tool.started", data: { tool } },
+      { type: "ui.directive", data: card },
+      { type: "tool.finished", data: { tool, ok: true } },
+    ]);
+    expect(await db.select().from(toolCalls)).toMatchObject([{ runId, seq: 1, tool, ok: true }]);
+    expect(await db.select().from(capabilityCalls)).toMatchObject([
+      { conversationId, eventId, capability: "people.find", tool, outcome: "ok" },
+    ]);
   });
 });
