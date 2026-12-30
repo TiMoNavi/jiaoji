@@ -84,7 +84,8 @@ it("关闭找人后，旧对话、直达详情、图表和工具都拒绝，普�
   s.entrances = { people: false };
   const members = vi.spyOn(data, "members");
   const info = await match.eventInfo(owner);
-  expect(info).toMatchObject({ title: s.event.title, discoverable_count: 0 });
+  expect(info).toMatchObject({ title: s.event.title });
+  expect(info).not.toHaveProperty("discoverable_count");
   expect(info).not.toHaveProperty("phase_goal");
   expect(members).not.toHaveBeenCalled();
   const url = "/api/match/people/" + s.target + "?event_id=" + s.eventId;
@@ -139,7 +140,7 @@ it("读取活动信息时中途关闭找人，不交付此前取得的推荐人�
     return original(...args);
   };
   await expect(match.eventInfo(owner)).rejects.toThrow("失效");
-  expect(await match.eventInfo(owner)).toMatchObject({ discoverable_count: 0 });
+  expect(await match.eventInfo(owner)).not.toHaveProperty("discoverable_count");
 });
 
 it("读取来信前先核对凭据，第二次取需求时撤回也不返回旧卡片", async () => {
@@ -170,6 +171,7 @@ it.each(["关闭名单", "撤销管理员"])(
   async (change) => {
     const { s, policy, sources, sessions, owner, journal } = guarded({} as Db);
     vi.spyOn(journal, "session").mockResolvedValue([]);
+    vi.spyOn(journal, "excluded").mockResolvedValue(new Set());
     let manager = change === "撤销管理员";
     let visibility = manager ? "organizer" : "members";
     const gates = sources.events.gates.getMockImplementation()!;

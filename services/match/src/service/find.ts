@@ -168,7 +168,7 @@ export async function eventInfo(runtime: MatchRuntime, owner: Owner, peopleEnabl
     ...(event.ends_at ? { ends_at: spokenTime(event.ends_at) } : {}),
     ...(event.location ? { location: modelText(event.location, context) } : {}),
     registered_count: event.registered_count ?? 0,
-    discoverable_count: cards.length,
+    ...(peopleEnabled ? { discoverable_count: cards.length } : {}),
     ...fields,
   };
 }
