@@ -4,7 +4,15 @@ import { createRequire } from "node:module";
 import { localTargets, assertEmptyDatabase } from "../enrollment-upgrade-targets.mjs";
 import { seedBeforeMerge, verifyRecovery } from "./upgrade-data.mjs";
 import { installThrough, upgradePlan, verifyJournals } from "./upgrade-migrations.mjs";
-import { compareExtension, compareTables, snapshot } from "./upgrade-snapshot.mjs";
+import {
+  compareDecisions,
+  compareExisting,
+  compareExtension,
+  compareQueue,
+  compareTables,
+  snapshot,
+} from "./upgrade-snapshot.mjs";
+import { checkUpgradeBehavior, seedQueue, seedTemplates } from "./upgrade-queue.mjs";
 
 const dbRequire = createRequire(new URL("../../../packages/db/package.json", import.meta.url));
 const { drizzle } = dbRequire("drizzle-orm/postgres-js");
@@ -32,28 +40,54 @@ export async function rehearseServiceUpgrade({ db, migrate, roles, plan }) {
   const merged = await checkpoint(db, plan, "merged");
   const tables = compareTables(before, merged, true);
   await verifyRecovery(db);
-  // 四条扩展迁移仍是最新版时，由正式入口执行。有后续迁移时才单独停在扩展节点核对。
-  const latest = () => latestSnapshot(db, plan, migrate, roles);
-  const laterChanges = plan.some((unit) => unit.latest > unit.extended);
-  const extended = laterChanges ? await checkpoint(db, plan, "extended") : await latest();
+  const extended = await checkpoint(db, plan, "extended");
   const extensionTables = compareExtension(merged, extended);
-  const current = laterChanges ? await latest() : extended;
+  await seedTemplates(db);
+  const existing = await snapshot(db);
+  const queueTables = compareQueue(existing, await checkpoint(db, plan, "queued"));
+  await seedQueue(db);
+  const pending = await snapshot(db);
+  // 第 77 条仍是最新版时，由正式入口执行。以后即使新增迁移，仍先验收这一节点。
+  const latest = () => latestSnapshot(db, plan, migrate, roles);
+  const laterChanges = plan.some((unit) => unit.latest > unit.revised);
+  const revised = laterChanges ? await checkpoint(db, plan, "revised") : await latest();
+  const decisionTables = compareDecisions(pending, revised);
+  const current = laterChanges ? await latest() : revised;
+  if (laterChanges) compareExisting(revised, current);
+  // 服务代码按当前结构读库，后续新增列时仍能单独检查 0004 的回填。
+  await checkUpgradeBehavior(db);
+  compareTables(current, await snapshot(db));
   compareTables(current, await latest());
   const count = (stage) => plan.reduce((total, unit) => total + unit[stage], 0);
   return {
     tables,
     extensionTables,
+    queueTables,
+    decisionTables,
     legacy: count("legacy"),
     merged: count("merged"),
     extended: count("extended"),
+    queued: count("queued"),
+    revised: count("revised"),
     latest: count("latest"),
   };
 }
 
-function report({ tables, extensionTables, legacy, merged, extended, latest }) {
-  console.info(
-    `00331532 至合并节点再到当前，迁移记录 ${legacy} → ${merged} → ${latest}，时间和摘要一致`,
-  );
+function report(result) {
+  const {
+    tables,
+    extensionTables,
+    queueTables,
+    decisionTables,
+    legacy,
+    merged,
+    extended,
+    queued,
+    revised,
+    latest,
+  } = result;
+  const stages = [...new Set([legacy, merged, extended, queued, revised, latest])].join(" → ");
+  console.info(`00331532 至合并节点再到当前，迁移记录 ${stages}，时间和摘要一致`);
   for (const { name, before, after, columns } of tables) {
     if (after === null) console.info(`${name} 旧占位 ${before} 行 → 表已移除`);
     else console.info(`${name} ${before} → ${after} 行，${columns} 个持久列逐行一致`);
@@ -68,6 +102,12 @@ function report({ tables, extensionTables, legacy, merged, extended, latest }) {
     `扩展迁移 ${merged} → ${extended}，${extensionTables.length} 张表、${total(extensionTables, "after")} 行、${total(extensionTables, "columns")} 个旧列的结构和内容逐行一致`,
   );
   console.info("起草预算表为空，广场和反馈均归原入口，旧活动的停用入口列表均为空");
+  console.info(
+    `旧六模板均能读取及暂停报名。候补和取消迁移前后核对 ${queueTables.length} 表、${total(queueTables, "after")} 行、${total(queueTables, "columns")} 个旧列`,
+  );
+  console.info(
+    `申请版本升级核对 ${decisionTables.length} 表、${total(decisionTables, "after")} 行、${total(decisionTables, "columns")} 个旧列。旧审批已失效，积压未补发，本轮第 4 版可打开。验证操作已回滚`,
+  );
 }
 
 export async function verifyServiceUpgrade({ url, connect, migrate, roles }) {

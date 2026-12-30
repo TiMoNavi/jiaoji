@@ -93,6 +93,17 @@ export async function failMessage(runtime, event, person, topic, approval = fals
   await unchanged(runtime, event, before);
 }
 
+export async function failPromotion(runtime, event, departing, next) {
+  const trace = [];
+  const db = rejectMessage(runtime, event, next, notification, trace);
+  const { signup } = services(runtime, { db });
+  const error = await rejected(() => signup.leave(departing.id, event.id));
+  verify(
+    isDeepStrictEqual(trace, [membershipChange, notification]) && causedBy(error, "23502"),
+    "没有在首位候补入场后中断递补通知写入",
+  );
+}
+
 export async function failClaim(runtime, event, person, proof) {
   const before = await noAdmission(runtime, event);
   verify(

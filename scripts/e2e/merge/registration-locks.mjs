@@ -53,7 +53,7 @@ export async function queue(runtime, event, order) {
       await control`select pg_advisory_xact_lock(hashtext(${event.id.toLowerCase()}))`;
       const observe = (count, entrants) =>
         blocked(control, runtime, () => pending === tasks.length, count, entrants);
-      await order(start, observe);
+      await order(start, observe, control);
     });
   } finally {
     // 检查中断时也先释放场次锁，再等本轮所有请求结束，防止残留请求影响后续联调。
@@ -74,14 +74,20 @@ export function winnerOf(results, people) {
   return people[results.indexOf(winners[0])];
 }
 
-export async function lastSeat(runtime, event, people) {
+export async function rush(runtime, event, people) {
   verify(new Set(people.map((person) => person.id)).size === participants, "报名账号数不符");
   const { signup } = services(runtime);
-  const results = await queue(runtime, event, async (start, observe) => {
+  return queue(runtime, event, async (start, observe, control) => {
     for (const person of people) start(() => signup.join(person.id, event.code));
     await observe(participants, participants);
+    const [before] = await control`select count(*)::int as entries from signup.event_members
+      where event_id=${event.id} and role='member'`;
+    verify(before.entries === 0, "放行前已经有人入场或排队");
   });
-  return winnerOf(results, people);
+}
+
+export async function lastSeat(runtime, event, people) {
+  return winnerOf(await rush(runtime, event, people), people);
 }
 
 async function enteredInTime(entered, registration) {

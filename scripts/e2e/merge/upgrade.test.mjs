@@ -6,7 +6,15 @@ import { isolatedDatabase } from "../enrollment-upgrade-pglite.mjs";
 import { assertEmptyDatabase } from "../enrollment-upgrade-targets.mjs";
 import { seedBeforeMerge, verifyRecovery } from "./upgrade-data.mjs";
 import { installThrough, upgradePlan, verifyJournals } from "./upgrade-migrations.mjs";
-import { compareExtension, compareTables, snapshot } from "./upgrade-snapshot.mjs";
+import {
+  compareDecisions,
+  compareExisting,
+  compareExtension,
+  compareQueue,
+  compareTables,
+  snapshot,
+} from "./upgrade-snapshot.mjs";
+import { seedQueue, seedTemplates } from "./upgrade-queue.mjs";
 import { rehearseServiceUpgrade, verifyServiceUpgrade } from "./upgrade.mjs";
 
 const dbRequire = createRequire(new URL("../../../packages/db/package.json", import.meta.url));
@@ -56,7 +64,9 @@ async function exercise({ db, pg }) {
   assert.equal(result.legacy, 68);
   assert.equal(result.merged, 70);
   assert.equal(result.extended, 74);
-  assert.ok(result.latest >= result.extended);
+  assert.equal(result.queued, 76);
+  assert.equal(result.revised, 77);
+  assert.ok(result.latest >= result.revised);
   verifyTableCounts(result);
 }
 
@@ -86,6 +96,24 @@ function verifyTableCounts(result) {
       columns: columns + Number(name === "roster.entries"),
     })),
   );
+  verifyQueueCounts(result);
+}
+
+function verifyQueueCounts(result) {
+  for (const [tables, expectedRows, expectedColumns] of [
+    [result.queueTables, 98, 518],
+    [result.decisionTables, 103, 523],
+  ]) {
+    assert.equal(tables.length, 70);
+    assert.equal(
+      tables.reduce((sum, row) => sum + row.after, 0),
+      expectedRows,
+    );
+    assert.equal(
+      tables.reduce((sum, row) => sum + row.columns, 0),
+      expectedColumns,
+    );
+  }
 }
 
 test("PGlite 从合并前逐表升级，重跑迁移与角色授权，再反查错误的迁移时间、摘要和跨行标记", () =>
@@ -198,7 +226,7 @@ test("扩展迁移拒绝旧数据变化、意外增表增列、错误回填或�
     }
   }));
 
-test("模拟再加一条改列迁移，仍核对第 74 条边界，再执行两轮最新版迁移和授权", () =>
+test("模拟再加一条改列迁移，仍核对第 74、76、77 条边界，再执行两轮最新版迁移和授权", () =>
   isolatedDatabase(async ({ db }) => {
     const plan = await upgradePlan();
     const event = plan.find(({ unit }) => unit.name === "event");
@@ -213,7 +241,7 @@ test("模拟再加一条改列迁移，仍核对第 74 条边界，再执行两�
       db,
       plan,
       async migrate() {
-        if (!calls.length) await verifyJournals(db, plan, "extended");
+        if (!calls.length) await verifyJournals(db, plan, "revised");
         for (const { unit, migrations } of plan)
           await db.dialect.migrate(migrations, db.session, unit);
         calls.push("migrate");
@@ -222,6 +250,72 @@ test("模拟再加一条改列迁移，仍核对第 74 条边界，再执行两�
     });
     assert.deepEqual(calls, ["migrate", "roles", "migrate", "roles"]);
     assert.equal(result.extended, 74);
-    assert.ok(result.latest > result.extended);
+    assert.equal(result.revised, 77);
+    assert.ok(result.latest > result.revised);
     verifyTableCounts(result);
+  }));
+
+async function rejectChanges({ db, pg }, before, check, errors) {
+  for (const [statement, reason] of errors) {
+    await pg.exec("BEGIN");
+    try {
+      await pg.exec(statement);
+      const changed = await snapshot(db);
+      assert.throws(
+        () => check(before, changed),
+        (error) => error.message === reason,
+      );
+    } finally {
+      await pg.exec("ROLLBACK");
+    }
+  }
+}
+
+const queueErrors = [
+  ["UPDATE event.events SET cancellation_reason='do-not-print'", "新增列回填不符 event.events"],
+  ["UPDATE event.events SET change_revision=1", "新增列回填不符 event.events"],
+  ["UPDATE signup.event_members SET waitlisted_at=now()", "新增列回填不符 signup.event_members"],
+  ["UPDATE event.events SET template_id=NULL", "持久列内容变化 event.events"],
+  ["ALTER TABLE event.events DROP COLUMN cancelled_at", "新增列结构不符 event.events"],
+];
+
+test("旧活动、排队时间、撤销决定、审批边界及旧通知必须逐行核对", () =>
+  isolatedDatabase(async (memory) => {
+    const { db } = memory;
+    const plan = await upgradePlan();
+    await installThrough(db, plan, "legacy");
+    await installThrough(db, plan, "merged");
+    await installThrough(db, plan, "extended");
+    await seedTemplates(db);
+    const before = await snapshot(db);
+    await installThrough(db, plan, "queued");
+    compareQueue(before, await snapshot(db));
+    await rejectChanges(memory, before, compareQueue, queueErrors);
+    await seedQueue(db);
+    const queued = await snapshot(db);
+    await installThrough(db, plan, "revised");
+    const revised = await snapshot(db);
+    compareDecisions(queued, revised);
+    await rejectChanges(memory, revised, compareExisting, [
+      [
+        "UPDATE signup.event_members SET first_decision_version=NULL",
+        "持久列内容变化 signup.event_members",
+      ],
+    ]);
+    await rejectChanges(memory, queued, compareDecisions, [
+      [
+        "UPDATE signup.event_members SET first_decision_version=3 WHERE state='pending'",
+        "新增列回填不符 signup.event_members",
+      ],
+      [
+        "UPDATE signup.event_members SET first_decision_version=1 WHERE state='active'",
+        "新增列回填不符 signup.event_members",
+      ],
+      [
+        "UPDATE signup.event_members SET pending_decision=NULL",
+        "持久列内容变化 signup.event_members",
+      ],
+      ["UPDATE notify.notifications SET read_at=now()", "持久列内容变化 notify.notifications"],
+      ["UPDATE notify.delivery_queue SET version=4", "持久列内容变化 notify.delivery_queue"],
+    ]);
   }));

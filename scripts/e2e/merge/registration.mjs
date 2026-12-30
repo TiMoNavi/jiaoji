@@ -4,6 +4,8 @@ import { verifyRelayCapacity } from "./relay-capacity.mjs";
 import { changeMember, draft, join, member, publish, send } from "../registration-client.mjs";
 import { configure, mine, submit } from "../registration-forms.mjs";
 import { changeDuringJoin, lastSeat } from "./registration-locks.mjs";
+import { verifyWaitlistRace } from "./registration-waitlist.mjs";
+import { verifyRegistrationChanges } from "./registration-changes.mjs";
 import { participants, stage, verify, withLocalDatabase } from "./registration-runtime.mjs";
 import { failClaim, failEligibility, failMessage } from "./registration-faults.mjs";
 import {
@@ -49,9 +51,10 @@ async function counts(event, active, pending) {
 
 async function contest(runtime, { host, people }) {
   const plan = await room(host, "最后一席");
-  await send(host, plan.path, "PATCH", 200, { capacity: 1 });
+  await send(host, plan.path, "PATCH", 200, { capacity: 1, waitlist_enabled: false });
   const event = await publish(plan);
-  verify((await counts(event, 0, 0)).info.capacity === 1, "报名开始前并非只剩一席");
+  const { info } = await counts(event, 0, 0);
+  verify(info.capacity === 1 && info.waitlist_enabled === false, "报名开始前未设一席并关闭候补");
   await noAdmission(runtime, event);
   const winner = await lastSeat(runtime, event, people);
   const settled = await oneAdmission(runtime, event, winner, "active");
@@ -216,6 +219,14 @@ async function run(runtime) {
   await stage("最后一席并发报名", () => contest(runtime, group));
   step(
     "50 个不同账号、50 个受限 PostgreSQL 连接同场等锁。入场 1 人、满员 49 人、成员与变更事件各 1 条",
+  );
+  await stage("满员候补和递补回滚", () => verifyWaitlistRace(runtime, group));
+  step(
+    "另 50 个受限连接同时等锁。1 人入场、49 人依次候补。中断递补整笔回滚，重复退出只补队首、送达一次",
+  );
+  await stage("改期、撤销、取消与导出", () => verifyRegistrationChanges(runtime, group));
+  step(
+    "改期、改地点、同时修改、取消各投递一条，重复提交不重发。撤销后无通知，取消后仅创建者可导出",
   );
   const { host, people } = group;
   await stage("报名途中暂停", () => pauseDuringJoin(runtime, host, people[0]));

@@ -24,8 +24,11 @@ export async function stage(name, run) {
   try {
     return await run();
   } catch (error) {
+    const status = /应返回 \d{3}，收到 (?:\d{3}|无状态)$/.exec(error?.message)?.[0];
     const reason =
-      error instanceof RegistrationFailure ? error.message : "请检查本机测试服务和数据库";
+      error instanceof RegistrationFailure
+        ? error.message
+        : (status ?? "请检查本机测试服务和数据库");
     throw new RegistrationFailure(name + "未通过，" + reason);
   }
 }
@@ -38,15 +41,18 @@ export async function withModules(run) {
     const { eventAccess } = await load("@jiaoji/event/public");
     const { eligibleUsers, createRosterService } = await load("@jiaoji/roster/public");
     const { outbox } = await load("@jiaoji/db");
-    return await run({
-      createSignupService,
-      createSignupApi,
-      invalidateActivityAdmissions,
-      eventAccess,
-      eligibleUsers,
-      createRosterService,
-      outbox,
-    });
+    return await run(
+      {
+        createSignupService,
+        createSignupApi,
+        invalidateActivityAdmissions,
+        eventAccess,
+        eligibleUsers,
+        createRosterService,
+        outbox,
+      },
+      load,
+    );
   } finally {
     unregister();
   }
@@ -54,9 +60,17 @@ export async function withModules(run) {
 
 // 与活动进程相同的公开函数。独立连接池让所有申请都到达事务锁，避免默认十条连接分批排队。
 export function services(runtime, overrides = {}) {
-  const { db, modules, cards, eligibleUsers, attempts, identity } = { ...runtime, ...overrides };
+  const { db, modules, cards, eligibleUsers, attempts, identity, clock } = {
+    ...runtime,
+    ...overrides,
+  };
   const events = modules.eventAccess(db, cards);
-  const signup = modules.createSignupService(db, { cards, events, rosters: { eligibleUsers } });
+  const signup = modules.createSignupService(db, {
+    cards,
+    events,
+    rosters: { eligibleUsers },
+    clock,
+  });
   const signups = modules.createSignupApi(signup);
   const roster = modules.createRosterService(db, { events, signups, attempts, identity });
   return { signup, roster };
@@ -127,6 +141,7 @@ export async function withLocalDatabase(sqlOf, run) {
         admin,
         tag,
         login: login.username,
+        source: config.split ? "event" : "core",
         eligibleUsers: modules.eligibleUsers,
       });
     });

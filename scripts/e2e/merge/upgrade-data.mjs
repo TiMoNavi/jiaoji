@@ -19,6 +19,8 @@ const activity = id(13);
 const application = id(14);
 const grant = id(15);
 
+export const upgradePeople = { organizer, attendee, peer };
+
 const accounts = [
   sql`INSERT INTO identity.users(id,handle,display_name) VALUES
     (${organizer},'demo_mint','虚构薄荷'), (${attendee},'demo_pear','虚构青梨'), (${peer},'demo_oak','虚构青栎')`,
