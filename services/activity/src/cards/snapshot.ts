@@ -1,6 +1,6 @@
 import type { Db } from "@jiaoji/db";
 import { and, eq, or, sql, inArray } from "drizzle-orm";
-import { isUpcoming } from "../opening";
+import { hasMemberPage, isUpcoming } from "../opening";
 import { activities } from "../db";
 import type { ActivityCardsRequest, ActivityView, EventGate } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
@@ -152,7 +152,7 @@ export async function snapshot(
   if (purpose !== "home") requirePeople(access.event);
   const published =
     purpose === "home" ? new Set<string>() : publications(access, input, purpose === "cards");
-  const rows = await listRows(runtime.db, eventId);
+  const rows = (await listRows(runtime.db, eventId)).filter((row) => hasMemberPage(row.kind));
   const now = runtime.clock();
   const views = await readViews(runtime, access, rows, now);
   if (purpose !== "home") requirePeople(await publishedEvent(runtime, eventId));
