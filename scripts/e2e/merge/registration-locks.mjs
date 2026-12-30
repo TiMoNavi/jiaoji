@@ -30,7 +30,7 @@ async function blocked(control, runtime, waiting, count, entrants) {
   verify(false, "未观察到所需的受限等待连接，要求 " + count + " 个，观察到 " + total + " 个");
 }
 
-async function queue(runtime, event, order) {
+export async function queue(runtime, event, order) {
   const tasks = [];
   let results;
   let pending = 0;
