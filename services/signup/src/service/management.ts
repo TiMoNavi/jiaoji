@@ -13,7 +13,14 @@ import type {
   PeopleVisibility,
 } from "@jiaoji/schema";
 import { byCode, gate, requireManager } from "./access";
-import { activeCount, activeIds, applicationOrder, memberRow, notFound } from "./members";
+import {
+  activeCount,
+  activeIds,
+  applicationOrder,
+  memberRow,
+  notFound,
+  visibleJoinedAt,
+} from "./members";
 import { AppError } from "@jiaoji/server";
 import { memberCan } from "@jiaoji/policy";
 
@@ -85,7 +92,7 @@ export async function members(
         state: member.state as MemberState,
         ...(member.pendingDecision ? { pending_decision: member.pendingDecision } : {}),
         ...(member.waitlistedAt ? { waitlisted_at: member.waitlistedAt.toISOString() } : {}),
-        joined_at: member.joinedAt?.toISOString() ?? null,
+        joined_at: visibleJoinedAt(member),
       },
     ];
   });

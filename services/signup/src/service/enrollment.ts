@@ -140,7 +140,8 @@ async function writeApplication(
       target: [eventMembers.eventId, eventMembers.userId],
       set: {
         state,
-        joinedAt,
+        // D101：重新排队不抹掉曾经入场的记录，撤回或被拒后仍要据此核对补正资格。
+        joinedAt: joinedAt ?? undefined,
         createdAt: sql`excluded.created_at`,
         firstDecisionVersion: sql`${eventMembers.decisionRevision} + 1`,
         waitlistedAt: sql`excluded.waitlisted_at`,

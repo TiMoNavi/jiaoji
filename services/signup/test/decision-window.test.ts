@@ -20,7 +20,7 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => database?.pg.close());
 
-async function start() {
+async function start(clock = () => new Date(time)) {
   const id = randomUUID();
   const gate: EventGate = {
     id,
@@ -37,7 +37,7 @@ async function start() {
     created_at: time,
   };
   const service = createSignupService(db, {
-    clock: () => new Date(time),
+    clock,
     events: { gates: async () => ({ events: [gate] }), lockedGate: async () => gate },
     rosters: { eligibleUsers: async (_tx, _id, ids) => ids },
     cards: async (ids) =>
@@ -105,4 +105,63 @@ it("旧记录未明确切换申请前按已有时间判断", async () => {
   await service.leave(guest, id);
   await join();
   expect(await current()).toMatchObject({ state: "pending", first_decision_version: 4 });
+});
+
+async function expectWaiting(
+  { id, service, current }: Awaited<ReturnType<typeof start>>,
+  state: "pending" | "waitlisted",
+) {
+  const expected = { state, joined_at: null, duties: [] };
+  expect(await current()).toMatchObject(expected);
+  const mine = (await service.memberships(guest)).find((row) => row.event_id === id);
+  expect(mine).toMatchObject(expected);
+  const managed = (await service.members(owner, id)).find((row) => row.user_id === guest);
+  expect(managed).toMatchObject(expected);
+  const exported = (await service.report(id)).members.find((row) => row.id === guest);
+  expect(exported).toMatchObject(expected);
+  expect(await service.standing(id, guest, true)).toBeNull();
+  expect((await service.roster(id)).map((row) => row.id)).not.toContain(guest);
+}
+
+it("重新待审和转候补都不显示旧入场时间，撤回后仍能核实曾入场", async () => {
+  const scene = await start();
+  const { id, service, current, join } = scene;
+  await service.admit(guest, id, ["staff"]);
+  await service.leave(guest, id);
+  await service.admit(other, id, []);
+  await join();
+  await expectWaiting(scene, "pending");
+  await service.setMember(owner, id, guest, "approve");
+  await expectWaiting(scene, "waitlisted");
+  await service.leave(guest, id);
+  expect(await current()).toMatchObject({ state: "left", joined_at: new Date(time).toISOString() });
+});
+
+it("退出后直接排候补，补位和再次直接报名都使用本次入场时间和新编号", async () => {
+  let now = Date.parse(time);
+  const scene = await start(() => new Date(now));
+  const { id, gate, service, join } = scene;
+  gate.join_policy = "open";
+  const admission = async () => {
+    const row = (await service.roster(id)).find((item) => item.id === guest);
+    expect(row).toMatchObject({
+      joined_at: new Date(now).toISOString(),
+      admission_id: expect.any(String),
+    });
+    return row?.admission_id;
+  };
+  await join();
+  const first = await admission();
+  await service.leave(guest, id);
+  await join(other);
+  now += 10_000;
+  await join();
+  await expectWaiting(scene, "waitlisted");
+  now += 10_000;
+  await service.leave(other, id);
+  const second = await admission();
+  await service.leave(guest, id);
+  now += 10_000;
+  await join();
+  expect(new Set([first, second, await admission()]).size).toBe(3);
 });
