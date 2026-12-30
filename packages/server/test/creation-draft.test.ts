@@ -172,6 +172,14 @@ it.each(["event", "team", "project"])("%s 名称不能凭空加身份、署名�
     "纸桥—孟青领衔",
     "专家教你折桥",
     "资深工程师谈桥",
+    "周工程师教你折桥",
+    "纸桥讲解人林小河",
+    "星河科技大力支持",
+    "星河科技联合策划",
+    "宋摄影师的纸桥",
+    "纸桥宣讲人陈晓",
+    "星河科技鼎力支持",
+    "星河科技共同筹办",
     "山谷基金会冠名",
     "湖畔协会协办",
     "星河工作室独家支持",
@@ -211,6 +219,13 @@ it("只按本人完整原话保留身份和机构，不能从未确认的邀请�
     Object.entries(candidate).map(([key, value]) => ({ key, value, quote: value, origin: "said" })),
   );
   expect(verifyCreation(spec, "还没确认是否请王教授谈纸桥。", { title })).toBeUndefined();
+  const invitation = "周工程师教你折桥";
+  expect(
+    verifyCreation(spec, `还没确认是否请${invitation}。`, { title: invitation }),
+  ).toBeUndefined();
+  expect(verifyCreation(spec, `${invitation}。`, { title: invitation })?.fields).toEqual([
+    { key: "title", value: invitation, origin: "said", quote: invitation },
+  ]);
 });
 
 it.each(["纸桥漫谈", "大学生折纸夜", "星河工作室", "纸桥实验室", "Dream Bridge"])(

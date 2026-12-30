@@ -1,0 +1,92 @@
+import { findDraft } from "@jiaoji/schema";
+import { expect, it } from "vitest";
+import { verifyCreation } from "../src/creation-draft/verify";
+
+const event = findDraft("event")!;
+const title = "纸桥工坊";
+const idea = "想分享纸桥的折法";
+
+it("原话没提到的职业和背书不能用简介或多个标签带入", () => {
+  const result = verifyCreation(event, idea, {
+    title,
+    description: "分享周工程师的折法",
+    keywords: ["折纸", "星河科技大力支持"],
+  });
+  expect(result?.fields).toEqual([{ key: "title", value: title, origin: "ai" }]);
+});
+
+it.each([
+  "分享人像摄影",
+  "分享人机交互",
+  "分享人际沟通",
+  "分享人力资源",
+  "分享人体速写",
+  "分享人文地理",
+  "分享人物速写",
+  "分享人生故事",
+  "分享人类学",
+])("主题“%s”没有指定分享人", (subject) => {
+  const result = verifyCreation(event, idea, {
+    title: subject,
+    description: "一起" + subject,
+    keywords: [subject, "交流"],
+  });
+  expect(result?.fields.map((field) => field.value)).toEqual([
+    subject,
+    "一起" + subject,
+    subject + "、交流",
+  ]);
+});
+
+it.each([
+  "不再用纸桥工坊。",
+  "还没确认是否叫纸桥工坊。",
+  "纸桥工坊暂未确定。",
+  "纸桥工坊尚待敲定。",
+  "纸桥工坊，还需要确认。",
+  "暂缓举办纸桥工坊。",
+  "考虑叫纸桥工坊，待确认。",
+  "纸桥工坊，还没决定。",
+  "尚未敲定，纸桥工坊。",
+  "如果场地足够才办纸桥工坊。",
+  "如果场地足够，就办纸桥工坊。",
+  "纸桥工坊？",
+  "暂 不 用 纸 桥\n工 坊。",
+  "取消纸桥工坊。",
+])("名称和任一标签都不能从“%s”截出肯定说法", (source) => {
+  for (const id of ["event", "team", "project"]) {
+    expect(verifyCreation(findDraft(id)!, source, { title, name: title }), id).toBeUndefined();
+  }
+  for (const keywords of [title, ["手工", title], "手工，纸桥·工坊", "纸桥工坊,手工"]) {
+    const result = verifyCreation(event, source, { title: "折纸夜", keywords });
+    expect(result?.fields).toEqual([{ key: "title", value: "折纸夜", origin: "ai" }]);
+  }
+});
+
+it.each(["未来工坊", "不倒翁", "无限可能"])("名称“%s”本身的字样不算未定条件", (name) => {
+  const result = verifyCreation(event, `想办${name}。`, { title: name, keywords: ["手作", name] });
+  expect(result?.fields.map((field) => field.value)).toEqual([name, "手作、" + name]);
+});
+
+it.each([
+  "想办一次纸桥工坊。还没确认讲者。",
+  "想办一次纸桥工坊，不需要报名。",
+  "还不确定讲者，想办纸桥工坊。",
+])("其他事没确认时，仍允许从口述中取普通名称和标签 %s", (source) => {
+  const result = verifyCreation(event, source, { title, keywords: [title, "手作"] });
+  expect(result?.fields).toEqual([
+    { key: "title", value: title, origin: "ai" },
+    { key: "keywords", value: "纸桥工坊、手作", origin: "ai" },
+  ]);
+});
+
+it("本人明确写下的完整标题和关键词优先于建议", () => {
+  const keywords = "纸桥、星河科技大力支持";
+  const name = "星河科技联合策划";
+  const source = `活动名：${name}。关键词：${keywords}。`;
+  const result = verifyCreation(event, source, { title: name, keywords });
+  expect(result?.fields).toEqual([
+    { key: "title", value: name, quote: name, origin: "said" },
+    { key: "keywords", value: keywords, quote: keywords, origin: "said" },
+  ]);
+});

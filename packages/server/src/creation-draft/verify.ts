@@ -22,13 +22,29 @@ const commitment =
 // 身份和背书可以照录本人原句。不能放进 credit，那会连本人原话也一并丢弃。
 const personalTitle =
   /(?:教授|博士|硕士|院士|研究员|讲师|导师|老师|名师|专家|校长|院长|主任|创始人|总监|董事长|总经理|首席|先生|女士|(?:资深|高级|特级|注册)\p{L}{0,4}师)/u;
+const professional =
+  /(?:\p{L}(?:工程师|设计师|摄影师|教练|顾问)|\p{L}师(?:的|教|讲|说|谈|聊|带|分享|示范|解读|课堂|课程)|\p{L}教(?:你|您|大家))/u;
 const speaker =
-  /(?:主讲|领讲|开讲|讲者|讲解员|分享人(?!工|文|类|生|物)|分享者|演讲人|发言人|主理人|发起人|主持|领衔|嘉宾|特邀|受邀|亲授|亲临|坐镇)/u;
+  /(?:主讲|领讲|开讲|讲者|(?:讲解|宣讲|演讲|发言|主理|发起|策划)(?:人|者|员)|分享者|主持|领衔|嘉宾|特邀|受邀|亲授|亲临|坐镇)/u;
 const institution = /(?:大学(?!生)|学院|研究院|研究所|基金会|协会|委员会|出版社|公司|集团)/u;
 const endorsement =
-  /(?:主办|承办|协办|联办|赞助|冠名|出品|背书|联名|鸣谢|认证|授权|官方|合作伙伴|联合(?:发起|举办|制作|呈现|推出|打造)|(?:独家|特别|技术|学术|战略|友情|工作室|实验室)支持|支持(?:单位|机构|方))/u;
+  /(?:主办|承办|协办|联办|赞助|冠名|出品|背书|联名|鸣谢|认证|授权|官方|合作伙伴|支持(?:单位|机构|方)|(?:独家|特别|技术|学术|战略|友情|工作室|实验室|\p{L}力|全程|倾情)支持|\p{L}{3}支持(?=[、，,。!！]|$))/u;
+const collaboration =
+  /(?:联合|共同|携手)(?:发起|举办|制作|呈现|推出|打造|策划|筹办|筹备|组织|创办|创作|研发|开发|设计|支持)/u;
 const englishAttribution =
   /\b(?:dr|prof|professor|phd|speaker|keynote|university|institute|foundation|(?:hosted|presented|supported|powered)\s+by)\b/iu;
+
+// 从“人”开始分词，区分“分享人 林小河”里的角色和“分享 人像摄影”里的主题。
+const chineseWords = new Intl.Segmenter("zh", { granularity: "word" });
+function namesSharer(text: string) {
+  for (const match of text.matchAll(/分享人/gu)) {
+    const subject = text.slice(match.index + "分享".length);
+    // 部分 ICU 词典会把“人机交互”切成单独的“人”和“机”。
+    if (subject.startsWith("人机")) continue;
+    if (chineseWords.segment(subject).containing(0)?.segment === "人") return true;
+  }
+  return false;
+}
 
 // 只有名称、短标签可用名词短语；一句话、正文等不能凭字段长度或开头一个动词放行。
 const predicate =
@@ -45,7 +61,10 @@ function supportedCopy(field: DraftFieldSpec, value: string) {
   // 名称中的连接号不能隔开头衔，仍保留标签之间的分隔符，避免跨词误判。
   const words = compact.replace(/[·—-]/gu, "");
   if (
-    [personalTitle, speaker, institution, endorsement].some((test) => test.test(words)) ||
+    [personalTitle, professional, speaker, institution, endorsement, collaboration].some((test) =>
+      test.test(words),
+    ) ||
+    namesSharer(words) ||
     englishAttribution.test(normalized)
   )
     return false;
@@ -70,6 +89,37 @@ const comparison = (text: string) =>
     .normalize("NFKC")
     .toLowerCase()
     .replace(/[\s\p{Cf}\p{P}\p{S}]+/gu, "");
+
+const conditional = /(?:如果|假如|倘若|要是|除非|只有|若能|若是|若有)/u;
+const unresolved =
+  /(?:不|未|没|是否|能否|可否|会否|拒绝|禁止|取消|暂停|暂缓|撤销|排除|放弃|无法|别用|别叫|别写|别提|暂定|再定|再说|备选|候选|可能|也许|或许|考虑|(?:待|需要?)(?:议|定|确认|确定|敲定|决定|商量|讨论|核实|审批))/u;
+const pendingClause =
+  /^(?:还|尚|暂时?|仍|有|先|目前)*(?:(?:待|需要?|没(?:有)?|未|不)(?:议|定|确认|确定|决定|敲定|商量|讨论|核实|审批|想好)|暂定|再定|再说|取消|暂停|暂缓)$/u;
+
+// 名称和标签允许借用口述里的主题词。只检查这些词所在的分句及相连的条件，
+// 以免“想办纸桥工坊，还没确认讲者”把已经确定的名称一并挡掉。
+function lostQualification(source: string, terms: string[]) {
+  const sentences = source.normalize("NFKC").match(/[^。!?;]+[。!?;]?/gu) ?? [];
+  return sentences.some((sentence) => {
+    const clauses = sentence.split(",").map(comparison);
+    return clauses.some((clause, index) =>
+      terms.some((term) => {
+        const start = clause.indexOf(term);
+        if (start < 0) return false;
+        const context = [clause.slice(0, start), clause.slice(start + term.length)];
+        const previous = clauses[index - 1] ?? "";
+        return (
+          context.some((part) => unresolved.test(part) || conditional.test(part)) ||
+          conditional.test(previous) ||
+          pendingClause.test(previous) ||
+          pendingClause.test(clauses[index + 1] ?? "") ||
+          (index === clauses.length - 1 && sentence.endsWith("?"))
+        );
+      }),
+    );
+  });
+}
+
 function truncated(field: DraftFieldSpec, source: string, value: string) {
   const original = comparison(source);
   const candidate = comparison(value);
@@ -81,7 +131,11 @@ function truncated(field: DraftFieldSpec, source: string, value: string) {
     /(?:欢迎|参加|参与|加入|邀请|报名|入场)/u.test(candidate)
   )
     return true;
-  return !field.required && field.control !== "tags" && original.includes(candidate);
+  if (field.control === "tags" || (field.required && field.control === "line")) {
+    const terms = field.control === "tags" ? value.split(/[、，,]/u).map(comparison) : [candidate];
+    return lostQualification(source, terms);
+  }
+  return !field.required && original.includes(candidate);
 }
 
 function literal(field: DraftFieldSpec, source: string, value: string) {
