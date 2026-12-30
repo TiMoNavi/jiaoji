@@ -1,0 +1,57 @@
+.jr-scene .jr-prizes > li {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--jr-rule);
+}
+.jr-scene .jr-prizes > li:last-child {
+  border-bottom: 0;
+}
+.jr-scene .jr-prizes h4 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: clamp(16px, 2cqi, 17px);
+  font-weight: 750;
+  line-height: 1.5;
+}
+.jr-scene .jr-prizes h4 small {
+  white-space: nowrap;
+  color: var(--jr-muted);
+  font-weight: 400;
+  font-size: 14px;
+}
+.jr-scene .jr-prizes ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.jr-prizes ul li {
+  display: flex;
+  align-items: center;
+  background: #f1edff;
+  padding: 6px 16px;
+  border-radius: 20px;
+  font-weight: 650;
+  color: var(--jr-accent);
+}
+.jr-prizes > li:first-child ul li {
+  background: #ffe3ef;
+  color: #952454;
+}
+.jr-prizes[data-controls="true"] ul li {
+  padding-block: 0;
+  gap: 8px;
+}
+.jr-prizes button {
+  min-height: 44px;
+  flex: none;
+}
+.jr-note span {
+  white-space: nowrap;
+}
+@container jr (min-width:670px) {
+  .jr-scene .jr-prizes > li {
+    padding: 18px 0;
+  }
+}
