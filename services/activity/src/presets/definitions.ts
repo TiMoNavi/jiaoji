@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { eventTemplate, type ActivityKind, type EventTemplateId } from "@jiaoji/schema";
+import { initialOpening } from "../service/block-policy";
+import {
+  blockDefinition,
+  eventTemplate,
+  type ActivityKind,
+  type EventTemplateId,
+} from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { moduleOf, parse } from "../service/states";
 import { wire } from "../service/store";
@@ -40,7 +46,7 @@ export function presetRows(eventId: string, template: EventTemplateId): Row[] {
       config,
       links,
       state: module.initialState(),
-      open: true,
+      open: initialOpening(blockDefinition(module.kind).engine, true),
       version: 0,
       createdAt: now,
       updatedAt: now,
