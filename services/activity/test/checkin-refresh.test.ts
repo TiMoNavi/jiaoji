@@ -50,6 +50,27 @@ it("无效签到、收藏日程和新建板块不触发到场刷新", async () =
   expect(await changes(room.id)).toEqual([]);
 });
 
+it("管理页按板块实例重读，重复扫码、未生效操作与失败写入不发提醒", async () => {
+  const room = conference(db);
+  const board = await room.checkin();
+  const { token } = await room.code(staff, board.id);
+  const request = randomUUID();
+  await expect(room.scan(guest, board.id, "invalid")).rejects.toMatchObject({
+    code: "validation_failed",
+  });
+  await room.scan(guest, board.id, token, request);
+  await room.scan(guest, board.id, token, request);
+  await room.scan(guest, board.id, token);
+  await room.service.update(owner, room.id, board.id, { version: board.version, open: false });
+  await room.service.remove(owner, room.id, board.id);
+  const rows = await db.select().from(outbox).where(eq(outbox.key, room.id));
+  const changes = rows.filter((item) => item.topic === "activity.instance.changed");
+  // 新建、签到、关闭、删除各一次。
+  expect(changes.map((item) => item.payload)).toEqual(
+    Array(4).fill({ event_id: room.id, activity_id: board.id }),
+  );
+});
+
 it("领域契约拒绝多带签到人和明细", () => {
   const event_id = randomUUID();
   const unsafe = { event_id, user_id: guest, detail: "不应出现在通知中" };
