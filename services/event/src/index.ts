@@ -4,7 +4,7 @@
 import { httpGuards, jsonBody, uuidParam } from "@jiaoji/server";
 import type { Db } from "@jiaoji/db";
 
-import { EventCreate, EventEdit, POST_IMAGE_BYTES } from "@jiaoji/schema";
+import { EventCreate, EventEdit, POST_IMAGE_BYTES, Uuid } from "@jiaoji/schema";
 
 import { memoryRateLimiter, type RateLimiter } from "@jiaoji/service-kit";
 import type { Hono } from "hono";
@@ -29,6 +29,11 @@ export { createDrafterFromEnv, createModelDrafter } from "./draft";
 export type EventAuthentication = (request: Request) => Promise<string | null>;
 
 const draftInput = z.object({ idea: z.string().trim().min(2).max(500) });
+const writingAccount = z.object({ expected_user_id: Uuid.optional() });
+function confirmAccount(userId: string, expected?: string) {
+  if (expected && expected.toLowerCase() !== userId.toLowerCase())
+    throw new AppError("conflict", "登录账号已变化，请刷新活动表单后再保存");
+}
 /** 每人每 10 分钟最多让 AI 起草几次 */
 export const DRAFT_RULE = { limit: 10, windowMs: 10 * 60 * 1000 };
 
@@ -74,7 +79,9 @@ function registerDraft(api: Hono, { service, signedIn, writer, drafter, countDra
   api.get("/events", async (c) => c.json(await service.mine(await signedIn(c))));
   api.post("/events", async (c) => {
     const userId = await writer(c);
-    return c.json(await service.create(userId, await jsonBody(c, EventCreate)), 201);
+    const { expected_user_id, ...edit } = await jsonBody(c, EventCreate.and(writingAccount));
+    confirmAccount(userId, expected_user_id);
+    return c.json(await service.create(userId, edit), 201);
   });
   // 只返回建议内容，不写数据库；主办方改过、保存了才算数
   api.post("/events/ai-draft", async (c) => {
@@ -110,9 +117,9 @@ function registerEvent(api: Hono, { service, signedIn, writer }: EventRoutes) {
   );
   api.patch("/events/:id", async (c) => {
     const userId = await writer(c);
-    return c.json(
-      await service.update(userId, uuidParam(c, "id", "活动不存在"), await jsonBody(c, EventEdit)),
-    );
+    const { expected_user_id, ...edit } = await jsonBody(c, EventEdit.and(writingAccount));
+    confirmAccount(userId, expected_user_id);
+    return c.json(await service.update(userId, uuidParam(c, "id", "活动不存在"), edit));
   });
   api.post("/events/:id/end", async (c) => {
     const userId = await writer(c);

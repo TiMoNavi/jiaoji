@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
+import { eq } from "drizzle-orm";
+import { activities } from "../src/db";
 import type { CreationSourceInput } from "@jiaoji/schema";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { createActivityApi } from "../src/public";
@@ -134,4 +136,69 @@ it("关闭的上游和未到开场、已截止或关闭的投稿实例都不取�
   now.setTime(start);
   await service.update(host, eventId, personal.id, { version: personal.version, open: false });
   await expect(request()).rejects.toMatchObject({ code: "not_found" });
+});
+
+it("确认建队、修改招募和按队交件前复核原账号及所连队伍，不把核对号写入作品", async () => {
+  const { group, board, visitor, judge, action, eventId } = await room();
+  const create = { name: "折线", recruiting: "一起试走", expected_user_id: visitor.toUpperCase() };
+  const conflict = { code: "conflict" };
+  await expect(action(judge, group.id, "create", create)).rejects.toMatchObject(conflict);
+  const made = await action(visitor, group.id, "create", create);
+  if (made.kind !== "team" || !made.data.my_team_id) throw new Error("没有创建本人的队伍");
+  const team_id = made.data.my_team_id;
+  await expect(
+    action(visitor, group.id, "update", { team_id, name: "改名", expected_user_id: judge }),
+  ).rejects.toMatchObject(conflict);
+  await action(visitor, group.id, "update", { team_id, name: "改名", expected_user_id: visitor });
+  const submit = {
+    title: "纸桥",
+    summary: "搭桥",
+    url: "",
+    expected_team_id: team_id.toUpperCase(),
+    expected_entry_id: null,
+    expected_user_id: visitor,
+  };
+  await expect(
+    action(visitor, board.id, "submit", { ...submit, expected_user_id: judge }),
+  ).rejects.toMatchObject(conflict);
+  await expect(
+    action(visitor, board.id, "submit", { ...submit, expected_team_id: null }),
+  ).rejects.toMatchObject(conflict);
+  await expect(
+    action(visitor, board.id, "submit", { ...submit, expected_team_id: randomUUID() }),
+  ).rejects.toMatchObject(conflict);
+  await action(visitor, board.id, "submit", submit);
+  const records = await db
+    .select({ state: activities.state })
+    .from(activities)
+    .where(eq(activities.eventId, eventId));
+  expect(records).toHaveLength(2);
+  expect(JSON.stringify(records)).not.toContain("expected_");
+});
+
+it("作品新建后原空表单、旧版本、旧入场的编辑均不能覆盖它，旧版无核对号的提交仍可用", async () => {
+  const { service, host, eventId, visitor, action, admissions, now } = await room();
+  const personal = await service.create(host, eventId, { kind: "board" });
+  const submit = (input: unknown) => action(visitor, personal.id, "submit", input);
+  const copy = { title: "纸灯", summary: "折叠", url: "" };
+  const first = await submit(copy);
+  if (first.kind !== "board") throw new Error("未提交作品");
+  const saved = first.data.entries[0]!;
+  const input = {
+    ...copy,
+    expected_user_id: visitor.toUpperCase(),
+    expected_team_id: null,
+    expected_entry_id: saved.id.toUpperCase(),
+    expected_updated_at: saved.updated_at,
+  };
+  const failure = { code: "conflict" };
+  await expect(submit({ ...input, expected_entry_id: null })).rejects.toMatchObject(failure);
+  now.setTime(now.getTime() + 1000);
+  const replaced = await submit({ ...input, summary: "试过了" });
+  if (replaced.kind !== "board") throw new Error("未更新作品");
+  await expect(submit(input)).rejects.toMatchObject(failure);
+  admissions.set(visitor, randomUUID());
+  await expect(
+    submit({ ...input, expected_updated_at: replaced.data.entries[0]!.updated_at }),
+  ).rejects.toMatchObject(failure);
 });

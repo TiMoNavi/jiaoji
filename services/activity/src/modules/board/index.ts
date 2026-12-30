@@ -2,7 +2,7 @@
  * 项目看板：提交和展示项目。接了组队板块时按队伍提交（队里任何人都能改），没接就按个人。
  * 每次提交记下当时的队员，之后队伍变动不影响已经提交的项目。
  */
-import { blockDefinition, BoardConfig, Uuid, type BoardData } from "@jiaoji/schema";
+import { blockDefinition, BoardConfig, Uuid, IsoDateTime, type BoardData } from "@jiaoji/schema";
 import type { Row } from "../../service/types";
 import type { RecordRow } from "../../moderation/records";
 import { AppError } from "@jiaoji/server";
@@ -38,6 +38,10 @@ export interface BoardState {
 }
 
 const submit = z.strictObject({
+  expected_user_id: Uuid.optional(),
+  expected_entry_id: Uuid.nullable().optional(),
+  expected_team_id: Uuid.nullable().optional(),
+  expected_updated_at: IsoDateTime.optional(),
   tagline: z.string().trim().max(80).optional(),
   progress: z.string().trim().max(200).optional(),
   title: z.string().trim().min(1).max(40),
@@ -47,6 +51,32 @@ const submit = z.strictObject({
   url: z.union([z.literal(""), z.url({ protocol: /^https?$/ }).max(300)]),
 });
 const remove = z.object({ entry_id: Uuid });
+
+function different(expected: string | null | undefined, actual?: string) {
+  if (expected === undefined) return false;
+  return (expected?.toLowerCase() ?? null) !== (actual?.toLowerCase() ?? null);
+}
+
+/** 本人刚确认的草稿只应覆盖这一份作品。核对号不写进公开作品。 */
+function submission(context: Context, raw: z.infer<typeof submit>) {
+  const { state, actor, upstream, admissions } = context;
+  const { expected_user_id, expected_team_id, expected_entry_id, expected_updated_at, ...input } =
+    raw;
+  if (different(expected_user_id, actor.userId))
+    throw new AppError("conflict", "登录账号已变化，请重新核对作品");
+  const team = upstream.teams?.find((t) => t.members.includes(actor.userId));
+  if (upstream.teams && !team) throw new AppError("conflict", "按队伍提交：先建队或加入一支队伍");
+  const existing = Object.entries(state.entries).find(([, entry]) =>
+    owns(entry, actor.userId, team?.id, admissions),
+  );
+  if (
+    different(expected_team_id, team?.id) ||
+    different(expected_entry_id, existing?.[0]) ||
+    (expected_updated_at !== undefined && existing?.[1].updated_at !== expected_updated_at)
+  )
+    throw new AppError("conflict", "队伍或作品已更新，请重新打开后核对");
+  return { team, existing, input };
+}
 
 function openForSubmission(config: BoardConfig, now: Date) {
   return !config.closes_at || now.getTime() < Date.parse(config.closes_at);
@@ -187,20 +217,15 @@ const board: ActivityModule<BoardConfig, BoardState> = {
       afterEnd: false,
       whenClosed: "nobody",
       checkAvailability: requireOpen,
-      apply({ state, actor, now, upstream, admissions }, input: z.infer<typeof submit>) {
+      apply(context, raw: z.infer<typeof submit>) {
+        const { state, actor, now, admissions } = context;
+        const { team, existing, input } = submission(context, raw);
         rejectContacts(
           input.title,
           input.tagline ?? "",
           input.progress ?? "",
           input.summary,
           ...(input.gaps ?? []),
-        );
-        const team = upstream.teams?.find((t) => t.members.includes(actor.userId));
-        if (upstream.teams && !team) {
-          throw new AppError("conflict", "按队伍提交：先建队或加入一支队伍");
-        }
-        const existing = Object.entries(state.entries).find(([, entry]) =>
-          owns(entry, actor.userId, team?.id, admissions),
         );
         const members = team?.members ?? [actor.userId];
         const entry: Entry = {
