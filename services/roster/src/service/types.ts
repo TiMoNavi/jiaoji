@@ -23,6 +23,8 @@ export type LocalSignups = Pick<SignupApi, "memberships"> & {
     input: Parameters<SignupApi[K]>[0],
     tx?: Transaction,
   ) => ReturnType<SignupApi[K]>;
+} & {
+  recheckAfterAnswers(tx: Transaction, eventId: string): Promise<void>;
 };
 
 export interface RosterDeps {

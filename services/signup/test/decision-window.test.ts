@@ -107,6 +107,69 @@ it("旧记录未明确切换申请前按已有时间判断", async () => {
   expect(await current()).toMatchObject({ state: "pending", first_decision_version: 4 });
 });
 
+async function waitingForAnswers() {
+  const { gate, join, id, service } = await start();
+  const next = randomUUID();
+  const pending = randomUUID();
+  gate.join_policy = "open";
+  await join(other);
+  for (const user of [guest, next]) expect(await join(user)).toEqual({ state: "waitlisted" });
+  gate.join_policy = "approval";
+  expect(await join(pending)).toEqual({ state: "pending" });
+  gate.join_policy = "open";
+  const api = createSignupApi(service);
+  const state = async (user: string) => (await service.membership(id, user))?.state;
+  return {
+    gate,
+    service,
+    recheck: () => db.transaction((tx) => api.recheckAfterAnswers(tx, id)),
+    states: () => Promise.all([guest, next, pending].map(state)),
+  };
+}
+
+it("补交按原队列递补，没有空位时不插队，关闭新候补后仍补旧队列，不放行原待审", async () => {
+  const { gate, recheck, states } = await waitingForAnswers();
+  await recheck();
+  expect(await states()).toEqual(["waitlisted", "waitlisted", "pending"]);
+  gate.waitlist_enabled = false;
+  gate.capacity = 2;
+  await recheck();
+  expect(await states()).toEqual(["active", "waitlisted", "pending"]);
+  gate.capacity = null;
+  await recheck();
+  expect(await states()).toEqual(["active", "active", "pending"]);
+});
+
+it("补交不能抢走移出撤销期里给队首保留的名额", async () => {
+  const { gate, service, recheck, states } = await waitingForAnswers();
+  const decision = await service.requestAction({
+    by: owner,
+    eventId: gate.id,
+    action: "remove",
+    ids: [guest],
+    undoable: true,
+  });
+  expect(decision).toBeDefined();
+  gate.capacity = 2;
+  await recheck();
+  expect(await states()).toEqual(["waitlisted", "waitlisted", "pending"]);
+});
+
+it("开场、手动推进或创建者已停报时，即使有空位也不能因补交放人", async () => {
+  const { gate, recheck, states } = await waitingForAnswers();
+  gate.capacity = 2;
+  gate.time_pending = false;
+  gate.starts_at = time;
+  await recheck();
+  gate.starts_at = null;
+  gate.untimed = true;
+  await recheck();
+  gate.untimed = false;
+  gate.admissions_closed = true;
+  await recheck();
+  expect(await states()).toEqual(["waitlisted", "waitlisted", "pending"]);
+});
+
 async function expectWaiting(
   { id, service, current }: Awaited<ReturnType<typeof start>>,
   state: "pending" | "waitlisted",
