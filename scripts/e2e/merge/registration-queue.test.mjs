@@ -75,6 +75,8 @@ function actor(app, deliver) {
 async function routes(load, db, clock) {
   const { relayOutbox } = await load("@jiaoji/service-kit");
   const { modules } = await load("@jiaoji/event/compose/modules");
+  const { createDirectory } = await import("../../../apps/api/src/directory.ts");
+  const { createPublicationReader } = await import("../../../services/profile/src/public.ts");
   const { createNotifications } = await import("../../../apps/api/src/notifications.ts");
   const { createReports } = await import("../../../apps/api/src/reports/index.ts");
   const { createContactApi } = await import("../../../services/contact/src/public.ts");
@@ -88,6 +90,9 @@ async function routes(load, db, clock) {
   const sources = { ...setup.sources, activities, contacts };
   const api = new Hono();
   for (const mount of setup.routes) mount(api);
+  const publications = createPublicationReader(db);
+  const profiles = { publishedUserIds: ({ ids }) => publications.publicationList(ids) };
+  createDirectory(session, origin, { signups: setup.signups, profiles }).register(api);
   createNotifications(session, origin, { notifications: notificationApi, contacts }).register(api);
   createReports(session, origin, { ...sources, rosters }).register(api);
   const app = new Hono();
@@ -153,6 +158,8 @@ async function testPromotion({ runtime, group, wait }) {
   const after = await queueSnapshot(runtime, event);
   promotedLine(event, before, after, winner, next);
   assert.throws(() => promotedLine(event, before, after, winner, people[2]));
+  // 递补成功的成员和仍在候补的人都不能读取主办方名单。
+  for (const person of [next, people[2]]) await send(person, event.path + "/members", "GET", 404);
   await checkInbox(event, next, sent);
   await checkInbox(event, winner, []);
   await assert.rejects(receipts(runtime, event, []), /通知请求数量不符/);
