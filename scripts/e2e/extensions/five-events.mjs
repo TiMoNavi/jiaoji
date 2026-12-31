@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { register, step } from "../http.mjs";
 import { act, create, edit, section, verify, view } from "../onsite-client.mjs";
-import { join, member, send } from "../registration-client.mjs";
+import { changeMember, join, member, send } from "../registration-client.mjs";
 
+const empty = { template_id: "custom", policy: "open", size: 0 };
+const conference = { template_id: "academic", policy: "approval", size: 2 };
 const hidden = ["plaza", "album", "feedback", "icebreaker"];
 
-async function actors() {
+async function actors({ register, step }) {
   const person = (name) => register("five-" + randomUUID().slice(0, 12), name);
   const host = await person("星桥主办");
   const first = await person("星桥小杉");
@@ -13,10 +14,10 @@ async function actors() {
   const outside = await person("星桥访客");
   const ids = [host, first, second, outside].map((actor) => actor.id);
   verify(new Set(ids).size === 4, "五场活动的账号重复");
-  return { host, admin: host, first, second, outside };
+  return { host, admin: host, first, second, outside, step };
 }
 
-async function draft(people, title, template_id) {
+async function draft(people, title, { template_id, policy, size }) {
   const event = await send(people.host, "/api/events", "POST", 201, {
     template_id,
     request_id: randomUUID(),
@@ -31,8 +32,8 @@ async function draft(people, title, template_id) {
   const path = "/api/events/" + event.id;
   const setup = await send(people.host, path + "/setup");
   verify(setup.state === "ready" && setup.template_id === template_id, "模板初始化不符");
-  if (template_id === "custom") verify(!setup.activities.length, "自定义草稿没有从空白开始");
-  return { ...people, path, title, id: event.id, template_id };
+  verify(event.join_policy === policy && setup.activities.length === size, "谁能来或初始板块不符");
+  return { ...people, path, title, id: event.id, template_id, policy };
 }
 
 async function home({ first, path, title, id, template_id }) {
@@ -61,9 +62,14 @@ async function admit(room, boards) {
   }
   const published = await send(host, path + "/publish", "POST");
   verify(published.status === "published" && published.code, "未发布或没有邀请码");
+  verify(published.join_policy === room.policy && published.info.untimed, "谁能来或手动推进已改变");
   await send(outside, path + "/home", "GET", 404);
   for (const person of [first, second]) {
-    await join(published, person, "active");
+    if (room.policy === "approval") {
+      await join(published, person, "pending");
+      await member(room, person, "pending");
+      await changeMember(room, person, "approve");
+    } else await join(published, person, "active");
     await member(room, person, "active");
   }
   const page = await home(room);
@@ -171,7 +177,7 @@ async function photography(room, extra = false) {
   const first = await submit(room.first, "河畔晨雾");
   const second = await submit(room.second, "暮色归舟");
   await audienceVote(room, match, first, second);
-  step("个人摄影比赛原组合 · 无组队，按两份个人作品投票并公布名次");
+  room.step("个人摄影比赛原组合 · 无组队，按两份个人作品投票并公布名次");
   if (extra) await switchCompetition(room, board, match, first, second);
 }
 
@@ -201,7 +207,7 @@ async function switchCompetition(room, board, match, first, second) {
       results[1].votes === 0,
     "重新开放后原作品名次或票数不符",
   );
-  step("摄影赛追加 · 关闭作品和原比赛，只开报名人参赛，重新投票、公布");
+  room.step("摄影赛追加 · 关闭作品和原比赛，只开报名人参赛，重新投票、公布");
 }
 
 async function team(person, board, name) {
@@ -242,12 +248,12 @@ async function partners(room, extra = false) {
   await act(first, board, "accept", input);
   const confirmed = await view(second, board);
   verify(confirmed.my_team_id === team_id && confirmed.teams[0].remaining === 0, "两人未组队成功");
-  step("找搭子休闲局原组合 · 只开组队，申请人不能批准自己，队长批准后满员");
+  room.step("找搭子休闲局原组合 · 只开组队，申请人不能批准自己，队长批准后满员");
   if (!extra) return;
   await playTogether(room, board);
   verifyEntrances(await home(room), [board]);
   verify((await view(second, board)).my_team_id === team_id, "关闭附加玩法后组队记录丢失");
-  step("休闲局追加 · 核对破冰入口，只有完成打卡的成员能中奖");
+  room.step("休闲局追加 · 核对破冰入口，只有完成打卡的成员能中奖");
 }
 
 async function playTogether(room, board) {
@@ -371,16 +377,17 @@ async function custom(room) {
   await signUp(room, relay);
 }
 
-async function run(people, title, scenario, template = "custom") {
+async function run(people, title, scenario, template = empty) {
   const room = await section(title + "建场", () => draft(people, title, template));
   await section(title, () => scenario(room));
   await section(title + "结束", () => finish(room));
-  step(title + " · 建场、发布、两人入场、现场操作、结束和拒绝新报名");
+  room.step(title + " · 建场、发布、两人入场、现场操作、结束和拒绝新报名");
 }
 
-export async function verifyFiveEvents() {
-  const people = await section("五场活动注册", actors);
-  await run(people, "观星讲座", lecture, "academic");
+export async function verifyFiveEvents(runtime) {
+  const client = runtime ?? (await import("../http.mjs"));
+  const people = await section("五场活动注册", () => actors(client));
+  await run(people, "观星讲座", lecture, conference);
   await run(people, "个人摄影比赛", photography);
   await run(people, "星桥篮球赛", basketball);
   await run(people, "找搭子休闲局", partners);
