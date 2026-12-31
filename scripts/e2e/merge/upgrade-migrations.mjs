@@ -36,8 +36,30 @@ const extensionTags = new Map([
   ["activity", ["0003_feedback_instances", "0004_draft_budgets"]],
   ["event", ["0014_activity_kind_format", "0015_widget_instances"]],
 ]);
+const queueTags = new Map([
+  ["event", ["0016_cancellation"]],
+  ["signup", ["0003_waitlist"]],
+]);
+const decisionTags = new Map([["signup", ["0004_application_decisions"]]]);
 const legacyDigest = "d9178077667833acae448ed1197b892a2ae3388328adbdfb130489b2fe422fe8";
+const extendedDigest = "4945af4c81df0e449c97e20d1156e9396dc46bb3c6798465293dd64d4192dc8e";
 const digest = (source) => createHash("sha256").update(source).digest("hex");
+
+function afterTags(entries, start, name, expected) {
+  const tags = expected.get(name) ?? [];
+  tags.forEach((tag, index) => {
+    assert.equal(entries[start + index]?.tag, tag, "迁移缺失或被移位 " + name + " " + tag);
+  });
+  return start + tags.length;
+}
+
+// 仅历史基线按 Git 的 LF 核对，实际写入的 hash 仍按 Drizzle 读取的原文件逐条验。
+function historicalPrefix(entries, migrations, count) {
+  return entries.slice(0, count).map((entry, index) => {
+    const source = migrations[index].sql.join("--> statement-breakpoint").replaceAll("\r\n", "\n");
+    return [entry, digest(source)];
+  });
+}
 
 function boundaries(unit) {
   const { name, migrationsFolder } = unit;
@@ -58,34 +80,43 @@ function boundaries(unit) {
   if (mergeEnd.has(name)) {
     assert.equal(entries[legacy]?.tag, mergeEnd.get(name), "合并迁移被移位 " + name);
   }
-  const tags = extensionTags.get(name) ?? [];
-  tags.forEach((tag, index) => {
-    assert.equal(entries[merged + index]?.tag, tag, "扩展迁移缺失或被移位 " + name);
-  });
-  const extended = merged + tags.length;
+  const extended = afterTags(entries, merged, name, extensionTags);
+  const queued = afterTags(entries, extended, name, queueTags);
+  const revised = afterTags(entries, queued, name, decisionTags);
   entries.forEach((entry, index) => {
     assert.ok(index === 0 || entry.when > entries[index - 1].when, "迁移时间没有递增 " + name);
   });
-  // 仅历史基线按 Git 的 LF 核对，实际写入的 hash 仍按 Drizzle 读取的原文件逐条验。
-  const prefix = entries.slice(0, legacy).map((entry, index) => {
-    const source = migrations[index].sql.join("--> statement-breakpoint").replaceAll("\r\n", "\n");
-    return [entry, digest(source)];
-  });
-  return { unit, migrations, legacy, merged, extended, latest: migrations.length, prefix };
+  return {
+    unit,
+    migrations,
+    legacy,
+    merged,
+    extended,
+    queued,
+    revised,
+    latest: migrations.length,
+    prefix: historicalPrefix(entries, migrations, extended),
+  };
+}
+
+function checkDigest(plan, stage, expected, commit) {
+  const source = plan
+    .filter((entry) => entry[stage])
+    .map((entry) => [entry.unit.name, entry.prefix.slice(0, entry[stage])]);
+  assert.ok(digest(JSON.stringify(source)) === expected, commit + " 的迁移单元、记录或 SQL 有改动");
 }
 
 export async function upgradePlan() {
   const plan = (await loadMigrationUnits()).map(boundaries);
-  const source = plan.filter(({ legacy }) => legacy).map(({ unit, prefix }) => [unit.name, prefix]);
-  assert.ok(
-    digest(JSON.stringify(source)) === legacyDigest,
-    "00331532 的迁移单元、记录或 SQL 有改动",
-  );
+  checkDigest(plan, "legacy", legacyDigest, "00331532");
+  checkDigest(plan, "extended", extendedDigest, "02763dc7");
   return plan;
 }
 
 export async function installThrough(db, plan, stage) {
-  const previous = { merged: "legacy", extended: "merged" }[stage];
+  const previous = { merged: "legacy", extended: "merged", queued: "extended", revised: "queued" }[
+    stage
+  ];
   for (const entry of plan) {
     const { unit, migrations } = entry;
     if (!entry[stage] || (previous && entry[previous] === entry[stage])) continue;

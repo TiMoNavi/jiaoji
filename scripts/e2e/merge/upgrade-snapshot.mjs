@@ -170,3 +170,71 @@ export function compareExtension(merged, extended) {
   }
   return compareTables(merged, retained);
 }
+
+const eventTable = "event.events";
+const memberTable = "signup.event_members";
+const instant = "timestamp with time zone";
+const column = (field, type, required = false) => ({ field, type, required });
+
+function stripVerified(tables, name, columns, values) {
+  const table = tables.get(name);
+  const offset = -columns.length;
+  assert.ok(
+    JSON.stringify(table?.columns.slice(offset)) === JSON.stringify(columns),
+    "新增列结构不符 " + name,
+  );
+  const index = (field) => table.columns.findIndex((item) => item.field === field);
+  const records = table.records.map((row) => {
+    const expected = values((field) => row[index(field)]);
+    assert.ok(
+      expected.every((value, i) => row.at(offset + i) === value),
+      "新增列回填不符 " + name,
+    );
+    return row.slice(0, offset);
+  });
+  tables.set(name, { columns: table.columns.slice(0, offset), records });
+}
+
+export function compareQueue(before, queued) {
+  const retained = new Map(queued);
+  stripVerified(
+    retained,
+    eventTable,
+    [
+      column("cancelled_at", instant),
+      column("cancellation_reason", "text"),
+      column("change_revision", "integer", true),
+    ],
+    () => [null, null, "0"],
+  );
+  stripVerified(
+    retained,
+    memberTable,
+    [column("waitlisted_at", instant), column("pending_decision", "jsonb")],
+    () => [null, null],
+  );
+  return compareTables(before, retained);
+}
+
+export function compareDecisions(before, revised) {
+  const retained = new Map(revised);
+  stripVerified(retained, memberTable, [column("first_decision_version", "integer")], (get) => [
+    get("state") === "pending" ? String(Number(get("decision_revision")) + 1) : null,
+  ]);
+  return compareTables(before, retained);
+}
+
+// 后续版本允许在末尾追加列。即使尚未为它单列检查点，也要抓到第一次升级就改坏旧值的情况。
+export function compareExisting(before, latest) {
+  const retained = new Map(latest);
+  for (const [name, previous] of before) {
+    const table = latest.get(name);
+    if (!table) continue;
+    const count = previous.columns.length;
+    retained.set(name, {
+      columns: table.columns.slice(0, count),
+      records: table.records.map((row) => row.slice(0, count)),
+    });
+  }
+  return compareTables(before, retained);
+}
