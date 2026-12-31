@@ -1,4 +1,4 @@
-import type { OwnedEvent, PhaseSchedule } from "@jiaoji/schema";
+import { phaseAttributes, type OwnedEvent, type PhaseSchedule } from "@jiaoji/schema";
 import { useEffect, useRef, useState } from "react";
 import { useResource } from "./resources";
 import { editable, timeField } from "./timeline-model";
@@ -9,11 +9,14 @@ import { entryChoices } from "./entries-model";
 import type { Setup } from "./overview-model";
 import "./timeline.css";
 
-function Preview({ plan }: { plan: PhaseSchedule }) {
+function Preview({ plan, ended = false }: { plan: PhaseSchedule; ended?: boolean }) {
   return (
     <ol className="org-timeline">
       {plan.phases.map((period, index) => {
-        const now = period.id === plan.current_phase;
+        const now =
+          period.id === plan.current_phase &&
+          (!ended ||
+            (!plan.in_gap && phaseAttributes(plan.template_id, period).period === "after"));
         return (
           <li key={period.id} aria-current={now ? "step" : undefined}>
             <span>{now ? "当前" : String(index + 1).padStart(2, "0")}</span>
@@ -42,16 +45,29 @@ function Preview({ plan }: { plan: PhaseSchedule }) {
   );
 }
 
-function mode(plan: PhaseSchedule, published: boolean, ended: boolean) {
-  if (ended) return "活动已结束，保留时间线供回顾";
+function stepTime(iso: string | null, zone: string) {
+  return timeField(iso ?? undefined, zone)
+    .slice(5)
+    .replace("T", " ");
+}
+
+export function endedStepHint({ ends_at }: OwnedEvent["info"], plan?: PhaseSchedule) {
+  // 结束通知可能先于活动资料刷新，此时仍能读到原定的未来结束时间。
+  if (plan && ends_at && Date.parse(ends_at) <= Date.now()) {
+    return `实际于 ${stepTime(ends_at, plan.time_zone)} 结束`;
+  }
+  return "活动已结束";
+}
+
+function mode(plan: PhaseSchedule, event: OwnedEvent, ended: boolean) {
+  if (ended) return "原定安排 · " + endedStepHint(event.info, plan);
+  if (event.info.time_pending) return "时间待定，可先安排步骤。";
   if (plan.legacy) return "原时段保留中，升级后可以切换";
-  if (!published) return "草稿预览，发布后可手动切换";
+  if (event.status !== "published") return "草稿预览，发布后可手动切换";
   if (plan.in_gap) return "自由交流，下一段将自动开始";
   if (!plan.phases.some((step) => step.starts_at || step.until)) return "由你手动推进";
   if (plan.manual_phase) return "手动指定，恢复自动前会保留这一步";
-  const next = timeField(plan.next_at ?? undefined, plan.time_zone)
-    .slice(5)
-    .replace("T", " ");
+  const next = stepTime(plan.next_at, plan.time_zone);
   return next ? "自动切换 · 下次更新 " + next : "自动切换";
 }
 
@@ -95,7 +111,7 @@ type ToolProps = {
 function TimelineTools({ state, event, ended, setup }: ToolProps) {
   const { data: plan, editing, edit, announce, saved } = state;
   if (!plan) return null;
-  if (ended) return <Preview plan={plan} />;
+  if (ended) return <Preview plan={plan} ended />;
   const { info } = event;
   const timed = info.starts_at && info.ends_at;
   if (!editing && (!editable(plan) || (!info.untimed && !info.time_pending && !timed)))
@@ -156,13 +172,7 @@ export function Timeline(props: ToolProps) {
           {state.notice}
         </p>
       )}
-      {plan && (
-        <small>
-          {event.info.time_pending
-            ? "时间待定，可先安排步骤。"
-            : mode(plan, event.status === "published", ended)}
-        </small>
-      )}
+      {plan && <small>{mode(plan, event, ended)}</small>}
 
       <TimelineTools {...props} ended={ended} />
     </section>
