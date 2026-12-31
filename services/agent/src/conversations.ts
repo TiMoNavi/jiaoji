@@ -16,6 +16,7 @@ import {
   type Redis,
 } from "./replay";
 import { runTurn, type TurnRuntime } from "./turn";
+import { failureSummary } from "./librechat-failure";
 import type { MatchReview } from "./people-check";
 import { readChart } from "./skill-charts";
 import { reviewSession, streamFailure, submitSession, type Recheck } from "./session";
@@ -182,8 +183,8 @@ async function submit(
     content: redactContacts(value),
     messageId,
     ...session,
-  }).catch(() => {
-    console.warn("Agent 本轮状态写入失败");
+  }).catch((error) => {
+    console.warn("Agent 本轮状态写入失败（" + failureSummary(error) + "）");
   });
   return eventStream(redis, c, id, after, session.recheck, messageId);
 }
