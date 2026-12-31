@@ -4,6 +4,7 @@ import { AppError } from "@jiaoji/server";
 import { and, eq, isNull, type SQL } from "drizzle-orm";
 import { entries, studentApplications as applications } from "../db";
 import { claimedBy, lockedManager, manager, settings } from "./access";
+import { recordRosterChange } from "./changes";
 import { checkApplicant, grant } from "./grant";
 import { queueClaim, rosterTransaction } from "./locking";
 import type { RosterRuntime } from "./runtime";
@@ -55,10 +56,11 @@ export async function requestStudent(
     .from(applications)
     .where(and(fromApplicant(eventId, userId), sameRow))
     .limit(1);
-  if (!prior)
-    await tx
-      .insert(applications)
-      .values({ eventId, userId, entryId: row?.id ?? null, submittedAt: now });
+  if (prior) return;
+  await tx
+    .insert(applications)
+    .values({ eventId, userId, entryId: row?.id ?? null, submittedAt: now });
+  if (row) await recordRosterChange(tx, eventId);
 }
 
 // 只凭申请编号审理。名单行号无法区分同名申请人，也可能是旧页面留下的操作。
@@ -112,6 +114,7 @@ export async function approve(
         duties,
         admits: config.admits,
         method: "student",
+        managerApproval: true,
         applicationId,
       });
     });
@@ -129,8 +132,11 @@ export async function reject(
     await lockedManager(runtime, tx, { userId: managerId, eventId });
     assertRetained(deadline, runtime.clock());
     await application(tx, eventId, applicationId);
-    await tx
+    const [rejected] = await tx
       .delete(applications)
-      .where(and(eq(applications.eventId, eventId), eq(applications.id, applicationId)));
+      .where(and(eq(applications.eventId, eventId), eq(applications.id, applicationId)))
+      .returning({ id: applications.id });
+    if (!rejected) throw new AppError("conflict", "申请已变更，请刷新名单");
+    await recordRosterChange(tx, eventId);
   });
 }

@@ -16,7 +16,11 @@ export function project(topic: string, payload: unknown): Notice | undefined {
       change: { scope: "activity", activity_id: item.data.activity_id },
     };
   }
-  if (topic === "event.duties.changed" || topic === "event.member.changed") {
+  if (
+    topic === "event.duties.changed" ||
+    topic === "event.member.changed" ||
+    topic === "event.roster.changed"
+  ) {
     const item = DOMAIN_EVENTS[topic].safeParse(payload);
     if (item.success) return { eventId: item.data.event_id, change: { scope: "enrollment" } };
   }

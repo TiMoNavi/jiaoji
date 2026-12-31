@@ -3,7 +3,8 @@ import { AppError } from "@jiaoji/server";
 import { eq } from "drizzle-orm";
 import { accessLog, rosters, registrationClearances } from "../db";
 import { assertRetained, availableUntil } from "./retention";
-import { lockedManager, manager, record } from "./access";
+import { lockedManager, manager, record, settings } from "./access";
+import { recordRosterChange } from "./changes";
 import { requireEmptyDraft } from "./registration-proof";
 import { rosterTransaction } from "./locking";
 import { enrollment } from "./readiness";
@@ -62,6 +63,8 @@ export async function configure(
 ) {
   await manager(runtime, userId, eventId);
   await changeRoster(runtime, { userId, eventId, action: "configure" }, async (tx) => {
+    const previous = await settings(tx, eventId);
+    if (previous?.admits === admits) return;
     const [saved] = await tx
       .update(rosters)
       .set({ admits, updatedAt: runtime.clock() })
@@ -70,5 +73,6 @@ export async function configure(
     if (!saved) throw new AppError("conflict", "请先导入名单，再修改名单用途");
     if (!admits)
       await tx.delete(registrationClearances).where(eq(registrationClearances.eventId, eventId));
+    await recordRosterChange(tx, eventId);
   });
 }

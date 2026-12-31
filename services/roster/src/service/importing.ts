@@ -1,6 +1,7 @@
 import type { RosterRuntime } from "./runtime";
 import { RosterImport } from "@jiaoji/schema";
-import { manager } from "./access";
+import { manager, settings } from "./access";
+import { recordRosterChange } from "./changes";
 import { entries, rosters, studentApplications, registrationClearances } from "../db";
 import { and, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
 import { readSheet } from "../sheet";
@@ -49,6 +50,7 @@ async function saveImportSettings(
     .insert(rosters)
     .values({ eventId, ...config })
     .onConflictDoUpdate({ target: rosters.eventId, set: config });
+  return config;
 }
 
 type IncomingRows = Awaited<ReturnType<typeof parse>>["good"];
@@ -61,7 +63,9 @@ async function checkExisting(tx: Transaction, eventId: string, rows: IncomingRow
       identityKey: entries.identityKey,
       studentId: entries.studentId,
       phoneDigest: entries.phoneDigest,
+      phoneTail: entries.phoneTail,
       emailDigest: entries.emailDigest,
+      duties: entries.duties,
       status: entries.status,
     })
     .from(entries)
@@ -82,6 +86,19 @@ async function checkExisting(tx: Transaction, eventId: string, rows: IncomingRow
 
 type Existing = Awaited<ReturnType<typeof checkExisting>>;
 
+function displayChanged(previous: Existing, rows: IncomingRows) {
+  return rows.some((row) => {
+    const prior = previous.get(row.identityKey);
+    return (
+      !prior ||
+      prior.name !== row.prefill.name ||
+      prior.studentId !== row.studentId ||
+      prior.phoneTail !== row.phoneTail ||
+      prior.duties.join() !== row.duties.join()
+    );
+  });
+}
+
 // 同一学号可能换人。核验信息已改时，旧链接、核验码和审批操作不能指向新资料。
 async function clearChangedProofs(tx: Transaction, existing: Existing, rows: IncomingRows) {
   const changed = rows.flatMap((row) => {
@@ -94,21 +111,26 @@ async function clearChangedProofs(tx: Transaction, existing: Existing, rows: Inc
       prior.phoneDigest === row.phoneDigest;
     return unchanged ? [] : [prior.id];
   });
-  if (!changed.length) return;
+  if (!changed.length) return false;
   await tx
     .update(entries)
     .set({ codeDigest: null, linkDigest: null, legacyAdmissionUserId: null })
     .where(inArray(entries.id, changed));
   await tx.delete(registrationClearances).where(inArray(registrationClearances.entryId, changed));
-  await tx.delete(studentApplications).where(inArray(studentApplications.entryId, changed));
+  const detached = await tx
+    .update(studentApplications)
+    .set({ entryId: null })
+    .where(inArray(studentApplications.entryId, changed))
+    .returning({ id: studentApplications.id });
+  return detached.length > 0;
 }
 
 /** 重复导入不改已认领的行，核验信息相同的行保留原凭据。 */
 async function saveRows(tx: Transaction, eventId: string, rows: IncomingRows) {
   const existing = await checkExisting(tx, eventId, rows);
   const writable = rows.filter((row) => existing.get(row.identityKey)?.status !== "claimed");
+  const removed = await clearChangedProofs(tx, existing, writable);
   if (writable.length) {
-    await clearChangedProofs(tx, existing, writable);
     await tx
       .insert(entries)
       .values(writable.map((row) => ({ eventId, ...row })))
@@ -127,7 +149,12 @@ async function saveRows(tx: Transaction, eventId: string, rows: IncomingRows) {
       });
   }
   const updated = writable.filter((row) => existing.has(row.identityKey)).length;
-  return { added: writable.length - updated, updated, skipped: rows.length - writable.length };
+  return {
+    changed: removed || displayChanged(existing, writable),
+    added: writable.length - updated,
+    updated,
+    skipped: rows.length - writable.length,
+  };
 }
 
 function validateInitialImport(input: RosterImport) {
@@ -160,10 +187,18 @@ export async function importRoster(
   const action = initial ? "initial_import" : "import";
   const change = { userId, eventId, action, initial };
   return changeRoster(runtime, change, async (tx, receipt) => {
-    await saveImportSettings(tx, eventId, userId, input, runtime.clock());
-    const counts = await saveRows(tx, eventId, good);
+    const previous = await settings(tx, eventId);
+    const config = await saveImportSettings(tx, eventId, userId, input, runtime.clock());
+    const { changed, ...counts } = await saveRows(tx, eventId, good);
     if (initial && counts.added !== good.length)
       throw new AppError("conflict", "名单已变化，请回到原活动核对");
+    if (
+      previous &&
+      (changed ||
+        previous.methods.join() !== config.methods.join() ||
+        (config.admits !== undefined && previous.admits !== config.admits))
+    )
+      await recordRosterChange(tx, eventId);
     return { ...counts, issues: issues.slice(0, 100), ...(initial && { roster_receipt: receipt }) };
   });
 }
