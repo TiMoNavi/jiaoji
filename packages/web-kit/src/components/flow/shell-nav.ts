@@ -15,7 +15,7 @@ import {
   Mail01Icon,
 } from "@hugeicons/core-free-icons";
 import type { EventSummary, MyEvents } from "@jiaoji/schema";
-import { eventPhase, isLive, useLogout } from "../../lib/session";
+import { currentEvent, eventPhase, isLive, useLogout } from "../../lib/session";
 import {
   HISTORY_EVENT,
   MODULE_PATH,
@@ -30,12 +30,12 @@ import { useSidebarEvents } from "./organizer-count";
 import type { ShellPage } from "./shell";
 
 const ALL_EVENTS = "全部活动";
-const HOST_CHAT = "办一场活动";
+const HOST_CREATE = "办一场活动";
 const FIXED: Record<string, string> = {
   我的画像: "/chat",
   找人: "/find",
   [ALL_EVENTS]: "/events",
-  [HOST_CHAT]: "/organizer/new",
+  [HOST_CREATE]: "/organizer/new",
   收件箱: "/inbox",
 };
 const HISTORY_SHOWN = 3;
@@ -162,7 +162,9 @@ function historyItems({ past, scope, router, openId }: Destinations) {
         onDelete: () => {
           if (scope && window.confirm(`删除这段对话“${x.label}”？`)) {
             deleteThread(scope, x.meta.id, x.meta.eventId);
-            if (x.meta.id === openId[module]) navigateTo(router, historyPath(x.meta));
+            // 办活动的对话页监听 OPEN_EVENT。只删除记录时不能把正在填表的人带走。
+            if (module !== "event" && x.meta.id === openId[module])
+              navigateTo(router, historyPath(x.meta));
           }
         },
       }));
@@ -174,14 +176,17 @@ function navigate({ router, listed, past, scope }: Destinations, findPath: strin
     if (fixed) {
       // 办活动页独立挂载自己的工作台，和当前 (app) 路由不共用同一段布局。
       // 用整页跳转避免 Next 客户端软导航跨布局组时落入 not-found 边界。
-      if (label === HOST_CHAT) return window.location.assign(fixed);
+      if (label === HOST_CREATE) return window.location.assign(fixed);
       return navigateTo(router, fixed);
     }
     const item = listed.find((x) => x.label === label);
     if (item) return navigateTo(router, item.href);
     const old = past.find((x) => x.label === label);
     if (old && scope) {
-      if (openThread(scope, old.meta)) navigateTo(router, historyPath(old.meta));
+      if (!openThread(scope, old.meta)) return;
+      const path = historyPath(old.meta);
+      if (old.meta.module !== "event") return navigateTo(router, path);
+      if (window.location.pathname !== path) window.location.assign(path);
       return;
     }
     if (label === "回首页") navigateTo(router, "/");
@@ -198,9 +203,10 @@ function activePage(current: ShellPage, path: string, { past, listed, openId }: 
     return here?.label ?? (current === "chat" ? "我的画像" : "找人");
   }
   if (current === "me") return undefined;
-  if (path.startsWith("/organizer/new")) {
+  if (path === "/organizer/new" || path === "/organizer/new/form") return HOST_CREATE;
+  if (path === MODULE_PATH.event) {
     const here = past.find((x) => x.meta.module === "event" && x.meta.id === openId.event);
-    return here?.label ?? HOST_CHAT;
+    return here?.label ?? HOST_CREATE;
   }
   const hit = listed.find(
     (x) => path === `/organizer/${x.id}` || (x.code && path === `/e/${x.code}`),
@@ -231,14 +237,12 @@ function userMenu(
   ];
 }
 
-const kicker = (e: EventSummary) =>
-  isLive(e)
-    ? "进行中"
-    : e.state === "pending"
-      ? "等待主办方通过"
-      : e.starts_at
-        ? `${describeTime(e.starts_at, null).date}开始`
-        : "已报名";
+function kicker(e: EventSummary) {
+  if (isLive(e)) return "进行中";
+  if (e.state === "pending") return "等待主办方通过";
+  if (e.time_pending) return "报名中 · 时间待定";
+  return e.starts_at ? `${describeTime(e.starts_at, null).date}开始` : "已报名";
+}
 // 正在进行或最近要去的那场活动，单独成一张卡片；其余活动是普通行
 function eventGroups(event: EventSummary | null, listed: Listed) {
   const feature = event ? listed.find((x) => x.id === event.id) : undefined;
@@ -282,7 +286,7 @@ function navGroups(event: EventSummary | null, destinations: Destinations) {
       label: "活动",
       items: [
         { label: ALL_EVENTS, icon: Calendar03Icon },
-        { label: HOST_CHAT, icon: PencilEdit02Icon },
+        { label: HOST_CREATE, icon: PencilEdit02Icon },
         ...under("event"),
       ],
     },
@@ -301,13 +305,15 @@ type SidebarContext = {
 export function useNavigation({
   router,
   events: source,
-  event,
+  event: originalEvent,
   scope,
   current,
   path,
 }: SidebarContext) {
-  const { events, report } = useSidebarEvents(source, scope);
-  const selected = current === "find" ? event?.id : undefined;
+  const { events, changedTiming, report } = useSidebarEvents(source, scope);
+  const reselect = current === "events" && changedTiming && events !== null;
+  const event = reselect ? currentEvent(events) : originalEvent;
+  const selected = current === "find" || reselect ? event?.id : undefined;
   const listed = useMemo(() => listEvents(events, selected), [events, selected]);
   const { history, openId } = useHistory(scope, current === "chat" ? event?.id : undefined);
   const past = usePast(history, listed);
@@ -322,6 +328,7 @@ export function useNavigation({
   const signOut = useLogout();
   return {
     go,
+    event,
     report,
     menu: userMenu(router, go, signOut),
     groups: navGroups(event, destinations),

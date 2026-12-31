@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { missingForPublish, type OwnedEvent } from "@jiaoji/schema";
 import { ApiFailure, errorText, loginUrl } from "@jiaoji/api-client";
+import { MODULE_PATH } from "@jiaoji/web-kit/lib/threads";
 import { Poster } from "./poster";
 import { PosterBackground, usePosterBackground } from "./poster-background";
 import { answerProposal, previewFor } from "./create-event/conversation";
@@ -126,15 +127,15 @@ function EmptyCanvas({ snapshot, reload }: CanvasState) {
       return (
         <>
           <strong>还没有活动草稿</strong>
-          <p>聊一聊想办的活动，起草后可以在这里核对海报。也可以直接填表，选好模板再设置现场。</p>
-          <Link href="/organizer/new/form" className="ev-ghost">
-            选模板填表
+          <p>聊聊想办的活动，起草后可以在这里核对海报。也可以直接选活动类型和谁能来。</p>
+          <Link href="/organizer/new" className="ev-ghost">
+            直接填表
           </Link>
         </>
       );
     case "expired":
       return (
-        <Link href={loginUrl("/organizer/new")} className="ev-ghost">
+        <Link href={loginUrl(MODULE_PATH.event)} className="ev-ghost">
           重新登录查看草稿
         </Link>
       );
@@ -160,10 +161,10 @@ function DraftManagement({ event }: { event: OwnedEvent }) {
       <strong>草稿已保存，尚未公开</strong>
       {missing.length > 0 && <p>发布前还缺{missing.join("、")}。</p>}
       {!event.info.untimed && !event.info.starts_at && !event.info.ends_at && (
-        <p>时间未定也可以办。在活动资料里勾选“不设时间，手动推进”即可。</p>
+        <p>选“时间待定”可先开放报名。选“不设时间，手动推进”会在发布后立即开始。</p>
       )}
       {event.join_policy === "roster" && <p>请先导入名单并设置核验方式。</p>}
-      <p>在管理页开启需要的板块，准备好日程和报名题。创建者本人发布后可拿到海报二维码。</p>
+      <p>创建者可以在管理页发布并获取海报和二维码。日程等现场板块可以稍后再配。</p>
       <Link className="ev-primary" href={home}>
         管理草稿
       </Link>

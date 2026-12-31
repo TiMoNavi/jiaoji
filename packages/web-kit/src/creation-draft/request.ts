@@ -41,15 +41,12 @@ export function verifiedFields(spec: DraftDescription, input: CreationDraftInput
 }
 
 export async function draftOwner(signal: AbortSignal, expected?: string) {
-  const account = await api<{ id: string }>("/account/me", "GET", undefined, signal);
+  const account = await api<{ id: string } | null>("/account/me", "GET", undefined, signal);
   signal.throwIfAborted();
-  if (
-    !Uuid.safeParse(account.id).success ||
-    !matchesPageAccount(account.id.toLowerCase()) ||
-    (expected && account.id.toLowerCase() !== expected.toLowerCase())
-  )
+  const id = Uuid.safeParse(account?.id).data?.toLowerCase();
+  if (!id || !matchesPageAccount(id) || (expected !== undefined && id !== expected.toLowerCase()))
     throw new Error("登录账号已变化，请刷新页面再核对。");
-  return account.id.toLowerCase();
+  return id;
 }
 
 export function unchangedFields(next: DraftValues, before: DraftValues, current: DraftValues) {

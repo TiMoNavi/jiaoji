@@ -8,7 +8,7 @@
  */
 import { z } from "zod";
 import { EventKind, Uuid } from "../common";
-import { EventInfo, EventStatus, JoinPolicy } from "../event";
+import { EventInfo, EventStatus, JoinPolicy, joinOptions } from "../event";
 import { defineTool } from "./define";
 import { EVENT_PLACEHOLDER_TOOLS } from "./placeholders";
 
@@ -56,7 +56,7 @@ export const EventDraftOp = z.object({
       "字段的新值。title/subtitle/description/audience/location/organizer_name/fee 是字符串；" +
         "keywords 是最多 4 个字符串的数组；kind 使用活动起始配置中登记的类型代号；" +
         "starts_at/ends_at 是带时区的 ISO 时间，例如 2027-03-20T09:30:00+08:00；capacity 是整数；" +
-        "join_policy 是 open（凭码直接加入）、approval（需审批）或 roster（仅限名单，需先设置可用核验方式才能发布）；" +
+        `join_policy 表示“谁能来”，可选 open（${joinOptions.open.label}）、approval（${joinOptions.approval.label}）或 roster（${joinOptions.roster.label}，需先设置可用核验方式才能发布）。` +
         "highlights 是最多 4 项 {title, text}；agenda 是最多 12 项 {time, title}；notes 是最多 8 条字符串。" +
         "传 null（或数组传空数组、字符串传空串）表示清空。",
     ),
@@ -69,7 +69,7 @@ export const EventDraftOp = z.object({
     .max(200)
     .optional()
     .describe(
-      "主办方的原话，逐字摘自他的消息。写入时间、地点、名额、费用、亮点、安排、须知、报名方式时必填，服务端会核对。",
+      "主办方的原话，逐字摘自他的消息。写入时间、地点、名额、费用、亮点、安排、须知或“谁能来”时必填，服务端会核对。",
     ),
 });
 export type EventDraftOp = z.infer<typeof EventDraftOp>;
@@ -109,7 +109,7 @@ export const eventPropose = defineTool({
   status: "stable",
   sideEffect: "draft",
   description:
-    "起草或修改活动，一次可提交多条。草稿里的普通字段会更新右侧预览，活动类型变更会先待主办方确认；已发布活动的修改都先待确认，主办方确认后生效。时间、地点、名额、费用、亮点、安排、须知、报名方式是事实：" +
+    "起草或修改活动，一次可提交多条。草稿里的普通字段会更新右侧预览，活动类型变更会先待主办方确认；已发布活动的修改都先待确认，主办方确认后生效。时间、地点、名额、费用、亮点、安排、须知和“谁能来”属于事实，" +
     "只能写主办方说过的，origin 填 said，并在 quote 里放他的原话；你不确定的先问他，不要猜。" +
     "名称、副标题、关键词、简介、面向人群、类型可以由你起草，origin 填 ai。" +
     "写入后右边的预览会马上更新，不用在聊天里把内容再念一遍。被拒绝的条目会说明原因，改好再写一次。",

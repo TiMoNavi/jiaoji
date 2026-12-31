@@ -81,11 +81,13 @@ const DEFAULT_LENGTH = 24 * 3600 * 1000;
 
 /** 活动处在哪个阶段。结束了的活动画像还在，但不再是“当前活动”，找人也关闭 */
 export function eventPhase(event: EventSummary, now = Date.now()): Phase {
+  if (event.status === "cancelled") return "ended";
+  if (event.status === "draft" || event.time_pending) return "upcoming";
   const start = event.starts_at ? Date.parse(event.starts_at) : NaN;
   const end = event.ends_at ? Date.parse(event.ends_at) : NaN;
   const finish = !isNaN(end) ? end : !isNaN(start) ? start + DEFAULT_LENGTH : Infinity;
   if (finish <= now) return "ended";
-  return !isNaN(start) && start <= now ? "live" : "upcoming";
+  return event.untimed || (!isNaN(start) && start <= now) ? "live" : "upcoming";
 }
 
 /** 我现在算在里面的活动：已发布，并且是主办方或已经入场的成员（待审批的不算） */
@@ -101,8 +103,9 @@ export function currentEvent(events: MyEvents): EventSummary | null {
   const open = activeEvents(events).filter((e) => eventPhase(e, now) !== "ended");
   const live = open.find((e) => eventPhase(e, now) === "live");
   if (live) return live;
-  const time = (value: string | null) => (value ? Date.parse(value) : Infinity);
-  return open.sort((a, b) => time(a.starts_at) - time(b.starts_at))[0] ?? null;
+  const time = (e: EventSummary) =>
+    !e.time_pending && e.starts_at ? Date.parse(e.starts_at) : Infinity;
+  return open.sort((a, b) => time(a) - time(b))[0] ?? null;
 }
 
 /**
@@ -150,12 +153,15 @@ function explicitPage(url: URL) {
   const { pathname, searchParams } = url;
   if (pathname === "/start" && searchParams.get("edit") === "1") return "/start?edit=1";
   if (pathname === "/checkin") return keepQuery(url, ["event", "activity", "t", "code"]);
-  if (/^\/organizer\/[\w-]+\/checkin\/[\w-]+$/.test(pathname)) return keepQuery(url, ["code"]);
-  if (
-    /^\/(events|start|chat|find|me|inbox|organizer\/(new\/form|[\w-]+)|p\/[^/]+)$/.test(pathname)
-  ) {
-    return pathname;
-  }
+  if (/^\/organizer\/[\w-]+\/checkin\/[\w-]+$/.test(pathname))
+    return keepQuery(url, ["code"]) + (url.hash === "#desk" ? url.hash : "");
+  if (pathname === "/organizer/new")
+    return searchParams.get("chat") === "1" || searchParams.get("mode") === "chat"
+      ? "/organizer/new/chat"
+      : pathname;
+  if (pathname === "/events" || /^\/organizer\/[\w-]+$/.test(pathname))
+    return pathname + (/^#event-[\w-]{1,80}$/.test(url.hash) ? url.hash : "");
+  if (/^\/(start|organizer\/new\/(form|chat)|p\/[^/]+)$/.test(pathname)) return pathname;
   return "/events";
 }
 

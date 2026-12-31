@@ -67,7 +67,7 @@ export function TextField({ form, set, name, label, required, hint, ...input }: 
 
 export function DescriptionField({ form, set }: FormFields) {
   return (
-    <Field label="活动简介" required hint="这段文字会展示在邀请页和海报上。">
+    <Field label="活动简介" hint="这段文字会展示在邀请页和海报上。">
       {(id) => (
         <textarea
           id={id}
@@ -108,8 +108,8 @@ export function EventTime(fields: FormFields) {
 export function EnrollmentFields({ form, set, blocked }: FormFields & { blocked: string }) {
   return (
     <Field
-      label="报名方式"
-      hint={blocked || "邀请海报上会有邀请码。需要把关时请选择审批或仅限名单。"}
+      label="谁能来"
+      hint={blocked || "邀请海报上会有邀请码。需要把关时请选择“我来审核”或“只限名单”。"}
     >
       {(id) => (
         <select

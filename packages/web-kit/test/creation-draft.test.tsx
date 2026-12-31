@@ -165,6 +165,20 @@ it.each(["team", "project", "event"])(
   },
 );
 
+it.each([null, {}, { id: "" }])(
+  "账号返回空数据 %j 时提示重新核对，不能发出起草请求",
+  async (data) => {
+    vi.stubGlobal("document", {});
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(data));
+    vi.stubGlobal("fetch", fetcher);
+    const spec = findDraft("event")!;
+    await expect(
+      requestDraft(spec, { id: spec.id, idea: "纸桥" }, new AbortController()),
+    ).rejects.toThrow("登录账号已变化");
+    expect(fetcher).toHaveBeenCalledOnce();
+  },
+);
+
 it("收到后直到采用及保存都复核原账号，UUID 的字母大小写等价", async () => {
   vi.stubGlobal("document", {});
   const first = randomUUID();

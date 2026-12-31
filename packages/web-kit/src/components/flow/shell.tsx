@@ -236,7 +236,7 @@ export function Shell(props: Props) {
           panel={panel}
           panelTitle={panelTitle}
           headerTitle={headerTitle}
-          viewer={viewer}
+          viewer={{ ...viewer, event: navigation.event }}
           layout={layout}
           navigation={navigation}
         >

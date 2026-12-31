@@ -1,19 +1,7 @@
-import { JOIN_POLICIES, type JoinPolicy, type OwnedEvent } from "@jiaoji/schema";
+import { JOIN_POLICIES, joinOptions, type JoinPolicy, type OwnedEvent } from "@jiaoji/schema";
 import type { RosterState } from "./roster-data";
 
-export const policyLabels: Record<JoinPolicy, string> = {
-  open: "凭邀请码直接加入",
-  approval: "需要我审批",
-  roster: "仅限名单上的人",
-};
-
-export const policyHints: Record<JoinPolicy, string> = {
-  open: "凭邀请码直接加入",
-  approval: "报名需要你通过",
-  roster: "仅限名单上的人核验入场",
-};
-
-export const directNotice = "名单直通免审批，不受名额、暂停普通报名和报名截止限制，可能超额。";
+export const directNotice = "名单直通免审核，不受名额、暂停普通报名和报名截止限制，可能超额。";
 
 export const prefillNotice = "本人确认后只填资料，仍按普通方式报名，不自动授予任何职责。";
 
@@ -25,15 +13,15 @@ export type EnrollmentSource = {
 /** 草稿可以先选仅名单，再导入。已发布活动改规则时必须已经能核验。 */
 export function rosterProblem({ event, roster }: EnrollmentSource, publishing: boolean) {
   if (!event) return publishing ? "请先保存草稿，再导入名单并选择核验方式。" : "";
-  if (event.pending_count > 0) return "请先处理全部待审批申请，再切换到仅限名单。";
+  if (event.pending_count > 0) return "请先处理全部待审核的申请，再切换到“只限名单”。";
   if (roster?.busy) return "请等名单保存完成。";
   if (!roster?.overview) {
-    return roster?.error ? "请先重试读取名单，再选择仅限名单。" : "正在读取名单…";
+    return roster?.error ? "请先重试读取名单，再选择“只限名单”。" : "正在读取名单…";
   }
   const { admits, total, methods } = roster.overview;
   if (admits === false) return "目前只填资料。请先把名单用途改为直接入场。";
   if (publishing && (!total || !methods.length)) {
-    return "仅限名单的活动需要先导入有效名单，并选择可用的核验方式。";
+    return "选择“只限名单”后，请先导入有效名单，并选择可用的核验方式。";
   }
   return "";
 }
@@ -41,15 +29,15 @@ export function rosterProblem({ event, roster }: EnrollmentSource, publishing: b
 export function PolicyOptions({ blocked }: { blocked: string }) {
   return JOIN_POLICIES.map((value) => (
     <option key={value} value={value} disabled={value === "roster" && !!blocked}>
-      {policyLabels[value]}
+      {joinOptions[value].label}
     </option>
   ));
 }
 
 export function AdmissionPreview({ policy, admits }: { policy: JoinPolicy; admits: boolean }) {
   const ordinary = {
-    open: "报名开放、未截止且有名额时，确认后直接入场。",
-    approval: "报名开放、未截止且有名额时可以申请，审批通过后入场。",
+    open: "开放报名时，有名额就能报名。满员后，已开启候补的活动可以排队。",
+    approval: "审核通过时有名额就能入场。满员后，已开启候补的活动可以排队。",
     roster: "请先核验名单。没有核验方式时请联系主办方。",
   };
   return (
