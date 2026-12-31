@@ -5,7 +5,7 @@ import type { OwnedEvent, RosterField, RosterMethod, RosterOverview } from "@jia
 import { api } from "@jiaoji/api-client";
 import { useState } from "react";
 import { duplicateRows, mappingProblem } from "./enrollment/roster-review";
-import { RosterApplications } from "./roster-applications";
+import { awaitingStatus, RosterApplications } from "./roster-applications";
 import { directNotice, prefillNotice } from "./enrollment-rules";
 import {
   METHOD_NAMES,
@@ -240,7 +240,7 @@ type EntryProps = { entry: RosterOverview["entries"][number]; roster: RosterStat
 function RosterEntry({ entry, roster, ended }: EntryProps) {
   const status = {
     claimed: entry.claimant ? `已认领：${entry.claimant}` : "已认领",
-    awaiting: ended ? "未核对" : "待核对",
+    awaiting: awaitingStatus(entry, ended),
     unclaimed: "未认领",
   };
   // 仅凭学号不能授予评委等职责，名单上的标记不代表实际授予结果。
