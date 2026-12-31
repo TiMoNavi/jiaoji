@@ -10,12 +10,8 @@ import { checkTab, openTab, openEditor } from "../organizer-navigation.mjs";
 import { checkSchedule, periods, editTime } from "./management-time.mjs";
 import { openFixtures, origin } from "./backend.mjs";
 import { outputFolder, reviewPage, viewports } from "./capture.mjs";
-import {
-  managementCase,
-  managementRoute,
-  replacementCode,
-  themes,
-} from "./management-fixtures.mjs";
+import { managementCase, managementRoute, themes } from "./management-fixtures.mjs";
+import { invitationPoster } from "./management-invitation.mjs";
 
 const button = (root, name) => root.getByRole("button", { name, exact: true });
 const link = (root, name) => root.getByRole("link", { name, exact: true });
@@ -101,41 +97,12 @@ async function publish({ page, state, picture }) {
   await button(review, "发布活动").click();
   await picture("publish-confirm", "#event-overview", "center");
   await button(review, "确认发布").click();
-  const invitation = page.getByRole("dialog", { name: "发邀请" });
-  await invitation.waitFor();
-  assert.deepEqual(state.writes, ["POST " + state.base + "/publish"]);
-  await picture("published", "#event-invite");
-  await invitationPoster(page, picture);
-  await button(invitation, "关闭").click();
+  await invitationPoster({ page, state, picture });
   await settingsPage(page, "report");
   const report = page.locator("#event-report");
   await text(report, "签到人数").waitFor();
   assert.equal(await report.getByText("有帮助比例").count(), 0);
   await picture("zero-attendance", "#event-report");
-}
-
-async function invitationPoster(page, picture) {
-  const invitation = page.locator("#event-invite");
-  await button(invitation, "复制邀请码").waitFor();
-  await button(invitation, "复制链接").waitFor();
-  await button(invitation, "换一个邀请码").click();
-  await button(invitation, "确认换码").click();
-  await text(invitation, replacementCode).waitFor();
-  await text(invitation, origin + "/e/" + replacementCode).waitFor();
-  assert.equal(
-    await link(page.locator(".org-poster"), "查看邀请页").getAttribute("href"),
-    "/e/" + replacementCode,
-  );
-  await button(page.locator(".org-poster"), "海报与二维码").click();
-  const poster = page.getByRole("dialog", { name: "活动海报" });
-  await link(poster, "下载图片").waitFor();
-  await poster.locator("img").evaluate((node) => node.decode());
-  assert.deepEqual(
-    await poster.locator("img").evaluate((node) => [node.naturalWidth, node.naturalHeight]),
-    [1080, 1920],
-  );
-  await picture("invitation-poster");
-  await button(poster, "关闭").click();
 }
 
 async function retry({ page, state, picture }) {

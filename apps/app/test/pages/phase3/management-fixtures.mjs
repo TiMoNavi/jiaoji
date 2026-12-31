@@ -10,6 +10,7 @@ import {
   MyEvents,
   OwnedEvent,
   PhaseSchedule,
+  PublicEvent,
   SaveAssistant,
   SavePhaseSchedule,
   SwitchEventPhase,
@@ -292,6 +293,12 @@ function changeEvent(state, path) {
     plan.next_at = plan.phases[0].until;
   } else if (path.endsWith("/code")) {
     event.code = replacementCode;
+    state.test.member["/api/invites/" + event.code] = PublicEvent.parse({
+      ...event,
+      registration: "open",
+      full: false,
+      viewer: { role: "organizer", duties: [], state: "active", event_id: event.id },
+    });
   } else {
     assert.equal(path, state.base + "/end");
     event.info.ends_at = state.test.event.home.as_of;
