@@ -2,9 +2,7 @@ import type { Db } from "@jiaoji/db";
 import { eq } from "drizzle-orm";
 import { feedbackTotals, meetingFeedback, sharingFeedback } from "../db";
 import {
-  deadline,
   lockFeedback,
-  participant,
   protectFeedback,
   requireManager,
   unavailable,
@@ -68,11 +66,12 @@ export function summary(db: Db, sources: FeedbackSources, userId: string, eventI
   return protectFeedback(() =>
     db.transaction(async (tx) => {
       await lockFeedback(tx, eventId);
-      await requireManager(sources, userId, eventId);
-      await deadline(sources, eventId);
-      await participant(sources, userId, eventId);
+      const actor = await requireManager(sources, userId, eventId);
       const stored = await frozen(tx, eventId);
-      return { sections: stored ?? (await computeSections(tx, sources, eventId)) };
+      const sections = stored ?? (await computeSections(tx, sources, eventId));
+      const current = await requireManager(sources, userId, eventId);
+      if (actor.admissionId !== current.admissionId) throw unavailable();
+      return { sections };
     }),
   );
 }

@@ -41,6 +41,7 @@ function fixture() {
   const members = new Map<string, string>([organizer, ...people].map((id) => [id, randomUUID()]));
   const state = {
     now: end + 60_000,
+    status: "published",
     published: true,
     publicPage: true,
     accepted: true,
@@ -50,19 +51,8 @@ function fixture() {
     attendanceDown: false,
     deleting: false,
   };
-  return {
-    event,
-    owner,
-    peer,
-    manager,
-    organizer,
-    stranger,
-    grant,
-    direct,
-    people,
-    members,
-    state,
-  };
+  const actors = { owner, peer, manager, organizer, stranger };
+  return { event, ...actors, grant, direct, people, members, state };
 }
 type Fixture = ReturnType<typeof fixture>;
 
@@ -93,7 +83,7 @@ function sourcesOf(sample: Fixture): FeedbackSources {
       async gates({ event_ids }) {
         return {
           events: event_ids.includes(event)
-            ? [{ id: event, status: "published", ends_at: new Date(end).toISOString() }]
+            ? [{ id: event, status: state.status, ends_at: new Date(end).toISOString() }]
             : [],
         };
       },
@@ -252,6 +242,50 @@ it("复盘只对创建者和管理员开放，兼任者计一次，未开签到�
   expect(JSON.stringify(await report())).not.toContain("%");
   state.attendanceDown = true;
   await expect(report()).rejects.toMatchObject({ code: "unavailable" });
+});
+
+it("取消后只给创建者保留签到口径的汇总，原管理员失权，不能再提交或读取个人反馈", async () => {
+  const sample = setup();
+  const { service, state, event, people, manager, organizer, owner, grant } = sample;
+  await markHalf(sample);
+  state.checkin = true;
+  state.checked = people.slice(0, 5);
+  const before = await service.summary(manager, event);
+  expect(before.sections[0]?.metrics).toContainEqual({ label: "签到人数", value: "5" });
+  state.status = "cancelled";
+  expect(await service.summary(organizer, event)).toEqual(before);
+  await expect(service.summary(manager, event)).rejects.toMatchObject({ code: "forbidden" });
+  await expect(service.meeting(owner, event, grant)).rejects.toMatchObject({ code: "not_found" });
+  await expect(service.intention(owner, event, { willingness: "yes" })).rejects.toMatchObject({
+    code: "not_found",
+  });
+  state.status = "draft";
+  await expect(service.summary(organizer, event)).rejects.toMatchObject({ code: "not_found" });
+});
+
+it("统计签到期间取消，普通管理员不能取回读取中的汇总", async () => {
+  const { sources, state, service, manager, event } = setup();
+  sources.activities.attendance = async () => {
+    state.status = "cancelled";
+    return { enabled: true, user_ids: state.checked };
+  };
+  await expect(service.summary(manager, event)).rejects.toMatchObject({ code: "forbidden" });
+});
+
+it.each(["见面", "分享"])("提交%s反馈时取消，写入随事务回滚", async (kind) => {
+  const { service, sources, owner, event, grant, state } = setup();
+  const cards = sources.identity.cards;
+  sources.identity.cards = (input) => {
+    state.status = "cancelled";
+    return cards(input);
+  };
+  const meeting = kind === "见面";
+  const write = meeting
+    ? service.answer(owner, event, grant, { answer: "helpful" })
+    : service.intention(owner, event, { willingness: "yes" });
+  await expect(write).rejects.toMatchObject({ code: "not_found" });
+  const table = meeting ? meetingFeedback : sharingFeedback;
+  expect(await db.select().from(table).where(eq(table.eventId, event))).toEqual([]);
 });
 
 it("到期先核算再去标识，失败可重试，已冻结的数字不依赖后续签到和名单", async () => {

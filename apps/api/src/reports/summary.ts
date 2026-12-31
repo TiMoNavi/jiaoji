@@ -12,6 +12,7 @@ function registration(
     metrics: [
       { label: "已入场", value: String(active) },
       { label: "待审批", value: String(members.filter((m) => m.state === "pending").length) },
+      { label: "候补", value: String(members.filter((m) => m.state === "waitlisted").length) },
       ...(roster?.total
         ? [{ label: "名单认领", value: roster.claimed + " / " + roster.total }]
         : []),

@@ -104,6 +104,19 @@ it("无入场轮次的旧记录可查原始补签，不能算作当前参加者�
   expect(parsed.sections[0]!.metrics).toContainEqual({ label: "已签到", value: "1 / 4" });
 });
 
+it("取消后复盘可以核对历史签到，现场签到和推荐池仍关闭", async () => {
+  const row = await scene.checkin();
+  await scene.mark(owner, row.id, peer);
+  scene.gate.status = "cancelled";
+  expect(await attendance()).toEqual({ enabled: true, user_ids: [peer] });
+  const reader = createActivityReader(db, scene.signups, undefined, {
+    gates: async () => scene.gates,
+  });
+  await expect(reader.pool(scene.id, "checked_in")).rejects.toMatchObject({ code: "not_found" });
+  await expect(scene.mark(owner, row.id, guest)).rejects.toThrow();
+  expect(await attendance()).toEqual({ enabled: true, user_ids: [peer] });
+});
+
 it("活动已下架、跨场闸门或报名服务故障时拒绝提供集合，不伪装成未开签到", async () => {
   const row = await scene.checkin();
   await scene.mark(owner, row.id, peer);

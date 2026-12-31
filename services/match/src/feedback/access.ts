@@ -60,20 +60,23 @@ export async function lockFeedback(tx: Pick<Db, "execute">, eventId: string, exc
   );
 }
 
-export async function deadline(sources: FeedbackSources, eventId: string) {
+async function feedbackWindow(sources: FeedbackSources, eventId: string, report: boolean) {
   const { events } = await sources.events.gates({ event_ids: [eventId] });
-  const gate = events.find((row) => row.id === eventId);
-  if (!gate || gate.status !== "published") throw new AppError("not_found", "未找到已发布的活动");
+  const [gate] = events;
+  if (events.length !== 1 || !gate || gate.id !== eventId)
+    throw new AppError("not_found", "找不到这场活动");
+  if (gate.status !== "published" && !(report && gate.status === "cancelled"))
+    throw new AppError("not_found", "未找到已发布的活动");
   const end = eventEnd(gate);
   if (Number.isNaN(end)) throw unavailable();
-  return end + retentionPeriod;
+  return { until: end + retentionPeriod, status: gate.status };
 }
 
-export async function participant(
-  sources: FeedbackSources,
-  userId: string,
-  eventId: string,
-): Promise<PersonScope> {
+export async function deadline(sources: FeedbackSources, eventId: string) {
+  return (await feedbackWindow(sources, eventId, false)).until;
+}
+
+async function verifiedSeat(sources: FeedbackSources, userId: string, eventId: string) {
   const [{ members }, { cards }] = await Promise.all([
     sources.signups.roster({ event_id: eventId }),
     sources.identity.cards({ ids: [userId] }),
@@ -81,13 +84,28 @@ export async function participant(
   const seat = members.find((person) => person.id === userId);
   if (!seat?.admission_id || !cards.some((card) => card.id === userId && card.status === "active"))
     throw new AppError("forbidden", "只有本场有效成员可以查看反馈");
-  return { userId, eventId, admissionId: seat.admission_id };
+  return { role: seat.role, admissionId: seat.admission_id };
+}
+
+export async function participant(
+  sources: FeedbackSources,
+  userId: string,
+  eventId: string,
+): Promise<PersonScope> {
+  const { admissionId } = await verifiedSeat(sources, userId, eventId);
+  return { userId, eventId, admissionId };
 }
 
 export async function requireManager(sources: FeedbackSources, userId: string, eventId: string) {
   const { standing } = await sources.signups.standing({ event_id: eventId, user_id: userId });
   if (!standing || !canInEvent(standing, "manage"))
     throw new AppError("forbidden", "仅主办方和管理员可看汇总");
+  const seat = await verifiedSeat(sources, userId, eventId);
+  // 管理权限可能来自职责。取消后只认名册上的原始创建者身份。
+  const { status } = await feedbackWindow(sources, eventId, true);
+  if (status === "cancelled" && seat.role !== "organizer")
+    throw new AppError("forbidden", "活动已取消，仅创建者可查看汇总");
+  return seat;
 }
 
 export function assertBeforeCleanup(until: number, clock: () => Date) {
