@@ -8,6 +8,7 @@ import {
   useInvitationDownload,
 } from "@jiaoji/web-kit/poster";
 import { timeText } from "./model";
+import { InvitationPreview } from "./invitation-preview";
 
 export function invitation(event: OwnedEvent, link: string) {
   const { info, join_policy } = event;
@@ -69,9 +70,7 @@ function InviteActions({ event, url }: InvitationProps) {
           {save.saving ? "正在生成…" : "保存海报"}
         </button>
         <CopyButton label="复制链接" value={url} className="ce-secondary" />
-        <a href={"/e/" + event.code} className="ce-view-invitation">
-          看邀请页
-        </a>
+        <InvitationPreview event={event} className="ce-view-invitation" />
       </div>
       <DownloadStatus {...save} />
     </div>

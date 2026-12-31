@@ -82,7 +82,7 @@ export function previewRows(form: Form) {
       "名单",
       error
         ? form.roster.trim()
-          ? "请检查名单"
+          ? error
           : ""
         : list.length + " 人" + (form.informed ? "" : "，待确认"),
     ]);
@@ -165,6 +165,21 @@ export function showEditor(dialog: HTMLDialogElement) {
   dialog.showModal();
 }
 
+export function finishEditor(dialog: HTMLDialogElement | null) {
+  if (!dialog) return;
+  const issue = dialog.querySelector<HTMLTextAreaElement | HTMLInputElement>(
+    '[aria-invalid="true"]',
+  );
+  if (!issue) return dialog.close();
+  issue.focus();
+  const line = Number(issue.dataset.invalidLine);
+  if (line > 0) {
+    const end = issue.value.split("\n").slice(0, line).join("\n").length;
+    issue.setSelectionRange(end, end);
+  }
+  issue.scrollIntoView({ block: "nearest" });
+}
+
 export function EditSheet({ field, form, edit, close }: EditProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [original] = useState(form);
@@ -193,7 +208,7 @@ export function EditSheet({ field, form, edit, close }: EditProps) {
         </button>
       </header>
       <SheetContents edit={edit} form={form} field={field} />
-      <button className="host-primary" type="button" onClick={() => dialog.current?.close()}>
+      <button className="host-primary" type="button" onClick={() => finishEditor(dialog.current)}>
         完成
       </button>
     </dialog>
