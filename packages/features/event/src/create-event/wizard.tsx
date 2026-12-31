@@ -130,14 +130,27 @@ function Screen(state: Workflow) {
   );
 }
 
-function StaleAccount({ publication, stale }: Workflow) {
+function StaleAccount({
+  publication,
+  stale,
+  retry,
+}: Pick<Workflow, "publication" | "stale" | "retry">) {
   return (
     <section role="alert" className="ap-card">
       {publication === "confirmed" && "活动已发布，暂不展示邀请。"}
       {publication === "possible" && "尚未确认发布结果，请先查看我的活动。"}
       {stale}{" "}
-      <a className="ap-link" href={publication ? "/events" : "/organizer/new"}>
-        {publication ? "查看我的活动" : "刷新并核对账号"}
+      {retry ? (
+        <button className="ap-link" type="button" onClick={retry}>
+          重新核对账号
+        </button>
+      ) : (
+        <a className="ap-link" href="/organizer/new/form">
+          重新打开表单
+        </a>
+      )}{" "}
+      <a className="ap-link" href="/events">
+        查看我的活动
       </a>
     </section>
   );
@@ -145,7 +158,8 @@ function StaleAccount({ publication, stale }: Workflow) {
 
 export function CreateWizard({ owner }: { owner: string }) {
   const state = useWorkflow(owner);
-  if (state.stale) return <StaleAccount {...state} />;
+  if (state.stale)
+    return <StaleAccount stale={state.stale} publication={state.publication} retry={state.retry} />;
   if (state.checking) return <p role="status">正在核对账号…</p>;
   if (state.saved) return <Success event={state.saved} />;
   if (state.conflict && state.conflict.publication !== "conflict")

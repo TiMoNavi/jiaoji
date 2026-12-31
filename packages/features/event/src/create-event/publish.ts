@@ -10,49 +10,32 @@ import {
   type OwnedEvent,
   RegistrationQuestion,
 } from "@jiaoji/schema";
-import { draftOwner } from "@jiaoji/web-kit/creation-draft";
+import { accessDenied, checkAccess, guard, readBoth, recheck, type Action } from "./account";
 import { changeForm, loadForm } from "../enrollment/data";
 import { eventInfo, missing, questionChoices, selected, type Form } from "./model";
 import { parseInvitees, matchesRoster, rosterPacket, type Invitee } from "./roster";
 import { readOwnedEvent } from "./response";
 import type { DraftStorage } from "./storage";
 
-type Action = {
-  owner: string;
-  signal: AbortSignal;
-  assertCurrent: () => void;
-  accountChanged?: () => void;
-};
 type Submission = Action & {
   storage: Pick<DraftStorage, "confirmImport" | "verifiedReceipt" | "hasImport" | "markImport">;
   warn: (message: string) => void;
-  onPublication?: (result: "possible" | "confirmed") => void;
+  onPublication?: (result?: "possible" | "confirmed") => void;
 };
 const timeout = (signal: AbortSignal, ms = 15000) =>
   AbortSignal.any([signal, AbortSignal.timeout(ms)]);
 
-async function guard(action: Action) {
-  action.signal.throwIfAborted();
-  action.assertCurrent();
-  try {
-    await draftOwner(timeout(action.signal), action.owner);
-  } catch (error) {
-    if (!action.signal.aborted && (!(error instanceof ApiFailure) || error.code === "unauthorized"))
-      action.accountChanged?.();
-    throw error;
-  }
-  action.signal.throwIfAborted();
-  action.assertCurrent();
-}
-
 export async function autofill(idea: string, action: Action) {
   if (idea.trim().length < 2) throw new Error("先说一句你想办什么活动。");
   await guard(action);
-  const response = await api<{ fill?: unknown }>(
-    "/events/ai-draft",
-    "POST",
-    { idea: idea.trim() },
-    timeout(action.signal, 45000),
+  const response = await checkAccess(
+    action,
+    api<{ fill?: unknown }>(
+      "/events/ai-draft",
+      "POST",
+      { idea: idea.trim() },
+      timeout(action.signal, 45000),
+    ),
   );
   await guard(action);
   const result = EventAutofill.safeParse(response?.fill);
@@ -89,7 +72,9 @@ export class DraftConflict extends Error {
   }
 }
 
-function checkIdentity(event: OwnedEvent) {
+async function checkIdentity(event: OwnedEvent, action: Action) {
+  action.signal.throwIfAborted();
+  if (!event.is_owner) await recheck(action);
   if (event.status === "published" && !event.is_owner)
     throw new DraftConflict(undefined, "活动已发布，请用创建者账号查看。", "confirmed");
   if (!event.is_owner) throw new Error("只有创建者本人可以发布。请核对登录账号。");
@@ -222,7 +207,8 @@ async function sendRoster(base: string, form: Form, rows: Invitee[], action: Sub
     );
   } catch (error) {
     // 新接口明确拒绝整批时没有任何写入，用户可以更正后在同一原稿继续。
-    if (!action.signal.aborted && error instanceof ApiFailure && error.code === "validation_failed")
+    const invalid = error instanceof ApiFailure && error.code === "validation_failed";
+    if (!action.signal.aborted && (invalid || accessDenied(error)))
       action.warn(action.storage.markImport(form, false));
     throw error;
   }
@@ -256,8 +242,9 @@ async function importRoster(eventId: string, form: Form, rows: Invitee[], action
 
 async function readLatest(eventId: string, form: Form, action: Action) {
   const base = "/events/" + eventId;
-  const latest = checkIdentity(
+  const latest = await checkIdentity(
     readOwnedEvent(await api(base, "GET", undefined, timeout(action.signal)), eventId),
+    action,
   );
   checkDraft(latest, form);
   return latest;
@@ -271,10 +258,11 @@ async function registration(
   setup = false,
   expected?: ExpectedRegistration,
 ) {
-  const [result, existing] = await Promise.all([
+  const [result, existing] = await readBoth(
+    action,
     loadForm(event.id, action.signal),
     rosterAt("/events/" + event.id + "/roster", action.signal),
-  ]);
+  );
   const canConfigure = setup && event.status === "draft";
   const { questions, version } = questionsToSave(event, result, questionsFor(form), canConfigure);
   const { rows, receipt } = rowsToImport(event, form, existing, action.storage, canConfigure);
@@ -320,11 +308,13 @@ async function sendPublication(eventId: string, preview: PublishPreview, action:
     const path = "/events/" + eventId + "/publish";
     action.onPublication?.("possible");
     const result = await api(path, "POST", preview, timeout(action.signal));
-    const saved = checkIdentity(readOwnedEvent(result, eventId));
+    const saved = await checkIdentity(readOwnedEvent(result, eventId), action);
     if (saved.status !== "published")
       throw new DraftConflict(eventId, "暂时没能确认发布结果。", "possible");
     return saved;
   } catch (error) {
+    // 仅明确拒绝才撤回“可能已发布”，不能让后续的身份补查改变本次请求的结果。
+    if (accessDenied(error)) action.onPublication?.();
     if (error instanceof ApiFailure && ["network", "internal", "unavailable"].includes(error.code))
       throw new DraftConflict(eventId, "网络中断或响应不完整，活动可能已经发布。", "possible");
     throw error;
@@ -335,7 +325,10 @@ async function reserve(body: EventCreate, action: Action) {
   try {
     const input = { ...body, expected_user_id: action.owner };
     return checkIdentity(
-      readOwnedEvent(await api("/events", "POST", input, timeout(action.signal))),
+      readOwnedEvent(
+        await checkAccess(action, api("/events", "POST", input, timeout(action.signal))),
+      ),
+      action,
     );
   } catch (error) {
     if (error instanceof ApiFailure && error.code === "conflict")
@@ -353,13 +346,12 @@ async function verifiedInvitation(
   action.onPublication?.("confirmed");
   checkDraft(saved, form);
   try {
-    await registration(saved, form, action, false, proof);
-    const latest = await readLatest(saved.id, form, action);
+    await checkAccess(action, registration(saved, form, action, false, proof));
+    const latest = await checkAccess(action, readLatest(saved.id, form, action));
     if (latest.status !== "published" || latest.code !== saved.code)
       mismatch(saved, "邀请信息已经变化。");
   } catch (error) {
     if (error instanceof DraftConflict && error.publication === "confirmed") throw error;
-    if (error instanceof ApiFailure && error.code === "unauthorized") action.accountChanged?.();
     throw new DraftConflict(saved.id, "活动已发布，暂时无法核对最新资料和报名设置。", "confirmed");
   }
   try {
@@ -382,11 +374,14 @@ export async function publishEvent(form: Form, action: Submission) {
   if (event.status === "published") return verifiedInvitation(event, form, action);
   checkDraft(event, form);
   try {
-    const { saved, proof } = await publishOriginal(event, form, action);
+    const { saved, proof } = await checkAccess(action, publishOriginal(event, form, action));
     return verifiedInvitation(saved, form, action, proof);
   } catch (error) {
-    if (error instanceof ApiFailure && error.code === "conflict")
-      throw new DraftConflict(event.id, "原活动或报名资料有变化。");
+    if (accessDenied(error) && error.code !== "unauthorized") {
+      const message =
+        error.code === "conflict" ? "原活动或报名资料有变化。" : "暂时无法操作原活动。";
+      throw new DraftConflict(event.id, message);
+    }
     if (error instanceof ApiFailure && error.code === "network" && action.storage.hasImport(form))
       throw new DraftConflict(event.id, "网络中断，暂时无法核对原名单，请先查看导入结果。");
     throw error;

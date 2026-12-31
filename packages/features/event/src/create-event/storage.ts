@@ -194,7 +194,11 @@ function persistence(
   const key = keyFor(owner);
   let raw = before;
   const logout = localRecord(LOGOUT_SIGNAL).raw;
-  const current = () => !enabled || unchanged(key, raw, logout);
+  let revoked = false;
+  const revokeAccess = () => {
+    revoked = true;
+  };
+  const current = () => !revoked && (!enabled || unchanged(key, raw, logout));
   function assertCurrent() {
     if (!current()) throw new Error(conflict);
   }
@@ -214,7 +218,17 @@ function persistence(
       return unavailable;
     }
   }
-  return { save, assertCurrent, current };
+  return { save, assertCurrent, current, revokeAccess };
+}
+
+function removeRoster(owner: string, history: ReturnType<typeof importHistory>) {
+  history.forgetOtherRequests(null);
+  try {
+    sessionStorage.removeItem(keyFor(owner));
+  } catch {
+    return unavailable;
+  }
+  return "";
 }
 
 function writer(
@@ -223,37 +237,32 @@ function writer(
   enabled: boolean,
   history: ReturnType<typeof importHistory>,
 ) {
-  const key = keyFor(owner);
-  const { save, assertCurrent, current } = persistence(owner, before, enabled, history);
+  const store = persistence(owner, before, enabled, history);
   function confirmImport(form: Form, eventId: string, server: string, roster?: RosterOverview) {
-    assertCurrent();
+    store.assertCurrent();
     history.remember(form, eventId, server, roster);
-    return save(form);
+    return store.save(form);
   }
   function markImport(form: Form, attempted: boolean) {
-    assertCurrent();
+    store.assertCurrent();
     history.markAttempt(attempted ? form.request : undefined);
-    return save(form);
+    return store.save(form);
   }
-  function clearRoster() {
-    history.forgetOtherRequests(null);
-    try {
-      sessionStorage.removeItem(key);
-    } catch {
-      return unavailable;
-    }
-    return "";
+  const clearRoster = () => removeRoster(owner, history);
+  function revoke() {
+    store.revokeAccess();
+    clearRoster();
   }
-  const { verifiedReceipt, hasImport } = history;
   return {
-    save,
-    assertCurrent,
-    current,
+    save: store.save,
+    assertCurrent: store.assertCurrent,
+    current: store.current,
     confirmImport,
-    verifiedReceipt,
-    hasImport,
+    verifiedReceipt: history.verifiedReceipt,
+    hasImport: history.hasImport,
     markImport,
     clearRoster,
+    revoke,
   };
 }
 
