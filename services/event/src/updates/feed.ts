@@ -4,6 +4,10 @@ type Listener = (message: LiveChange | null) => void;
 type Notice = { eventId: string; change: LiveChange };
 
 export function project(topic: string, payload: unknown): Notice | undefined {
+  if (topic === "event.reports.changed") {
+    const item = DOMAIN_EVENTS[topic].safeParse(payload);
+    if (item.success) return { eventId: item.data.event_id, change: { scope: "notification" } };
+  }
   if (topic === "activity.instance.changed") {
     const item = DOMAIN_EVENTS[topic].safeParse(payload);
     if (!item.success) return;

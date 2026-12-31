@@ -58,7 +58,7 @@ export async function access(
   if (!organizer && member?.state !== "active") {
     throw new AppError("forbidden", "报名入场后才能看广场");
   }
-  return { organizer, settings, ...sectionAccess };
+  return { organizer, settings, joinedAt: member?.joined_at, ...sectionAccess };
 }
 
 export type PlazaAccess = Awaited<ReturnType<typeof access>>;

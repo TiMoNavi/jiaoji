@@ -3,7 +3,7 @@ import type { ResolveContentReport } from "@jiaoji/schema";
 import { contentReports as reports } from "../db";
 import type { Transaction } from "../service/types";
 import { hideContent } from "./withdraw";
-import { notify } from "./notifications";
+import { notify, recordReportChange } from "./notifications";
 import {
   conflict,
   lockPublished,
@@ -71,7 +71,7 @@ export async function decide(
   if (!access.manager) throw denied();
   const { eventId, userId } = access;
   return runtime.db.transaction(async (tx) => {
-    await lockPublished(runtime, tx, eventId);
+    await lockPublished(runtime, tx, access);
     const selected = await record(tx, access, id);
     if (sameDecision(selected, access, input)) return present(selected);
     if (selected.version !== input.version || selected.status !== "pending") throw conflict();
@@ -88,6 +88,7 @@ export async function decide(
     if (used) throw conflict();
     const resolved = await settle(tx, selected, userId, input, runtime.clock());
     await notify(tx, resolved);
+    await recordReportChange(tx, eventId);
     return present(resolved[0]!);
   });
 }

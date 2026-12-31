@@ -8,3 +8,9 @@ export async function recordSettings(tx: Transaction, row: EventRow) {
     .values(outboxMessage("event.settings.changed", row.id, { event_id: row.id }));
   return row;
 }
+
+export async function recordReportChange(tx: Transaction, eventId: string) {
+  await tx
+    .insert(outbox)
+    .values(outboxMessage("event.reports.changed", eventId, { event_id: eventId }));
+}

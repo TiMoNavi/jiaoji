@@ -214,7 +214,11 @@ function panels(state: Workspace) {
         published &&
         ReportsManager && (
           <div id="event-moderation">
-            <ReportsManager eventId={event.id} settings={event.settings} />
+            <ReportsManager
+              eventId={event.id}
+              settings={event.settings}
+              revision={live.versions.notification}
+            />
           </div>
         )
       );

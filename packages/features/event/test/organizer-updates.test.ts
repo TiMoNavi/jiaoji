@@ -67,6 +67,21 @@ it("只递增受影响的范围，重新连接时补读所有授权视图", () =
   });
 });
 
+it("收到举报提醒时只刷新首页提示，重复消息合并，未附带举报内容", async () => {
+  const { send } = feed();
+  const { stop, refresh } = dashboard();
+  send(": ready");
+  send('data: {"scope":"notification"}');
+  send('data: {"scope":"notification"}');
+  await vi.advanceTimersByTimeAsync(300);
+  const latest = refresh.mock.calls.at(-1)?.[0];
+  expect(latest).toEqual([{ scope: "notification" }]);
+  expect(changesAfter(initialVersion, latest)).toEqual({ ...initialVersion, notification: 1 });
+  expect(refresh).toHaveBeenCalledTimes(2);
+  expect(open).toHaveBeenCalledTimes(1);
+  stop();
+});
+
 it("一场只开一条连接，合并同一波重复通知，心跳不重读，离开页面立即取消", async () => {
   const { send } = feed();
   const { stop, refresh, status } = dashboard();

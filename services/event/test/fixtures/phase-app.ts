@@ -3,6 +3,7 @@ import type { Db } from "@jiaoji/db";
 import { createApp } from "@jiaoji/server";
 import { createEventModule, type EventAuthentication } from "../../src/index";
 import type { EventSignups } from "../../src/service";
+import type { PlazaSignups } from "../../src/plaza/runtime";
 
 export const owner: string = randomUUID();
 export const peer: string = randomUUID();
@@ -37,6 +38,7 @@ const signups: EventSignups = {
 type EnrollmentOptions = {
   cards?: Parameters<typeof createEventModule>[3]["cards"];
   membership?: EventSignups["membership"];
+  standing?: PlazaSignups["standing"];
   objects?: Parameters<typeof createEventModule>[3]["objects"];
   activities?: Parameters<typeof createEventModule>[3]["activities"];
   found?: EventSignups["found"];
@@ -54,6 +56,7 @@ export function phaseServer(db: Db, clock: () => Date, options: EnrollmentOption
     objects: options.objects,
     signups: {
       ...signups,
+      ...(options.standing && { standing: options.standing }),
       membership: options.membership ?? signups.membership,
       found: options.found ?? signups.found,
       counts: options.counts ?? signups.counts,

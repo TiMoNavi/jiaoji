@@ -2,7 +2,7 @@ import { ContentReportQuery, CreateContentReport, ResolveContentReport } from "@
 import { AppError, type httpGuards, jsonBody, uuidParam } from "@jiaoji/server";
 import type { Hono } from "hono";
 import { decide } from "./decision";
-import { authorize, list, present, record, type Moderation } from "./records";
+import { authorize, confirmAccess, list, present, record, type Moderation } from "./records";
 import { submit } from "./submit";
 
 export function registerReports(
@@ -21,11 +21,15 @@ export function registerReports(
     if (!query.success || Object.values(c.req.queries()).some((values) => values.length !== 1)) {
       throw new AppError("validation_failed", "请检查举报列表的筛选条件");
     }
-    return c.json(await list(runtime.db, access, query.data));
+    const page = await list(runtime.db, access, query.data);
+    await confirmAccess(runtime, access);
+    return c.json(page);
   });
   api.get(root + "/:reportId", async (c) => {
     const access = await authorize(runtime, uuidParam(c, "id"), await guards.signedIn(c));
-    return c.json(present(await record(runtime.db, access, uuidParam(c, "reportId"))));
+    const item = await record(runtime.db, access, uuidParam(c, "reportId"));
+    await confirmAccess(runtime, access);
+    return c.json(present(item));
   });
   api.post(root + "/:reportId/decision", async (c) => {
     const access = await authorize(runtime, uuidParam(c, "id"), await guards.writer(c));

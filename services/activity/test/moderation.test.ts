@@ -1,10 +1,21 @@
 import { randomUUID } from "node:crypto";
-import type { Db } from "@jiaoji/db";
+import { outbox, type Db } from "@jiaoji/db";
+import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@jiaoji/db/testing";
 import { ContentReport, ContentReportPage } from "@jiaoji/schema";
-import { contentReports } from "../src/db";
+import { activities, contentReports } from "../src/db";
+import { authorize, confirmAccess, type Moderation } from "../src/moderation/records";
+import { decide as resolve } from "../src/moderation/decision";
+import { submit as reportContent } from "../src/moderation/submit";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { decision, makeProject, makeTeam, moderationRoom, report } from "./fixtures/moderation";
+import {
+  decision,
+  makeProject,
+  makeTeam,
+  moderationRoom,
+  report,
+  type Room,
+} from "./fixtures/moderation";
 
 let memory: Awaited<ReturnType<typeof createTestDb>>;
 let db: Db;
@@ -181,4 +192,137 @@ it("同一时刻的举报按编号翻页，不能借用别人或管理列表的�
   await room.send(room.other, "?cursor=" + sent.id, 404);
   await room.send(room.host, "?scope=mine&cursor=" + sent.id, 404);
   await room.send(room.host, "?scope=manage&scope=mine", 422);
+});
+
+async function signals(room: Room) {
+  const rows = await db
+    .select()
+    .from(outbox)
+    .where(and(eq(outbox.topic, "event.reports.changed"), eq(outbox.key, room.id)));
+  return rows.map((row) => row.payload);
+}
+
+function lockedRoom(room: Room, onLock: () => void): Moderation {
+  return {
+    db,
+    clock: () => room.now,
+    signups: room.signups,
+    events: {
+      gates: async () => ({ events: [room.gate] }),
+      lockedGate: async () => {
+        onLock();
+        return room.gate;
+      },
+    },
+  };
+}
+
+it.each(["team", "project"] as const)(
+  "提交和处理 %s 各提醒一次，合并撤下和重放不多发",
+  async (kind) => {
+    const room = moderationRoom(db);
+    const input = kind === "team" ? await makeTeam(room) : (await makeProject(room)).input;
+    const first = await room.submit(room.reporter, input);
+    expect(await room.submit(room.reporter, input)).toEqual(first);
+    const event = { event_id: room.id };
+    expect(await signals(room)).toEqual([event]);
+    await room.submit(room.other, { ...input, request_id: randomUUID() });
+    const action = decision(kind === "team" ? "hide" : "keep");
+    const done = await room.decide(room.admin, first.id, action);
+    expect(await room.decide(room.admin, first.id, action)).toEqual(done);
+    expect(await signals(room)).toEqual([event, event, event]);
+    expect(await room.messages()).toHaveLength(kind === "team" ? 2 : 1);
+  },
+);
+
+it.each(["移出", "重入", "作者重入", "活动取消"])(
+  "等待场次锁时%s，现场举报按本次入场和当前作品核对",
+  async (change) => {
+    const room = moderationRoom(db);
+    const { input } = await makeProject(room);
+    const runtime = lockedRoom(room, () => {
+      if (change === "移出") room.roles.delete(room.reporter);
+      if (change === "重入") room.roles.set(room.reporter, randomUUID());
+      if (change === "作者重入") room.roles.set(room.leader, randomUUID());
+      if (change === "活动取消") room.gate.status = "cancelled";
+    });
+    const before = await authorize(runtime, room.id, room.reporter);
+    const code = change === "移出" || change === "重入" ? "forbidden" : "not_found";
+    await expect(reportContent(runtime, before, input)).rejects.toMatchObject({ code });
+    expect(await signals(room)).toEqual([]);
+    expect(await room.messages()).toEqual([]);
+  },
+);
+
+it("管理员在等锁时被撤权，不能处理，也不能接收刚才查到的举报详情", async () => {
+  const room = moderationRoom(db);
+  const first = await room.submit(room.reporter, await makeTeam(room));
+  let revoked = false;
+  const runtime = lockedRoom(room, () => {
+    revoked = true;
+  });
+  runtime.signups = {
+    ...room.signups,
+    standing: async (input, tx) => {
+      const { standing } = await room.signups.standing(input, tx);
+      if (standing && revoked) standing.role = "member";
+      return { standing };
+    },
+  };
+  const before = await authorize(runtime, room.id, room.admin);
+  await expect(resolve(runtime, before, first.id, decision("hide"))).rejects.toMatchObject({
+    code: "forbidden",
+  });
+  await expect(confirmAccess(runtime, before)).rejects.toMatchObject({ code: "forbidden" });
+  expect(await room.send(room.reporter, "/" + first.id, 200)).toEqual(first);
+  expect(await signals(room)).toEqual([{ event_id: room.id }]);
+  expect(await room.messages()).toEqual([]);
+});
+
+it("尚未开放、已关闭和配置失效的作品不能凭旧编号举报", async () => {
+  const room = moderationRoom(db);
+  const { input } = await makeProject(room);
+  for (const patch of [
+    { open: true, config: { opens_at: "2030-06-15T00:00:00Z", closes_at: null } },
+    { open: true, config: { closes_at: null, allow_solo: true } },
+    { open: false, config: { closes_at: null } },
+  ]) {
+    await db.update(activities).set(patch).where(eq(activities.id, input.activity_id));
+    await room.send(room.reporter, "", 404, input);
+  }
+  expect(await signals(room)).toEqual([]);
+});
+
+it("管理列表优先显示更早的未处理举报，个人列表仍按时间翻页", async () => {
+  const room = moderationRoom(db);
+  const input = await makeTeam(room);
+  const pending = await room.submit(room.reporter, input);
+  const newer = new Date(room.now.getTime() + 5000);
+  await db.insert(contentReports).values(
+    Array.from({ length: 51 }, () => ({
+      eventId: room.id,
+      reporterId: room.reporter,
+      activityId: input.activity_id,
+      targetId: randomUUID(),
+      targetKind: "team" as const,
+      requestId: randomUUID(),
+      reason: "advertising" as const,
+      status: "kept" as const,
+      version: 2,
+      createdAt: newer,
+      resolvedAt: newer,
+    })),
+  );
+  const page = async (suffix = "") =>
+    ContentReportPage.parse(await room.send(room.admin, "?scope=manage" + suffix, 200));
+  const first = await page();
+  expect(first.items[0]).toEqual(pending);
+  const second = await page("&cursor=" + first.next_cursor);
+  expect(second.next_cursor).toBeNull();
+  expect(new Set([...first.items, ...second.items].map((row) => row.id)).size).toBe(52);
+  const resolved = await page("&cursor=" + pending.id);
+  expect(resolved.items).toHaveLength(50);
+  expect(resolved.items.every((row) => row.status === "kept")).toBe(true);
+  const mine = ContentReportPage.parse(await room.send(room.reporter, "", 200));
+  expect(mine.items.every((row) => row.status === "kept")).toBe(true);
 });

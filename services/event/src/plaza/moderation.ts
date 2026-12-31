@@ -6,8 +6,9 @@ import type {
   ResolveContentReport,
 } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
-import { and, desc, eq, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import { eventPostReports as entries, eventPosts } from "../db";
+import { recordReportChange } from "../updates/record";
 import { access, visiblePost } from "./access";
 import { sendDecisions } from "./notifications";
 import type { PlazaRuntime } from "./runtime";
@@ -66,6 +67,16 @@ export async function report(runtime: PlazaRuntime, eventId: string, userId: str
   return presentReport(row);
 }
 
+function after(cursor: ReportRow, manage: boolean) {
+  const earlier = or(
+    lt(entries.createdAt, cursor.createdAt),
+    and(eq(entries.createdAt, cursor.createdAt), lt(entries.id, cursor.id)),
+  );
+  if (!manage) return earlier;
+  const resolved = isNotNull(entries.resolvedAt);
+  return cursor.status === "pending" ? or(resolved, earlier) : and(resolved, earlier);
+}
+
 export async function reports(
   runtime: PlazaRuntime,
   eventId: string,
@@ -73,18 +84,14 @@ export async function reports(
   query: ContentReportQuery,
 ): Promise<ContentReportPage> {
   const scope = await scopeFor(runtime, eventId, userId, query.scope);
-  const after = query.cursor ? await findReport(runtime.db, scope, query.cursor) : null;
-  const page = after
-    ? or(
-        lt(entries.createdAt, after.createdAt),
-        and(eq(entries.createdAt, after.createdAt), lt(entries.id, after.id)),
-      )
-    : undefined;
+  const manage = query.scope === "manage";
+  const cursor = query.cursor ? await findReport(runtime.db, scope, query.cursor) : null;
+  const priority = manage ? [desc(isNull(entries.resolvedAt))] : [];
   const rows = await runtime.db
     .select()
     .from(entries)
-    .where(and(scope, page))
-    .orderBy(desc(entries.createdAt), desc(entries.id))
+    .where(and(scope, cursor ? after(cursor, manage) : undefined))
+    .orderBy(...priority, desc(entries.createdAt), desc(entries.id))
     .limit(PAGE_SIZE + 1);
   await scopeFor(runtime, eventId, userId, query.scope);
   return {
@@ -141,18 +148,56 @@ async function lockTarget(
   return row;
 }
 
+type Permission = { instanceId: string; admissionId: string | null | undefined };
+
+async function permission(
+  runtime: PlazaRuntime,
+  eventId: string,
+  userId: string,
+  section: "posts" | "reports",
+  locked?: { tx: PostTransaction; before: Permission },
+): Promise<Permission> {
+  const { instanceId, organizer, joinedAt } = await access(
+    runtime,
+    eventId,
+    userId,
+    section,
+    locked?.tx,
+  );
+  const denied = () => new AppError("forbidden", "权限或入场记录已变化，请刷新后重试");
+  if (section === "reports" && !organizer) throw denied();
+  // 正式宿主能核实本次入场编号。旧的广场接口只有入场时间。
+  let admissionId = joinedAt;
+  if (runtime.signups.standing) {
+    const { standing } = await runtime.signups.standing(
+      { event_id: eventId.toLowerCase(), user_id: userId, verify_event: true },
+      locked?.tx,
+    );
+    if (!standing?.event?.admission_id || standing.event.id !== eventId.toLowerCase())
+      throw denied();
+    if (section === "reports" && standing.role !== "organizer") throw denied();
+    admissionId = standing.event.admission_id;
+  }
+  if (
+    locked &&
+    (instanceId !== locked.before.instanceId || admissionId !== locked.before.admissionId)
+  )
+    throw denied();
+  return { instanceId, admissionId };
+}
+
 export async function reportPost(
   runtime: PlazaRuntime,
   eventId: string,
   userId: string,
   input: CreateContentReport,
 ) {
-  await access(runtime, eventId, userId);
+  const before = await permission(runtime, eventId, userId, "posts");
   if (input.target_kind !== "post") {
     throw new AppError("validation_failed", "这里只能举报本场的广场帖子");
   }
   return runtime.db.transaction(async (tx) => {
-    const { instanceId } = await access(runtime, eventId, userId, "posts", tx);
+    const { instanceId } = await permission(runtime, eventId, userId, "posts", { tx, before });
     const target = await lockTarget(tx, eventId, input.target_id, instanceId);
     const previous = await previousRequest(tx, eventId, userId, input, instanceId);
     if (previous) return previous;
@@ -170,8 +215,9 @@ export async function reportPost(
       })
       .onConflictDoNothing()
       .returning();
-    if (row) return presentReport(row);
-    throw new AppError("conflict", "你已提交过举报，请查看处理进度");
+    if (!row) throw new AppError("conflict", "你已提交过举报，请查看处理进度");
+    await recordReportChange(tx, row.eventId);
+    return presentReport(row);
   });
 }
 
@@ -189,6 +235,17 @@ function replay(row: ReportRow, userId: string, input: ResolveContentReport) {
   throw new AppError("version_conflict", "举报状态已变化，请刷新后查看");
 }
 
+async function hidePost(tx: PostTransaction, row: ReportRow, now: Date) {
+  await tx
+    .update(eventPosts)
+    .set({
+      hiddenAt: now,
+      pinned: false,
+      version: sql`${eventPosts.version} + 1`,
+    })
+    .where(visiblePost(row.eventId, row.targetId, row.instanceId));
+}
+
 async function applyDecision(
   tx: PostTransaction,
   row: ReportRow,
@@ -197,16 +254,7 @@ async function applyDecision(
   now: Date,
 ) {
   const hide = input.decision === "hide";
-  if (hide) {
-    await tx
-      .update(eventPosts)
-      .set({
-        hiddenAt: now,
-        pinned: false,
-        version: sql`${eventPosts.version} + 1`,
-      })
-      .where(visiblePost(row.eventId, row.targetId, row.instanceId));
-  }
+  if (hide) await hidePost(tx, row, now);
   const rows = await tx
     .update(entries)
     .set({
@@ -227,6 +275,7 @@ async function applyDecision(
     )
     .returning();
   await sendDecisions(tx, rows);
+  await recordReportChange(tx, row.eventId);
   return presentReport(rows.find((item) => item.id === row.id)!);
 }
 
@@ -237,12 +286,12 @@ export async function resolveReport(
   id: string,
   input: ResolveContentReport,
 ) {
-  const scope = await scopeFor(runtime, eventId, userId, "manage");
+  const before = await permission(runtime, eventId, userId, "reports");
+  const scope = and(eq(entries.eventId, eventId), eq(entries.instanceId, before.instanceId))!;
   const initial = await findReport(runtime.db, scope, id);
   return runtime.db.transaction(async (tx) => {
     // 先锁帖子，再按固定顺序锁有关举报。帖子已删除时也能给举报人处理结果。
-    const { organizer, instanceId } = await access(runtime, eventId, userId, "reports", tx);
-    if (!organizer) throw new AppError("forbidden", "管理权限已变化，请刷新后重试");
+    const { instanceId } = await permission(runtime, eventId, userId, "reports", { tx, before });
     const target = await lockTarget(tx, eventId, initial.targetId, instanceId);
     const rows = await tx
       .select()
