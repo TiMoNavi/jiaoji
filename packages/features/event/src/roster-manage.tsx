@@ -15,6 +15,7 @@ import {
   configureRoster,
 } from "./roster-data";
 import type { Draft, RosterState } from "./roster-data";
+import "./roster-manage.css";
 export { METHOD_NAMES };
 const FIELDS: [RosterField, string][] = [
   ["name", "姓名"],
@@ -235,11 +236,11 @@ function Credentials({ roster, code, overview }: CredentialsProps) {
   );
 }
 
-type EntryProps = { entry: RosterOverview["entries"][number]; roster: RosterState };
-function RosterEntry({ entry, roster }: EntryProps) {
+type EntryProps = { entry: RosterOverview["entries"][number]; roster: RosterState; ended: boolean };
+function RosterEntry({ entry, roster, ended }: EntryProps) {
   const status = {
     claimed: entry.claimant ? `已认领：${entry.claimant}` : "已认领",
-    awaiting: "待核对",
+    awaiting: ended ? "未核对" : "待核对",
     unclaimed: "未认领",
   };
   // 仅凭学号不能授予评委等职责，名单上的标记不代表实际授予结果。
@@ -247,22 +248,51 @@ function RosterEntry({ entry, roster }: EntryProps) {
     !roster.overview?.admits ||
     roster.overview.methods.includes("student") ||
     entry.status === "awaiting";
-  const details = [
-    entry.student_id,
-    entry.phone_tail && `尾号 ${entry.phone_tail}`,
-    ...entry.duties.map((duty) => {
-      const label = DUTY_NAMES[duty] ?? duty;
-      return markOnly ? `名单标记“${label}”` : label;
-    }),
-    status[entry.status],
-  ];
+  const duties = entry.duties.map((duty) => {
+    const label = DUTY_NAMES[duty] ?? duty;
+    return markOnly ? `名单标记“${label}”` : label;
+  });
   return (
-    <>
-      <p className="act-hint">
-        <b>{entry.name}</b> {details.filter(Boolean).join(" · ")}
-      </p>
-      <RosterApplications entry={entry} roster={roster} />
-    </>
+    <tbody>
+      <tr>
+        <th scope="row">{entry.name}</th>
+        <td data-empty={(!entry.student_id && !entry.phone_tail) || undefined}>
+          {entry.student_id && <span>学号 {entry.student_id}</span>}
+          {entry.phone_tail && <span>尾号 {entry.phone_tail}</span>}
+          {!entry.student_id && !entry.phone_tail && "—"}
+        </td>
+        <td data-empty={!duties.length || undefined}>{duties.join("、") || "—"}</td>
+        <td>{status[entry.status]}</td>
+      </tr>
+      {entry.status === "awaiting" && (
+        <tr>
+          <td colSpan={4} className="roster-applications">
+            <RosterApplications {...{ entry, roster, ended }} />
+          </td>
+        </tr>
+      )}
+    </tbody>
+  );
+}
+
+type TableProps = { roster: RosterState; pending?: boolean; ended?: boolean };
+function RosterTable({ roster, pending = false, ended = false }: TableProps) {
+  const entries = roster.overview?.entries.filter((row) => (row.status === "awaiting") === pending);
+  if (!entries?.length) return null;
+  return (
+    <table className="roster-table" aria-label={pending ? "名单核对申请" : "名单明细"}>
+      <thead>
+        <tr>
+          <th scope="col">姓名</th>
+          <th scope="col">学号或手机尾号</th>
+          <th scope="col">名单角色</th>
+          <th scope="col">认领状态</th>
+        </tr>
+      </thead>
+      {entries.map((entry) => (
+        <RosterEntry key={entry.id} {...{ entry, roster, ended }} />
+      ))}
+    </table>
   );
 }
 
@@ -297,9 +327,7 @@ function ExistingRoster({ roster, overview, code, only }: CredentialsProps & { o
         />
       )}
       <Credentials roster={roster} code={code} overview={overview} />
-      {overview.entries.map((entry) => (
-        <RosterEntry key={entry.id} roster={roster} entry={entry} />
-      ))}
+      <RosterTable roster={roster} />
       <button
         type="button"
         className="ap-link"
@@ -316,7 +344,8 @@ function ExistingRoster({ roster, overview, code, only }: CredentialsProps & { o
   );
 }
 
-export function RosterManager({ event, roster }: { event: OwnedEvent; roster: RosterState }) {
+type ManagerProps = { event: OwnedEvent; roster: RosterState; ended: boolean };
+export function RosterManager({ event, roster, ended }: ManagerProps) {
   const { overview, draft } = roster;
   const only = event.join_policy === "roster";
   return (
@@ -326,21 +355,26 @@ export function RosterManager({ event, roster }: { event: OwnedEvent; roster: Ro
         {overview && overview.total > 0 && (
           <span className="act-hint">
             共 {overview.total} 人，已认领 {overview.claimed}
-            {overview.awaiting > 0 && `，待核对 ${overview.awaiting} 份申请`}
+            {overview.awaiting > 0 &&
+              `，${ended ? "未核对" : "待核对"} ${overview.awaiting} 份申请`}
           </span>
         )}
       </header>
-      <p className="act-hint">
-        上传 Excel 或 CSV，最多 2,000 行、5 MB。请先核对列名、重复提示和名单用途。
-      </p>
-      {overview && <RosterFile roster={roster} />}
-      {roster.readError && (
+      <RosterMessages {...roster} />
+      {roster.readError && !roster.readBlocked && (
         <button type="button" className="ev-ghost" onClick={() => void roster.retry()}>
           重试读取名单
         </button>
       )}
+      {!overview && !roster.readError && <p role="status">正在读取名单…</p>}
+      <RosterTable roster={roster} pending ended={ended} />
+      {overview && (
+        <p className="act-hint">
+          上传 Excel 或 CSV，最多 2,000 行、5 MB。请先核对列名、重复提示和名单用途。
+        </p>
+      )}
+      {overview && <RosterFile roster={roster} />}
       {draft && <ImportForm roster={roster} draft={draft} only={only} />}
-      <RosterMessages {...roster} />
       {overview && overview.total > 0 && (
         <ExistingRoster roster={roster} overview={overview} code={event.code} only={only} />
       )}

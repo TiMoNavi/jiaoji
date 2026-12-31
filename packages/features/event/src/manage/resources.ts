@@ -1,7 +1,13 @@
 import { api, ApiFailure, errorText } from "@jiaoji/api-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-type Snapshot<T> = { data?: T; error?: string; loading?: boolean; login?: boolean };
+type Snapshot<T> = {
+  data?: T;
+  error?: string;
+  errorCode?: ApiFailure["code"];
+  loading?: boolean;
+  login?: boolean;
+};
 
 function failed<T>(error: unknown, previous?: T): Snapshot<T> {
   const reason = error instanceof ApiFailure ? error.code : "network";
@@ -9,6 +15,7 @@ function failed<T>(error: unknown, previous?: T): Snapshot<T> {
   return {
     data: denied ? undefined : previous,
     error: errorText(error),
+    errorCode: reason,
     login: reason === "unauthorized",
   };
 }

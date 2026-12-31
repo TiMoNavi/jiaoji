@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { tabs, type Tab } from "./navigation";
+import { awaitingApplications } from "./overview-model";
 import type { Workspace } from "../manage";
 
 const paths = {
@@ -46,7 +47,10 @@ export function ConsoleHeader({ event }: Workspace) {
   );
 }
 
-export function ConsoleNav({ route, event }: Workspace) {
+export function ConsoleNav({ route, event, roster, ended }: Workspace) {
+  const awaiting = awaitingApplications(event, roster);
+  const pending = event.status === "published" ? event.pending_count : 0;
+  const identityLabel = awaiting + " 份名单申请" + (ended ? "未核对" : "待核对");
   return (
     <nav className="console-tabs" aria-label="活动管理">
       {(Object.keys(tabs) as Tab[]).map((tab) => (
@@ -57,8 +61,19 @@ export function ConsoleNav({ route, event }: Workspace) {
         >
           <Icon name={tab} />
           {tabs[tab].title}
-          {tab === "people" && event.status === "published" && event.pending_count > 0 && (
-            <em aria-label={event.pending_count + " 人待审核"}>{event.pending_count}</em>
+          {tab === "people" && awaiting > 0 ? (
+            <span className="roster-badges">
+              {pending > 0 && (
+                <em aria-label={pending + " 人待审核"} title={pending + " 人待审核"}>
+                  {pending > 99 ? "99+" : pending}人<span>待审核</span>
+                </em>
+              )}
+              <em aria-label={identityLabel} title={identityLabel}>
+                {awaiting > 99 ? "99+" : awaiting}份<span>{ended ? "未核对" : "待核对"}</span>
+              </em>
+            </span>
+          ) : (
+            tab === "people" && pending > 0 && <em aria-label={pending + " 人待审核"}>{pending}</em>
           )}
         </a>
       ))}

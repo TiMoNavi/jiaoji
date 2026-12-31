@@ -87,19 +87,32 @@ function useImportDraft(denied: boolean) {
   };
 }
 
+function accessDenied(code?: ApiFailure["code"]) {
+  return !!code && ["gone", "forbidden", "not_found", "unauthorized"].includes(code);
+}
+
 function useRosterState(base: string) {
-  const { data, load, refresh, error: readError } = useResource<RosterOverview>(base);
+  const {
+    data,
+    load,
+    refresh,
+    deny,
+    error: readError,
+    errorCode,
+  } = useResource<RosterOverview>(base);
   const overview = data ?? null;
-  const { chosen, ...form } = useImportDraft(!overview && !!readError);
   const [busy, setBusy] = useState(false);
   const [issue, setError] = useState("");
   const error = [readError, issue].filter(Boolean).join(" ");
+  const { chosen, ...form } = useImportDraft(!overview && !!error);
   return {
     ...form,
     overview,
+    deny,
     load,
     refresh,
     readError,
+    readBlocked: accessDenied(errorCode),
     methods: rosterMethods(overview, chosen),
     busy,
     setBusy,
@@ -120,13 +133,16 @@ export function useRoster(eventId: string) {
     try {
       await work();
     } catch (failure) {
+      if (failure instanceof ApiFailure && accessDenied(failure.code))
+        state.deny(errorText(failure));
       setError(errorText(failure));
     } finally {
       await load();
       setBusy(false);
     }
   }
-  return { ...state, base, run, retry: load };
+  // 重试未成功时仍须禁用旧申请的确认和拒绝。
+  return { ...state, base, run, retry: state.refresh };
 }
 
 export type RosterState = ReturnType<typeof useRoster>;
