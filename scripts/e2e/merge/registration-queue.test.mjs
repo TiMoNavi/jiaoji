@@ -22,6 +22,7 @@ import {
   silent,
 } from "./registration-notices.mjs";
 import { participants, services, withModules } from "./registration-runtime.mjs";
+import { verifyWaitlistReply } from "./registration-waitlist-reply.mjs";
 import {
   initialLine,
   promotedLine,
@@ -57,8 +58,9 @@ function actor(app, deliver) {
   const id = randomUUID();
   return {
     id,
-    async request(path, { method, body }) {
+    async request(path, { method, body, inviteCode }) {
       const headers = { Origin: origin, "X-Participant": id, "Content-Type": "application/json" };
+      if (inviteCode) headers["X-Invite-Code"] = inviteCode;
       const result = await app.request(origin + path, {
         method,
         headers,
@@ -73,17 +75,25 @@ function actor(app, deliver) {
 async function routes(load, db, clock) {
   const { relayOutbox } = await load("@jiaoji/service-kit");
   const { modules } = await load("@jiaoji/event/compose/modules");
+  const { createDirectory } = await import("../../../apps/api/src/directory.ts");
+  const { createPublicationReader } = await import("../../../services/profile/src/public.ts");
   const { createNotifications } = await import("../../../apps/api/src/notifications.ts");
   const { createReports } = await import("../../../apps/api/src/reports/index.ts");
+  const { createContactApi } = await import("../../../services/contact/src/public.ts");
   const { API_ERROR_STATUS } = await load("@jiaoji/schema");
   const card = (id) => ({ id, status: "active", displayName: "纸艺学员" + id.slice(0, 8) });
   const cards = async (ids) => new Map(ids.map((id) => [id, card(id)]));
   const identity = { cards: async ({ ids }) => ({ cards: ids.map(card) }) };
   const setup = modules({ db, clock, origin }, { cards, session, identity });
-  const { sources, notificationApi, rosters } = setup;
+  const { activities, notificationApi, rosters } = setup;
+  const contacts = createContactApi(db, randomUUID(), setup.sources);
+  const sources = { ...setup.sources, activities, contacts };
   const api = new Hono();
   for (const mount of setup.routes) mount(api);
-  createNotifications(session, origin, { notifications: notificationApi }).register(api);
+  const publications = createPublicationReader(db);
+  const profiles = { publishedUserIds: ({ ids }) => publications.publicationList(ids) };
+  createDirectory(session, origin, { signups: setup.signups, profiles }).register(api);
+  createNotifications(session, origin, { notifications: notificationApi, contacts }).register(api);
   createReports(session, origin, { ...sources, rosters }).register(api);
   const app = new Hono();
   app.route("/api", api);
@@ -148,6 +158,8 @@ async function testPromotion({ runtime, group, wait }) {
   const after = await queueSnapshot(runtime, event);
   promotedLine(event, before, after, winner, next);
   assert.throws(() => promotedLine(event, before, after, winner, people[2]));
+  // 递补成功的成员和仍在候补的人都不能读取主办方名单。
+  for (const person of [next, people[2]]) await send(person, event.path + "/members", "GET", 404);
   await checkInbox(event, next, sent);
   await checkInbox(event, winner, []);
   await assert.rejects(receipts(runtime, event, []), /通知请求数量不符/);
@@ -200,6 +212,9 @@ test("内存库实际活动、报名、投递及读取流程", (t) =>
         testManagement(setup),
       );
       await t.test("发件箱从 999 跨到 1000 仍按写入序号核对", () => testNumericOrder(setup));
+      await t.test("临时加必答题后仅正式补答递补，重放和满员补答不多发", () =>
+        verifyWaitlistReply(setup.runtime, setup.group),
+      );
     } finally {
       await memory.pg.close();
     }

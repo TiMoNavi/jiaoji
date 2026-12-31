@@ -5,6 +5,7 @@ import { changeMember, draft, join, member, publish, send } from "../registratio
 import { configure, mine, submit } from "../registration-forms.mjs";
 import { changeDuringJoin, lastSeat } from "./registration-locks.mjs";
 import { verifyWaitlistRace } from "./registration-waitlist.mjs";
+import { verifyWaitlistReply } from "./registration-waitlist-reply.mjs";
 import { verifyRegistrationChanges } from "./registration-changes.mjs";
 import { participants, stage, verify, withLocalDatabase } from "./registration-runtime.mjs";
 import { failClaim, failEligibility, failMessage } from "./registration-faults.mjs";
@@ -237,6 +238,10 @@ async function run(runtime) {
     "报名途中暂停、改审批、改必答题和改为仅名单均按新规则。5 次数据库故障未留下半份记录，重试成功",
   );
   await verifyBlocks(runtime, register, step);
+  await stage("候补补交报名题", () => verifyWaitlistReply(runtime, group));
+  step(
+    "临时加必答题后，退出和存草稿均未递补。队首补答入场，同号重试只收到一次通知，后一人补答仍候补",
+  );
 }
 
 export async function verifyRegistrationRace(sqlOf) {
