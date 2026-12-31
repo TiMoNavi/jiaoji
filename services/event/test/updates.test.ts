@@ -98,9 +98,25 @@ it("合并一批报名、步骤与板块，只给本场变化范围，重复及�
   updates.close();
 });
 
+it("举报只刷新本场管理者的提示，不发正文、目标编号或举报人", async () => {
+  const { updates, read, reader } = await channel();
+  updates.receive(record("event.reports.changed", { reporter_id: actor }));
+  updates.receive(record("event.reports.changed", { reason: "advertising" }));
+  updates.receive(record("event.reports.changed", { event_id: randomUUID() }));
+  updates.receive(record("event.reports.changed", {}, randomUUID()));
+  updates.receive(record("event.settings.changed"));
+  expect(await read()).toBe('data: {"scope":"event"}\n\n');
+  updates.receive(record("event.reports.changed"));
+  updates.receive(record("event.reports.changed"));
+  expect(await read()).toBe('data: {"scope":"notification"}\n\n');
+  await reader.cancel();
+  updates.close();
+});
+
 it.each(["职责撤回", "换号", "注销", "投递中断"])("%s 后已排队的变更也不再发送", async (reason) => {
   const { updates, access, reader } = await channel();
   updates.receive(record("event.duties.changed"));
+  updates.receive(record("event.reports.changed"));
   if (reason === "换号") access.user = randomUUID();
   if (reason === "注销") access.user = null;
   if (reason === "职责撤回") access.manager = false;

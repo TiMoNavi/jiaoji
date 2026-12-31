@@ -20,12 +20,15 @@ import {
 } from "@jiaoji/web-kit/event/report-content";
 import { ReviewDialog } from "./review";
 import { usePlazaRefresh } from "../plaza-refresh";
+import { selectedPlaza, usePendingReport } from "../manage/report-requests";
+import { useReload } from "../manage/live";
+import { verifyCursors } from "./api";
 import "./moderation.css";
 
 type Scope = ContentReportQuery["scope"];
 type Pages = { rows: ContentReport[]; posts: string | null; boards: string | null };
 type Place = { eventId: string; instanceId?: string };
-type Props = Place & { scope: Scope; noPosts?: boolean };
+type Props = Place & { scope: Scope; noPosts?: boolean; revision?: number; onReview?: () => void };
 
 async function nextPage(
   { eventId, scope, instanceId, noPosts }: Props,
@@ -38,6 +41,7 @@ async function nextPage(
       : listReports(eventId, "post", scope, previous?.posts, instanceId),
     previous?.boards === null ? empty : listReports(eventId, "team", scope, previous?.boards),
   ]);
+  if (previous && scope === "manage") await verifyCursors(previous);
   const all = [...(previous?.rows ?? []), ...posts.items, ...boards.items];
   const distinct = new Map(all.map((item) => [item.target_kind + item.id, item]));
   const rows = [...distinct.values()].sort(
@@ -85,7 +89,7 @@ function useReports(props: Props) {
     return () => {
       request.current++;
     };
-  }, [props.eventId, props.instanceId, props.noPosts, props.scope]);
+  }, [props.eventId, props.instanceId, props.noPosts, props.scope, props.revision]);
   return { data, busy, error, message, setMessage, review, setReview, reload, deny };
 }
 
@@ -106,7 +110,9 @@ function settled(view: View, row: ContentReport) {
   void view.reload();
 }
 
-function Records({ view, manage }: { view: View; manage: boolean }) {
+type RecordProps = { view: View; manage: boolean; onReview?: () => void };
+
+function Records({ view, manage, onReview }: RecordProps) {
   if (!view.data) return null;
   if (!view.data.rows.length)
     return (
@@ -133,7 +139,10 @@ function Records({ view, manage }: { view: View; manage: boolean }) {
               type="button"
               disabled={view.busy}
               aria-haspopup="dialog"
-              onClick={() => view.setReview(row)}
+              onClick={() => {
+                onReview?.();
+                view.setReview(row);
+              }}
             >
               核查
             </button>
@@ -191,7 +200,7 @@ function Reports(props: Props) {
           : "仅你能在这里查看自己的举报，处理结果也会发到通知里。"}
       </p>
       <Progress view={view} />
-      <Records view={view} manage={manage} />
+      <Records view={view} manage={manage} onReview={props.onReview} />
       {(data?.posts || data?.boards) && (
         <button type="button" disabled={busy} onClick={() => void reload(data)}>
           加载更早的举报
@@ -209,43 +218,69 @@ function Reports(props: Props) {
   );
 }
 
-export function ModerationPanel({
-  eventId,
-  settings,
-}: {
+type PlazaPickerProps = {
+  entries: ReturnType<typeof widgetEntries>;
+  id: string | undefined;
+  select: (id: string) => void;
+};
+
+function PlazaPicker({ entries, id, select }: PlazaPickerProps) {
+  if (entries.length < 2) return null;
+  return (
+    <label>
+      要核查的广场
+      <select value={id ?? ""} onChange={(event) => select(event.target.value)}>
+        {!id && <option value="">请选择广场</option>}
+        {entries.map((item, index) => (
+          <option key={widgetId(item)} value={widgetId(item)}>
+            {index + 1} · {item.title}
+            {item.open ? "" : "（已关闭）"}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+type ModerationProps = {
   eventId: string;
   settings?: EventSettings;
-}) {
+  revision?: number;
+};
+
+export function ModerationPanel({ eventId, settings, revision }: ModerationProps) {
   const provider = originalSource("posting");
   const entries = settings ? widgetsOfKind(widgetEntries(settings), provider) : [];
-  const [choice, select] = useState(originalWidgetId(provider));
-  const selected =
-    entries.find((item) => widgetId(item) === choice) ??
-    (entries.length === 1 ? entries[0] : undefined);
-  const id = selected && widgetId(selected);
+  const [choice, select] = useState<string>();
+  const ids = entries.map(widgetId);
+  const { data, error, refresh, loading } = usePendingReport(eventId, ids, false);
+  const automatic = choice === undefined && ids.length > 1;
+  useReload(automatic ? (revision ?? 0) : 0, refresh);
+  const id = selectedPlaza(ids, originalWidgetId(provider), choice, data?.instanceId);
   return (
     <>
-      {entries.length > 1 && (
-        <label>
-          要核查的广场
-          <select value={id ?? ""} onChange={(event) => select(event.target.value)}>
-            {!id && <option value="">请选择广场</option>}
-            {entries.map((item, index) => (
-              <option key={widgetId(item)} value={widgetId(item)}>
-                {index + 1} · {item.title}
-                {item.open ? "" : "（已关闭）"}
-              </option>
-            ))}
-          </select>
-        </label>
+      <PlazaPicker entries={entries} id={id} select={select} />
+      {automatic && error && (
+        <p role="alert">
+          {error}{" "}
+          <button type="button" onClick={refresh}>
+            重试
+          </button>
+        </p>
       )}
-      <Reports
-        key={[eventId, id].join("/")}
-        eventId={eventId}
-        scope="manage"
-        noPosts={!!settings && !id}
-        instanceId={id}
-      />
+      {automatic && loading ? (
+        <p role="status">正在核对各广场的待处理举报…</p>
+      ) : (
+        <Reports
+          key={[eventId, id].join("/")}
+          eventId={eventId}
+          scope="manage"
+          noPosts={!!settings && !id}
+          instanceId={id}
+          revision={revision}
+          onReview={() => select(id ?? "")}
+        />
+      )}
     </>
   );
 }

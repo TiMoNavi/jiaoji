@@ -1,30 +1,12 @@
-import { useCallback } from "react";
 import { originalSource, widgetId, widgetsOfKind, widgetEntries } from "@jiaoji/schema";
-import { listReports } from "@jiaoji/web-kit/event/report-content";
 import type { Workspace } from "../manage";
 import { useReload } from "./live";
-import { useResource } from "./resources";
+import { usePendingReport } from "./report-requests";
 
 export function AlertLink({ event, live }: Workspace) {
   const { id, settings } = event;
-  const sources = widgetsOfKind(widgetEntries(settings), originalSource("posting"))
-    .map(widgetId)
-    .join(",");
-  const read = useCallback(async () => {
-    const calls = sources
-      .split(",")
-      .filter(Boolean)
-      .map((scope) => listReports(id, "post", "manage", undefined, scope));
-    const pages = await Promise.allSettled([...calls, listReports(id, "team", "manage")]);
-    const pending = pages.some(
-      (page) =>
-        page.status === "fulfilled" && page.value.items.some((item) => item.status === "pending"),
-    );
-    if (!pending && pages.some((page) => page.status === "rejected"))
-      throw new Error("举报状态暂时无法核对");
-    return pending;
-  }, [id, sources]);
-  const { data, error, refresh } = useResource(read);
+  const sources = widgetsOfKind(widgetEntries(settings), originalSource("posting")).map(widgetId);
+  const { data, error, refresh } = usePendingReport(id, sources, true);
   useReload(live.versions.notification, refresh);
   if (error)
     return (

@@ -4,7 +4,8 @@ import type * as ApiClient from "@jiaoji/api-client";
 import { api, ApiFailure } from "@jiaoji/api-client";
 import type { ContentReport } from "@jiaoji/schema";
 import { listReports } from "@jiaoji/web-kit/event/report-content";
-import { inspect, resolveReport } from "../src/moderation/api";
+import { inspect, resolveReport, verifyCursors } from "../src/moderation/api";
+import { pendingReport, selectedPlaza } from "../src/manage/report-requests";
 
 vi.mock("@jiaoji/api-client", async (original) => ({
   ...(await original<typeof ApiClient>()),
@@ -55,6 +56,71 @@ function result(row: ContentReport, status: "kept" | "hidden"): ContentReport {
 }
 
 afterEach(() => call.mockReset());
+
+it.each(["post", "team", "project"] as const)(
+  "加载下一页时 %s 游标已结案，提示刷新且不取原文",
+  async (kind) => {
+    const cursor = entry(kind);
+    call.mockResolvedValueOnce(result(cursor, "kept"));
+    const page = {
+      rows: [...Array.from({ length: 49 }, () => entry(kind)), cursor],
+      posts: kind === "post" ? cursor.id : null,
+      boards: kind === "post" ? null : cursor.id,
+    };
+    await expect(verifyCursors(page)).rejects.toThrow("刷新列表");
+    expect(call).toHaveBeenCalledTimes(1);
+    expect(call.mock.calls[0]?.[0]).toContain("/content-reports/" + cursor.id);
+  },
+);
+
+it("已结案的位置不会再变组，翻页不用重查", async () => {
+  const post = result(entry("post"), "kept");
+  const board = result(entry("team"), "hidden");
+  await verifyCursors({ rows: [entry("team"), post, board], posts: post.id, boards: board.id });
+  expect(call).not.toHaveBeenCalled();
+});
+
+it("首页核对各广场与共用的现场队列，首次打开跳到待处理广场，手动选择优先", async () => {
+  const original = randomUUID();
+  const second = randomUUID();
+  const instances = [original, second];
+  const done = { ...result(entry("post"), "kept"), instance_id: original };
+  const pending = { ...entry("post"), instance_id: second };
+  call
+    .mockResolvedValueOnce({ items: [done], next_cursor: null })
+    .mockResolvedValueOnce({ items: [pending], next_cursor: null })
+    .mockResolvedValueOnce({ items: [], next_cursor: null });
+  const destination = await pendingReport(event, instances, true);
+  expect(destination).toEqual({ instanceId: second });
+  expect(selectedPlaza(instances, original, undefined, destination?.instanceId)).toBe(second);
+  expect(selectedPlaza(instances, original, original, destination?.instanceId)).toBe(original);
+  expect(selectedPlaza(instances, original, second, original)).toBe(second);
+  expect(call.mock.calls.map(([url]) => url)).toEqual([
+    "/events/" + event + "/content-reports?scope=manage&instance_id=" + original,
+    "/events/" + event + "/content-reports?scope=manage&instance_id=" + second,
+    "/events/" + event + "/activities/content-reports?scope=manage",
+  ]);
+});
+
+it.each(["team", "project"] as const)("没有广场时也提示 %s 举报，结清后消失", async (kind) => {
+  const row = entry(kind);
+  call
+    .mockResolvedValueOnce({ items: [row], next_cursor: null })
+    .mockResolvedValueOnce({ items: [result(row, "hidden")], next_cursor: null });
+  expect(await pendingReport(event, [], true)).toEqual({ instanceId: undefined });
+  expect(await pendingReport(event, [], true)).toBeNull();
+  expect(call).toHaveBeenCalledTimes(2);
+});
+
+it("没有核实的队列不当作已结清，切换账号或撤权不沿用已收到的提示", async () => {
+  const id = randomUUID();
+  call.mockRejectedValueOnce(new Error("offline"));
+  await expect(pendingReport(event, [id], false)).rejects.toThrow("重试");
+  call
+    .mockResolvedValueOnce({ items: [{ ...entry("post"), instance_id: id }], next_cursor: null })
+    .mockRejectedValueOnce(new ApiFailure("forbidden", "管理权限已变化"));
+  await expect(pendingReport(event, [id], true)).rejects.toMatchObject({ code: "forbidden" });
+});
 
 for (const kind of ["post", "team", "project"] as const) {
   const root = `/events/${event}${kind === "post" ? "" : "/activities"}/content-reports`;

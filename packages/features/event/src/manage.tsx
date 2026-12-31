@@ -46,7 +46,11 @@ type ManagerProps = {
     enrollment?: number;
     onSummary?: (rows: PanelSummary[]) => void;
   }>;
-  ReportsManager?: ComponentType<{ eventId: string; settings?: OwnedEvent["settings"] }>;
+  ReportsManager?: ComponentType<{
+    eventId: string;
+    settings?: OwnedEvent["settings"];
+    revision?: number;
+  }>;
 };
 
 type DashboardProps = ManagerProps & EventEditorProps & { load: () => void };

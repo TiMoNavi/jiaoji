@@ -2,17 +2,30 @@ import { and, eq } from "drizzle-orm";
 import type { CreateContentReport } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { contentReports as reports } from "../db";
-import { membersOf, moduleOf } from "../service/states";
-import { find } from "../service/store";
-import type { Row, Snapshot, Transaction } from "../service/types";
+import { hasMemberPage, isUpcoming } from "../opening";
+import { configuredRows } from "../presets/status";
+import { moduleOf } from "../service/states";
+import { find, listSettings } from "../service/store";
+import type { Transaction } from "../service/types";
+import { recordReportChange } from "./notifications";
 import { lockPublished, missing, present, type Access, type Moderation } from "./records";
 
 type Target = Exclude<CreateContentReport, { target_kind: "post" }>;
 
-function visible(row: Row, target: Target, members: Snapshot["members"]) {
-  if (!row.open) return false;
+async function visibleTarget(
+  tx: Transaction,
+  target: Target,
+  { event, members }: Awaited<ReturnType<typeof lockPublished>>,
+  now: Date,
+) {
+  const row = await find(tx, event.id, target.activity_id, true);
+  if (!row.open || !hasMemberPage(row.kind) || isUpcoming(row.config, now)) throw missing();
+  const settings = await listSettings(tx, event.id, true);
+  const visible = configuredRows(settings, event, members.admissions);
+  if (!visible.some((item) => item.id === row.id)) throw missing();
   const id = target.target_id.toLowerCase();
-  return moduleOf(row.kind).reportable?.(row, target.target_kind, id, members) ?? false;
+  if (!moduleOf(row.kind).reportable?.(row, target.target_kind, id, members)) throw missing();
+  return row;
 }
 
 async function replay(tx: Transaction, access: Access, input: Target) {
@@ -52,14 +65,11 @@ async function assertFresh(tx: Transaction, access: Access, input: Target) {
 export async function submit(runtime: Moderation, access: Access, input: CreateContentReport) {
   if (input.target_kind === "post") throw new AppError("validation_failed", "帖子请从广场举报");
   const { eventId, userId } = access;
-  const members = await membersOf(runtime, eventId);
-  if (!members.roles.has(userId)) throw missing();
   return runtime.db.transaction(async (tx) => {
-    await lockPublished(runtime, tx, eventId);
+    const current = await lockPublished(runtime, tx, access);
     const prior = await replay(tx, access, input);
     if (prior) return prior;
-    const row = await find(tx, eventId, input.activity_id, true);
-    if (!visible(row, input, members)) throw missing();
+    const row = await visibleTarget(tx, input, current, runtime.clock());
     await assertFresh(tx, access, input);
     const [saved] = await tx
       .insert(reports)
@@ -74,6 +84,7 @@ export async function submit(runtime: Moderation, access: Access, input: CreateC
         createdAt: runtime.clock(),
       })
       .returning();
+    await recordReportChange(tx, eventId);
     return present(saved!);
   });
 }

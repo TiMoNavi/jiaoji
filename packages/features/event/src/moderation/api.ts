@@ -39,6 +39,25 @@ async function latest(row: ContentReport) {
   return receipt(row, await api(path(row), "GET", undefined, AbortSignal.timeout(12_000)));
 }
 
+async function confirmPending(row: ContentReport) {
+  const current = await latest(row);
+  if (current.status !== "pending" || current.version !== row.version) throw changed();
+}
+
+// 管理列表按是否结案分组。读取下一页期间若游标那条改了组，不能把漏掉待办的页当成末页。
+export async function verifyCursors(previous: {
+  rows: ContentReport[];
+  posts: string | null;
+  boards: string | null;
+}) {
+  const pending = previous.rows.filter(
+    (row) =>
+      row.status === "pending" &&
+      row.id === (row.target_kind === "post" ? previous.posts : previous.boards),
+  );
+  await Promise.all(pending.map(confirmPending));
+}
+
 function activityPreview(row: ContentReport, list: ActivityList): Preview | null {
   if (list.role !== "organizer")
     throw new ApiFailure("forbidden", "管理权限已变化，请回活动主页。");
@@ -48,8 +67,7 @@ function activityPreview(row: ContentReport, list: ActivityList): Preview | null
 
 /** 只在核查时读取仍可见的原文，不复制作者、申请人或队伍名单。 */
 export async function inspect(row: ContentReport): Promise<Preview | null> {
-  const current = await latest(row);
-  if (current.status !== "pending" || current.version !== row.version) throw changed();
+  await confirmPending(row);
   const base = "/events/" + row.event_id;
   const signal = AbortSignal.timeout(15_000);
   if (row.target_kind !== "post") {

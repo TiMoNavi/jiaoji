@@ -5,6 +5,12 @@ import { contentReports as reports } from "../db";
 import type { ActivitySignups, Transaction } from "../service/types";
 import type { RecordRow } from "./records";
 
+export async function recordReportChange(tx: Transaction, eventId: string) {
+  await tx
+    .insert(outbox)
+    .values(outboxMessage("event.reports.changed", eventId, { event_id: eventId }));
+}
+
 export async function notify(tx: Transaction, resolved: RecordRow[]) {
   const requests = resolved.map((row) =>
     outboxMessage("notification.requested", row.eventId, {
