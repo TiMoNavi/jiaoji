@@ -99,3 +99,30 @@ test("导入名单后，预览必须带回当前名单凭据才能发布", async
   assert.equal(published.join_policy, "roster");
   assert.equal(published.status, "published");
 });
+
+test("三行名单逐项回读，保留学号和顺序，三人各有独立编号", async () => {
+  const { creation } = sample(true);
+  const { request } = await replay();
+  await request("POST", "/events", creation);
+  const csv = "姓名,手机,学号\r\n青禾,,RQ06\r\n芦青,,RQ07\r\n白芷,,RQ08";
+  const imported = await request("POST", roster + "/import", {
+    methods: ["student"],
+    admits: true,
+    informed: true,
+    initial_setup: identity,
+    content: Buffer.from(csv).toString("base64"),
+  });
+  const current = RosterOverview.parse(await request("GET", roster));
+  assert.deepEqual(
+    [imported.added, current.total, new Set(current.entries.map((row) => row.id)).size],
+    [3, 3, 3],
+  );
+  assert.deepEqual(
+    current.entries.map(({ name, student_id }) => [name, student_id]),
+    [
+      ["青禾", "RQ06"],
+      ["芦青", "RQ07"],
+      ["白芷", "RQ08"],
+    ],
+  );
+});

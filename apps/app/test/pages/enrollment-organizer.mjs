@@ -37,21 +37,48 @@ async function academyTemplate(page) {
   return form;
 }
 
-async function pasteList(page, form, fixture) {
-  await button(form, "补上名单就能发布").click();
-  const dialog = page.getByRole("dialog");
-  const roster = dialog.getByLabel(/粘贴名单/);
-  await roster.fill("芦青");
+async function correctList(page, dialog) {
+  const input = dialog.getByLabel(/粘贴名单/);
+  const before = "青禾 学号 RQ06\n芦青\n白芷 学号 RQ08";
+  await input.fill(before);
+  await button(dialog, "完成").click();
   await dialog
     .getByRole("alert")
-    .filter({ hasText: /姓名和正确的手机号或学号/ })
+    .filter({ hasText: /第 2 行请写姓名和正确的手机号或学号/ })
     .waitFor();
-  await roster.fill("芦青 学号 RQ07");
+  assert.equal(await input.getAttribute("aria-invalid"), "true");
+  const end = before.indexOf("\n白芷");
+  assert.deepEqual(
+    await input.evaluate((node) => [
+      node === document.activeElement,
+      node.selectionStart,
+      node.selectionEnd,
+    ]),
+    [true, end, end],
+  );
+  await page.keyboard.insertText(" 学号 RQ07");
+  assert.equal(await input.inputValue(), "青禾 学号 RQ06\n芦青 学号 RQ07\n白芷 学号 RQ08");
+  await dialog.getByRole("status").filter({ hasText: "共 3 人" }).waitFor();
+}
+
+async function pasteList(page, form, fixture) {
+  await button(form, "补上名单就能发布").click();
+  const dialog = page.getByRole("dialog", { name: "修改活动信息" });
+  await correctList(page, dialog);
   await button(dialog, "完成").click();
-  await button(form, "核对名单就能发布").click();
-  await dialog.getByRole("checkbox", { name: /我已告知/ }).check();
+  const consent = dialog.getByRole("checkbox", { name: /我已告知/ });
+  await dialog.getByRole("alert").filter({ hasText: "请先告知名单上的人，再勾选确认" }).waitFor();
+  assert.equal(await consent.isChecked(), false);
+  assert.equal(await consent.getAttribute("aria-invalid"), "true");
+  assert(await consent.evaluate((node) => node === document.activeElement));
+  assert.equal(await form.locator(".ce-foot button.host-primary").innerText(), "核对名单就能发布");
+  await consent.check();
   await button(dialog, "完成").click();
+  await dialog.waitFor({ state: "detached" });
+  assert.equal(await form.locator(".ce-summary").getByText("3 人", { exact: true }).count(), 1);
   assert.equal(writes(fixture, "POST /events").length, 0);
+  assert.equal(writes(fixture, "POST " + roster + "/import").length, 0);
+  assert.equal(releases(fixture), 0);
 }
 
 async function creation({ page, sample: fixture }) {
@@ -64,16 +91,22 @@ async function creation({ page, sample: fixture }) {
   assert.equal(await form.locator(".ce-cover h3").innerText(), title);
   assert.match(await form.locator(".ce-summary").innerText(), /只限名单/);
   assert.equal(releases(fixture), 0);
+  assert.equal(writes(fixture, "POST " + roster + "/import").length, 0);
   fixture.fail.clear();
   await button(form, "发布").click();
   await form.getByRole("heading", { name: "发布好了" }).waitFor();
   await invitationReady(page, "/organizer/new/form", fixture.event, "核对名单并报名");
+  verifyPublication(fixture);
+}
+
+function verifyPublication(fixture) {
   const attempts = writes(fixture, "POST /events");
   assert.equal(attempts.length, 2);
   const { join_policy, location, description, template_id, kind, request_id } =
     attempts.at(-1).body;
   assert.deepEqual([template_id, kind], ["academy", "custom"]);
   assert(request_id && request_id === attempts[0].body.request_id);
+  assert.deepEqual(attempts[0].body, attempts[1].body);
   assert.deepEqual(
     [join_policy, location, description],
     ["roster", "青苇工坊", "和朋友一起画河道图"],
@@ -86,7 +119,13 @@ async function creation({ page, sample: fixture }) {
     { methods: ["student"], informed: true, admits: true },
   );
   assert.equal(initial_setup.request_id, request_id);
-  assert.equal(Buffer.from(content, "base64").toString(), "姓名,手机,学号\r\n芦青,,RQ07");
+  assert.equal(
+    Buffer.from(content, "base64").toString(),
+    "姓名,手机,学号\r\n青禾,,RQ06\r\n芦青,,RQ07\r\n白芷,,RQ08",
+  );
+  const publication = writes(fixture, "POST " + base + "/publish")[0].body;
+  assert(fixture.overview.roster_receipt);
+  assert.equal(publication.registration.roster_receipt, fixture.overview.roster_receipt);
   assert.equal(releases(fixture), 1);
 }
 
@@ -102,6 +141,7 @@ async function importFile(page, fixture) {
   assert(await choice(form, "核验通过后").isDisabled());
   await form.getByRole("checkbox", { name: /我已告知/ }).check();
   const submit = "POST " + roster + "/import";
+  const previous = writes(fixture, submit).length;
   fixture.fail.add(submit);
   await button(form, "导入").click();
   await failed(panel);
@@ -109,11 +149,18 @@ async function importFile(page, fixture) {
   fixture.fail.clear();
   await button(form, "导入").click();
   await panel.getByText("新增 1 人", { exact: false }).waitFor();
-  const { methods, informed, admits } = writes(fixture, submit).at(-1).body;
+  const attempts = writes(fixture, submit).slice(previous);
+  assert.equal(attempts.length, 2);
+  assert.deepEqual(attempts[0].body, attempts[1].body);
+  const { methods, informed, admits } = attempts[1].body;
   assert.deepEqual(
     { methods, informed, admits },
     { methods: ["student_code"], informed: true, admits: true },
   );
+  const table = panel.getByRole("table", { name: "名单明细" });
+  await table.getByRole("rowheader", { name: "芦青" }).waitFor();
+  assert.equal(await table.getByRole("rowheader").count(), 1);
+  assert.match(await table.innerText(), /学号 RQ07/);
   assert.equal(await button(panel, "生成核验码").count(), 0);
 }
 

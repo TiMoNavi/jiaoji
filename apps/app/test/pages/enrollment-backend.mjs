@@ -1,4 +1,5 @@
 // 和登录回跳轮流占用本机虚构接口。第二组端口供独立工作树使用。
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { apiPort, origin } from "./backend.mjs";
@@ -78,6 +79,22 @@ function applyEdit(event, values) {
   return { ...event, info };
 }
 
+// 只重放发布页生成的三列虚构名单，保留每一行供发布前后核对。
+function pastedEntries(content) {
+  const [, ...lines] = Buffer.from(content, "base64").toString().split("\r\n");
+  return lines.map((line) => {
+    const [name, phone, student] = line.split(",");
+    return {
+      ...row,
+      id: randomUUID(),
+      duties: [],
+      name,
+      phone_tail: phone.slice(-4) || null,
+      student_id: student || null,
+    };
+  });
+}
+
 function management(fixture, req, body) {
   switch (req) {
     case "POST /events":
@@ -107,10 +124,10 @@ function management(fixture, req, body) {
       return preview;
     case "POST " + roster + "/import": {
       const initial = !!body.initial_setup;
-      const person = initial ? { ...row, duties: [] } : row;
+      const entries = initial ? pastedEntries(body.content) : [row];
       const proof = initial ? { roster_receipt: requestId } : {};
-      fixture.overview = { ...overview(body.admits, [person], body.methods), ...proof };
-      return { ...proof, added: 1, updated: 0, skipped: 0, issues: [] };
+      fixture.overview = { ...overview(body.admits, entries, body.methods), ...proof };
+      return { ...proof, added: entries.length, updated: 0, skipped: 0, issues: [] };
     }
     case "PATCH " + roster:
       fixture.overview.admits = body.admits;
