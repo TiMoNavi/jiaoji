@@ -12,11 +12,11 @@
 .ce-field > :is(b, h3, label:not(.ce-check)) {
   line-height: 1.45;
   font-weight: 700;
-  font-size: 16px;
+  font-size: 1rem;
 }
 .ce-field small {
   color: var(--host-mute);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 400;
 }
 .ce-input {
@@ -27,7 +27,7 @@
   border-radius: 14px;
   background: white;
   min-height: 50px;
-  font-size: 16px;
+  font-size: 1rem;
   line-height: 1.5;
 }
 .ce-flow .ce-input:focus {
@@ -45,16 +45,17 @@
 .ce-chips .ce-count {
   min-height: 44px;
   border-radius: 24px;
-  padding: 0 clamp(10px, 3.7cqi, 15px);
-  font-size: 15px;
+  padding: 6px clamp(10px, 3.7cqi, 15px);
+  font-size: 0.9375rem;
   background: white;
   border: 1.5px solid var(--host-line);
   text-align: center;
 }
 .ce-chips .ce-count {
-  width: 84px;
+  width: 5.25rem;
+  max-width: 100%;
   padding: 0 9px;
-  font-size: 16px;
+  font-size: 1rem;
 }
 .ce-chips [aria-pressed="true"] {
   color: white;
@@ -64,15 +65,16 @@
 .ce-pair {
   display: grid;
   gap: 8px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(40%, 9.75rem)), 1fr));
 }
 .ce-pair label {
   min-width: 0;
   color: var(--host-mute);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .ce-pair .ce-input {
   color: var(--host-ink);
+  max-width: 100%;
   margin-top: 4px;
   padding-inline: 8px;
   min-width: 0;
@@ -81,7 +83,7 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  font-size: 14px;
+  font-size: 0.875rem;
   min-height: 36px;
 }
 .ce-check input {
@@ -91,7 +93,7 @@
   flex: none;
 }
 .ce-more {
-  font-size: 14px;
+  font-size: 0.875rem;
   color: var(--host-mute);
 }
 .ce-more summary {
@@ -110,6 +112,7 @@
   width: min(92%, 490px);
   max-height: min(90dvh, 720px);
   overflow: auto;
+  scroll-padding: 16px;
   overscroll-behavior: contain;
   box-shadow: 0 25px 70px #27136538;
 }
@@ -125,28 +128,28 @@
 }
 .ce-dialog header h2 {
   margin: 0;
-  font-size: 19px;
+  font-size: 1.1875rem;
 }
 .ce-dialog .host-primary {
   margin-top: 24px;
 }
-@container create-event (max-width:365px) {
+@container create-event (max-width: 23rem) {
   .ce-chips {
     gap: 6px;
   }
   .ce-chips button {
-    padding: 0 10px;
+    padding-inline: 10px;
   }
   .ce-chips .ce-count {
-    width: 72px;
+    width: 4.5rem;
   }
 }
-@container create-event (min-width:730px) {
+@container create-event (min-width: 45.625rem) {
   .ce-fields {
     gap: 24px;
   }
   .ce-field > :is(b, h3, label:not(.ce-check)) {
-    font-size: 17px;
+    font-size: 1.0625rem;
   }
 }
 @media (max-width: 600px) {

@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { joinOptions } from "@jiaoji/schema";
 import { EditSheet, Preview } from "./preview";
 import { Idea, TemplatePicker } from "./template-picker";
@@ -12,6 +13,24 @@ function heading(form: Form) {
   return templateGroup(form)!.card.label + " · " + joinOptions[form.join!].label;
 }
 
+function StepTitle({ form }: { form: Form }) {
+  const title = useRef<HTMLHeadingElement>(null);
+  const previous = useRef(form.step);
+  useLayoutEffect(() => {
+    // 同一个底栏按钮下一屏可能变成「发布」，切屏后不能停在那里。
+    if (previous.current !== form.step) {
+      title.current?.closest(".ce-flow")?.scrollTo({ top: 0 });
+      title.current?.focus({ preventScroll: true });
+    }
+    previous.current = form.step;
+  }, [form.step]);
+  return (
+    <h1 ref={title} tabIndex={-1}>
+      {heading(form)}
+    </h1>
+  );
+}
+
 function Header({ form, edit, busy }: Workflow) {
   const { step } = form;
   return (
@@ -24,7 +43,7 @@ function Header({ form, edit, busy }: Workflow) {
             上一步
           </button>
         )}
-        <h1>{heading(form)}</h1>
+        <StepTitle form={form} />
         {step === 1 ? <a href="/organizer/new/chat">历史对话</a> : <span />}
       </header>
       <div
@@ -69,22 +88,34 @@ function controls(form: Form, busy: boolean) {
   return publishLabel(form);
 }
 
+function DraftStatus({ warning, restored, restart, busy }: Workflow) {
+  const message = restored ? "已恢复上次的草稿" : "草稿自动保存在这台设备";
+  return (
+    <div className="ce-save">
+      <span role="status" className={warning ? "ce-problem" : undefined}>
+        {warning || message}
+      </span>
+      <button type="button" className="ce-link" disabled={busy} onClick={restart}>
+        重新开始
+      </button>
+    </div>
+  );
+}
+
 function Footer(state: Workflow) {
-  const { form, busy, next, warning } = state;
+  const { form, busy, next } = state;
   return (
     <footer className="ce-foot">
-      {warning && (
-        <p role="status" className="ce-muted">
-          {warning}
-        </p>
-      )}
+      <DraftStatus {...state} />
       <Message {...state} />
       <button
         className="host-primary"
         type="button"
         disabled={busy || !form.template || !form.join}
         onClick={(event) => {
-          if (event.detail <= 1) next();
+          if (event.detail > 1) return;
+          if (form.step === 3) event.currentTarget.focus({ preventScroll: true });
+          next();
         }}
       >
         {controls(form, busy)}
@@ -94,18 +125,10 @@ function Footer(state: Workflow) {
 }
 
 function Screen(state: Workflow) {
-  const { form, restored, restart } = state;
+  const { form } = state;
   return (
     <div key={form.step} className="ce-body">
       <fieldset disabled={state.busy}>
-        {restored && (
-          <div className="ce-resume" role="status">
-            已恢复上次的草稿
-            <button className="ce-link" type="button" onClick={restart}>
-              重新开始
-            </button>
-          </div>
-        )}
         {form.step === 1 && (
           <>
             <Idea {...state} />
@@ -117,14 +140,6 @@ function Screen(state: Workflow) {
         )}
         {form.step === 2 && <Details {...state} />}
         {form.step === 3 && <Preview {...state} />}
-        <div className="ce-save">
-          <span>{state.warning ? "请先核对草稿" : "草稿自动保存在这台设备"}</span>
-          {!restored && (
-            <button type="button" className="ce-link" onClick={restart}>
-              重新开始
-            </button>
-          )}
-        </div>
       </fieldset>
     </div>
   );
@@ -172,7 +187,7 @@ export function CreateWizard({ owner }: { owner: string }) {
       </section>
     );
   return (
-    <div className="host-surface ce-flow">
+    <div className="host-surface ce-flow" key={state.form.request}>
       <Header {...state} />
       <Screen {...state} />
       <Footer {...state} />
