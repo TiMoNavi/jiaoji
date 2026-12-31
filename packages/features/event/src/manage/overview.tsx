@@ -7,6 +7,7 @@ import { Announcement, LastAnnouncement, useRecap } from "./announcement";
 import { OwnerDialog } from "./actions";
 import { AlertLink } from "./alerts";
 import { Draft } from "./draft";
+import { entryConfigured, entryVisibilityHint } from "./entries-model";
 import { FieldRow } from "./settings";
 import { PhaseDialog } from "./timeline-now";
 import { SignInChoices, projection } from "./sign-in";
@@ -177,18 +178,25 @@ function Closing({ event }: Workspace) {
   );
 }
 
-function Preparation({ setup }: Workspace) {
+export function Preparation({
+  setup,
+  stage,
+}: {
+  setup: Pick<Workspace["setup"], "data">;
+  stage: Workspace["stage"];
+}) {
   if (!setup.data) return null;
   const tasks = pendingTasks(setup.data);
   if (!tasks.length) return null;
+  const live = stage === "进行中";
   return (
-    <Group title="开始前可以准备" hint="不做也能办">
+    <Group title={live ? "现场还可以补充" : "开始前可以准备"} hint={live ? "可选" : "不做也能办"}>
       {tasks.map((item) => (
         <a className="console-task" key={item.id} href={item.href}>
           <Icon path={item.icon} />
           <span>
             <b>{item.caption}</b>
-            <small>{item.message}，参加者暂时看不到</small>
+            <small>{item.message}</small>
           </span>
           <i>去填</i>
         </a>
@@ -208,14 +216,23 @@ function SetupRetry({ error, load }: Workspace["setup"]) {
   );
 }
 
-function SetupLinks({ links, ended }: { links: ReturnType<typeof activityList>; ended: boolean }) {
+function SetupLinks({
+  links,
+  ended,
+  uncertain,
+}: {
+  links: ReturnType<typeof activityList>;
+  ended: boolean;
+  uncertain: boolean;
+}) {
+  const inactive = uncertain ? "未开放或待核对" : "未开放";
   return (
     <>
       {[true, false].map((active) => {
         const group = links.filter((item) => active === item.active);
         return group.length ? (
           <div className="org-availability" key={String(active)}>
-            <strong>{active ? "已开放" : "未开放"}</strong>
+            <strong>{active ? "已开放" : inactive}</strong>
             <div className="org-row">
               {group.map((item) => (
                 <a
@@ -244,6 +261,9 @@ function SetupSummary({ event, setup, ended, route }: Workspace) {
   if (error) return <SetupRetry {...setup} />;
   if (!data || data.state === "pending") return null;
   const links = activityList(data, event);
+  const uncertain = data.activities.some(
+    (item) => item.open && item.configured === undefined && !entryConfigured(item, data.issues),
+  );
   return (
     <details
       className="console-summary"
@@ -253,7 +273,8 @@ function SetupSummary({ event, setup, ended, route }: Workspace) {
       <summary>查看参加者的活动入口</summary>
       <div className="org-stack">
         {!ended && <p>{setupHints[data.template_id]}</p>}
-        <SetupLinks links={links} ended={ended} />
+        <p>{entryVisibilityHint}</p>
+        <SetupLinks links={links} ended={ended} uncertain={uncertain} />
         <button type="button" className="ap-link" disabled={loading} onClick={load}>
           {loading ? "正在核对…" : "刷新设置"}
         </button>

@@ -13,7 +13,7 @@ import {
   type OwnedEvent,
 } from "@jiaoji/schema";
 import { captions } from "./timeline-options";
-import { gridChoices } from "./entries-model";
+import { entryConfigured, gridChoices } from "./entries-model";
 import type { RosterState } from "../roster-data";
 import { rosterProblem } from "../enrollment-rules";
 
@@ -29,10 +29,8 @@ const memberActivities = ACTIVITY_BLOCKS.filter(hasMemberPage);
 export function activityList(setup: Setup, event: OwnedEvent) {
   const items = memberActivities.map(({ kind, home, label }) => {
     const matching = setup.activities.filter((item) => item.kind === kind);
-    const opened = matching.filter(
-      (item) => item.open && !setup.issues.some((issue) => issue.activity_id === item.id),
-    );
-    const destination = opened[0] ?? matching[0];
+    const opened = matching.filter((item) => item.open && entryConfigured(item, setup.issues));
+    const destination = opened[0] ?? matching.find((item) => item.open) ?? matching[0];
     const link = destination ? "#event-activity-" + destination.id : "#event-activities";
     return { label: home.panelTitle ?? label, link, count: opened.length };
   });
@@ -87,15 +85,24 @@ export function publishIssues(
 }
 
 export function pendingTasks(setup: Setup) {
-  const issues = new Map(setup.issues.map((issue) => [issue.activity_id, issue.message]));
+  const issues = new Map<string, string[]>();
+  for (const { activity_id, message } of setup.issues) {
+    const prior = issues.get(activity_id) ?? [];
+    issues.set(activity_id, [...prior, message]);
+  }
   return captions(setup.activities, (row) => row.title)
-    .filter((item) => issues.has(item.id))
-    .map((item) => ({
-      ...item,
-      message: issues.get(item.id)!,
-      href: "#event-activity-" + item.id,
-      icon: blockDefinition(item.kind).icon,
-    }));
+    .filter((item) => item.open && (issues.has(item.id) || item.configured === false))
+    .map((item) => {
+      const block = blockDefinition(item.kind);
+      const hidden = hasMemberPage(block) && item.configured === false;
+      const advice = issues.get(item.id)?.join(" ") ?? "请检查本板块和关联板块的设置。";
+      return {
+        ...item,
+        message: (hidden ? "参加者暂时看不到。" : "") + advice,
+        href: "#event-activity-" + item.id,
+        icon: block.icon,
+      };
+    });
 }
 
 function registrationHint(event: OwnedEvent) {
@@ -135,10 +142,9 @@ export function attendance(list: ActivityList | undefined, setup?: Setup, now = 
     const rows = item.data.present?.filter((row) => !row.historical) ?? [];
     for (const row of rows) present.add(row.user_id);
     if (!block.actions.scan?.includes("member")) return [];
+    const summary = setup?.activities.find((row) => row.id === item.id);
     const ready =
-      item.open &&
-      linkedSession(item, list) &&
-      !setup?.issues.some((issue) => issue.activity_id === item.id);
+      item.open && linkedSession(item, list) && entryConfigured(summary ?? item, setup?.issues);
     const from = "opens_at" in item.config ? item.config.opens_at : null;
     return [
       {

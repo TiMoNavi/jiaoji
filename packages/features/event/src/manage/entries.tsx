@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { errorText } from "@jiaoji/api-client";
-import { blockDefinition, EntranceBaseline } from "@jiaoji/schema";
+import { blockDefinition, EntranceBaseline, type ActivityPresetStatus } from "@jiaoji/schema";
 import type { EventEditorProps } from "./settings";
 import {
   conflictingEntries,
   entryKey,
+  entryVisibilityHint,
   gridChoices,
   moveEntry,
   type EntryActivity,
@@ -17,15 +18,19 @@ import { entryLabels } from "./timeline-options";
 import { Widgets } from "./entries-widgets";
 import "./entries.css";
 
-type EntriesProps = EventEditorProps & { activities: readonly EntryActivity[] };
-function useEntries({ event, activities, onChange }: EntriesProps) {
+type EntriesProps = EventEditorProps & {
+  activities: readonly EntryActivity[];
+  setup?: { data?: Pick<ActivityPresetStatus, "issues"> };
+};
+function useEntries({ event, activities, onChange, setup }: EntriesProps) {
   const [draft, setDraft] = useState<OrderDraft>();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
-  const rows = gridChoices(draft?.baseline ?? event.settings, activities, draft?.order);
+  const settings = draft?.baseline ?? event.settings;
+  const rows = gridChoices(settings, activities, draft?.order, setup?.data?.issues);
   const conflict = conflictingEntries(event.settings, activities);
   async function save(change: EntryEdit, baseline = EntranceBaseline.parse(event.settings)) {
     if (pending.current || conflict) return false;
@@ -95,6 +100,11 @@ type RowProps = {
   saving: boolean;
   move: (from: number, to: number) => void;
 };
+function entryStatus(row: EntryChoice) {
+  if (row.preparation === "incomplete") return "待设置，参加者暂时看不到";
+  if (row.preparation === "unknown") return "请核对设置";
+  return row.open ? "已开放" : "未开放";
+}
 function EntryRow({ row, index, count, saving, move }: RowProps) {
   const block = blockDefinition(row.kind);
   const title = row.title || block.title;
@@ -105,7 +115,7 @@ function EntryRow({ row, index, count, saving, move }: RowProps) {
       <div>
         <b>{title}</b>
         <small>
-          {block.title} · {row.open ? "已开放" : "未开放"}
+          {block.title} · {entryStatus(row)}
         </small>
       </div>
       {[-1, 1].map((offset) => {
@@ -177,7 +187,7 @@ function Order(state: State) {
         <small>{rows.filter((row) => row.open).length} 个已开放</small>
       </div>
       <p className="org-muted">
-        用箭头调整，保存后生效。未开放的入口不会显示。超过 8 个时，前 7 个以外的入口收进“更多”。
+        {entryVisibilityHint}用箭头调整，保存后生效。超过 8 个时，前 7 个以外的入口收进“更多”。
       </p>
       {rows.length ? (
         <ol className="entry-order" aria-label="首页入口排序">

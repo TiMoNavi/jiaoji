@@ -112,11 +112,19 @@ it("逐实例保留开关和连接，前置引用、同类板块和多场签到�
       kind: old.kind,
       title: old.title,
       open: old.open,
+      configured: expect.any(Boolean),
       links,
     });
   }
   const gaps = result.issues.map((issue) => issue.field).sort();
   expect(gaps).toEqual(["item_id", "item_id", "items", "items", "judges"]);
+  expect(result.activities.filter((item) => !item.configured).map((item) => item.title)).toEqual([
+    "基础签到",
+    "进阶日程",
+    "进阶签到",
+    "基础日程",
+    find(previous, "contest").title,
+  ]);
   const updated = await listRows(db, input.event_id);
   expect(updated.every((row) => row.version === 0)).toBe(true);
   for (const row of updated.filter((row) => row.kind === "schedule")) {
