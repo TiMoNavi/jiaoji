@@ -2,7 +2,8 @@
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { apiPort, origin } from "./backend.mjs";
-import { eventId, invite, owned } from "./fixtures.mjs";
+import { eventId, invite, owned, me, requestId } from "./fixtures.mjs";
+import { reserve, publish } from "./creation-receipt.mjs";
 
 export const base = "/events/" + eventId;
 export const roster = base + "/roster";
@@ -80,12 +81,8 @@ function applyEdit(event, values) {
 function management(fixture, req, body) {
   switch (req) {
     case "POST /events":
-      fixture.event = {
-        ...applyEdit(fixture.event, body),
-        status: "draft",
-        code: null,
-        join_policy: body.join_policy,
-      };
+      fixture.creation = body;
+      fixture.event = reserve(body, me.id);
       return fixture.event;
     case "GET " + base:
       return fixture.event;
@@ -93,7 +90,14 @@ function management(fixture, req, body) {
       fixture.event = applyEdit(fixture.event, body);
       return fixture.event;
     case "POST " + base + "/publish":
-      Object.assign(fixture.event, { status: "published", code: invite.code });
+      if (body)
+        fixture.event = publish(
+          fixture.event,
+          body,
+          fixture.creation,
+          fixture.overview.roster_receipt,
+        );
+      else Object.assign(fixture.event, { status: "published", code: invite.code });
       return fixture.event;
     case "GET " + roster + "/form":
       return { form: null };
@@ -101,9 +105,13 @@ function management(fixture, req, body) {
       return fixture.overview;
     case "POST " + roster + "/preview":
       return preview;
-    case "POST " + roster + "/import":
-      fixture.overview = overview(body.admits, [row], body.methods);
-      return { added: 1, updated: 0, skipped: 0, issues: [] };
+    case "POST " + roster + "/import": {
+      const initial = !!body.initial_setup;
+      const person = initial ? { ...row, duties: [] } : row;
+      const proof = initial ? { roster_receipt: requestId } : {};
+      fixture.overview = { ...overview(body.admits, [person], body.methods), ...proof };
+      return { ...proof, added: 1, updated: 0, skipped: 0, issues: [] };
+    }
     case "PATCH " + roster:
       fixture.overview.admits = body.admits;
       return null;
@@ -143,15 +151,22 @@ export async function attachSample(page) {
     if (fixture.fail.has(req)) {
       fixture.sent.push({ req, body });
       return route.fulfill({
-        status: 409,
-        json: { error: { code: "conflict", message: "示例保存失败，请重试" } },
+        status: req === "POST /events" ? 503 : 409,
+        json: {
+          error: {
+            code: req === "POST /events" ? "unavailable" : "conflict",
+            message: "示例保存失败，请重试",
+          },
+        },
       });
     }
     const json = management(fixture, req, body);
     const result = json === undefined ? participation(fixture, req) : json;
     if (result === undefined) return route.fallback();
     fixture.sent.push({ req, body });
-    return result === null ? route.fulfill({ status: 204 }) : route.fulfill({ json: result });
+    return result === null
+      ? route.fulfill({ status: 204 })
+      : route.fulfill({ status: req === "POST /events" ? 201 : 200, json: result });
   });
   return fixture;
 }

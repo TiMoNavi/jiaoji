@@ -103,27 +103,34 @@ export function readSetup(items) {
 
 export function addTasks(items, body) {
   const input = CreateActivity.parse(body);
-  assert.deepEqual(input, { kind: "tasks", title: "打卡任务" });
+  assert.deepEqual(input, { kind: "tasks", title: "打卡任务", open: false });
   assert.equal(
     items.some((item) => item.kind === "tasks"),
     false,
   );
   const config = TasksConfig.parse({ tasks: [], closes_at: null });
   const next = activity(input.kind, input.title, config, { done: {}, progress: [] });
+  next.open = input.open;
   items.push(next);
   return next;
 }
 
 export function patchBoard(items, id, body) {
   const item = items.find((entry) => entry.id === id);
-  assert(item?.open);
+  assert(item && (item.open || item.kind === "tasks"));
   const change = UpdateActivity.parse(body);
   assert.equal(change.version, item.version);
   if (item.kind === "contest") {
     assert.deepEqual(change, { version: item.version, open: false });
     assert.equal(item.config.judges.length, 0);
     item.open = false;
+  } else if (change.open === true) {
+    assert.equal(item.kind, "tasks");
+    assert(!item.open && item.config.tasks.length === 1);
+    assert.deepEqual(change, { version: item.version, open: true });
+    item.open = true;
   } else {
+    assert.equal(item.open, item.kind === "schedule");
     const schema = { schedule: ScheduleConfig, tasks: TasksConfig }[item.kind];
     assert(schema);
     item.config = schema.parse(change.config);
@@ -145,7 +152,7 @@ export function verifySetup(items, event) {
   );
   assert.deepEqual(
     items.map((item) => item.version),
-    [1, 0, 0, 0, 1, 1],
+    [1, 0, 0, 0, 1, 2],
   );
   assert.equal(checkin.config.item_id, null);
   assert.equal(board.links.teams, team.id);

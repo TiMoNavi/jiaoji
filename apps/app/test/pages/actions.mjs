@@ -1,6 +1,10 @@
+import { closeSubmitted } from "./invitation-progress.mjs";
 import { checkContactRetry, contactFixture, fillRegistrationContact } from "./registration.mjs";
 import { eventId, activityId } from "./fixtures.mjs";
 import { origin } from "./backend.mjs";
+import { attachSample, overview, base } from "./enrollment-backend.mjs";
+import { button, step, choose, field, preview, invitationReady } from "./creation-flow.mjs";
+import { checkTab, openTab } from "./organizer-navigation.mjs";
 import { configureMember, entered, outside } from "./member-home.mjs";
 import assert from "node:assert/strict";
 
@@ -32,22 +36,50 @@ async function register(test) {
 }
 async function join(test) {
   const { page, calls } = test;
-  await action(page, "立即报名").click();
-  await says(page, "提交后需要主办方通过");
+  await action(page, "申请参加").click();
+  const confirm = page.getByRole("dialog", { name: "报名参加" });
+  await says(confirm, "由主办方审核");
   assert(!calls.some((c) => c.key.endsWith("/join")));
-  await action(page, "确认报名").click();
+  await button(confirm, "申请参加").click();
   await says(page, "申请已提交");
   assert.equal(calls.filter((c) => c.key.endsWith("/join") && c.verb === "POST").length, 1);
-  await action(page, "关闭").click();
-  await says(page, "等待主办方通过");
+  await page
+    .context()
+    .addCookies([{ name: "jiaoji_session", value: "example-pending", url: origin }]);
+  await closeSubmitted(page);
+  await says(page, "待审核 · 查看申请");
   await outside(test);
 }
-async function create({ page, calls }) {
-  await page.getByPlaceholder("例如：智能硬件黑客松").fill("河岸创作夜");
-  await action(page, "保存草稿").click();
+async function create({ page }) {
+  const sample = await attachSample(page);
+  sample.overview = overview(true, [], []);
+  const form = await step(page, 1);
+  await choose(form, "休闲局", "谁都能来");
+  await button(form, "下一步").click();
+  await step(page, 2);
+  await field(form, "活动叫什么").fill("河岸创作夜");
+  await form
+    .locator(".ce-field")
+    .filter({ hasText: "什么时候" })
+    .getByRole("button", { name: "还没定" })
+    .click();
+  await button(form, "线上").click();
+  await preview(page, "河岸创作夜", "报名");
+  assert(!sample.sent.some((c) => c.req.startsWith("POST ")));
+  await button(form, "发布").click();
+  await form.getByRole("heading", { name: "发布好了" }).waitFor();
+  const manage = await invitationReady(page, "/organizer/new/form", sample.event, "报名");
+  const writes = sample.sent.filter((c) => c.req.startsWith("POST "));
+  assert.deepEqual(
+    writes.map((c) => c.req),
+    ["POST /events", "POST " + base + "/publish"],
+  );
+  const { title, time_pending, untimed, description } = writes[0].body;
+  assert.deepEqual([title, time_pending, untimed, description], ["河岸创作夜", true, false, ""]);
+  await manage.click();
   await page.waitForURL(`**/organizer/${eventId}`);
-  const save = calls.find((c) => c.key === "/events" && c.verb === "POST");
-  assert(save?.body.includes("河岸创作夜"));
+  await checkTab(page, "首页");
+  await says(page, "报名中");
 }
 async function sendMessage({ page, calls }, module) {
   const field = page.locator('textarea:visible, [aria-label="输入框"]:visible').first();
@@ -86,7 +118,11 @@ async function inviteLookup({ page }) {
   await page.waitForURL("**/e/MAP234");
 }
 async function inspectEvent({ page }) {
-  await says(page, "体验者19");
+  await checkTab(page, "首页");
+  await openTab(page, "报名的人");
+  await says(page.locator("#event-members"), "体验者19");
+  await openTab(page, "设置");
+  await page.locator('a[href="#event-invite"]').click();
   const poster = page.locator(".org-poster");
   await poster.getByRole("button", { name: "海报与二维码" }).click();
   const dialog = page.getByRole("dialog", { name: "活动海报" });
@@ -174,9 +210,9 @@ export const cases = [
   ["start", "/start", "欢迎来到交集", start],
   ["events", "/events", "有邀请码", inviteLookup],
   ["invite", "/e/MAP234", "河岸创作夜", join],
-  ["host", "/organizer/new", "直接填表", (t) => sendMessage(t, "event")],
-  ["form", "/organizer/new/form", "保存草稿", create],
-  ["manage", `/organizer/${eventId}`, "海报与二维码", inspectEvent],
+  ["host", "/organizer/new/chat", "直接填表", (t) => sendMessage(t, "event")],
+  ["form", "/organizer/new/form", "办什么活动", create],
+  ["manage", `/organizer/${eventId}`, "报名的人", inspectEvent],
   ["gate", `/organizer/${eventId}/checkin/${activityId}`, "东门签到", screen],
   [
     "scan",

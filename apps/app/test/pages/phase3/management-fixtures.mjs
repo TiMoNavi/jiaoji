@@ -197,10 +197,14 @@ function connect(state) {
   Object.assign(test.member, {
     "/api/events": MyEvents.parse(list),
     [base]: event,
+    [base + "/updates"]: null,
     [base + "/setup"]: setup,
     [base + "/phases"]: plan,
     [base + "/members"]: { items: members.slice(0, event.member_count) },
     [base + "/activities"]: { role, participant: !event.is_owner, onsite: true, items },
+    [base + "/activities/" + activityId + "/people"]: {
+      items: members.slice(0, event.member_count),
+    },
     [base + "/roster/form"]: { form: null },
     [base + "/roster"]: {
       admits: true,
@@ -258,6 +262,7 @@ function changePhase(state, path, body) {
   } else {
     const input = SavePhaseSchedule.parse(body);
     assert.equal(input.template_id, state.template);
+    assert.equal(input.confirm_current, plan.current_phase);
     plan.phases = input.phases;
     plan.time_zone = input.time_zone;
   }

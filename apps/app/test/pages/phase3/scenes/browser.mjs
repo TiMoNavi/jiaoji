@@ -37,9 +37,8 @@ export async function click(target) {
 export async function manage(page, hash = "") {
   if (page.url().split("#")[0] === manageUrl) await page.reload();
   if (page.url() !== manageUrl + hash) await page.goto(manageUrl + hash);
-  await page.locator(".org-poster").waitFor();
-  await page.locator("#event-timeline .org-timeline").waitFor();
-  await page.locator("#event-members .ap-members").waitFor();
+  await page.locator(".console-tabs a[aria-current=page]").waitFor();
+  await page.locator(hash || "#event-overview").waitFor();
   await ready(page);
 }
 

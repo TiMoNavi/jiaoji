@@ -1,79 +1,106 @@
 import assert from "node:assert/strict";
-import { button, click, link, pause, show } from "./scenes/browser.mjs";
-import { manageUrl, site } from "./scenes/stage.mjs";
-import { sessionName, taskName } from "./host-movie-activities.mjs";
-
-const field = (scope, name) => scope.getByLabel(name, { exact: true });
-
-async function chooseTemplate(page, shot) {
-  await pause(page, 1600);
-  await shot("start");
-  await click(button(page, "直接填表"));
-  await page.waitForURL(site + "/organizer/new/form");
-  const form = page.locator(".host-editor");
-  const hackathon = form.getByRole("radio", { name: "黑客松", exact: true });
-  await hackathon.waitFor();
-  await pause(page, 1050);
-  await click(hackathon);
-  assert(await hackathon.isChecked());
-  assert.equal(await field(form, "报名方式").inputValue(), "approval");
-  await show(page, form.locator(".host-templates"), 1750);
-  await shot("template");
-  return form;
-}
+import { button, click, pause, show } from "./scenes/browser.mjs";
+import {
+  choose,
+  field,
+  invitationReady,
+  preview,
+  schedule as chooseTime,
+  step,
+} from "../creation-flow.mjs";
+import { checkTab, openEditor, openTab } from "../organizer-navigation.mjs";
+import { manageUrl } from "./scenes/stage.mjs";
+import { additions } from "./host-movie-data.mjs";
+import { sessionName, taskName, verifySetup } from "./host-movie-activities.mjs";
 
 async function adopt(page, form, draft, shot) {
-  const idea = field(form, "说一句话，让 AI 起草");
+  const idea = field(form, "说一句话让 AI 填");
   await show(page, idea, 1050);
   await idea.fill(draft.idea);
   await idea.press("Home");
   await pause(page, 1200);
-  await click(button(form, "起草"));
-  const card = form.locator(".host-proposal");
-  await show(page, card, 2600);
-  assert.equal(await card.locator("strong").innerText(), draft.result.title);
-  await shot("proposal");
-  await click(button(card, "采用文案"));
-  const title = form.getByPlaceholder("例如：智能硬件黑客松");
-  const description = form.getByPlaceholder("这场活动做什么", { exact: false });
-  assert.equal(await title.inputValue(), draft.result.title);
-  assert.equal(await description.inputValue(), draft.result.description);
+  await click(button(form, "AI 帮我填"));
+  const { fill } = draft.result;
+  if (fill && Object.values(fill).some(Boolean)) {
+    await show(page, form.locator(".ce-tip"), 2000);
+  } else {
+    // 旧的核准答复没有 fill，页面应提示手填。这里也不能自行补造模型答复。
+    const problem = form.getByRole("alert").filter({ hasText: "没有读到能确定的内容" });
+    await show(page, problem, 2000);
+    await click(button(form, "下一步"));
+  }
+  await step(page, 2);
+  const title = field(form, "活动叫什么");
+  const description = form.getByLabel(/介绍一下/);
+  assert.equal(await title.inputValue(), fill?.title ?? "");
+  assert.equal(await description.inputValue(), fill?.description ?? "");
+  assert.equal(await field(form, "在哪里").inputValue(), fill?.location ?? "");
+  if (!fill?.title) await title.fill(draft.result.title);
+  if (!fill?.description) await description.fill(draft.result.description);
   await show(page, description, 1600);
+  await shot("proposal");
 }
 
-async function enterFacts(page, form, state, shot) {
-  const times = form.locator('input[type="datetime-local"]');
-  await times.first().fill("2031-09-16T09:00");
-  await times.last().fill("2031-09-16T18:00");
-  const venue = form.getByPlaceholder("例如：杭州 未来科技城");
+export async function previewEvent(page, state, shot) {
+  const form = await step(page, 1);
+  await pause(page, 1600);
+  await shot("start");
+  await choose(form, "比赛", "我来审核");
+  await show(page, form.locator(".ce-types"), 1750);
+  await shot("template");
+  await adopt(page, form, state.draft, shot);
+  await chooseTime(form, "2031-09-16", "09:00", "18:00");
+  const venue = field(form, "在哪里");
   await venue.fill(state.event.home.poster.location);
   await show(page, venue, 1450);
   await shot("time-place");
-  await field(form, "名额").fill("120");
-  await field(form, "费用").fill("免费");
-  await show(page, field(form, "名额"), 1500);
-  if (await link(form, "看海报").isVisible()) await click(link(form, "看海报"));
-  await show(page, form.locator(".host-preview"), 1900);
+  await field(form, "自己填人数").fill("120");
+  await click(button(form, "组队"));
+  await show(page, field(form, "自己填人数"), 1500);
+  const { fill, title } = state.draft.result;
+  await preview(page, fill?.title ?? title, "申请参加");
+  await show(page, form.locator(".ce-cover"), 1900);
   await shot("draft-poster");
+  assert(!state.owned && !state.creation);
 }
 
-export async function createDraft(page, state, shot) {
-  const form = await chooseTemplate(page, shot);
-  await adopt(page, form, state.draft, shot);
-  await enterFacts(page, form, state, shot);
-  assert.equal(await button(form, "发布活动").count(), 0);
-  await click(button(form, "保存草稿"));
+export async function publishEvent(page, state, shot) {
+  const submit = button(page, "发布");
+  await show(page, submit, 1650);
+  await shot("ready");
+  await click(submit);
+  await page.getByRole("heading", { name: "发布好了" }).waitFor();
+  assert.equal(state.owned.status, "published");
+  const manage = await invitationReady(page, "/organizer/new", state.owned, "申请参加");
+  await show(page, page.locator(".ce-message"), 1850);
+  await shot("published");
+  await click(manage);
   await page.waitForURL(manageUrl);
-  await page.locator("#event-activities .ec-picker").waitFor();
-  const issues = page.locator(".org-problems");
-  await show(page, issues, 1900);
-  assert.equal(await issues.locator("li").count(), 2);
+  await checkTab(page, "首页");
+  const issues = page.locator('.console-task[href^="#event-activity-"]');
+  await show(page, issues.first(), 1900);
+  assert.equal(await issues.count(), 2);
   assert.equal(await button(page, "发布活动").count(), 0);
   await shot("before-setup");
 }
 
+export async function invitation(page, state) {
+  await openTab(page, "设置");
+  for (const [name, value] of additions(state.draft.result)) {
+    const dialog = await openEditor(page, name);
+    await dialog.getByRole("textbox").fill(Array.isArray(value) ? value.join(" ") : value);
+    await click(button(dialog, "保存"));
+    await dialog.waitFor({ state: "detached" });
+    assert(state.edited.has(name));
+  }
+  await click(page.locator('.console-body a[href="#event-invite"]'));
+  const modal = page.getByRole("dialog", { name: "发邀请" });
+  assert.equal(await modal.locator(".ap-share-code span").innerText(), state.owned.code);
+  await click(button(modal, "海报与二维码"));
+}
+
 async function schedule(page, activities, shot) {
-  await click(page.locator(".org-problems a").filter({ hasText: "日程环节" }));
+  await click(page.locator(".console-task").filter({ hasText: "日程环节" }));
   const panel = activities.locator('.ec-panel[aria-label="日程设置"]');
   const add = button(panel, "添加环节");
   await show(page, add, 1250);
@@ -86,6 +113,7 @@ async function schedule(page, activities, shot) {
   await shot("schedule");
   await click(button(panel, "保存环节"));
   await show(page, panel.getByText(sessionName, { exact: true }), 1250);
+  await click(button(panel, "返回板块列表"));
 }
 
 async function postponeContest(page, activities, shot) {
@@ -98,6 +126,7 @@ async function postponeContest(page, activities, shot) {
   await shot("no-judges");
   await click(button(panel, "关闭板块"));
   await button(panel, "重新开放").waitFor();
+  await click(button(panel, "返回板块列表"));
   await show(page, contest, 1200);
   assert.match(await contest.innerText(), /已关闭/);
 }
@@ -119,15 +148,18 @@ async function openTasks(page, activities, shot) {
   await shot("task");
   await click(save);
   await panel.getByText("打卡任务 · 1 项", { exact: true }).waitFor();
+  await click(button(panel, "重新开放"));
+  await button(panel, "关闭板块").waitFor();
   await pause(page, 1250);
 }
 
-export async function prepareVenue(page, shot) {
+export async function prepareVenue(page, state, shot) {
   const activities = page.locator("#event-activities");
   await schedule(page, activities, shot);
   await postponeContest(page, activities, shot);
   await openTasks(page, activities, shot);
-  await click(link(page.locator(".ap-settings-nav"), "总览"));
-  await button(page, "发布活动").waitFor();
-  assert.equal(await page.locator(".org-problems").count(), 0);
+  verifySetup(state.boards, state.owned);
+  await openTab(page, "首页");
+  await page.locator("#event-setup").waitFor();
+  assert.equal(await page.locator('.console-task[href^="#event-activity-"]').count(), 0);
 }

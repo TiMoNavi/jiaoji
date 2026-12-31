@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { button, click, link, manage, pause, show } from "./browser.mjs";
+import { openTab, manualControls } from "../../organizer-navigation.mjs";
 import { site } from "./stage.mjs";
 import { checkinCode } from "./scan.mjs";
 import { afterEvent, scanTarget } from "./onsite-data.mjs";
@@ -43,22 +44,26 @@ async function switchPhase(host, state, index) {
   const phase = state.event.home.phases[index];
   const date = new Date(state.events[index].home.as_of);
   await host.clock.setFixedTime(date);
-  await click(link(host.locator(".ap-settings-nav"), "活动时段"));
-  const select = timeline.getByLabel("指定时段");
+  await openTab(host, "现场");
+  const select = await manualControls(host);
   await show(host, select, 1100);
   await select.selectOption(phase.id);
-  const next = button(timeline, "手动切到" + phase.label);
+  const dialog = host.getByRole("dialog");
+  await dialog.getByText(new RegExp(phase.label)).first().waitFor();
+  const next = button(dialog, "确认切换");
   await pause(host, 1100);
   await click(next);
   await timeline.locator('[aria-current="step"] b').filter({ hasText: phase.label }).waitFor();
-  await timeline.getByText(/已切换，参加者/).waitFor();
+  await host
+    .getByRole("status")
+    .filter({ hasText: "已切换到“" + phase.label + "”。" })
+    .waitFor();
   assert.equal(state.index, index);
   await pause(host, 1550);
 }
 
 async function projection(host, state) {
-  await click(link(host.locator(".ap-settings-nav"), "现场"));
-  const gate = host.locator(".ec-picker button").filter({ hasText: state.gate.title });
+  const gate = host.locator(".ec-picker .ec-module").filter({ hasText: state.gate.title });
   await show(host, gate, 1150);
   await click(gate);
   const open = link(host, "打开签到大屏");
@@ -107,7 +112,7 @@ async function later(host, attendee, state, focus) {
   await focus(host);
   await show(host, link(host, "返回管理页"), 1100);
   await click(link(host, "返回管理页"));
-  await host.locator("#event-timeline .org-timeline").waitFor();
+  await host.locator(".console-tabs").waitFor();
   for (const index of [2, 3, 4]) {
     if (index < 4) {
       if (index === 3) await focus(host);

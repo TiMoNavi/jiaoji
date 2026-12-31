@@ -83,6 +83,9 @@ export async function choose(ctx, item) {
   const choice = ctx.page.locator(".ec-module").filter({
     has: ctx.page.getByText(item.title, { exact: true }),
   });
+  if (!(await choice.isVisible()) && (await ctx.panel.isVisible())) {
+    await button(ctx.panel, "返回板块列表").click();
+  }
   await choice.click();
   await selected(ctx, item);
 }

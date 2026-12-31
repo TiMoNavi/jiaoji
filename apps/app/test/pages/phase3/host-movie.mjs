@@ -6,46 +6,17 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 import { openFixtures } from "./backend.mjs";
 import { outputFolder, ready, shot, viewports } from "./capture.mjs";
-import { button, click, film, link, pause, show } from "./scenes/browser.mjs";
+import { button, click, film, link, pause } from "./scenes/browser.mjs";
 import { accounts, site, stage } from "./scenes/stage.mjs";
 import { invitationCode } from "./scenes/scan.mjs";
 import { attachHost, readDraft } from "./host-movie-data.mjs";
-import { createDraft, prepareVenue } from "./host-movie-form.mjs";
+import { previewEvent, publishEvent, prepareVenue, invitation } from "./host-movie-form.mjs";
 
 const [directory, source, width = "both"] = process.argv.slice(2);
 const sizes = viewports.filter((view) => width === "both" || String(view.width) === width);
 assert(sizes.length, "屏宽请选择 390、1440 或 both。");
 const draft = await readDraft(source);
 const folder = await outputFolder(directory);
-
-// 仅首次打开空白对话时，预览接口用 404 表示尚无草稿。其余错误仍由 film 检查。
-function emptyPreview(state, page) {
-  const actor = state.actors.find((item) => item.page === page);
-  page.on("console", (message) => {
-    if (message.type() !== "error" || !state.emptyPreviews.has(message.location().url)) return;
-    if (!/^Failed to load resource: .*404\b/.test(message.text())) return;
-    const index = actor.errors.indexOf("控制台错误 " + message.text().slice(0, 120));
-    if (index !== -1) actor.errors.splice(index, 1);
-  });
-}
-
-async function publish(page, state, snap) {
-  const publish = button(page, "发布活动");
-  await show(page, publish, 1650);
-  await snap("ready");
-  await click(publish);
-  const confirm = button(page, "确认发布");
-  await show(page, confirm, 1600);
-  assert.equal(state.owned.status, "draft");
-  await snap("confirm");
-  await click(confirm);
-  await button(page, "海报与二维码").waitFor();
-  assert.equal(state.owned.status, "published");
-  const poster = page.locator(".org-poster");
-  assert.equal(await poster.locator("strong").innerText(), state.owned.code);
-  await show(page, poster, 1850);
-  await snap("published");
-}
 
 async function downloadPoster(page, poster, image) {
   const [download] = await Promise.all([
@@ -65,7 +36,7 @@ async function downloadPoster(page, poster, image) {
 }
 
 async function share(page, state, snap) {
-  await click(button(page, "海报与二维码"));
+  await invitation(page, state);
   const poster = page.getByRole("dialog", { name: "活动海报", exact: true });
   const image = poster.locator("img");
   await image.waitFor();
@@ -82,7 +53,7 @@ async function verifyDestination(open, poster, event) {
   // 在录像结束后用另一个已登录但未入场的虚构账号核对二维码落点。
   const page = await open("member");
   await page.goto(poster.address);
-  await button(page, "立即报名").waitFor();
+  await button(page, "申请参加").waitFor();
   await ready(page);
   assert.equal(page.url(), poster.address);
   assert.equal(await page.locator("h1").innerText(), event.info.title);
@@ -91,23 +62,22 @@ async function verifyDestination(open, poster, event) {
 
 async function play({ state, open, record }) {
   const page = await open("host");
-  emptyPreview(state, page);
   await page.goto(site + "/organizer/new");
-  await button(page, "直接填表").waitFor();
+  await page.getByRole("progressbar", { name: "办活动的步骤" }).waitFor();
   await ready(page);
   const images = [];
   const snap = async (name) => images.push(await shot(page, folder, "host-" + name));
   let poster;
   // scenes/browser 的 record 统一走 movie.mjs，实际采集浏览器帧并验证 120 秒上限。
   const video = await record(page, async () => {
-    await createDraft(page, state, snap);
-    await prepareVenue(page, snap);
-    await publish(page, state, snap);
+    await previewEvent(page, state, snap);
+    await publishEvent(page, state, snap);
+    await prepareVenue(page, state, snap);
     poster = await share(page, state, snap);
   });
   await verifyDestination(open, poster, state.owned);
   assert(state.proposed);
-  assert.equal(state.calls.filter((call) => call.method !== "GET").length, 7);
+  assert.equal(state.calls.filter((call) => call.method !== "GET").length, 8 + state.edited.size);
   return { video, images, poster: poster.file, checkedInvitation: true };
 }
 

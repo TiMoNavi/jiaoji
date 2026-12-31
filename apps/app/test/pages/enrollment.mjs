@@ -1,4 +1,5 @@
 // 按 README 启动本机页面，再串行运行登录回跳和名单试走。
+import { closeSubmitted } from "./invitation-progress.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -27,7 +28,7 @@ async function prefillOnly({ page, sample }) {
   sample.overview = overview(false);
   sample.rosterState = "not_found";
   await go(page);
-  await button(page, "名单核验").click();
+  await button(page, "核对名单").click();
   const form = dialog(page);
   await form.getByText(/只.*填资料/).waitFor();
   await form.getByPlaceholder("学号").fill("RQ07");
@@ -51,7 +52,7 @@ async function prefillOnly({ page, sample }) {
   assert.doesNotMatch(await form.innerText(), /已入场/);
   assert.equal(sample.sent.findLast((entry) => entry.req === save).body.material, "手绘河道图");
   await button(form, "关闭").click();
-  assert(await button(page, "立即报名").isEnabled());
+  assert(await button(page, "申请参加").isEnabled());
   assert.equal(count(sample, "POST " + join), 0);
 }
 
@@ -59,20 +60,20 @@ async function approval(test) {
   const { page, sample } = test;
   const req = "POST " + join;
   sample.fail.add(req);
-  await button(page, "立即报名").click();
-  await button(page, "确认报名").click();
+  await button(page, "申请参加").click();
+  await button(page.getByRole("dialog", { name: "报名参加" }), "申请参加").click();
   await page
     .getByRole("alert")
     .filter({ hasText: /示例保存失败/ })
     .waitFor();
   sample.fail.clear();
-  await button(page, "确认报名").click();
+  await button(page.getByRole("dialog", { name: "报名参加" }), "申请参加").click();
   await page.getByText("申请已提交", { exact: true }).waitFor();
-  await button(page.getByRole("dialog"), "关闭").click();
-  await button(page, "等待主办方通过").waitFor();
+  await closeSubmitted(page);
   await outside(test, test.participationStart);
   sample.invite.viewer = standing("active");
-  await button(page, "等待主办方通过").click();
+  await button(page, "待审核 · 查看申请").click();
+  await button(page.getByRole("dialog", { name: "报名进度" }), "刷新进度").click();
   await entered(test);
   assert.equal(page.url(), origin + invitation);
   assert.equal(count(sample, req), 2);
@@ -88,7 +89,7 @@ async function admitted(test) {
   await button(page, "重试名单核验").waitFor();
   sample.fail.clear();
   await button(page, "重试名单核验").click();
-  await button(page, "名单核验").click();
+  await button(page, "核对名单并报名").click();
   const form = dialog(page);
   assert.match(await form.innerText(), /直接入场/);
   await form.getByPlaceholder("学号").fill("RQ07");
@@ -106,7 +107,7 @@ async function direct(test) {
   sample.invite = { ...invite, join_policy: "open", viewer: standing("left") };
   sample.overview = overview(true, [], []);
   await go(page, "?join=1");
-  await button(page, "确认报名").click();
+  await button(page.getByRole("dialog", { name: "报名参加" }), "报名").click();
   await entered(test);
   assert.equal(page.url(), origin + invitation);
   assert.equal(count(sample, "POST " + join), 3);
@@ -117,12 +118,12 @@ async function closed({ page, sample }) {
   sample.overview = overview(true);
   await go(page, "?join=1");
   await button(page, "无法报名").waitFor();
-  assert.equal(await button(page, "名单核验").count(), 0);
+  assert.equal(await page.getByRole("button", { name: /^核对名单(?:并报名)?$/ }).count(), 0);
   assert.equal(await page.getByRole("dialog").count(), 0);
   sample.invite = { ...invite, info: { ...invite.info, ends_at: "2020-01-01T00:00:00Z" } };
   await go(page);
   assert(await button(page, "活动已结束").isDisabled());
-  assert.equal(await button(page, "名单核验").count(), 0);
+  assert.equal(await page.getByRole("button", { name: /^核对名单(?:并报名)?$/ }).count(), 0);
   assert.equal(count(sample, "POST " + join), 3);
 }
 
@@ -133,7 +134,7 @@ async function personalLink({ page, sample }) {
     route.fulfill({ contentType: "text/html", body: "登录" }),
   );
   await go(page, "?roster=" + token + "&return_to=other&extra=123");
-  await button(page, "登录后核验名单").click();
+  await button(page, "核对名单并报名").click();
   await page.waitForURL(origin + "/start?code=" + invite.code + "&roster=" + token);
   sample.invite.viewer = invite.viewer;
   sample.overview = overview(true, undefined, ["link"]);
@@ -150,20 +151,20 @@ async function personalLink({ page, sample }) {
   });
   assert.equal(page.url(), origin + invitation);
   await button(form, "关闭").click();
-  assert.equal(await button(page, "立即报名").count(), 0);
+  assert.equal(await page.getByRole("button", { name: /^(报名|申请参加)$/ }).count(), 0);
 }
 
 async function limits({ page, sample }) {
   sample.overview = overview();
   const cases = [
-    [{ full: true }, "名额已满"],
+    [{ full: true, info: { ...invite.info, waitlist_enabled: false } }, "名额已满"],
     [{ registration: "paused" }, "报名暂停中"],
     [{ registration: "closed" }, "报名已截止"],
   ];
   for (const [limits, label] of cases) {
     sample.invite = { ...invite, ...limits };
     await go(page, "?join=1");
-    await button(page, "名单核验").waitFor();
+    await button(page, "核对名单").waitFor();
     assert(await button(page, label).isDisabled());
     assert.equal(await page.getByRole("dialog").count(), 0);
   }
@@ -182,7 +183,7 @@ async function review({ page, sample }) {
   await form.getByText(/等待主办方核对/).waitFor();
   assert.doesNotMatch(await form.innerText(), /已入场|芦青/);
   await button(form, "关闭").click();
-  await button(page, "名单核验").click();
+  await button(page, "核对名单并报名").click();
   await form.getByPlaceholder("学号").waitFor();
   await button(form, "关闭").click();
   assert.equal(count(sample, "POST " + join), 3);

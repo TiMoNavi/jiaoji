@@ -33,7 +33,7 @@ const sent = (index, decision) => ({
 
 async function legacy({ page, sample }) {
   sample.overview = waiting(true, [missing]);
-  await page.goto(origin + pagePath);
+  await page.goto(origin + pagePath + "#event-roster");
   const list = panel(page);
   await list.getByText("徐美禾", { exact: true }).waitFor();
   assert.equal(await button(list, "是本人").count(), 0);
@@ -160,7 +160,7 @@ async function awaiting(page, id) {
 async function switchMethod({ page, sample }) {
   sample.overview = { ...waiting(false), methods: ["student_code", "student"] };
   await page.goto(origin + invitation);
-  await button(page, "名单核验").click();
+  await button(page, "核对名单").click();
   const dialog = form(page);
   await dialog.getByPlaceholder("学号").fill("RQ07");
   await dialog.getByPlaceholder("核验码").fill("WRONG");
@@ -179,7 +179,7 @@ async function neutral({ page, sample }) {
   sample.submissions = [];
   sample.overview = waiting(false);
   await page.goto(origin + invitation);
-  await button(page, "名单核验").click();
+  await button(page, "核对名单").click();
   sample.failClaim = true;
   const dialog = form(page);
   await dialog.getByPlaceholder("学号").fill("SE00");
@@ -188,7 +188,7 @@ async function neutral({ page, sample }) {
   assert.equal(await dialog.getByPlaceholder("学号").inputValue(), "SE00");
   sample.failClaim = false;
   const wrong = await awaiting(page, "SE00");
-  await button(page, "名单核验").click();
+  await button(page, "核对名单").click();
   const matched = await awaiting(page, "RQ07");
   assert.equal(wrong, matched);
   assert.deepEqual(
@@ -203,7 +203,7 @@ async function neutral({ page, sample }) {
 
 async function confirmed({ page, sample }) {
   sample.confirmed = true;
-  await button(page, "名单核验").click();
+  await button(page, "核对名单").click();
   const dialog = form(page);
   await dialog.getByPlaceholder("学号").fill("RQ07");
   await button(dialog, "核验").click();
@@ -217,7 +217,7 @@ async function independentClaim({ page, sample }, method, proof, matches) {
   const query = method === "link" ? "?roster=" + proof.secret : "";
   sample.overview = overview(false, undefined, [method]);
   await page.goto(origin + invitation + query);
-  if (method !== "link") await button(page, "名单核验").click();
+  if (method !== "link") await button(page, "核对名单").click();
   const dialog = form(page);
   if (method === "student_code") {
     await dialog.getByPlaceholder("学号").fill(proof.student_id);

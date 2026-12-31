@@ -225,7 +225,7 @@ async function firstEvent(dialog, picture) {
   await clicked(dialog, "下一步");
   await read(dialog, "看一眼，没问题就提交");
   await picture("review");
-  await clicked(dialog, "提交报名");
+  await clicked(dialog, "报名");
 }
 
 async function secondEvent(dialog, picture) {
@@ -246,13 +246,13 @@ async function secondEvent(dialog, picture) {
   await picture("purpose");
   await clicked(dialog, "跳过这题");
   await read(dialog, "看一眼，没问题就提交");
-  await clicked(dialog, "提交报名");
+  await clicked(dialog, "报名");
 }
 
 async function admission(page, state, capture) {
   const dialog = page.getByRole("dialog", { name: "报名参加" });
   await page.goto(origin + state.test.event.route);
-  await clicked(page, "立即报名");
+  await clicked(page, "报名");
   await (state.second ? secondEvent : firstEvent)(dialog, capture);
   if (state.second) {
     const follow = page.getByRole("dialog", { name: "报名成功" });

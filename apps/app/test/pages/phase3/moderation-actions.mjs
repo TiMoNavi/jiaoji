@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { origin } from "./backend.mjs";
+import { checkTab, openTab } from "../organizer-navigation.mjs";
 import { names } from "./moderation-fixtures.mjs";
 
 const button = (zone, name) => zone.getByRole("button", { name, exact: true });
@@ -12,11 +13,12 @@ const hostUrl = (state) => origin + "/organizer/" + state.host.event.id + "#even
 
 async function enter({ page, state, picture }) {
   await page.goto(hostUrl(state));
-  await button(page.locator("#event-setup"), "刷新设置").waitFor();
-  const link = page
-    .locator(".ap-settings-nav")
-    .getByRole("link", { name: "举报处理", exact: true });
-  assert.equal(await link.getAttribute("href"), "#event-moderation");
+  await checkTab(page, "设置");
+  await panel(page).waitFor();
+  await openTab(page, "设置");
+  const link = page.locator('a[href="#event-moderation"]');
+  assert.match(await link.innerText(), /举报处理/);
+  await link.click();
   const zone = panel(page);
   await button(row(zone, "post"), "核查").waitFor();
   assert.equal(await button(zone, "核查").count(), 3);

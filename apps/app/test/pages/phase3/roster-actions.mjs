@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { openTab } from "../organizer-navigation.mjs";
 import { readFile } from "node:fs/promises";
 import { origin } from "./backend.mjs";
 import { applications, duties, file } from "./roster-data.mjs";
@@ -8,7 +9,7 @@ const choice = (scope, name) => scope.getByRole("combobox", { name, exact: true 
 const mode = (scope) => choice(scope, "核验通过后");
 const roster = (page) => page.locator("#event-roster");
 const members = (page) => page.locator("#event-members");
-const person = (panel, name) => panel.locator(".ap-members li").filter({ hasText: name });
+const person = (panel, name) => panel.locator("tbody tr").filter({ hasText: name });
 const application = (panel, applicant) =>
   panel.getByRole("group", { name: new RegExp(applicant.reference) });
 
@@ -49,7 +50,7 @@ export async function importList(owner) {
 export async function directEntry({ page, picture }) {
   const panel = roster(page);
   await mode(panel).selectOption("admit");
-  await panel.getByText(/名单直通免审批/).waitFor();
+  await panel.getByText(/名单直通免审核/).waitFor();
   assert.equal(await mode(panel).inputValue(), "admit");
   await picture("direct", panel);
 }
@@ -58,7 +59,7 @@ async function apply({ page, picture, state, actor }) {
   const direct = actor === "direct";
   const row = state.overview.entries[direct ? 1 : 0];
   await page.goto(origin + "/e/" + state.event.code);
-  await button(page, "名单核验").click();
+  await button(page, "核对名单").click();
   const dialog = page.getByRole("dialog", { name: "名单核验" });
   await dialog.getByText(/须由主办方人工核对/).waitFor();
   assert.match(await dialog.innerText(), direct ? /即可直接入场/ : /不会自动报名或授予活动职责/);
@@ -130,12 +131,15 @@ export async function manualReview(owner, applicant) {
   assert.doesNotMatch(await dialog.innerText(), /核对号|等待主办方核对/);
   await picture(actor + "-result", dialog);
   await owner.page.bringToFront();
-  await owner.page.reload();
+  await openTab(owner.page, "报名的人");
   const panel = members(owner.page);
   await person(panel, state.people[0].display_name).waitFor();
   assert.equal(await person(panel, "七弦").count(), 0);
   assert.equal(await person(panel, "初禾").count(), direct ? 1 : 0);
-  if (direct) assert.equal(await person(panel, "初禾").locator("summary").innerText(), "设身份");
+  if (direct) {
+    const admins = await administrators(owner.page);
+    await person(admins, "初禾").locator(".attendee-duties").waitFor();
+  } else await owner.page.locator('a[href="#event-roster"]').click();
 }
 
 async function exportMembers({ page, state, picture }) {
@@ -156,21 +160,26 @@ async function exportMembers({ page, state, picture }) {
   assert.doesNotMatch(csv, /DEMO-|0000-0000-|学号|姓名|核对号|手机|邮箱|@|七弦/);
 }
 
+async function administrators(page) {
+  await openTab(page, "设置");
+  await page.locator('a[href="#event-admins"]').click();
+  const panel = page.locator("#event-admins");
+  await panel.waitFor();
+  return panel;
+}
+
 export async function roles(owner) {
   const { state, page, picture } = owner;
-  await page.locator(".ap-settings-nav").getByRole("link", { name: "成员", exact: true }).click();
-  const panel = members(page);
+  const panel = page.locator("#event-admins");
   for (const [index, [key, label]] of duties.entries()) {
     const row = person(panel, state.people[index].display_name);
-    const toggle = row.locator(".ap-duties summary");
-    await toggle.click();
     await button(row, label).click();
     await row.getByRole("button", { name: label, pressed: true, exact: true }).waitFor();
     assert.deepEqual(state.people[index].duties, [key]);
     await picture("assign-" + key, row, "center");
-    await toggle.click();
   }
   assert.match(await panel.innerText(), /只有创建者能任免管理员/);
+  await openTab(page, "报名的人");
   await exportMembers(owner);
 }
 
@@ -181,28 +190,31 @@ export async function restore({ page, state, picture }) {
   await picture("confirm-remove", row, "center");
   await button(row, "确认移出").click();
   await row.waitFor({ state: "detached" });
-  await panel.getByRole("tab", { name: /已移出/ }).click();
+  await panel.getByRole("button", { name: /^已移出/ }).click();
   await button(row, "放回来").waitFor();
-  assert.match(await panel.innerText(), /原有职责不会恢复/);
+  assert.match(await panel.innerText(), /不会恢复原来的职责/);
   await picture("removed", panel);
   await button(row, "放回来").click();
   await row.waitFor({ state: "detached" });
-  await panel.getByRole("tab", { name: /全部/ }).click();
-  await row.getByText("设身份", { exact: true }).click();
-  assert.equal(await row.locator('.ap-duties button[aria-pressed="false"]').count(), 4);
-  await picture("restored", row, "center");
+  await panel.getByRole("button", { name: /^已报名/ }).click();
+  await row.waitFor();
+  const restored = person(await administrators(page), state.people[1].display_name);
+  await restored.locator(".attendee-duties").waitFor();
+  assert.equal(await restored.locator('.attendee-duties button[aria-pressed="false"]').count(), 4);
+  await picture("restored", restored, "center");
 }
 
 export async function restricted(admin) {
   const { page, state, picture } = admin;
   await organize(admin, "members");
-  const panel = members(page);
-  const protectedRow = person(panel, state.people[0].display_name);
-  await protectedRow.getByText(/管理员 · 仅创建者可调整/).waitFor();
-  assert.equal(await protectedRow.locator(".ap-duties").count(), 0);
+  const protectedRow = person(members(page), state.people[0].display_name);
+  await protectedRow.getByText(/管理员 · 仅创建者可移出/).waitFor();
   assert.equal(await button(protectedRow, "移出").count(), 0);
+  const panel = await administrators(page);
+  const creatorOnly = person(panel, state.people[0].display_name);
+  await creatorOnly.getByText(/管理员 · 只有创建者能调整/).waitFor();
+  assert.equal(await creatorOnly.locator(".attendee-duties").count(), 0);
   const row = person(panel, state.people[1].display_name);
-  await row.locator(".ap-duties summary").click();
   assert(await button(row, "管理员").isDisabled());
   assert(await button(row, "工作人员").isEnabled());
   await picture("permissions", panel);

@@ -32,7 +32,7 @@ async function waitForIntro(page, url) {
     await planet.getByText("我是活动助手。可以问我活动安排", { exact: false }).waitFor();
     return planet.getByRole("group", { name: "试试这样问" }).waitFor();
   }
-  if (url !== "/organizer/new") return;
+  if (url !== "/organizer/new/chat") return;
   // 标题比建议短语先出来。等竖向入场完成，再把横向循环固定到同一帧。
   await page.waitForFunction(() => {
     const stream = document.querySelector(".tp-stream");

@@ -51,7 +51,10 @@ async function reply(state, route) {
   const row = state.removed.find((member) => state.collection + "/" + member.user_id === path);
   assert.equal(row?.state, "removed");
   const action = MemberAction.parse(request.postDataJSON().action);
-  assert.deepEqual(request.postDataJSON(), { action });
+  assert.deepEqual(
+    request.postDataJSON(),
+    action === "approve" ? { action, expected_state: "removed" } : { action },
+  );
   state.actions.push(action);
   if (row.display_name === first && action === "approve") {
     const error = {
@@ -95,19 +98,19 @@ async function confirmAgain(firstRow, section, page, picture) {
 
 async function exercise(page, state, folder) {
   const section = page.locator("#event-members");
-  const row = (text) => section.locator(".ap-members > li").filter({ hasText: text });
+  const row = (text) => section.locator("tbody tr").filter({ hasText: text });
   const picture = async (name) => {
     await section.scrollIntoViewIfNeeded();
     assert(await section.evaluate((node) => node.scrollWidth <= node.clientWidth + 1));
     await shot(page, folder, "allow-reapply-" + name);
   };
   await page.goto(origin + "/organizer/" + state.event.id + "#event-members");
-  await section.getByRole("tab", { name: /已移出/ }).click();
+  await section.getByRole("button", { name: /^已移出/ }).click();
   await confirmAgain(row(first), section, page, picture);
   assert.deepEqual(state.actions, ["approve", "allow_reapply"]);
   await button(row(second), "放回来").click();
-  await section.getByText("没有被移出的人。").waitFor();
-  await section.getByRole("tab", { name: /全部/ }).click();
+  await section.getByText("还没有移出过人。").waitFor();
+  await section.getByRole("button", { name: /^已报名/ }).click();
   await row(second).waitFor();
   assert.equal(await row(first).count(), 0);
   assert.deepEqual(state.actions, ["approve", "allow_reapply", "approve"]);

@@ -265,7 +265,7 @@ async function manage(page, state, folder, images) {
 
 async function apply(page, state, folder, images) {
   await page.goto(origin + state.test.event.route);
-  await button(page, "立即报名").click();
+  await button(page, "申请参加").click();
   const dialog = page.getByRole("dialog", { name: "报名参加" });
   const step = enrollmentSteps(page, (name) => picture(page, folder, images, name, dialog));
   await step("01-start", "开始");
@@ -276,7 +276,7 @@ async function apply(page, state, folder, images) {
   await dialog.waitFor({ state: "hidden" });
   assert.equal(state.sheet?.status, "draft");
   assert.equal(state.joins, 0);
-  await button(page, "立即报名").click();
+  await button(page, "申请参加").click();
   await dialog.getByRole("radio", { name: "上午" }).waitFor();
   await step("resume", "下一步");
   await button(dialog, "返回").click();
@@ -285,11 +285,11 @@ async function apply(page, state, folder, images) {
   await button(dialog, "下一步").click();
   await fillEnrollment(dialog, step, { text, guest });
   await picture(page, folder, images, "answers", dialog);
-  await button(dialog, "提交报名").click();
+  await button(dialog, "申请参加").click();
   await page.getByRole("dialog", { name: "申请已提交" }).waitFor();
   await step(null, "刷新进度", null);
   assert.equal(state.joins, 1);
-  await button(page, "我的答卷与撤回申请").click();
+  await button(dialogFor(page, "申请已提交"), "撤回申请").waitFor();
   await dialogFor(page, "申请已提交").getByText("地图绘制、街区走访").waitFor();
   await step(null, "刷新进度", null);
   await picture(page, folder, images, "pending", dialogFor(page, "申请已提交"));
@@ -316,7 +316,7 @@ async function verify(page, state, folder, images) {
     registration: "paused",
   };
   await page.goto(origin + state.test.event.route);
-  await button(page, "名单核验").click();
+  await button(page, "核对名单并报名").click();
   const dialog = dialogFor(page, "名单核验");
   await button(dialog, "核验").click();
   await dialog.getByText(/身份已核验/).waitFor();

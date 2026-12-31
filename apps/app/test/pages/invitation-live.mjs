@@ -4,6 +4,7 @@
  * node apps/app/test/pages/invitation-live.mjs
  * 每个宽度使用两个新虚构账号、两个独立活动，不操作其他联调数据。
  */
+import { closeSubmitted } from "./invitation-progress.mjs";
 import { randomUUID } from "node:crypto";
 import { chromium } from "playwright";
 import { fillRegistrationContact } from "./registration.mjs";
@@ -193,18 +194,19 @@ async function entered(page, event, id, gate) {
 
 async function approval(page, event, hint) {
   const gate = watchEntry(page, event);
-  await enterLogin(page, event, hint, "立即报名");
+  await enterLogin(page, event, hint, "申请参加");
   await register(page, false);
   phase = "注册后回到原邀请，等待本人确认报名";
   await backToInvite(page, event);
-  await button(page, "确认报名").waitFor();
+  const confirmation = page.getByRole("dialog", { name: "报名参加" });
+  await button(confirmation, "申请参加").waitFor();
   const id = await identity(page);
   await verifyStanding(page, event, id, null);
   phase = "提交报名，检查待审时只能查看进度";
-  await button(page, "确认报名").click();
+  await button(confirmation, "申请参加").click();
   await page.getByText("申请已提交", { exact: true }).waitFor();
-  await button(page.getByRole("dialog"), "关闭").click();
-  const pending = button(page, "等待主办方通过");
+  await closeSubmitted(page);
+  const pending = button(page, "待审核 · 查看申请");
   await pending.waitFor();
   await page.reload();
   await pending.waitFor();
@@ -214,22 +216,23 @@ async function approval(page, event, hint) {
   await approve(event, id);
   gate.allowed = true;
   await pending.click();
+  const progress = page.getByRole("dialog", { name: "报名进度" });
+  await button(progress, "刷新进度").click();
   await entered(page, event, id, gate);
   return id;
 }
 
 async function roster(page, event, hint, id) {
   const gate = watchEntry(page, event);
-  await enterLogin(page, event, hint, "登录后核验名单");
+  await enterLogin(page, event, hint, "核对名单并报名");
   phase = "老账号登录后返回第二场，普通报名不能代替核验";
   await backToInvite(page, event);
   const form = page.getByRole("dialog", { name: "名单核验" });
   await form.getByText(/直接入场/).waitFor();
   check((await identity(page)) === id, "重登的账号与第一场不同");
   check(
-    (await page
-      .getByRole("button", { name: "立即报名", exact: true, includeHidden: true })
-      .count()) === 0,
+    (await page.getByRole("button", { name: /^(报名|申请参加)$/, includeHidden: true }).count()) ===
+      0,
     "仅名单场次不能显示普通报名",
   );
   await refuseOrdinaryJoin(page, event);
@@ -275,7 +278,7 @@ async function main() {
   phase = "启动本机 Chrome";
   const browser = await chromium.launch({
     headless: true,
-    channel: "chrome",
+    channel: process.env.CHROME_CHANNEL || "chrome",
     args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1"],
   });
   try {

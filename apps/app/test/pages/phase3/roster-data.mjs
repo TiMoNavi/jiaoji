@@ -225,7 +225,12 @@ function editMember(state, path, method, body) {
     assert.equal(path, person.user_id);
     assert.equal(index, 1);
     const remove = person.state === "active";
-    assert.deepEqual(body, { action: remove ? "remove" : "approve" });
+    assert.deepEqual(
+      body,
+      remove
+        ? { action: "remove", undoable: true, expected_state: "active" }
+        : { action: "approve", expected_state: "removed" },
+    );
     person.state = remove ? "removed" : "active";
     person.joined_at = remove ? null : at(20);
     person.duties = [];

@@ -44,16 +44,25 @@ async function registrationRetry({ page, faults, calls }) {
   assert(!calls.some((c) => c.key === "/auth/register" || c.key === "/auth/login"));
 }
 
-async function eventsRetry({ page, faults, data, calls }) {
+function waiting(data) {
   const event = data["/events"].joined[0];
   data["/events"] = { joined: [{ ...event, state: "pending" }], organized: [] };
+  data["/events/" + event.id + "/notifications"] = {
+    unread_count: 0,
+    items: [],
+    next_cursor: null,
+  };
+}
+
+async function eventsRetry({ page, faults, data, calls }) {
+  waiting(data);
   faults.add("/events");
   await page.goto(origin + "/events");
   const main = page.locator(".mv");
   await main.getByText(/模拟服务繁忙/).waitFor();
   faults.delete("/events");
   await main.getByRole("button", { name: "重试", exact: true }).click();
-  const card = main.locator("a.mv-poster").filter({ hasText: "待审批" });
+  const card = main.locator("a.mv-poster").filter({ hasText: "待审核" });
   await card.getByText("查看进度").waitFor();
   assert.equal(await card.getByText("进入活动").count(), 0);
   const input = main.getByLabel("邀请码", { exact: true });
@@ -113,11 +122,11 @@ async function joinRetry({ page, faults, calls }) {
   const key = "/invites/MAP234/join";
   faults.add(key);
   await page.goto(origin + "/e/MAP234");
-  await click(page, "立即报名");
-  await click(page, "确认报名");
+  await click(page, "申请参加");
+  await click(page.getByRole("dialog", { name: "报名参加" }), "申请参加");
   await expectText(page, "模拟服务繁忙");
   faults.delete(key);
-  await click(page, "确认报名");
+  await click(page.getByRole("dialog", { name: "报名参加" }), "申请参加");
   await expectText(page, "申请已提交");
   assert.equal(calls.filter((c) => c.key === key).length, 2);
 }
@@ -142,8 +151,7 @@ async function landing(test, setting, expected) {
   const participant = data["/events"].joined[0];
   if (setting === "first") data["/events"] = { joined: [], organized: [] };
   if (setting === "published") data["/me"] = { ...data["/me"], profile_published_at: date };
-  if (setting === "waiting")
-    data["/events"] = { joined: [{ ...participant, state: "pending" }], organized: [] };
+  if (setting === "waiting") waiting(data);
   if (setting === "organizer") {
     data["/events"] = { joined: [], organized: [{ ...participant, role: "organizer" }] };
     data["/me"] = { ...data["/me"], profile_published_at: date };

@@ -76,5 +76,5 @@ export async function fillEnrollment(dialog, step, { text, guest, verified = fal
     await dialog
       .getByRole("checkbox", { name: "我已经核对，确认沿用名单建议", exact: true })
       .check();
-  await step(null, verified ? "提交答卷并确认入场" : "提交报名");
+  await step(null, verified ? "提交答卷并确认入场" : "申请参加");
 }
