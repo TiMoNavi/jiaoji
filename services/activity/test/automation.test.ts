@@ -90,7 +90,7 @@ it("手动添加、强制传开启、复制已开启的活动、未来预设都�
 it("主办方和在任管理员只在后台看见，普通成员、工作人员、助手、所有首页均隐藏", async () => {
   const { service, open, id, api, schedule, notices } = venue();
   const target = await open(admin);
-  const other = await schedule([]);
+  const other = await schedule();
   const kinds = (items: { kind: string }[]) => items.map((row) => row.kind);
   for (const user of [owner, admin, guest, staff]) {
     const list = await service.list(user, id);
@@ -100,7 +100,9 @@ it("主办方和在任管理员只在后台看见，普通成员、工作人员�
     const home = await api.home({ event_id: id, user_id: user });
     expect(home.modules.map((row) => row.activity_id)).toEqual([other.id]);
   }
-  expect((await api.enabledKinds({ event_id: id })).kinds).not.toContain(kind);
+  const enabled = (await api.enabledKinds({ event_id: id })).kinds;
+  expect(enabled).not.toContain(kind);
+  expect(enabled).toEqual([other.kind]);
   await expect(service.list(outsider, id)).rejects.toMatchObject({ code: "not_found" });
   expect(JSON.stringify(await service.report(owner, id))).not.toContain(target.activity_id);
   expect(await notices()).toEqual([]);

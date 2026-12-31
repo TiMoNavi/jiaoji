@@ -40,6 +40,10 @@ export interface BoardState {
   entries: Record<string, Entry>;
 }
 
+function hasSubmissions(state: BoardState) {
+  return Object.keys(state.entries).length > 0;
+}
+
 function openForSubmission(config: BoardConfig, now: Date) {
   return !config.closes_at || now.getTime() < Date.parse(config.closes_at);
 }
@@ -72,7 +76,7 @@ export function shown(
 
 async function visibleEntries(context: Context, teamId?: string) {
   const { actor, open, config, now, state, members, admissions } = context;
-  const manager = actor.role === "organizer" && !actor.purpose;
+  const manager = managing(context);
   const waiting = !manager && isUpcoming(config, now);
   if ((!open && !manager) || (waiting && actor.purpose)) return [];
   const entries = shown(state, await members(), admissions, !actor.purpose);
@@ -97,6 +101,19 @@ function formerAuthors(previous: Entry | undefined, members: string[]) {
 }
 
 type Context = ModuleContext<BoardConfig, BoardState>;
+
+function managing({ actor }: Context) {
+  return actor.role === "organizer" && !actor.purpose;
+}
+
+function submissionMode(context: Context) {
+  const { upstream, config, state } = context;
+  return {
+    by_team: Boolean(upstream.teams),
+    ...(upstream.teams && config.allow_solo && { allow_solo: true }),
+    ...(managing(context) && hasSubmissions(state) && { submissions_locked: true }),
+  };
+}
 
 /** 交件快照中的成员和新加入的当前队员都不能以管理身份撤下这份作品。 */
 function mayModerate(
@@ -155,10 +172,7 @@ const board: ActivityModule<BoardConfig, BoardState> = {
     return { allow_solo: true, ...input };
   },
   checkChange(state, before, after) {
-    if (
-      Object.keys(state.entries).length &&
-      Boolean(before.allow_solo) !== Boolean(after.allow_solo)
-    )
+    if (hasSubmissions(state) && Boolean(before.allow_solo) !== Boolean(after.allow_solo))
       throw new AppError("conflict", "已有作品，不能再更改提交方式");
   },
   validate(config, sources) {
@@ -177,7 +191,7 @@ const board: ActivityModule<BoardConfig, BoardState> = {
   config: BoardConfig,
   defaultConfig: () => ({ closes_at: null }),
   initialState: () => ({ entries: {} }),
-  linksLocked: (state) => Object.keys(state.entries).length > 0,
+  linksLocked: hasSubmissions,
   provide: {
     async entries({ state, members, admissions }) {
       return shown(state, await members(), admissions)
@@ -266,10 +280,7 @@ const board: ActivityModule<BoardConfig, BoardState> = {
     const { actor, names, upstream, admissions } = context;
     const mine = upstream.teams?.find((t) => t.members.includes(actor.userId));
     const entries = await visibleEntries(context, mine?.id);
-    const mode = {
-      by_team: Boolean(upstream.teams),
-      ...(upstream.teams && context.config.allow_solo && { allow_solo: true }),
-    };
+    const mode = submissionMode(context);
     if (!entries.length) return { entries: [], ...mode };
     const cards = await names([...new Set(entries.flatMap(([, entry]) => entry.members))]);
     return {

@@ -58,16 +58,16 @@ function TeamOptions({ teams }: Pick<BoardProps, "teams">) {
 }
 
 function SubmitBy({ activity, eventId, run, busy, teams }: BoardProps) {
+  const locked = activity.data.submissions_locked || activity.data.entries.length > 0;
   const by = (value: string) =>
     run(() => patchActivity(eventId, activity, changeBoardMode(activity, value)));
-  const entries = activity.data.entries;
   return (
     <>
       <label>
         提交方式
         <select
           value={boardMode(activity)}
-          disabled={busy || entries.length > 0}
+          disabled={busy || locked}
           onChange={(event) => void by(event.target.value)}
         >
           <option value="">仅个人</option>
@@ -78,8 +78,8 @@ function SubmitBy({ activity, eventId, run, busy, teams }: BoardProps) {
         <p className="act-hint">未组队时可交个人作品，入队后可另交团队作品。个人作品仍归本人。</p>
       )}
       <p className="act-hint">
-        {entries.length
-          ? "已有作品，不能再更改提交方式。"
+        {locked
+          ? "已有作品，不能再更改提交方式。已离场成员的作品也算交件记录。"
           : "没有交件记录时可更改，选择后立即生效。已离场成员的作品也算交件记录。"}
       </p>
     </>
