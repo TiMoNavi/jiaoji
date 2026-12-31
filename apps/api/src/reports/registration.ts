@@ -7,6 +7,7 @@ type Directory = Awaited<ReturnType<ReportSources["signups"]["roster"]>>;
 const states = new Map([
   ["active", "已入场"],
   ["pending", "待审批"],
+  ["waitlisted", "候补"],
   ["left", "已退出"],
   ["removed", "已移出"],
 ]);

@@ -1,4 +1,4 @@
-import type { Db } from "@jiaoji/db";
+import { lockEvent, type Db } from "@jiaoji/db";
 import type { CompletedShareAction, MeetingFeedback, ShareIntention } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { lockOwner } from "../needs/access";
@@ -25,7 +25,9 @@ function forPerson(db: Db, sources: FeedbackSources, clock: () => Date) {
         if (await frozen(tx, eventId)) throw new AppError("conflict", "本场个人反馈已经清理");
         const person = await participant(sources, userId, eventId);
         const result = await action({ tx, person, sources, check });
-        check();
+        // 核对见面或分享来源期间活动可能已取消。提交前复核失败，答卷一并回滚。
+        await lockEvent(tx, eventId);
+        assertBeforeCleanup(await deadline(sources, eventId), clock);
         return result;
       }),
     );

@@ -2,7 +2,7 @@ import type { Db } from "@jiaoji/db";
 import type { ACTIVITY_INTERNAL, InternalApi, EventGate } from "@jiaoji/schema";
 import { and, eq, exists, inArray, or, sql } from "drizzle-orm";
 import { activities, activityActions } from "../db";
-import { publishedEvent } from "../service/permissions";
+import { readGate, requirePublished } from "../service/permissions";
 import { membersOf } from "../service/states";
 import type { ActivityEvents, ActivitySignups, Snapshot } from "../service/types";
 import { listSettings } from "../service/store";
@@ -76,10 +76,12 @@ export function createAttendance(
       const eventId = event_id.toLowerCase();
       const [members, event] = await Promise.all([
         membersOf({ signups }, eventId),
-        publishedEvent({ events }, eventId),
+        readGate({ events }, eventId),
       ]);
+      // 只有复盘读取历史签到。现场查询、推荐池和写入仍各自要求已发布。
+      const history = event?.status === "cancelled" ? event : requirePublished(event);
       // 名单核验期间工作人员仍可撤销补签，最后一步才按同一快照读取签到和操作历史。
-      return countAttendance(db, event, members);
+      return countAttendance(db, history, members);
     },
   };
 }

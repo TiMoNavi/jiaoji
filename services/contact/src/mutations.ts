@@ -5,6 +5,7 @@ import { z } from "zod";
 import { contactGrants } from "./db";
 import { grantFields, queueIntroduction } from "./notifications";
 import { involving } from "./pending";
+import { confirmEventOpen } from "./requests";
 import { access, inScope, now, requireOpen, type ExchangeServices } from "./scope";
 
 export const updateInput = z.union([
@@ -74,6 +75,12 @@ function updateTarget(userId: string, grantId: string, outgoing: boolean) {
   );
 }
 
+const changeFields = {
+  ...grantFields,
+  message: contactGrants.message,
+  supplemented: contactGrants.supplemented,
+};
+
 export async function updateIntroduction(
   db: Db,
   services: ExchangeServices,
@@ -85,23 +92,17 @@ export async function updateIntroduction(
   const target = updateTarget(userId, grantId, outgoing);
   const [initial] = await db.select(grantFields).from(contactGrants).where(target);
   if (!initial?.eventId) throw missing();
+  const { eventId } = initial;
   const scope = await access(services, [initial]);
   return db.transaction(async (tx) => {
-    const [grant] = await tx
-      .select({
-        ...grantFields,
-        message: contactGrants.message,
-        supplemented: contactGrants.supplemented,
-      })
-      .from(contactGrants)
-      .where(target)
-      .for("update");
-    if (!grant || !inScope(scope, grant)) throw missing();
+    const [grant] = await tx.select(changeFields).from(contactGrants).where(target).for("update");
+    if (grant?.eventId !== eventId || !inScope(scope, grant)) throw missing();
     if (grant.status !== "pending" && !(outgoing && grant.status === "ignored"))
       throw new AppError("conflict", "这条请求已经处理过了");
     requireOpen(scope, grant.eventId);
     const update = changes(input, grant, now(services));
     if (!update) return { id: grant.id, status: grant.status };
+    await confirmEventOpen(tx, scope, eventId);
     const [updated] = await tx
       .update(contactGrants)
       .set(update)

@@ -1,6 +1,7 @@
-import type { Db } from "@jiaoji/db";
+import { lockEvent, type Db } from "@jiaoji/db";
 import type {
   CONTACT_SUBMISSION,
+  EventGate,
   InternalApi,
   IntroductionRequest,
   RecommendationProof,
@@ -16,6 +17,7 @@ import {
   inScope,
   now,
   onlySharedEvent,
+  publishedEnds,
   requireOpen,
   running,
   type Access,
@@ -23,6 +25,9 @@ import {
 } from "./scope";
 
 type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
+type EventReader = ExchangeServices["events"] & {
+  lockedGate?: (tx: Transaction, eventId: string) => Promise<EventGate>;
+};
 type Submission = InternalApi<typeof CONTACT_SUBMISSION>;
 type Pair = { requesterId: string; targetId: string };
 type Request = Pair & {
@@ -153,6 +158,21 @@ function existing(active: Stored, request: Pair) {
   return { id: active.id, status: "pending", already_sent: true };
 }
 
+/** 取完本地写锁再核对。同库可与取消串行，分库以活动服务的最后一次授权为准。 */
+export async function confirmEventOpen(tx: Transaction, scope: Access, eventId: string) {
+  const events: EventReader = scope.directory.events;
+  const { lockedGate } = events;
+  // 同进程入口自己持锁并复用当前事务。远程 gates 只读，不反向请求联系服务或重取锁。
+  if (!lockedGate) await lockEvent(tx, eventId);
+  const reader = lockedGate
+    ? { gates: async () => ({ events: [await lockedGate(tx, eventId)] }) }
+    : events;
+  const deadlines = await publishedEnds(reader, [eventId]).catch(() => {
+    throw new AppError("unavailable", "暂时无法核对活动状态，请稍后重试");
+  });
+  requireOpen({ ...scope, deadlines }, eventId);
+}
+
 async function insertRequest(
   tx: Transaction,
   scope: Access,
@@ -160,7 +180,7 @@ async function insertRequest(
   services: ExchangeServices,
 ) {
   const createdAt = await sentAt(tx, services, request);
-  requireOpen(scope, request.eventId);
+  await confirmEventOpen(tx, scope, request.eventId);
   const [grant] = await tx
     .insert(contactGrants)
     .values({ ...request, via: "request", status: "pending", createdAt })
