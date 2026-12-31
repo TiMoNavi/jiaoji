@@ -98,7 +98,18 @@ describe("活动流程里的几条规则", { timeout: 30_000 }, () => {
     await join(hong, code);
     const board = await ok(call(host, "POST", base(), { kind: "board" }));
     const contest = await ok(
-      call(host, "POST", base(), { kind: "contest", links: { entries: board.id } }),
+      call(host, "POST", base(), {
+        kind: "contest",
+        links: { entries: board.id },
+        config: {
+          tracks: [],
+          criteria: [{ id: randomUUID(), name: "总分", max: 10 }],
+          scoring: "audience",
+          judges: [],
+          audience_votes: 3,
+          closes_at: null,
+        },
+      }),
     );
     await ok(act(ming, board.id, "submit", { title: "小明的项目", summary: "", url: "" }));
     await ok(act(host, board.id, "submit", { title: "主办的示例", summary: "", url: "" }));
@@ -124,8 +135,12 @@ describe("活动流程里的几条规则", { timeout: 30_000 }, () => {
     expect((await join(applicant, event.code)).state).toBe("pending");
   });
 
-  it("改成直接加入后，按先后放行待审批的人，名额满了就停", async () => {
-    const event = await newEvent(host, { join_policy: "approval", capacity: 1 });
+  it("关闭候补改成直接加入后，按先后放行待审批的人，名额满了就停", async () => {
+    const event = await newEvent(host, {
+      join_policy: "approval",
+      capacity: 1,
+      waitlist_enabled: false,
+    });
     const [first, second] = [await user("先来"), await user("后到")];
     await join(first, event.code);
     await join(second, event.code);

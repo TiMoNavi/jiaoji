@@ -125,6 +125,24 @@ it("工作人员可补签，不能查看报名管理名单或导出；嘉宾可�
   await expect(events.setDuties(staff, id, staff, ["admin"])).rejects.toMatchObject({
     code: "not_found",
   });
+  expect((await activity.list(guest, id)).items.map((item) => item.id)).not.toContain(schedule.id);
+  await activity.update(owner, id, schedule.id, {
+    version: schedule.version,
+    config: {
+      items: [
+        {
+          id: randomUUID(),
+          title: "作品讲解",
+          starts_at: clock().toISOString(),
+          ends_at: null,
+          track: "",
+          location: "河岸工坊",
+          speaker: "",
+          description: "",
+        },
+      ],
+    },
+  });
   const seen = await activity.list(guest, id);
   expect(seen.items.map((item) => item.id)).toContain(schedule.id);
   expect(seen).toMatchObject({ role: "member", participant: true, onsite: false });
@@ -158,7 +176,7 @@ it("比赛不能提前给场外账号授权，也不能把待审申请人设成�
   await expect(competition(id, [outsider])).rejects.toMatchObject({ code: "validation_failed" });
   await events.update(owner, id, { join_policy: "approval" });
   await events.join(outsider, code);
-  const { match } = await competition(id, []);
+  const { match } = await competition(id, [judge]);
   await expect(
     activity.update(admin, id, match.id, {
       version: match.version,
@@ -169,26 +187,31 @@ it("比赛不能提前给场外账号授权，也不能把待审申请人设成�
   expect(await view(outsider, id, match.id)).toMatchObject({ data: { is_judge: false } });
 });
 
+async function reenterJudge(operation: string) {
+  const { id, code } = await workshop();
+  await events.setDuties(admin, id, judge, ["judge", "staff"]);
+  const { match, score } = await competition(id, [judge, guest]);
+  await score(judge);
+  if (operation === "leave") await events.leave(judge, id);
+  else await events.setMember(admin, id, judge, "remove");
+  await expect(score(judge)).rejects.toMatchObject({ code: "not_found" });
+  if (operation === "leave") await events.join(judge, code);
+  else await events.setMember(admin, id, judge, "approve");
+  expect(await activity.list(judge, id)).toMatchObject({ onsite: false, role: "member" });
+  expect(await view(judge, id, match.id)).toMatchObject({
+    data: { is_judge: false, my_scores: {} },
+  });
+  await expect(score(judge)).rejects.toMatchObject({ code: "forbidden" });
+  return { id, match, score };
+}
+
 it.each(["leave", "remove"])(
   "同一时刻 %s 又入场，原评委和现场权限均失效，重新指定后才可评",
   async (operation) => {
-    const { id, code } = await workshop();
-    await events.setDuties(admin, id, judge, ["judge", "staff"]);
-    const { match, score } = await competition(id, [judge]);
-    await score(judge);
-    if (operation === "leave") await events.leave(judge, id);
-    else await events.setMember(admin, id, judge, "remove");
-    await expect(score(judge)).rejects.toMatchObject({ code: "not_found" });
-    if (operation === "leave") await events.join(judge, code);
-    else await events.setMember(admin, id, judge, "approve");
-    expect(await activity.list(judge, id)).toMatchObject({ onsite: false, role: "member" });
-    expect(await view(judge, id, match.id)).toMatchObject({
-      data: { is_judge: false, my_scores: {} },
-    });
-    await expect(score(judge)).rejects.toMatchObject({ code: "forbidden" });
+    const { id, match, score } = await reenterJudge(operation);
     const current = await view(admin, id, match.id);
     expect(current.data.results).toMatchObject([{ judged_by: 0, score: null }]);
-    expect(current.config.judges).toEqual([]);
+    expect(current.config.judges).toEqual([guest]);
     await expect(
       activity.update(admin, id, match.id, {
         version: match.version,
@@ -230,7 +253,7 @@ it("重复报名、更新其他职责不会换掉任命，客户端看不到入�
   expect(JSON.stringify(await events.members(owner, id))).not.toContain("admission_id");
 });
 
-function withoutAdmissions(merged: boolean, onLockedRead: () => void) {
+function withoutAdmissions(merged: boolean, onLockedRead: () => void, onlyJudge = false) {
   const db = database.db as unknown as Db;
   const { gates, hosts } = createEventApi(db);
   type Options = NonNullable<Parameters<typeof createActivityModule>[3]>;
@@ -244,28 +267,41 @@ function withoutAdmissions(merged: boolean, onLockedRead: () => void) {
       roster: async (input, tx) => {
         const { members } = await directory.roster(input, tx);
         if (tx) onLockedRead();
-        return { members: members.map(({ admission_id: _admission, ...member }) => member) };
+        return {
+          members: members.map(({ admission_id, ...member }) =>
+            onlyJudge && member.id !== judge ? { ...member, admission_id } : member,
+          ),
+        };
       },
     },
   }).service;
 }
 
 it.each([
-  { mode: "旧场次接口", merged: false, code: "forbidden" },
-  { mode: "同进程锁内核对", merged: true, code: "not_found" },
-])("旧报名服务没有入场标识，不返回评分或开放打分 · $mode", async ({ merged, code }) => {
+  { mode: "旧场次接口，全部缺失", merged: false, onlyJudge: false, code: "conflict" },
+  { mode: "同进程锁内核对，全部缺失", merged: true, onlyJudge: false, code: "not_found" },
+  { mode: "旧场次接口，仅本人缺失", merged: false, onlyJudge: true, code: "forbidden" },
+  { mode: "同进程锁内核对，仅本人缺失", merged: true, onlyJudge: true, code: "not_found" },
+])("旧报名服务没有入场标识，不返回评分或开放打分 · $mode", async ({ merged, onlyJudge, code }) => {
   const { id } = await workshop();
-  const { match, entry, score } = await competition(id, [judge]);
+  const { match, entry, score } = await competition(id, onlyJudge ? [judge, guest] : [judge]);
   await score(judge);
   const saved = (await view(judge, id, match.id)).data.my_scores;
   expect(saved).toEqual({ [entry.id]: { [criteria[0]!.id]: 8 } });
   let lockedRead = false;
-  const older = withoutAdmissions(merged, () => {
-    lockedRead = true;
-  });
+  const older = withoutAdmissions(
+    merged,
+    () => {
+      lockedRead = true;
+    },
+    onlyJudge,
+  );
   const seen = (await older.list(judge, id)).items.find((item) => item.id === match.id);
-  expect(seen).toMatchObject({ config: { judges: [] }, data: { is_judge: false } });
-  expect(contest(seen).data.my_scores).toEqual({});
+  if (onlyJudge) {
+    // 仍有一位有效评委时比赛可见，但成员看不到任命和自己上次的分数。
+    expect(seen).toMatchObject({ config: { judges: [] }, data: { is_judge: false } });
+    expect(contest(seen).data.my_scores).toEqual({});
+  } else expect(seen).toBeUndefined();
   await expect(
     older.act(judge, id, match.id, {
       action: "score",
@@ -275,6 +311,17 @@ it.each([
   ).rejects.toMatchObject({ code });
   expect(lockedRead).toBe(merged);
   expect((await view(judge, id, match.id)).data.my_scores).toEqual(saved);
+});
+
+it("唯一评委离场再回来，管理端清空任命，他本人也不能看到未配置的比赛", async () => {
+  const { id, code } = await workshop();
+  const { match, score } = await competition(id, [judge]);
+  await score(judge);
+  await events.leave(judge, id);
+  await events.join(judge, code);
+  expect((await view(admin, id, match.id)).config.judges).toEqual([]);
+  expect((await activity.list(judge, id)).items.map((item) => item.id)).not.toContain(match.id);
+  await expect(score(judge)).rejects.toMatchObject({ code: "conflict" });
 });
 
 it("评委离场不改已公布的结果", async () => {
@@ -291,7 +338,7 @@ it("同一个人换场不沿用任命，在一场退出也不影响另一场", a
   const first = await workshop();
   const second = await workshop();
   const main = await competition(first.id, [judge]);
-  const other = await competition(second.id, []);
+  const other = await competition(second.id, [guest]);
   await expect(other.score(judge)).rejects.toMatchObject({ code: "forbidden" });
   await events.leave(judge, second.id);
   await main.score(judge);

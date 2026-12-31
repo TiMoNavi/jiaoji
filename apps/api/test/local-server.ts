@@ -5,7 +5,7 @@
  *   pnpm --filter @jiaoji/web dev              # 页面在 http://localhost:3000
  *
  * 两种模式：
- * - 默认：内存数据库，不需要 Docker，重启后数据清空；没有 AI 对话，只有固定示例的起草。
+ * - 默认：内存数据库，不需要 Docker，重启后数据清空；没有 AI 对话，起草只在本机核对原话。
  * - 设了 DATABASE_URL：连真实的 Postgres；再配上 REDIS_URL 和 LIBRECHAT_* 就带上 AI 对话运行时
  *   （办活动、画像、找人的对话都走 LibreChat），见 infra/librechat/README.md。
  *
@@ -43,7 +43,7 @@ import { createIdentityApi } from "@jiaoji/identity/account/public";
 import { createEventApi, createEventModule, localSignups } from "./support/local/events";
 import { createDrafterFromEnv } from "@jiaoji/event";
 import { createMemoryObjectStore, createObjectStoreFromEnv } from "@jiaoji/server";
-import type { EventDrafter } from "@jiaoji/event/draft";
+import { sampleDrafter } from "./support/local/event-drafter";
 import { createScriptedAgent } from "./scripted-agent";
 
 if (process.env.NODE_ENV === "production") throw new Error("测试登录服务不能用于生产环境");
@@ -96,18 +96,8 @@ const testLoginPage: ApiModule = (api) => {
   );
 };
 
-/** 没配模型密钥时返回一份固定的示例，只为能点通界面 */
-const sampleDrafter: EventDrafter = async (idea) => ({
-  title: "示例活动草稿",
-  subtitle: "这是本机联调的固定内容，不是 AI 写的",
-  keywords: ["示例", "联调"],
-  description: `你输入的是：${idea.slice(0, 100)}。配置模型密钥后，这里会是 AI 起草的活动简介。`,
-  audience: "示例人群",
-  kind: "custom",
-});
-
 const events = createEventModule(db, identity.authenticate, origin, {
-  drafter: createDrafterFromEnv() ?? sampleDrafter,
+  drafter: real ? (createDrafterFromEnv() ?? sampleDrafter) : sampleDrafter,
   // 本机联调有 S3 配置就用 S3，没有就放内存里（重启就没了，和内存数据库一样）
   objects: createObjectStoreFromEnv() ?? createMemoryObjectStore(),
 });

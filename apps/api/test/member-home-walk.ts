@@ -110,7 +110,7 @@ async function arrival(day: Day) {
 }
 
 async function hackathon(day: Day) {
-  const { ids, host, service, event, configure, boundary } = day;
+  const { host, configure, boundary } = day;
   await configure("board", { opens_at: boundary(2), closes_at: boundary(3) });
   await configure("contest", {
     opens_at: boundary(3),
@@ -120,6 +120,10 @@ async function hackathon(day: Day) {
     criteria: [{ id: randomUUID(), name: "制作", max: 10 }],
     audience_votes: 1,
   });
+}
+
+// 老休闲局保留原有的两块内容，新建休闲局不再自动带上它们。
+async function addChallenges({ service, host, event, ids }: Day) {
   const tasks = await service.create(host, event.id, { kind: "tasks" });
   const draw = await service.create(host, event.id, {
     kind: "lottery",
@@ -195,6 +199,7 @@ export async function eventWalk(db: Db, template: EventTemplateId) {
   const day = await startDay(db, template);
   await arrival(day);
   if (template === "hackathon") await hackathon(day);
+  if (template === "hackathon" || template === "casual") await addChallenges(day);
   const stamps = day.ids.has("tasks") ? await challenges(day) : undefined;
   const { event, sources } = day;
   const visit = async (state: "empty" | "published") => {
