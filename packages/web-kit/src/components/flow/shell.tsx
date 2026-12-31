@@ -269,7 +269,7 @@ function Workspace(props: WorkspaceProps) {
       workspace="交集"
       workspaceMeta={
         event?.title ??
-        (current === "chat" ? "通用访谈" : current === "find" ? "活动助手" : "还没加入活动")
+        (current === "chat" ? "通用访谈" : current === "find" ? "活动助手" : "我的工作区")
       }
       workspaceActions={menu}
       accountActions={menu}
@@ -351,7 +351,7 @@ function SideJoin() {
   const { open, code, change, message, valid } = useInvitationCode();
   return (
     <form className="tp-side-event tp-side-join" onSubmit={open}>
-      <b>还没加入活动</b>
+      <b>用邀请码查看活动</b>
       <span className="tp-side-join-row">
         <input
           value={code}
