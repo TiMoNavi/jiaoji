@@ -15,7 +15,6 @@ interface Inspection {
   template: EventTemplateId;
   rows: SetupRow[];
   selected: Set<string>;
-  preparing?: boolean;
   admissions?: ReadonlyMap<string, string>;
 }
 
@@ -28,17 +27,13 @@ function issue(
   return { activity_id: row.id, kind, field, message: `${action}，或先关闭${title}。` };
 }
 
-function invalidSettings(row: SetupRow, { rows, preparing }: Inspection) {
+function invalidSettings(row: SetupRow, { rows }: Inspection) {
   const module = moduleOf(row.kind);
   const config = (module.setupConfig ?? module.config).safeParse(row.config);
   if (!config.success) return issue(row, "config", "请检查并重新保存板块设置");
   for (const id of Object.values(row.links)) {
     const source = rows.find((item) => item.id === id);
     if (!source) return issue(row, "links", "请重新选择本场的板块");
-    if (preparing && !source.open) {
-      const title = moduleOf(source.kind).title;
-      return issue(row, "links", `请重新打开${title}或更换连接`);
-    }
   }
   try {
     wire(module, config.data, row.links, rows);
@@ -111,10 +106,31 @@ export function summarizePreset(
   created: boolean,
   admissions?: ReadonlyMap<string, string>,
 ) {
-  const inspection = { template, rows, admissions, selected: new Set<string>(), preparing: true };
+  const ready = configuredRows(rows, { template_id: template }, admissions);
+  const configured = new Set(ready.map((row) => row.id));
+  const selected = new Set<string>();
+  function preparationIssues(row: Row) {
+    // 先核对板块自身，不能让关闭来源的建议遮住缺项或跳过重复检查。
+    const issues = inspect(row, { template, rows, admissions, selected });
+    const links = Object.values(row.links);
+    const sources = rows.filter((source) => links.includes(source.id));
+    const missing = sources.find((source) => !configured.has(source.id));
+    if (missing && !issues.length)
+      issues.push(issue(row, "links", `请先补齐关联板块“${missing.title}”的设置`));
+    const closed = sources.find((source) => !source.open && configured.has(source.id));
+    if (closed) issues.push(issue(row, "links", `请重新打开“${closed.title}”或更换连接`));
+    return issues;
+  }
   return ActivityPresetStatus.parse({
     created,
-    activities: rows.map(({ id, kind, title, open, links }) => ({ id, kind, title, open, links })),
-    issues: rows.filter((row) => row.open).flatMap((row) => inspect(row, inspection)),
+    activities: rows.map(({ id, kind, title, open, links }) => ({
+      id,
+      kind,
+      title,
+      open,
+      configured: configured.has(id),
+      links,
+    })),
+    issues: rows.filter((row) => row.open).flatMap(preparationIssues),
   });
 }

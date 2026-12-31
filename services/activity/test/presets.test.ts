@@ -89,7 +89,17 @@ it.each(samples)("$event 的板块、接入关系、缺配置提示和重试", a
       ]),
     );
     expect(links).toStrictEqual(sample.links[item.kind] ?? {});
-    expect(Object.keys(item).sort()).toEqual(["id", "kind", "links", "open", "title"]);
+    expect(Object.keys(item).sort()).toEqual([
+      "configured",
+      "id",
+      "kind",
+      "links",
+      "open",
+      "title",
+    ]);
+    expect(item.configured).toBe(
+      !sample.missing.some((field) => field.startsWith(item.kind + ".")),
+    );
   }
   const gaps = status.issues.map(({ kind, field, message, activity_id }) => {
     expect(message).toContain("关闭");
@@ -149,7 +159,7 @@ it("已手工创建或编辑过的内容不增补、不改名、不开回", asyn
   const result = await api.applyPreset(input);
   expect(result.created).toBe(false);
   expect(result.activities).toEqual([
-    { id: board.id, title: "个人展台", kind: "board", open: false, links: {} },
+    { id: board.id, title: "个人展台", kind: "board", open: false, configured: true, links: {} },
   ]);
   const [current] = await listRows(db, input.event_id);
   expect(current?.version).toBe(1);
@@ -273,8 +283,9 @@ it("休闲局可另开打卡和抽奖，抽奖按任务核对门槛，也可解�
   expect((await api.presetStatus(input)).issues.map((issue) => issue.field)).toEqual(["min_tasks"]);
   await edit(input, status, "tasks", { version: 1, open: false });
   const closed = await api.presetStatus(input);
-  expect(closed.issues.map((issue) => issue.field)).toEqual(["links"]);
-  expect(closed.issues[0]?.message).toContain("打卡任务");
+  expect(block(closed, "lottery").configured).toBe(false);
+  expect(closed.issues.map((issue) => issue.field)).toEqual(["min_tasks", "links"]);
+  expect(closed.issues[1]?.message).toContain("打卡任务");
   await edit(input, status, "lottery", {
     version: 1,
     links: { attendees: block(status, "checkin").id },

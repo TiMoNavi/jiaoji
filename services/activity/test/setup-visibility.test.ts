@@ -39,6 +39,44 @@ function visit(room: CardRoom) {
   return { api, listed, kinds, modules, pool, ask };
 }
 
+it("管理摘要按参加者可见范围核对抽奖，区分缺任务和只关闭打卡", async () => {
+  const room = cardRoom(db);
+  const { api } = visit(room);
+  const source = await room.add("tasks");
+  const prize = { id: randomUUID(), name: "手绘书签", count: 1 };
+  const draw = await room.add(
+    "lottery",
+    { prizes: [prize], min_tasks: 1 },
+    { completions: source.id },
+  );
+  async function check(expected: string[]) {
+    const status = await api.presetStatus({
+      event_id: room.id,
+      user_id: room.host,
+      template_id: "custom",
+    });
+    const visible = status.activities.filter((item) => item.open && item.configured);
+    expect(visible.map((item) => item.kind)).toEqual(expected);
+    const { modules } = await room.reader.home(room.viewer());
+    expect(modules.filter((item) => item.status !== "closed").map((item) => item.kind)).toEqual(
+      expected,
+    );
+    return status;
+  }
+  const missing = await check([]);
+  expect(missing.activities.map((item) => item.configured)).toEqual([false, false]);
+  expect(missing.issues).toMatchObject([
+    { activity_id: source.id, field: "tasks" },
+    { activity_id: draw.id, field: "links", message: expect.stringContaining(source.title) },
+  ]);
+  await room.configure(source.id, 0, { tasks: [task("self")], closes_at: null });
+  expect((await check(["tasks", "lottery"])).issues).toEqual([]);
+  await room.setOpen(source.id, 1, false);
+  const closed = await check(["lottery"]);
+  expect(closed.activities.map((item) => item.configured)).toEqual([true, true]);
+  expect(closed.issues).toMatchObject([{ activity_id: draw.id, field: "links" }]);
+});
+
 it("主办方保留设置入口，空板块和接入未配置打卡的抽奖对成员、助手和卡片都不可见", async () => {
   const room = cardRoom(db);
   const { listed, kinds, modules, ask } = visit(room);
@@ -159,7 +197,10 @@ it("唯一评委重新入场后未公布比赛等待重新指定，历史公布�
   expect(await kinds()).toEqual([]);
   expect(await ask("activity_contest")).toMatchObject({ contests: [] });
   const status = () => api.presetStatus({ event_id: id, user_id: host, template_id: "custom" });
-  expect((await status()).issues).toMatchObject([{ field: "judges" }]);
+  expect(await status()).toMatchObject({
+    activities: [{ id: contest.id, configured: false }],
+    issues: [{ field: "judges" }],
+  });
   const current = await room.view(host, contest.id);
   expect(current.config).toMatchObject({ judges: [] });
   await room.configure(contest.id, current.version, settings);
@@ -168,7 +209,10 @@ it("唯一评委重新入场后未公布比赛等待重新指定，历史公布�
   room.roles.delete(staff);
   expect(await listed()).toEqual(["contest"]);
   expect(await kinds()).toEqual(["contest"]);
-  expect((await status()).issues).toEqual([]);
+  expect(await status()).toMatchObject({
+    activities: [{ id: contest.id, configured: true }],
+    issues: [],
+  });
 });
 
 it("取消时停止扫码、补签、撤销和管理写入，原签到表仍可导出", async () => {
