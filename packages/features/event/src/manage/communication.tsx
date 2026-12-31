@@ -1,5 +1,5 @@
 import type { PeopleVisibility, OwnedEvent } from "@jiaoji/schema";
-import { Poster } from "../poster";
+import { invitationPoster, Poster } from "../poster";
 import { PosterDialog } from "../poster-dialog";
 import { InvitationPreview } from "../create-event/invitation-preview";
 import { invitation } from "../create-event/success";
@@ -158,13 +158,7 @@ export function Visibility(props: Workspace) {
 
 function InvitationArt({ event, stage }: Pick<Workspace, "event" | "stage">) {
   const code = event.code;
-  const poster = {
-    eventId: event.id,
-    posterId: event.settings.poster_id,
-    info: event.info,
-    code,
-    url: code ? window.location.origin + "/e/" + code : null,
-  };
+  const poster = invitationPoster(event, code ? window.location.origin + "/e/" + code : null);
   return (
     <aside className="ap-card org-poster">
       <div className="org-print">
@@ -175,7 +169,7 @@ function InvitationArt({ event, stage }: Pick<Workspace, "event" | "stage">) {
         {code ? (
           <>
             <PosterDialog
-              key={JSON.stringify([code, poster.posterId, poster.info])}
+              key={JSON.stringify(poster)}
               title={event.info.title}
               label="海报与二维码"
               className="ev-ghost"

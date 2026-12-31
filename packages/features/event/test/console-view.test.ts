@@ -141,6 +141,33 @@ it("开放报名会处理原申请，满员时入候补也发结果。确认框�
   expect(html).toMatch(/type="checkbox" required/);
 });
 
+it("名单已有三人时首页不显示 3 / 2，普通报名暂停或截止都不影响核对", () => {
+  const roster: OwnedEvent = {
+    ...event,
+    join_policy: "roster",
+    member_count: 3,
+    pending_count: 0,
+    registration_paused: true,
+    join_deadline: slot(-1),
+    info: { ...event.info, capacity: 2 },
+  };
+  const home = page("#event-overview", 0, schedule, roster);
+  expect(home).toContain("已报名</dt><dd>3</dd>");
+  expect(home).toContain("不受人数限制");
+  expect(home).not.toMatch(/普通报名已暂停|报名已截止|名额已满|排候补/);
+  expect(fields.settingValue("registration_paused", roster)).toBe("普通报名已截止，名单仍可核对");
+  const open = page("#event-overview", 0, schedule, { ...roster, join_policy: "open" });
+  expect(open).toContain("已报名</dt><dd>3<span> / 2</span>");
+  expect(open).toContain("报名已截止");
+});
+
+it("审核场次满员后仍可申请，审核通过时才判断是否候补", () => {
+  const owned = { ...event, pending_count: 0, info: { ...event.info, capacity: 6 } };
+  const home = page("#event-overview", 0, schedule, owned);
+  expect(home).toContain("名额已满，仍可申请。审核通过时满员可候补。");
+  expect(home).not.toContain("后来的人会排候补");
+});
+
 it("只限名单时编辑普通报名上限，保留名额与候补设置，增额不预告给名单递补", () => {
   const roster: OwnedEvent = {
     ...event,

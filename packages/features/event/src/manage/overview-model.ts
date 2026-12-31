@@ -16,6 +16,7 @@ import { captions } from "./timeline-options";
 import { entryConfigured, gridChoices } from "./entries-model";
 import type { RosterState } from "../roster-data";
 import { rosterProblem } from "../enrollment-rules";
+import { capacityHint, invitationStatus } from "../invitation-state";
 
 export type Setup = ActivityPresetStatus & {
   template_id: EventTemplateId;
@@ -107,14 +108,17 @@ export function pendingTasks(setup: Setup) {
 
 function registrationHint(event: OwnedEvent) {
   if (event.pending_count) return "通过或不通过后，撤销时间结束才会发站内通知。";
-  if (event.registration_paused) return "普通报名已暂停，可在设置中恢复。";
-  if (event.join_deadline && Date.parse(event.join_deadline) <= Date.now())
-    return "报名已截止，可在设置中修改。";
-  if (event.join_policy === "roster") return "只限名单上的人，核对后就能报名。";
+  if (event.join_policy === "roster") return "只限名单上的人，核对后就能报名，不受人数限制。";
+  const state = invitationStatus(event);
+  if (state.registration === "closed") return "报名已截止，可在设置中修改。";
+  if (state.registration === "paused") return "普通报名已暂停，可在设置中恢复。";
   if (!event.info.capacity) return "人数不限，继续转发吧。";
   const left = event.info.capacity - event.member_count;
   if (left > 0) return "还能来 " + left + " 人，转发一次看看。";
-  return waitlistEnabled(event.info) ? "名额满了，后来的人会排候补。" : "名额已满，候补已关闭。";
+  if (!waitlistEnabled(event.info)) return "名额已满，候补已关闭。";
+  return event.join_policy === "approval"
+    ? "名额已满，仍可申请。" + capacityHint(state) + "。"
+    : "名额满了，后来的人会排候补。";
 }
 
 type Gate = ActivityList["items"][number];

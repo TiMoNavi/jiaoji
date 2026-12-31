@@ -86,7 +86,7 @@ function Review(state: Workspace) {
   return (
     <>
       <p>
-        {joinOptions[event.join_policy].label} · 发布后会显示“
+        {joinOptions[event.join_policy].label} · 开放报名时显示“
         {joinOptions[event.join_policy].button}”
       </p>
       {!first && setup.data ? (

@@ -345,9 +345,10 @@ async function verifiedInvitation(
 ) {
   action.onPublication?.("confirmed");
   checkDraft(saved, form);
+  let latest: OwnedEvent;
   try {
     await checkAccess(action, registration(saved, form, action, false, proof));
-    const latest = await checkAccess(action, readLatest(saved.id, form, action));
+    latest = await checkAccess(action, readLatest(saved.id, form, action));
     if (latest.status !== "published" || latest.code !== saved.code)
       mismatch(saved, "邀请信息已经变化。");
   } catch (error) {
@@ -363,7 +364,8 @@ async function verifiedInvitation(
       "confirmed",
     );
   }
-  return saved;
+  // 发布到回读之间可能已经有人占到最后一个名额。
+  return latest;
 }
 
 // 仅本人点“发布”进入这条链路。重试靠原请求编号找回活动，不采用浏览器存的场次编号。

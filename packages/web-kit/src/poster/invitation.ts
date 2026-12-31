@@ -1,4 +1,4 @@
-import type { EventInfo } from "@jiaoji/schema";
+import type { EventInfo, JoinPolicy } from "@jiaoji/schema";
 import { describeTime } from "../event/format";
 import { posterText, type PosterSource } from "./model";
 import { truncate, wrapText } from "./text-layout";
@@ -6,6 +6,7 @@ import { truncate, wrapText } from "./text-layout";
 export interface PosterProps {
   id: string;
   info: EventInfo;
+  joinPolicy?: JoinPolicy;
   eventId?: string;
   posterId?: string;
   preview?: string | null;
@@ -35,7 +36,7 @@ export function invitationSource(props: PosterProps): PosterSource {
   const { info, code, url } = props;
   const [place = "地点待定", ...floor] = wrapText(posterText(info.location), 14.4, 132, 2);
   const facts = [
-    info.capacity ? `限 ${info.capacity} 人` : "",
+    props.joinPolicy !== "roster" && info.capacity ? `限 ${info.capacity} 人` : "",
     truncate(posterText(info.fee), 10.4, 70),
   ].filter(Boolean);
   return {

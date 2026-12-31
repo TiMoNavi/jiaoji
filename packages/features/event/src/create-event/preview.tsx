@@ -95,12 +95,10 @@ export function previewRows(form: Form) {
   if (templateGroup(form)!.templates.length > 1)
     rows.push(["variant", "类型", creationCard(template).variant ?? template.name]);
   if (info.competition_entry) rows.push(["entry", "参赛方式", entryLabels[info.competition_entry]]);
-  const wait = form.wait && form.join !== "roster" ? "，可候补" : "";
-  const count =
-    form.join === "roster"
-      ? form.capacity + " 人，按名单核对可超额"
-      : "最多 " + form.capacity + " 人" + wait;
-  rows.push(["capacity", "人数", form.capacity ? count : "不限"]);
+  const count = form.capacity
+    ? "最多 " + form.capacity + " 人" + (form.wait ? "，可候补" : "")
+    : "不限";
+  rows.push(["capacity", "人数", form.join === "roster" ? "名单不受人数限制" : count]);
   rows.push(["description", "介绍", info.description || "没写，可以不写"]);
   return rows;
 }

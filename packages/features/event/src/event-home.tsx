@@ -13,7 +13,7 @@ import type { ReactNode } from "react";
 import { memberAccess } from "./member/access";
 import { EventTabs } from "./event-tabs";
 import { PeopleProvider, PeopleSection } from "./people-orb";
-import { Poster } from "./poster";
+import { invitationPoster, Poster } from "./poster";
 import { PosterDialog } from "./poster-dialog";
 
 const HIGHLIGHT_STYLES = [
@@ -206,11 +206,10 @@ function eventPanels({ event, activityPanel }: EventHomeProps, inside: boolean) 
 }
 
 function EventActions({ event, ended, url }: EventHomeProps) {
-  const { info, code } = event;
   return (
     <div className="ev-actions">
-      <PosterDialog title={info.title} className="ev-ghost">
-        <Poster posterId={event.settings.poster_id} id="share" info={info} code={code} url={url} />
+      <PosterDialog title={event.info.title} className="ev-ghost">
+        <Poster id="share" {...invitationPoster(event, url)} />
       </PosterDialog>
       {!ended && <RosterClaim event={event} />}
       <JoinButton event={event} ended={ended} />
@@ -239,7 +238,7 @@ export function EventHome(props: EventHomeProps) {
 function PublishedEvent(props: EventHomeProps) {
   const { event, url, embedded = false } = props;
   const Page = embedded ? "div" : "main";
-  const { viewer, info, code } = event;
+  const { viewer, code } = event;
   const { manager } = memberAccess(viewer);
   const inside =
     !!viewer?.event_id && (viewer.state === "active" || (manager && viewer.state === null));
@@ -259,13 +258,7 @@ function PublishedEvent(props: EventHomeProps) {
           organizer={manager}
           poster={
             <div className="ev-poster">
-              <Poster
-                posterId={event.settings.poster_id}
-                id="main"
-                info={info}
-                code={code}
-                url={url}
-              />
+              <Poster id="main" {...invitationPoster(event, url)} />
             </div>
           }
           head={<EventHeading event={event} ended={props.ended} />}

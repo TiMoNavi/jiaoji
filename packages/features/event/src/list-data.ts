@@ -3,7 +3,11 @@ import type { EventSummary, EventInfo, OwnedEvent, PublicEvent } from "@jiaoji/s
 import { eventPhase } from "@jiaoji/web-kit/lib/session";
 import { waiting } from "./invitation-state";
 
-export type PosterInfo = EventInfo & { posterId?: string; cancelledRole?: EventSummary["role"] };
+export type PosterInfo = EventInfo & {
+  posterId?: string;
+  joinPolicy?: PublicEvent["join_policy"];
+  cancelledRole?: EventSummary["role"];
+};
 export type PosterMap = Record<string, PosterInfo | null>;
 
 export function posterAction(item: EventSummary, phase = eventPhase(item)) {
@@ -49,5 +53,5 @@ export async function readPoster(
         : event.id === item.id && event.is_owner;
     return { ...event.info, cancelledRole: owner ? "organizer" : "member" };
   }
-  return { ...event.info, posterId: event.settings.poster_id };
+  return { ...event.info, posterId: event.settings.poster_id, joinPolicy: event.join_policy };
 }

@@ -64,6 +64,7 @@ function PosterArt({
         <Poster
           id={`mv-${item.id}`}
           info={info}
+          joinPolicy={info.joinPolicy}
           eventId={item.id}
           posterId={info.posterId}
           code={item.code}
