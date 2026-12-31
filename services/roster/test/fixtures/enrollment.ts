@@ -61,6 +61,7 @@ function signupStandIn(eventId: string) {
       return { standing: null };
     },
     admit: (input) => admit(input),
+    recheckAfterAnswers: vi.fn(async () => {}),
   };
   return { states, admit, signups };
 }
