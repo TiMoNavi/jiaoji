@@ -90,6 +90,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn());
 });
 afterEach(() => {
+  vi.useRealTimers();
   view.state = [];
   view.dependencies = [];
   view.effects = [];
@@ -207,18 +208,51 @@ it("侧栏分清手动推进和时间待定", () => {
   expect(card(pending)).toMatchObject({ feature: { kicker: "报名中 · 时间待定", live: false } });
 });
 
-function reportEvent(event: EventSummary) {
-  useOrganizerMemberCount(event.id, event.member_count, {
-    id: event.id,
-    status: event.status,
-    info: {
-      starts_at: event.starts_at,
-      ends_at: event.ends_at,
-      time_pending: event.time_pending,
-      untimed: event.untimed,
+function reportEvent(event: EventSummary, clockStage?: string) {
+  useOrganizerMemberCount(
+    event.id,
+    event.member_count,
+    {
+      id: event.id,
+      status: event.status,
+      info: {
+        starts_at: event.starts_at,
+        ends_at: event.ends_at,
+        time_pending: event.time_pending,
+        untimed: event.untimed,
+      },
     },
-  });
+    clockStage,
+  );
 }
+
+it("没有人改资料时，管理页跨过起止点也会更新侧栏，结束后换到下一场", () => {
+  vi.useFakeTimers();
+  const at = (hours: number) => new Date(Date.UTC(2027, 0, 2, hours));
+  vi.setSystemTime(at(0));
+  const timed = { ...first, starts_at: at(1).toISOString(), ends_at: at(2).toISOString() };
+  const next = { ...second, starts_at: at(3).toISOString() };
+  const source = { organized: [timed, next], joined: [] };
+  const read = () => navigation(source, "host", timed);
+  read();
+  reportEvent(timed, "未开始");
+  expect(read().listed[0].ev).toBe(timed);
+  vi.setSystemTime(at(1));
+  reportEvent(timed, "进行中");
+  const started = read();
+  expect(started.event).not.toBe(timed);
+  expect(started.card).toMatchObject({ label: timed.title, feature: { live: true } });
+  reportEvent(timed, "进行中");
+  expect(read().event).toBe(started.event);
+  vi.setSystemTime(at(2));
+  reportEvent(timed, "已结束");
+  const ended = read();
+  expect(ended.listed.map(({ id }) => id)).toEqual([next.id]);
+  expect(ended.event).toBe(next);
+  expect(ended.card).toMatchObject({ label: next.title, feature: { live: false } });
+  expect(fetch).not.toHaveBeenCalled();
+  expect(vi.getTimerCount()).toBe(0);
+});
 
 it("同一场变为待定、恢复手动或结束，人数不变也立即更新卡片和当前场次", () => {
   const live = { ...first, untimed: true };

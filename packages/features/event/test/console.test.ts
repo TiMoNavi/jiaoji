@@ -132,7 +132,7 @@ it("每个资料项只改对应字段，活动原模板不变", () => {
     expect(fieldOf(anchor)).toBe(key);
     const shortcut = following(destination("#event-reschedule"), "#event-change-" + key);
     expect(shortcut.tab).toBe("settings");
-    expect(shortcut.returnHome).toBe(true);
+    expect(shortcut.returnTab).toBe("home");
     expect(fieldOf(shortcut.anchor)).toBe(key);
     const patch = fieldEdit(key, editFields(event), event);
     expect(patch).not.toHaveProperty("kind");

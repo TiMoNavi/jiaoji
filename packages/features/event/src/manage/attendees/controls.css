@@ -1,4 +1,20 @@
-.host-surface .attendee-list button:not(.host-primary, .ev-ghost, .en-link) {
+/* 只给名单自己的操作套按钮样式。姓名旁的画像标记和答卷弹窗各用自己的样式。 */
+.host-surface .attendee-list > button,
+.host-surface .attendee-list > p > button,
+.host-surface
+  .attendee-list
+  :where(
+    .attendee-tabs,
+    .attendee-tools,
+    .attendee-receipts,
+    .attendee-receipt,
+    .attendee-bulk,
+    .attendee-excerpt,
+    .attendee-actions,
+    .attendee-duties,
+    .attendee-review
+  )
+  > button:not(.host-primary) {
   min-height: 42px;
   border: none;
   padding: 8px 14px;
@@ -25,7 +41,10 @@
   border-radius: 14px;
   font-size: 15px;
 }
-.host-surface .attendee-list button[aria-pressed="true"]:not(.host-primary) {
+.host-surface
+  .attendee-list
+  :is(.attendee-tabs, .attendee-tools, .attendee-duties)
+  > button[aria-pressed="true"] {
   color: #fff;
   background: var(--host-ink);
 }
