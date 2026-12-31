@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { ResolvedAssistant, SseEvent, UiShowSkillsArgs } from "@jiaoji/schema";
 import type { AgentMessage, createLibreChat } from "./librechat";
+import { failureSummary } from "./librechat-failure";
 import type { createAgentStore } from "./store";
 import { delegateCurrentTurn, revoke } from "./gateway";
 import { appendEvent, releaseTurn, turnLock, type Redis } from "./replay";
@@ -52,6 +53,7 @@ interface Progress {
   seq?: number;
   answer: string;
   chartReply?: SavedChart;
+  failure?: unknown;
   finish: Extract<SseEvent, { type: "message.done" }>["data"]["finish_reason"];
 }
 
@@ -297,9 +299,13 @@ async function completeEvents(
 async function finishTurn(
   { redis, store }: TurnRuntime,
   turn: Turn,
-  { seq, answer, finish, chartReply }: Progress,
+  { seq, answer, finish, chartReply, failure }: Progress,
 ) {
   const { id, runId, messageId } = turn;
+  if (finish === "error") {
+    const label = turn.module === "profile" ? "画像访谈" : "Agent ";
+    console.warn(label + "本轮执行失败（" + failureSummary(failure) + "）");
+  }
   await revoke(redis, runId).catch(() => undefined);
   try {
     if (seq !== undefined) {
@@ -312,7 +318,8 @@ async function finishTurn(
         status: finish === "error" ? "failed" : "completed",
       });
     }
-  } catch {
+  } catch (error) {
+    console.warn("Agent 回复写入失败（" + failureSummary(error) + "）");
     finish = "error";
   }
   await completeEvents(redis, turn, finish);
@@ -322,9 +329,8 @@ export async function runTurn(runtime: TurnRuntime, request: Turn) {
   const progress: Progress = { answer: "", finish: "stop" };
   try {
     await answerTurn(runtime, request, progress);
-  } catch {
-    if (request.module === "profile") console.warn("画像访谈本轮执行失败");
-    else console.warn("Agent 本轮执行失败");
+  } catch (error) {
+    progress.failure = error;
     progress.finish = "error";
   } finally {
     await finishTurn(runtime, request, progress);

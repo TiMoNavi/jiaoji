@@ -6,6 +6,7 @@
  */
 import { createHash } from "node:crypto";
 import { getTool, toMcpToolName, type ResolvedAssistant } from "@jiaoji/schema";
+import { failedResponse, LibreChatFailure } from "./librechat-failure";
 
 /** LibreChat 会拒绝不像浏览器的请求 */
 const USER_AGENT =
@@ -26,7 +27,7 @@ export function libreChatTool(name: string) {
   return `${toMcpToolName(name)}_mcp_jiaoji-${tool.namespace}`;
 }
 
-function requestLibreChat(
+async function requestLibreChat(
   baseUrl: string,
   send: typeof fetch,
   token: string | undefined,
@@ -34,17 +35,35 @@ function requestLibreChat(
   path: string,
   body?: unknown,
 ) {
-  return send(new URL(path, baseUrl), {
-    method,
-    redirect: "error",
-    headers: {
-      "User-Agent": USER_AGENT,
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(20_000),
-  });
+  const signal = AbortSignal.timeout(20_000);
+  try {
+    return await send(new URL(path, baseUrl), {
+      method,
+      redirect: "error",
+      headers: {
+        "User-Agent": USER_AGENT,
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
+    });
+  } catch (error) {
+    const operation = token ? "助手同步" : "服务账号登录";
+    throw new LibreChatFailure(operation, signal.aborted ? signal.reason : error);
+  }
+}
+
+async function readResult<T>(operation: "服务账号登录" | "助手同步", response: Response) {
+  if (!response.ok) throw await failedResponse(operation, response);
+  try {
+    const data = (await response.json()) as T & { error?: unknown };
+    if (data?.error) throw new LibreChatFailure(operation, data, response.status);
+    return data;
+  } catch (error) {
+    if (error instanceof LibreChatFailure) throw error;
+    throw new LibreChatFailure(operation, error, response.status);
+  }
 }
 
 function agentApi(baseUrl: string, email: string, password: string, send: typeof fetch) {
@@ -54,22 +73,26 @@ function agentApi(baseUrl: string, email: string, password: string, send: typeof
   async function login() {
     token = undefined;
     const response = await raw("POST", "/api/auth/login", { email, password });
-    const value = response.ok ? ((await response.json()) as { token?: string }) : {};
-    if (!value.token) throw new Error(`LibreChat 服务账号登录失败（HTTP ${response.status}）`);
+    const value = await readResult<{ token?: string }>("服务账号登录", response);
+    if (!value?.token || typeof value.token !== "string")
+      throw new LibreChatFailure("服务账号登录", value, response.status);
     token = value.token;
   }
 
-  /** 登录过期就重新登录一次；404 返回 null */
+  /** 登录过期只重试一次。原助手已删除时允许重新建立。 */
   async function call<T>(method: string, path: string, body?: unknown): Promise<T | null> {
     if (!token) await login();
     let response = await raw(method, path, body);
     if (response.status === 401) {
+      void response.body?.cancel().catch(() => undefined);
       await login();
       response = await raw(method, path, body);
     }
-    if (response.status === 404) return null;
-    if (!response.ok) throw new Error(`LibreChat ${method} ${path} HTTP ${response.status}`);
-    return (await response.json()) as T;
+    if (response.status === 404 && (method === "PATCH" || method === "DELETE")) {
+      void response.body?.cancel().catch(() => undefined);
+      return null;
+    }
+    return readResult<T>("助手同步", response);
   }
   return call;
 }

@@ -108,8 +108,8 @@ test("Remote Agents 的 URL、重定向、提交内容、额外回退请求均�
   changed(remote, "await fetch(endpoint,", "await fetch(other,");
   changed(
     remote,
-    "yield* readStream(response.body);",
-    "yield* readStream(response.body); await fetch(other);",
+    "yield* readStream(response);",
+    "yield* readStream(response); await fetch(other);",
   );
 });
 
@@ -177,8 +177,8 @@ test("产品代码不能导入测试替身或用别名把独立模型接回对�
 test("失败分支不能转用另一套会话，单次输入必须沿用已核对的构造函数", () => {
   changed(
     remote,
-    "yield* readStream(response.body);",
-    "if (!response.ok) return alternate(messages); yield* readStream(response.body);",
+    "yield* readStream(response);",
+    "if (!response.ok) return alternate(messages); yield* readStream(response);",
   );
   changed(setup, "return { LIBRECHAT_URL,", "return { LIBRECHAT_URL: another,");
   changed(creation, 'from "./prompt"', 'from "./unreviewed"');
