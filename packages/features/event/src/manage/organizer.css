@@ -131,7 +131,7 @@
   font-size: 14px;
   gap: 10px;
 }
-.org-poster .ev-ghost {
+.org-poster > .org-stack > .ev-ghost {
   font-size: 14px;
   padding-inline: 14px;
 }

@@ -69,6 +69,10 @@
 .organizer .org-poster {
   container-type: inline-size;
 }
+/* 旧锚点在海报下方。浏览器定位它时，给整层留出空间，从标题和关闭按钮开始。 */
+.console-sheet #event-invite {
+  scroll-margin-block-start: 100dvh;
+}
 #event-invite .ap-share-code {
   padding: 12px;
   gap: 8px;
@@ -86,7 +90,7 @@
   }
 }
 @container (width < 230px) {
-  .organizer .org-poster .ev-ghost {
+  .organizer .org-poster > .org-stack > .ev-ghost {
     padding-inline: 6px;
     font-size: 13px;
   }

@@ -1,7 +1,8 @@
 import type { PeopleVisibility, OwnedEvent } from "@jiaoji/schema";
 import { Poster } from "../poster";
 import { PosterDialog } from "../poster-dialog";
-import { scheduleText } from "./field-model";
+import { InvitationPreview } from "../create-event/invitation-preview";
+import { invitation } from "../create-event/success";
 import type { Workspace } from "../manage";
 import { Sheet } from "./ui";
 import { useState } from "react";
@@ -61,8 +62,8 @@ function ResetInvitation({
 
 export function SharePanel(props: InvitationProps) {
   const { code } = props;
-  const invitation = useInvitation(props);
-  const { error } = invitation;
+  const controls = useInvitation(props);
+  const { error } = controls;
   // 这个组件只在浏览器拿到数据后渲染，可以直接用当前来源
   const url = `${window.location.origin}/e/${code}`;
   return (
@@ -78,7 +79,7 @@ export function SharePanel(props: InvitationProps) {
       {props.ended ? (
         <p className="ap-hint">活动已结束，链接只用于查看活动信息。</p>
       ) : (
-        <ResetInvitation {...invitation} />
+        <ResetInvitation {...controls} />
       )}
       {error && (
         <p role="alert" className="ev-error">
@@ -90,16 +91,11 @@ export function SharePanel(props: InvitationProps) {
   );
 }
 function InviteCopy({ event, url }: { event: OwnedEvent; url: string }) {
-  const value = [
-    "一起来参加“" + event.info.title + "”吧！",
-    scheduleText(event.info),
-    event.info.location,
-    url,
-  ].join("\n");
+  const value = invitation(event, url);
   return (
     <div className="org-stack">
       <b>发到微信群</b>
-      <p className="org-note" style={{ whiteSpace: "pre-line" }}>
+      <p className="org-note" style={{ whiteSpace: "pre-wrap" }}>
         {value}
       </p>
       <CopyButton value={value} label="复制这段话" />
@@ -181,9 +177,7 @@ function InvitationArt({ event, stage }: Pick<Workspace, "event" | "stage">) {
             <PosterDialog title={event.info.title} label="海报与二维码" className="ev-ghost">
               <Poster id="share" {...poster} />
             </PosterDialog>
-            <a className="ap-link" href={"/e/" + code}>
-              查看邀请页
-            </a>
+            <InvitationPreview event={event} className="ap-link" />
           </>
         ) : (
           <small>创建者发布后，海报会带上本场邀请码和二维码。</small>
@@ -194,7 +188,12 @@ function InvitationArt({ event, stage }: Pick<Workspace, "event" | "stage">) {
   );
 }
 
-export function Invitation(state: Workspace) {
+type InvitationState = Pick<
+  Workspace,
+  "event" | "stage" | "route" | "ended" | "pending" | "onChange"
+>;
+
+export function Invitation(state: InvitationState) {
   const { event, ended, route } = state;
   return (
     <Sheet
