@@ -8,6 +8,7 @@ import {
   type StartingTemplate,
   ActivityPresetInput,
   DOMAIN_EVENTS,
+  RosterApplication,
   EventStatus,
   MemberState,
   CancelEvent,
@@ -57,6 +58,26 @@ test("不能把时间待定和具体时间一起发布", () => {
       untimed: true,
     }),
   ).toEqual(["时间设置"]);
+});
+
+test("保留原申请区分已核对待补题，兼容未标记的旧申请", () => {
+  const application = {
+    id: "9846ce95-5cf3-4e9d-9661-5019abed9a93",
+    claimant: "黎穗",
+    submitted_at: "2026-12-30T10:00:00Z",
+    reference: "0ABF-713C-502E",
+  };
+  expect(RosterApplication.parse(application)).toEqual(application);
+  const cleared = { ...application, verified_pending_form: true };
+  expect(RosterApplication.parse(cleared)).toEqual(cleared);
+});
+
+test("名单申请变动只允许携带活动编号", () => {
+  const change = DOMAIN_EVENTS["event.roster.changed"];
+  const item = { event_id: "f8020b3f-c353-43bc-952a-0deb1e287f9e" };
+  expect(change.parse(item)).toEqual(item);
+  for (const extra of [{ student: "虚构学号" }, { applicant: "虚构学员" }, { approved: true }])
+    expect(change.safeParse({ ...item, ...extra }).success).toBe(false);
 });
 
 test("举报变更只触发重读，不接受正文", () => {

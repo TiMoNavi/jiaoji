@@ -73,6 +73,8 @@ export const RosterApplication = z.object({
   claimant: z.string(),
   submitted_at: IsoDateTime,
   reference: RosterReference,
+  /** 已核对身份，保留待本人补题的原申请，主办方仍可撤销。 */
+  verified_pending_form: z.boolean().optional(),
 });
 export type RosterApplication = z.infer<typeof RosterApplication>;
 
@@ -99,7 +101,7 @@ export const RosterOverview = z.object({
   methods: z.array(RosterMethod),
   total: z.number().int(),
   claimed: z.number().int(),
-  /** 待处理的申请份数，同一行可有多份。 */
+  /** 待核对的申请份数，同一行可有多份。已核对但尚未补答的不再计入。 */
   awaiting: z.number().int(),
   entries: z.array(RosterEntry),
 });
