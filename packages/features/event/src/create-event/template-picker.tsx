@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { JOIN_POLICIES, joinOptions, type CreationCard } from "@jiaoji/schema";
 import { groups, pickTemplate, templateGroup, type Fields } from "./model";
 
@@ -79,18 +80,21 @@ export function JoinOptions({ form, edit }: Fields) {
 export function TemplatePicker(props: Fields) {
   const { form, edit } = props;
   const current = templateGroup(form);
+  const who = useRef<HTMLElement>(null);
   return (
-    <div className="ce-sections">
+    <div className="ce-sections ce-choices">
       <section>
         <h2>办什么活动？</h2>
-        <div className="ce-types">
+        <div className="ce-types" role="group" aria-label="办什么活动">
           {groups.map(({ card, templates }) => (
             <button
               type="button"
               key={card.group}
               aria-pressed={current?.card.group === card.group}
-              onClick={() => {
-                if (current?.card.group !== card.group) edit(pickTemplate(templates[0], form));
+              onClick={(event) => {
+                if (current?.card.group === card.group) return;
+                edit(pickTemplate(templates[0], form));
+                if (!current && event.detail) who.current?.scrollIntoView({ block: "nearest" });
               }}
             >
               <Mark card={card} />
@@ -100,7 +104,7 @@ export function TemplatePicker(props: Fields) {
           ))}
         </div>
       </section>
-      <section>
+      <section ref={who}>
         <h2>谁能来？</h2>
         <JoinOptions {...props} />
       </section>

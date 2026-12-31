@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { joinOptions, waitlistEnabled, type OwnedEvent } from "@jiaoji/schema";
 import { CopyButton } from "@jiaoji/web-kit/event/copy-button";
 import {
@@ -62,6 +63,7 @@ function InviteActions({ event, url }: InvitationProps) {
           type="button"
           className="ce-secondary"
           disabled={save.saving}
+          aria-busy={save.saving}
           onClick={save.download}
         >
           {save.saving ? "正在生成…" : "保存海报"}
@@ -77,6 +79,10 @@ function InviteActions({ event, url }: InvitationProps) {
 }
 
 export function Success({ event }: { event: OwnedEvent }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+  }, []);
   const url = window.location.origin + "/e/" + event.code;
   const message = invitation(event, url);
   return (
@@ -88,7 +94,9 @@ export function Success({ event }: { event: OwnedEvent }) {
       </header>
       <div className="ce-body">
         <section className="ce-done">
-          <h1>发布好了</h1>
+          <h1 ref={heading} tabIndex={-1}>
+            发布好了
+          </h1>
           <p>把它发出去，就有人来了</p>
         </section>
         <div className="ce-sections ce-invite">

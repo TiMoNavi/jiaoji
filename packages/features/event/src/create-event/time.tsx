@@ -1,16 +1,22 @@
+import { useLayoutEffect, useRef } from "react";
 import { type Fields, type Form, weekendDates } from "./model";
 
-function chooseDate(form: Form, date: string) {
+function dateRange(form: Form, date: string) {
+  const through = form.through === form.date || form.through < date ? "" : form.through;
+  return { date, through };
+}
+
+export function chooseDate(form: Form, date = form.date) {
+  const startNew = form.mode !== "fixed" && !form.from && !form.until;
   return {
     mode: "fixed" as const,
-    date,
-    through: "",
-    from: form.from || "14:00",
-    until: form.until || "17:00",
+    ...dateRange(form, date),
+    from: startNew ? "14:00" : form.from,
+    until: startNew ? "17:00" : form.until,
   };
 }
 
-function PickDate({ form, edit }: Fields) {
+function PickDate({ form, edit, calendar }: Fields & { calendar: () => void }) {
   const weekend = weekendDates();
   const fixed = form.mode === "fixed";
   const custom = fixed && !weekend.some((day) => day.date === form.date);
@@ -27,7 +33,7 @@ function PickDate({ form, edit }: Fields) {
           {day.label}
         </button>
       ))}
-      <button type="button" aria-pressed={custom} onClick={() => edit(chooseDate(form, ""))}>
+      <button type="button" aria-pressed={custom} onClick={calendar}>
         选日期
       </button>
       <button
@@ -53,12 +59,7 @@ function Clock({ form, edit }: Fields) {
   const invalid =
     form.from && form.until && form.date && endDate + form.until <= form.date + form.from;
   function update(key: (typeof timeInputs)[number]["key"], value: string) {
-    if (key === "date") {
-      edit({
-        date: value,
-        through: form.through === form.date || form.through < value ? "" : form.through,
-      });
-    } else edit({ [key]: value });
+    edit(key === "date" ? dateRange(form, value) : { [key]: value });
   }
   return (
     <>
@@ -89,14 +90,33 @@ function Clock({ form, edit }: Fields) {
   );
 }
 
+function useCalendar({ form, edit }: Fields) {
+  const section = useRef<HTMLElement>(null);
+  const requested = useRef(false);
+  function focusDate() {
+    section.current?.querySelector<HTMLInputElement>('input[type="date"]')?.focus();
+  }
+  useLayoutEffect(() => {
+    if (requested.current) focusDate();
+    requested.current = false;
+  }, [form.mode]);
+  function calendar() {
+    if (form.mode === "fixed") return focusDate();
+    requested.current = true;
+    edit(chooseDate(form));
+  }
+  return { section, calendar };
+}
+
 export function TimeFields(props: Fields) {
   const { form, edit } = props;
+  const { section, calendar } = useCalendar(props);
   return (
-    <section className="ce-field">
+    <section className="ce-field" ref={section}>
       <h3>
         什么时候 <small>北京时间</small>
       </h3>
-      <PickDate {...props} />
+      <PickDate {...props} calendar={calendar} />
       {form.mode === "fixed" && <Clock {...props} />}
       {form.mode === "pending" && (
         <p className="ce-muted">发布后先接受报名，定好时间再发站内通知。</p>

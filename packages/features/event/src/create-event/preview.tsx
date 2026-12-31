@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentType } from "react";
+import { useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { creationCard, joinOptions, type CreationCard, type EventInfo } from "@jiaoji/schema";
 import { TimeFields } from "./time";
 import { JoinOptions } from "./template-picker";
@@ -114,7 +114,15 @@ export function Preview({ form, open }: { form: Form; open: (field: Field) => vo
       <Cover card={creationCard(template)} info={eventInfo(form)} />
       <div className="ce-summary">
         {previewRows(form).map(([field, label, value]) => (
-          <button type="button" key={field} onClick={() => open(field)}>
+          <button
+            type="button"
+            key={field}
+            aria-haspopup="dialog"
+            onClick={(event) => {
+              event.currentTarget.focus({ preventScroll: true });
+              open(field);
+            }}
+          >
             <span>{label}</span>
             <b className={problems.includes(field) ? "ce-problem" : ""}>{value || "还没填"}</b>
             <i>改</i>
@@ -145,11 +153,23 @@ function SheetContents({ field, ...fields }: Fields & { field: Field }) {
 }
 
 type EditProps = Fields & { field: Field; close: () => void };
+
+export function showEditor(dialog: HTMLDialogElement) {
+  if (dialog.open) return;
+  const fields = dialog.querySelector(".ce-fields");
+  const initial =
+    fields?.querySelector<HTMLElement>('.ce-input, [aria-pressed="true"]') ??
+    fields?.querySelector<HTMLElement>("button, input");
+  // 让原生弹窗记录触发按钮，完成或 Escape 后回到同一行。
+  if (initial) initial.autofocus = true;
+  dialog.showModal();
+}
+
 export function EditSheet({ field, form, edit, close }: EditProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [original] = useState(form);
-  useEffect(() => {
-    dialog.current?.showModal();
+  useLayoutEffect(() => {
+    if (dialog.current) showEditor(dialog.current);
   }, []);
   function cancel() {
     edit(original);
