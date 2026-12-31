@@ -134,5 +134,24 @@ it("主办方看不到作品时也提醒离场记录可能保留，不宣称一�
     }),
   );
   expect(html).toContain("目前没有可见作品");
+  expect(html).not.toMatch(/<select disabled/);
   expect(html).toContain("已离场成员的作品也算交件记录");
+});
+
+it("旧作者都离场后，即使列表为空也禁用提交方式，并保留原选择", () => {
+  const data = { ...mixed.data, entries: [], submissions_locked: true };
+  const html = render(
+    createElement(BoardSettings, {
+      eventId: "day",
+      activity: { ...mixed, data },
+      teams: [teams],
+      busy: false,
+      run: async () => true,
+    }),
+  );
+  expect(html).toMatch(/<select disabled/);
+  expect(html).toMatch(/value="either:group" selected/);
+  expect(html).toContain("目前没有可见作品");
+  expect(html).toContain("不能再更改提交方式");
+  expect(html).not.toContain("选择后立即生效");
 });

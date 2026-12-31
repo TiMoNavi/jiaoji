@@ -82,7 +82,7 @@ it("主办方保留设置入口，空板块和接入未配置打卡的抽奖对�
 
 it("论坛日程可留空，整场签到独立开放；填好日程后不必再次发布", async () => {
   const room = cardRoom(db);
-  const { api, listed, kinds, modules, pool } = visit(room);
+  const { api, listed, kinds, modules, pool, ask } = visit(room);
   room.gate.template_id = "forum";
   const preset = await api.applyPreset({
     event_id: room.id,
@@ -91,10 +91,21 @@ it("论坛日程可留空，整场签到独立开放；填好日程后不必再�
   });
   const schedule = preset.activities.find((item) => item.kind === "schedule")!;
   expect(await listed()).toEqual(["checkin"]);
+  expect(await listed(room.host, "assistant")).toEqual(["checkin"]);
+  expect(await ask("activity_schedule")).toMatchObject({
+    items: [],
+    note: "这场活动没有开日程",
+  });
   expect(await kinds()).toEqual(["checkin"]);
   expect(await modules()).toEqual(["checkin"]);
   expect(await pool()).toEqual([]);
-  await room.configure(schedule.id, 0, { items: [session(room, "圆桌", 10, 60)] });
+  const item = session(room, "圆桌", 10, 60);
+  await room.configure(schedule.id, 0, { items: [item] });
+  expect(await listed()).toEqual(["schedule", "checkin"]);
+  expect(await listed(room.host, "assistant")).toEqual(["schedule", "checkin"]);
+  expect(await ask("activity_schedule")).toMatchObject({
+    items: [{ title: item.title, location: item.location, status: "upcoming" }],
+  });
   expect(await modules()).toEqual(["schedule", "checkin"]);
   expect(await kinds()).toEqual(["schedule", "checkin"]);
 });

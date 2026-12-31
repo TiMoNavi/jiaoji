@@ -24,6 +24,42 @@ beforeAll(async () => {
 }, 60000);
 afterAll(async () => memory?.pg.close());
 
+it("旧作者全都离场后仍锁住提交方式，只有管理者本人能看到锁定提示", async () => {
+  const { service, event, members, board, submit } = await projectFixture(db);
+  const read = async (user: string, purpose?: "assistant") => {
+    const { items } = await service.list(user, event.id, purpose);
+    return boardData(items.find((item) => item.id === board.id)!);
+  };
+  const empty = { by_team: false, entries: [] };
+  expect(await read(host)).toEqual(empty);
+  const submitted = await submit(artist);
+  expect(submitted).not.toHaveProperty("submissions_locked");
+  expect(await read(host)).toMatchObject({ submissions_locked: true });
+  expect(await read(host, "assistant")).not.toHaveProperty("submissions_locked");
+  expect(await read(outsider)).not.toHaveProperty("submissions_locked");
+  members.delete(artist);
+  expect(await read(host)).toEqual({ ...empty, submissions_locked: true });
+  expect(await read(host, "assistant")).toEqual(empty);
+  expect(await read(outsider)).toEqual(empty);
+  expect(await read(outsider, "assistant")).toEqual(empty);
+  const team = await service.create(host, event.id, { kind: "team" });
+  await expect(
+    service.update(host, event.id, board.id, { version: board.version, links: { teams: team.id } }),
+  ).rejects.toMatchObject({ code: "conflict" });
+});
+
+it("撤回最后一件作品后恢复可编辑，管理者不再收到锁定标记", async () => {
+  const { service, event, board, submit, perform } = await projectFixture(db);
+  const { entries } = await submit();
+  await perform(board.id, artist, "remove", { entry_id: entries[0]!.id });
+  const team = await service.create(host, event.id, { kind: "team" });
+  const updated = await service.update(host, event.id, board.id, {
+    version: board.version,
+    links: { teams: team.id },
+  });
+  expect(boardData(updated)).toEqual({ entries: [], by_team: true });
+});
+
 it("个人交件保留编号，缺口去重可读，重复提交不覆盖；旧客户端修改不丢失缺口", async () => {
   const { submit, service, event } = await projectFixture(db);
   const request = randomUUID();

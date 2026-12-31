@@ -43,15 +43,15 @@ export function openingConfirmation(activity: ActivityView, clock: EventClock) {
   );
 }
 
-function toggleActivity({ activity, eventId, run, clock }: Current) {
+type Toggle = Pick<Current, "activity" | "eventId" | "run" | "clock">;
+export function toggleActivity({ activity, eventId, run, clock }: Toggle) {
   const question = openingConfirmation(activity, clock);
   if (question && !window.confirm(question)) return;
   return run(() => patchActivity(eventId, activity, { open: !activity.open }));
 }
 
 export function ActivityPanel(props: Current) {
-  const { activity, busy, clock, problems } = props;
-  const toggle = () => toggleActivity(props);
+  const { activity, busy, problems } = props;
   return (
     <fieldset
       disabled={busy}
@@ -61,17 +61,7 @@ export function ActivityPanel(props: Current) {
       tabIndex={-1}
       aria-label={activity.title + "设置"}
     >
-      <header className="ec-heading">
-        <div>
-          <small>
-            {labels[activity.kind]} · {statusOf(activity, clock)}
-          </small>
-          <h3>{activity.title}</h3>
-        </div>
-        <button type="button" className="ev-ghost" disabled={busy} onClick={() => void toggle()}>
-          {activity.open ? "关闭板块" : "重新开放"}
-        </button>
-      </header>
+      <PanelHeader {...props} />
       {problems.length > 0 && (
         <div className="ec-note">
           {problems.map((problem) => (
@@ -86,6 +76,33 @@ export function ActivityPanel(props: Current) {
       </ModulePages>
       <MoreSettings {...props} />
     </fieldset>
+  );
+}
+
+function PanelHeader(props: Current) {
+  const { activity, clock, select, busy, problems } = props;
+  return (
+    <header className="ec-stack">
+      <button type="button" className="ap-link ec-back" onClick={() => select("")}>
+        返回板块列表
+      </button>
+      <div className="ec-heading">
+        <div>
+          <small>
+            {labels[activity.kind]} · {problems.length ? "待设置" : statusOf(activity, clock)}
+          </small>
+          <h3>{activity.title}</h3>
+        </div>
+        <button
+          type="button"
+          className="ev-ghost"
+          disabled={busy}
+          onClick={() => void toggleActivity(props)}
+        >
+          {activity.open ? "关闭板块" : "重新开放"}
+        </button>
+      </div>
+    </header>
   );
 }
 
@@ -169,9 +186,9 @@ export function removalPlan(items: ActivityView[], activity: ActivityView) {
   return { dependent, notes };
 }
 
-function RemoveBoard({ items, activity, run, eventId, busy }: Current) {
+function RemoveBoard({ items, activity, run, eventId, busy, select }: Current) {
   const { dependent, notes } = removalPlan(items, activity);
-  function remove() {
+  async function remove() {
     if (
       !window.confirm(
         [
@@ -181,7 +198,7 @@ function RemoveBoard({ items, activity, run, eventId, busy }: Current) {
       )
     )
       return;
-    void run(() => request(activityPath(eventId, activity.id), "DELETE"));
+    if (await run(() => request(activityPath(eventId, activity.id), "DELETE"))) select("");
   }
   return (
     <div>
@@ -189,7 +206,7 @@ function RemoveBoard({ items, activity, run, eventId, busy }: Current) {
         className="ap-link ec-danger"
         type="button"
         disabled={busy || !!dependent}
-        onClick={remove}
+        onClick={() => void remove()}
       >
         删除板块
       </button>

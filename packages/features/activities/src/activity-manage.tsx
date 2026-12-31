@@ -1,14 +1,16 @@
 "use client";
 
-import { ACTIVITY_KINDS } from "@jiaoji/schema";
+import { ACTIVITY_KINDS, ACTIVITY_LIMIT, blockDefinition } from "@jiaoji/schema";
 import type { ActivityView, CreateActivity, OwnedEvent, PhaseSchedule } from "@jiaoji/schema";
-import { Activity, useEffect, useState } from "react";
+import { Activity, useState } from "react";
 import { ModulePermissions } from "./manage/module-permissions";
 import { useActivities } from "./activity-api";
 import { MemberRevision, useManagedReads, type ActivityUpdates } from "./manage/live";
 import { Feedback, useNow, useRead, useWrite } from "./manage/commands";
 import { activityPath, request } from "./manage/network";
-import { brief, labels, statusOf } from "./manage/model";
+import { labels } from "./manage/model";
+import { ModuleList } from "./manage/module-list";
+import { useSelection } from "./manage/selection";
 import { ActivityPanel, type PanelProps } from "./manage/panel";
 import "./manage/dashboard.css";
 import "./manage/forms.css";
@@ -20,39 +22,6 @@ type Props = ActivityUpdates & {
   schedule?: PhaseSchedule;
   issues?: readonly { activity_id: string; message: string }[];
 };
-
-function useSelection(items: ActivityView[] | null, issues: Props["issues"]) {
-  const [id, setId] = useState("");
-  useEffect(() => {
-    const sync = () => {
-      const hash = window.location.hash;
-      if (hash.startsWith("#event-activity-")) setId(hash.slice("#event-activity-".length));
-    };
-    sync();
-    window.addEventListener("hashchange", sync);
-    return () => window.removeEventListener("hashchange", sync);
-  }, []);
-  const [initial, setInitial] = useState("");
-  const current =
-    items?.find((item) => item.id === (id || initial)) ??
-    items?.find((item) => item.id === issues?.[0]?.activity_id) ??
-    items?.[0];
-  useEffect(() => {
-    if (current && !initial) setInitial(current.id);
-  }, [initial, current]);
-  const linked = current?.id === id ? id : "";
-  useEffect(() => {
-    if (!linked) return;
-    const element = document.getElementById("event-activity-" + linked);
-    element?.focus({ preventScroll: true });
-    element?.scrollIntoView({ block: "nearest" });
-  }, [linked]);
-  function select(next: string) {
-    setId(next);
-    window.history.replaceState(null, "", next ? "#event-activity-" + next : "#event-activities");
-  }
-  return { current, select };
-}
 
 function useManager(props: Props) {
   const { eventId } = props;
@@ -69,9 +38,9 @@ function useManager(props: Props) {
   } = useContextData(props, !!list.items && canManage);
   const ready = !!list.items && (!canManage || !!(owned && plan));
   const write = useWrite(list.load, notify);
-  const { current, select } = useSelection(ready ? list.items : null, issues);
+  const selection = useSelection(ready && canManage ? list.items : null);
   const clock = useEventClock(owned, plan);
-  const create = moduleCreator(eventId, write, select);
+  const create = moduleCreator(eventId, write, selection.select);
   const retry = () => {
     void list.load();
     refresh();
@@ -83,8 +52,7 @@ function useManager(props: Props) {
     clock,
     write,
     items,
-    current,
-    select,
+    ...selection,
     create,
     ready,
     error,
@@ -106,21 +74,14 @@ export function ActivityManager(props: Props) {
 
 function ManagerContent(props: Props) {
   const manager = useManager(props);
-  const { items, error, retry, ready, canManage, write } = manager;
+  const { error, retry, ready, canManage, write } = manager;
   return (
     <section
       id="event-activities"
-      className="ap-card act-manage event-control"
-      aria-labelledby="ec-title"
+      className="act-manage event-control"
+      aria-label="现场板块"
+      tabIndex={-1}
     >
-      <div className="ec-heading">
-        <h2 id="ec-title">现场板块</h2>
-        {ready && !error && canManage && (
-          <span>
-            已开启 {items.filter((item) => item.open).length} / {items.length}
-          </span>
-        )}
-      </div>
       {error && (
         <div className="ec-note" role="alert">
           {error}{" "}
@@ -144,7 +105,7 @@ function ManagerContent(props: Props) {
 }
 
 function Controls({ manager }: { manager: Manager }) {
-  const { items, current, issues, write, select } = manager;
+  const { current, issues, write, select, missingAnchor } = manager;
   const panel: PanelProps = {
     ...manager,
     busy: write.busy,
@@ -155,52 +116,24 @@ function Controls({ manager }: { manager: Manager }) {
     },
   };
   return (
-    <>
-      {!items.length && <p className="act-hint">还没有现场板块。可以先添加日程和签到。</p>}
-      <div className="ec-layout">
-        <div className="ec-navigation">
-          <nav className="ec-picker" aria-label="选择要管理的板块">
-            {items.map((item) => (
-              <ModuleButton key={item.id} item={item} manager={manager} />
-            ))}
-          </nav>
-          <AddModule manager={manager} />
-        </div>
-        {current && (
-          <ActivityPanel
-            key={current.id}
-            {...panel}
-            activity={current}
-            problems={
-              issues
-                ?.filter((issue) => issue.activity_id === current.id)
-                .map((issue) => issue.message) ?? []
-            }
-          />
-        )}
+    <div className="ec-layout">
+      <div className="ec-navigation">
+        <ModuleList {...panel} current={current} issues={issues} missingAnchor={missingAnchor} />
+        <AddModule manager={manager} />
       </div>
-    </>
-  );
-}
-
-function ModuleButton({ item, manager }: { item: ActivityView; manager: Manager }) {
-  const { write, select, issues, current, clock } = manager;
-  const problem = issues?.some((issue) => issue.activity_id === item.id);
-  return (
-    <button
-      type="button"
-      className="ec-module"
-      disabled={write.busy}
-      aria-pressed={current?.id === item.id}
-      onClick={() => {
-        write.clear();
-        select(item.id);
-      }}
-    >
-      <strong>{item.title}</strong>
-      <span data-alert={problem || undefined}>{problem ? "待设置" : statusOf(item, clock)}</span>
-      <small>{brief(item)}</small>
-    </button>
+      {current && (
+        <ActivityPanel
+          key={current.id}
+          {...panel}
+          activity={current}
+          problems={
+            issues
+              ?.filter((issue) => issue.activity_id === current.id)
+              .map((issue) => issue.message) ?? []
+          }
+        />
+      )}
+    </div>
   );
 }
 
@@ -216,8 +149,8 @@ function AddModule({ manager }: { manager: Manager }) {
     form.closest("details")?.removeAttribute("open");
   }
   return (
-    <details className="ec-disclosure ec-new" open={!items.length || undefined}>
-      <summary>添加板块</summary>
+    <details className="ec-disclosure ec-new">
+      <summary>加一个</summary>
       <form
         className="ec-stack"
         onSubmit={(e) => {
@@ -225,10 +158,13 @@ function AddModule({ manager }: { manager: Manager }) {
           void add(e.currentTarget);
         }}
       >
+        <p className="act-hint">
+          已启用 {items.filter((item) => item.open).length} / {items.length} 个板块
+        </p>
         <NewFields {...{ kind, setKind, title, setTitle, count, suggested }} />
         <ModulePermissions kind={kind} />
-        {items.length >= 20 ? (
-          <p role="status">本场已达到 20 个板块上限。</p>
+        {items.length >= ACTIVITY_LIMIT ? (
+          <p role="status">本场已达到 {ACTIVITY_LIMIT} 个板块上限。</p>
         ) : (
           <button disabled={write.busy} type="submit" className="ev-primary">
             添加{labels[kind]}
@@ -279,6 +215,7 @@ type NewFieldsProps = {
 };
 
 function NewFields({ kind, setKind, title, setTitle, count, suggested }: NewFieldsProps) {
+  const definition = blockDefinition(kind);
   return (
     <>
       <label>
@@ -291,6 +228,9 @@ function NewFields({ kind, setKind, title, setTitle, count, suggested }: NewFiel
           ))}
         </select>
       </label>
+      {!definition.automation && !definition.external && (
+        <p className="act-hint">{definition.description}添加后默认关闭。</p>
+      )}
       <label>
         板块名称
         <input

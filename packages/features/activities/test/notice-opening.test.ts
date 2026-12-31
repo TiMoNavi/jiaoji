@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { it, vi, expect } from "vitest";
 import type { NotificationTarget } from "@jiaoji/schema";
 import type { Team } from "../src/activity-types";
-import { openingConfirmation } from "../src/manage/panel";
+import { openingConfirmation, toggleActivity } from "../src/manage/panel";
 import { selectionFor, activityLink } from "../src/activity-link";
 
 vi.mock(import("@jiaoji/schema"), async (load) => {
@@ -71,4 +71,17 @@ it("开放才问是否提醒，说明限频，未到时段不许诺发送", () =
     expect(openingConfirmation({ ...closed, config: item }, clock)).toContain("不会发送");
   for (const status of [{ draft: true }, { ended: true }])
     expect(openingConfirmation(closed, { ...clock, ...status })).toContain("不会发送");
+});
+
+it("列表开关也须先确认站内提醒，取消时不写入板块", () => {
+  const confirm = vi.fn(() => false);
+  const run = vi.fn();
+  vi.stubGlobal("window", { confirm });
+  try {
+    toggleActivity({ activity: { ...team, open: false }, clock, run, eventId });
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("10 分钟"));
+    expect(run).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
