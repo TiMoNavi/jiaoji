@@ -8,7 +8,13 @@ import { eventProfiles, events } from "../src/db";
 import { buildEventProfile } from "../src/defaults";
 import { advanceDuePhases } from "../src/phases/advance";
 import { owner, peer, admin, phaseServer } from "./fixtures/phase-app";
-import { legacyDinner, riverStudio, times, slots } from "./fixtures/phase-samples";
+import {
+  legacyCasualProfile,
+  legacyDinner,
+  riverStudio,
+  times,
+  slots,
+} from "./fixtures/phase-samples";
 
 let memory: Awaited<ReturnType<typeof createTestDb>>;
 let db: Db;
@@ -51,6 +57,12 @@ const save = (id: string, plan: PhaseSchedule, extra = {}) =>
   });
 const change = (id: string, revision: number, phase_id: string | null, actor = owner) =>
   server.call(actor, "POST", path(id) + "/switch", { phase_id, revision });
+const historyFor = (id: string) =>
+  db
+    .select()
+    .from(eventProfiles)
+    .where(eq(eventProfiles.eventId, id))
+    .orderBy(eventProfiles.version);
 const changes = async (id: string) =>
   db
     .select({ data: outbox.payload })
@@ -190,11 +202,7 @@ it.each(["academic", "custom"] as const)("旧 %s 保留原版，主办方确认�
     (await save(id, plan, { phases: plan.upgrade_preview, confirm_upgrade: true })).status,
   ).toBe(200);
   expect((await read(id)).legacy).toBe(false);
-  const history = await db
-    .select()
-    .from(eventProfiles)
-    .where(eq(eventProfiles.eventId, id))
-    .orderBy(eventProfiles.version);
+  const history = await historyFor(id);
   expect(history).toHaveLength(2);
   expect(history[0]?.profile.phases).toEqual(old);
   expect((await server.service.context(id))?.location).toBe(riverStudio.location);
@@ -265,6 +273,22 @@ it("自定义时段与新的活动时间冲突，整次修改回滚", async () =
   expect((await read(id)).phases[1]?.label).toBe("自由组队");
 });
 
+it("旧休闲局按默认步骤发布后改期，主办方和参加者仍读到原打卡和抽奖引导", async () => {
+  const id = await create("casual");
+  await server.service.publish(owner, id);
+  const profile = legacyCasualProfile((await server.service.context(id))!.profile);
+  expect(profile.phase_source).toBe("default");
+  await db.update(eventProfiles).set({ profile }).where(eq(eventProfiles.eventId, id));
+  const guides = profile.phases.map((phase) => phase.guide);
+  await server.service.update(owner, id, { starts_at: times.second });
+  const plan = await read(id);
+  expect(plan.profile_version).toBeGreaterThan(profile.version);
+  expect(plan.phases[1]?.starts_at).not.toBe(profile.phases[1]?.starts_at);
+  expect(plan.phases.map((phase) => phase.guide)).toEqual(guides);
+  expect((await server.service.memberHome(peer, id))?.phases).toEqual(plan.phases);
+  expect((await historyFor(id))[0]?.profile).toEqual(profile);
+});
+
 it("旧休闲局沿用主办方的时间与主线，破冰按钮和原广场步骤改为现场问答，不改写历史", async () => {
   const id = await create("casual");
   const plan = await read(id);
@@ -295,11 +319,7 @@ it("旧休闲局沿用主办方的时间与主线，破冰按钮和原广场步�
     "icebreaker",
     "icebreaker",
   ]);
-  const history = await db
-    .select()
-    .from(eventProfiles)
-    .where(eq(eventProfiles.eventId, id))
-    .orderBy(eventProfiles.version);
+  const history = await historyFor(id);
   expect(history.at(-1)?.profile.phases[1]?.guide).toEqual(guide);
 });
 

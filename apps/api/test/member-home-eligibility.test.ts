@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { ActivityHomeSession } from "@jiaoji/schema";
 import { field, read, scene, session } from "./member-home-samples";
+import { historicalScene } from "./member-home-historical";
 
 test("队伍入口仅接受本次明确可招募的本人队伍，旧响应、缺口取消或满员都回到发现", async () => {
   const { sources, activity, event } = scene();
@@ -105,7 +106,7 @@ test("并行多份日程同号环节不串门，空档不回用旧环节，关�
 });
 
 test("提前切段不能跳过板块时间，按活动时区显示开放时间，到点后再看本人资格", async () => {
-  const { sources, activity, event } = scene("casual");
+  const { sources, activity, event } = historicalScene("casual");
   event.current_phase = "group";
   const opens_at = "2031-09-16T06:30:00.000Z";
   const waitingKinds = ["checkin", "board", "tasks", "lottery"] as const;
@@ -127,7 +128,7 @@ test("提前切段不能跳过板块时间，按活动时区显示开放时间�
 });
 
 test("抽奖有可见结果时，未中奖本人也可看奖单，不能用查资格代替结果", async () => {
-  const { sources, activity, event } = scene("casual");
+  const { sources, activity, event } = historicalScene("casual");
   event.current_phase = "free";
   const lottery = field("lottery", "readonly");
   lottery.actions.push("results");

@@ -1,4 +1,4 @@
-import type { EventEdit } from "@jiaoji/schema";
+import type { EventEdit, EventProfile } from "@jiaoji/schema";
 
 export const riverStudio: EventEdit = {
   title: "河岸共创日",
@@ -34,3 +34,21 @@ export const times = {
   third: "2027-04-12T07:00:00Z",
   end: "2027-04-12T10:00:00Z",
 };
+
+// 模拟发布时保存的旧默认引导，保留来源，改期时只应重排时间。
+export function legacyCasualProfile(profile: EventProfile) {
+  const saved = structuredClone(profile);
+  for (const [step, target, label] of [
+    ["group", "tasks", "去打卡"],
+    ["free", "lottery", "看抽奖资格"],
+  ] as const) {
+    const guide = saved.phases.find((phase) => phase.id === step)!.guide!;
+    guide.headline = label;
+    guide.steps = [{ label, target }];
+    guide.button = { label, target };
+    guide.focus = [target];
+  }
+  const review = saved.phases.find((phase) => phase.id === "after")!.guide!;
+  review.steps[0] = { label: "查看抽奖结果", target: "lottery" };
+  return saved;
+}

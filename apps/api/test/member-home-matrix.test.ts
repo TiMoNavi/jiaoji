@@ -8,7 +8,8 @@ import {
   type MemberHome,
   type PhaseGuide,
 } from "@jiaoji/schema";
-import { field, read, scene } from "./member-home-samples";
+import { field, read } from "./member-home-samples";
+import { historicalScene } from "./member-home-historical";
 import { eventWalk } from "./member-home-walk";
 
 type Status = ActivityHomeModule["status"];
@@ -190,11 +191,11 @@ describe("按真实模板接线和时钟，逐段对照本人现场操作后的�
 });
 
 for (const template of originals) {
-  const { event } = scene(template);
+  const { event } = historicalScene(template);
   for (const phase of event.phases) {
     test(`${template}/${phase.id}·一条主线、八个状态和本段找人方向`, async () => {
       const [button, focus, states] = walk[template][phase.id]!;
-      const { event, activity, sources } = scene(template);
+      const { event, activity, sources } = historicalScene(template);
       event.current_phase = phase.id;
       event.ended = activity.ended = phase.id === "after";
       event.next_phase_at = phase.until ?? null;

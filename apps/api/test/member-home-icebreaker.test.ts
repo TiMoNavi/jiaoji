@@ -1,6 +1,13 @@
 import { expect, test, vi } from "vitest";
-import { ACTIVITY_KINDS, EventTemplateId, type MemberHome } from "@jiaoji/schema";
+import {
+  ACTIVITY_KINDS,
+  EventTemplateId,
+  eventTemplate,
+  initialBoards,
+  type MemberHome,
+} from "@jiaoji/schema";
 import { field, read, scene } from "./member-home-samples";
+import { historicalScene } from "./member-home-historical";
 
 function icebreak() {
   const fixture = scene("casual");
@@ -70,8 +77,54 @@ function checkActions(page: MemberHome) {
   if (!page.plaza.album) expect(actions).not.toContain("album");
 }
 
+test("新休闲局只开签到时，五段主线、按钮和焦点都能沿用模板，无需改道", async () => {
+  const { activity, event, sources } = scene("casual");
+  const template = eventTemplate("casual");
+  const boards = initialBoards(template);
+  event.settings.plaza.posting = template.setup.posting;
+  event.settings.album.enabled = template.setup.album;
+  expect(boards.map((item) => item.kind)).toEqual(["checkin"]);
+  activity.modules = boards.map(({ kind }) => field(kind));
+  for (const phase of event.phases) {
+    event.current_phase = phase.id;
+    event.ended = activity.ended = phase.period === "after";
+    const guide = phase.guide!;
+    expect(JSON.stringify(guide)).not.toMatch(/打卡|抽奖|tasks|lottery/);
+    const home = await read(sources);
+    expect(home.plaza).toEqual({ can_post: true, album: true });
+    expect(home.main).toMatchObject({
+      headline: guide.headline,
+      button: guide.button,
+      steps: guide.steps,
+    });
+    expect(home.slots.filter((slot) => slot.focus).map((slot) => slot.kind)).toEqual(guide.focus);
+    checkActions(home);
+  }
+});
+
+test("新休闲局后来加了打卡和抽奖，入口能用，已排好的主线不变", async () => {
+  const { activity, event, sources } = scene("casual");
+  activity.modules = [field("checkin", "completed")];
+  for (const id of ["group", "free"]) {
+    event.current_phase = id;
+    const before = await read(sources);
+    activity.modules.push(field("tasks"), field("lottery"));
+    const after = await read(sources);
+    expect(after.main).toEqual(before.main);
+    for (const kind of ["tasks", "lottery"]) {
+      expect(after.slots.find((slot) => slot.kind === kind)).toMatchObject({
+        status: "available",
+        focus: false,
+        activity: { actions: expect.arrayContaining(["view"]) },
+      });
+    }
+    activity.modules = activity.modules.slice(0, 1);
+  }
+});
+
 test("收尾时保留已开的抽奖，不再提示去看关闭的广场或打卡记录", async () => {
-  const { activity, event, sources } = icebreak();
+  const { activity, event, sources } = historicalScene("casual");
+  event.settings.plaza.enabled = false;
   event.current_phase = "free";
   activity.modules = [field("lottery")];
   const page = await read(sources);
