@@ -10,6 +10,7 @@ import {
   type PhaseSchedule,
 } from "@jiaoji/schema";
 import { ManageEvent } from "../src/manage";
+import * as fields from "../src/manage/field-model";
 import { destination, following, positionConsole, tabs } from "../src/manage/navigation";
 import { projection } from "../src/manage/sign-in";
 
@@ -100,10 +101,91 @@ function page(hash: string, hour: number, plan = schedule, owned = event) {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
   stubs.data.clear();
+});
+
+function editPage(owned: OwnedEvent, field: fields.Field, inputs: Partial<fields.EditState>) {
+  const form = { ...fields.editFields(owned), ...inputs };
+  vi.spyOn(fields, "editFields").mockReturnValueOnce(form);
+  return page("#event-change-" + field, 1, schedule, owned).split("<dialog")[1];
+}
+
+it("开场后改成待定，已无人报名但有候补时，预告和按钮都算上递补并保留确认框", () => {
+  const owned = {
+    ...event,
+    member_count: 0,
+    waitlisted_count: 3,
+    info: { ...event.info, capacity: 1 },
+  };
+  const html = editPage(owned, "time", { time_pending: true });
+  expect(html).toContain("当前已报名 0 人");
+  expect(html).toContain("原候补按顺序优先递补，最多 1 人");
+  expect(html).toContain("仅发站内通知，不发短信或微信");
+  expect(html).toContain("我确认更改时间安排");
+  expect(html).toContain(">保存并通知最多 1 人</button>");
+  expect(html).not.toContain("通知 0 人");
+});
+
+it("开放报名会处理原申请，满员时入候补也发结果。确认框跟随当前申请数", () => {
+  const html = editPage({ ...event, info: { ...event.info, capacity: 6 } }, "join_policy", {
+    join_policy: "open",
+  });
+  expect(html).toContain("目前没有空位");
+  expect(html).toContain("满额后转入候补的人也会收到通知");
+  expect(html).toContain("我确认改为谁都能来，并自动处理现有的 2 份申请");
+  expect(html).toContain(">保存并通知最多 2 人</button>");
+  expect(html).toMatch(/type="checkbox" required/);
+});
+
+it("只限名单时编辑普通报名上限，保留名额与候补设置，增额不预告给名单递补", () => {
+  const roster: OwnedEvent = {
+    ...event,
+    join_policy: "roster",
+    waitlisted_count: 4,
+    pending_count: 0,
+    info: { ...event.info, capacity: 2, waitlist_enabled: true },
+  };
+  const html = editPage(roster, "capacity", { capacity: "10" });
+  expect(html).toContain("名单直通不限人数");
+  expect(html).toContain("普通报名人数上限");
+  expect(html).toContain("普通报名满了排候补");
+  expect(html).toMatch(/type="checkbox" checked/);
+  expect(html).not.toMatch(/递补|保存并通知/);
+});
+
+it.each(["open", "roster"] as const)(
+  "改人数时别人切到 %s，人数说明和通知都按最新规则",
+  (join_policy) => {
+    const owned: OwnedEvent = {
+      ...event,
+      join_policy,
+      waitlisted_count: 3,
+      pending_count: 0,
+      info: { ...event.info, capacity: 6, starts_at: null, ends_at: null, time_pending: true },
+    };
+    const html = editPage(owned, "capacity", {
+      capacity: "7",
+      join_policy: join_policy === "open" ? "roster" : "open",
+    });
+    expect(html.includes("普通报名人数上限")).toBe(join_policy === "roster");
+    expect(html.includes("保存并通知最多 1 人")).toBe(join_policy === "open");
+  },
+);
+
+it("名单已经就绪但仍有候补时，切换前先去报名的人处理，清空后才可选择只限名单", () => {
+  stubs.data.set("/events/paper/roster", { total: 3, admits: true, methods: ["phone"] });
+  const owned = { ...event, pending_count: 0, waitlisted_count: 2 };
+  const blocked = editPage(owned, "join_policy", {});
+  expect(blocked).toContain("请先处理 2 位候补，再切换到“只限名单”");
+  expect(blocked).toContain('href="#event-members">查看报名的人');
+  expect(blocked).toMatch(/type="radio" disabled/);
+  const ready = editPage({ ...owned, waitlisted_count: 0 }, "join_policy", {});
+  expect(ready).not.toContain("再切换到“只限名单”");
+  expect(ready).not.toMatch(/type="radio" disabled/);
 });
 
 it("当天保留就地切换，完整手动列表与自动切换收进折叠栏，编辑链接仍可直接打开", () => {

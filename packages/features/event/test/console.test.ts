@@ -18,6 +18,7 @@ import {
   expectedPromotions,
   fieldEdit,
   fieldLabels,
+  fieldNotice,
   fieldOf,
   settingValue,
   type Field,
@@ -193,6 +194,101 @@ it("有名额默认排候补，可以关闭，活动开始后不再自动补", (
     );
   }
 });
+it("从已开场改回未开始时，按保存后的余位递补。仅改地点、改结束时间不触发递补", () => {
+  const current = {
+    ...published,
+    info: { ...info, capacity: 14, waitlist_enabled: false },
+    join_policy: "approval" as const,
+  };
+  const now = Date.parse(slot(0));
+  const future = { starts_at: slot(1) };
+  const pending = { time_pending: true, starts_at: null, ends_at: null, untimed: false };
+  const manual = {
+    ...current,
+    info: { ...current.info, ...pending, time_pending: false, untimed: true },
+  };
+  for (const owned of [current, manual]) {
+    const edit = { ...future, untimed: false, ends_at: slot(3) };
+    for (const time of [pending, edit]) {
+      const notice = fieldNotice("time", owned, time, now);
+      expect(notice?.note).toContain("通知 12 位已报名的人");
+      expect(notice?.note).toContain("原候补按顺序优先递补，最多 2 人");
+      expect(notice?.note).not.toContain("待审核");
+      expect(notice?.button).toBe("保存并通知最多 14 人");
+    }
+  }
+  expect(expectedPromotions(current, future, now - 1)).toBe(0);
+  expect(expectedPromotions(current, future, Date.parse(slot(1)))).toBe(0);
+  expect(expectedPromotions(current, pending, Date.parse(slot(3)))).toBe(0);
+  expect(expectedPromotions(current, { ends_at: slot(4) }, now)).toBe(0);
+  expect(fieldNotice("location", current, { location: "二楼" }, now)?.button).toBe(
+    "保存并通知 12 人",
+  );
+  expect(fieldNotice("time", { ...current, status: "draft" }, future, now)).toBeUndefined();
+  expect(fieldNotice("time", { ...current, status: "cancelled" }, future, now)).toBeUndefined();
+});
+
+it("改为谁都能来先补原队列，原申请占剩余名额。排新候补与否影响通知上限", () => {
+  const before = Date.parse(slot(-1));
+  const current: OwnedEvent = {
+    ...published,
+    join_policy: "approval",
+    info: { ...info, capacity: 14 },
+  };
+  const open = { join_policy: "open" as const };
+  const notice = fieldNotice("join_policy", current, open, before);
+  expect(notice?.note).toContain("原候补按顺序优先递补，最多 2 人");
+  expect(notice?.note).toContain("4 份待审核申请");
+  expect(notice?.note).toContain("合计最多新增 2 位参加者");
+  expect(notice?.button).toBe("保存并通知最多 6 人");
+  const stopped = { ...current, info: { ...current.info, waitlist_enabled: false } };
+  const limited = fieldNotice("join_policy", stopped, open, before);
+  expect(limited?.note).toContain("满额后其余申请仍待审核");
+  expect(limited?.button).toBe("保存并通知最多 2 人");
+  const full = fieldNotice("join_policy", { ...stopped, member_count: 15 }, open, before);
+  expect(full?.note).toContain("本次不发通知");
+  expect(full?.button).toBe("保存");
+  const started = fieldNotice("join_policy", current, open, Date.parse(slot(0)));
+  expect(started?.note).not.toContain("递补");
+  expect(started?.button).toBe("保存并通知最多 4 人");
+});
+
+it("增额和取消上限也会处理开放报名下的旧申请，不重复计算同一个空位", () => {
+  const before = Date.parse(slot(-1));
+  const current = { ...published, info: { ...info, capacity: 12 } };
+  const raised = fieldNotice("capacity", current, { capacity: 13 }, before);
+  expect(raised?.note).toContain("合计最多新增 1 位参加者");
+  expect(raised?.button).toBe("保存并通知最多 5 人");
+  const unlimited = fieldNotice("capacity", current, { capacity: null }, before);
+  expect(unlimited?.button).toBe("保存并通知最多 7 人");
+  expect(unlimited?.note).not.toContain("满额后");
+  expect(fieldNotice("capacity", current, { capacity: 11 }, before)).toBeUndefined();
+  expect(fieldNotice("capacity", current, { waitlist_enabled: false }, before)).toBeUndefined();
+});
+
+it.each([false, true])("名单不限人数，切回普通报名保留名额和候补开关 %s", (waitlist_enabled) => {
+  const roster: OwnedEvent = {
+    ...published,
+    join_policy: "roster",
+    info: { ...info, capacity: 2, waitlist_enabled },
+    member_count: 1,
+    pending_count: 0,
+  };
+  const settings = settingValue("capacity", roster);
+  expect(settings).toContain("名单不限。普通报名限 2 人");
+  expect(settings).toContain(waitlist_enabled ? "可候补" : "不候补");
+  expect(expectedPromotions(roster, { capacity: 4 }, Date.parse(slot(-1)))).toBe(0);
+  expect(expectedPromotions(roster, { starts_at: slot(1) }, Date.parse(slot(0)))).toBe(0);
+  const form = editFields(roster);
+  const edit = fieldEdit("join_policy", { ...form, join_policy: "open" }, roster);
+  expect(edit).toEqual({ join_policy: "open" });
+  const reopened = { ...roster, join_policy: edit.join_policy! };
+  expect(settingValue("capacity", reopened)).toBe(
+    waitlist_enabled ? "最多 2 人，满了排候补" : "最多 2 人，不排候补",
+  );
+  expect(expectedPromotions(roster, edit, Date.parse(slot(-1)))).toBe(1);
+});
+
 it("首页在审核、邀请、签到、下一步、结束和回顾间切换", () => {
   const visits = attendance(list);
   expect(afterPublish(published, "未开始").title).toBe("去审核");
