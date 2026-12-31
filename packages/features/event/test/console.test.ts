@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import {
   DEFAULT_EVENT_SETTINGS,
   EMPTY_EVENT_INFO,
@@ -176,7 +176,9 @@ it("待定、手动和具体时间互斥，改回原时刻不丢秒数", () => {
   const seconds = { ...published, info: { ...info, starts_at: "2027-01-16T01:00:19.314Z" } };
   expect(fieldEdit("time", editFields(seconds), seconds).starts_at).toBe(seconds.info.starts_at);
 });
-it("有名额默认排候补，可以关闭，活动开始后不再自动补", () => {
+it("有名额默认排候补，可以关闭，活动开始后不再自动补", ({ onTestFinished }) => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse(slot(-1)));
+  onTestFinished(() => clock.mockRestore());
   const form = { ...editFields(published), capacity: "12" };
   expect(fieldEdit("capacity", form, published)).toEqual({ capacity: 12, waitlist_enabled: true });
   expect(fieldEdit("capacity", { ...form, waitlist_enabled: false }, published)).toEqual({

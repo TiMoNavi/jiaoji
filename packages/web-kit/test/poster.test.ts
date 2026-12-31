@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { EMPTY_EVENT_INFO } from "@jiaoji/schema";
 import { expect, it } from "vitest";
 import { Poster, PosterGraphic } from "../src/poster/poster";
+import { invitationSource, type PosterProps } from "../src/poster/invitation";
 import {
   descriptionFor,
   posterChoices,
@@ -64,6 +65,24 @@ it("活动邀请保留题头、两列信息、票根和未发布提示，背景�
   ])
     expect(published).toContain(field);
   expect(published).not.toContain("发布后生成");
+});
+
+it("名单海报隐藏普通名额，切回公开或审核时和原版 SVG 完全相同", () => {
+  const props: PosterProps = {
+    id: "ticket",
+    info: { ...EMPTY_EVENT_INFO, title: "竹林纸桥", capacity: 2, fee: "免费" },
+    code: "MAP234",
+    url: "https://paper.invalid/e/MAP234",
+  };
+  const draw = (joinPolicy?: PosterProps["joinPolicy"]) =>
+    renderToStaticMarkup(createElement(Poster, { ...props, joinPolicy }));
+  const original = draw();
+  expect(original).toContain("邀请码 · 限 2 人 · 免费");
+  expect(draw("roster")).not.toContain("限 2 人");
+  expect(invitationSource({ ...props, joinPolicy: "roster" }).values.details).toBe("邀请码 · 免费");
+  expect(props.info.capacity).toBe(2);
+  expect(draw("open")).toBe(original);
+  expect(draw("approval")).toBe(original);
 });
 
 it("同一绘制器只印授权成员，隐去联系方式和文字里的外链", () => {

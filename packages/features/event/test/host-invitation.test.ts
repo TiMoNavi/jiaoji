@@ -61,10 +61,11 @@ it("换码只重置海报与分享操作，保留预览外层和返回记录", (
   expect(invitationControls({ ...event, member_count: 1 })).toEqual(before);
 });
 
-it("同码改期或更换背景后清除旧海报，不打断换码或关闭邀请预览", () => {
+it("同码改期、改为只限名单或更换背景后清除旧海报，不打断换码或关闭邀请预览", () => {
   const event = published();
   const before = invitationControls(event);
   const changes = [
+    { join_policy: "roster" as const },
     { info: { ...event.info, starts_at: "2027-01-02T09:00:00Z", time_pending: false } },
     { info: { ...event.info, location: "竹林大厅" } },
     { settings: { ...event.settings, poster_id: "bd07d8e1-984d-4584-a847-2194924c0815" } },
@@ -157,6 +158,21 @@ it.each(JOIN_POLICIES)("换码后的 %s 邀请只复制当前链接，群消息�
     { label: "复制链接", value: url },
     { label: "复制这段话", value: message },
   ]);
+});
+
+it("普通报名暂停时，复制的群消息只附查看链接，改成只限名单仍可核对", () => {
+  const buttons = vi.spyOn(copy, "CopyButton");
+  const event = { ...published("open"), registration_paused: true };
+  const url = origin + "/e/" + event.code;
+  const paused = render(event);
+  const value = invitation(event, url);
+  expect(value).toContain("报名暂停中，查看活动：" + url);
+  expect(value).not.toMatch(/点这里|排候补/);
+  expect(paused).toContain(value);
+  expect(buttons.mock.calls.at(-1)?.[0]).toEqual({ label: "复制这段话", value });
+  const roster = render({ ...event, join_policy: "roster" });
+  expect(roster).toContain("点这里核对名单并报名：" + url);
+  expect(roster).not.toMatch(/限 18 人|报名暂停中|候补/);
 });
 
 it("草稿没有邀请码，只看海报，不显示邀请或复制入口", () => {

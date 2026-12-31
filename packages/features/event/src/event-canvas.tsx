@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { missingForPublish, type OwnedEvent } from "@jiaoji/schema";
 import { ApiFailure, errorText, loginUrl } from "@jiaoji/api-client";
 import { MODULE_PATH } from "@jiaoji/web-kit/lib/threads";
-import { Poster } from "./poster";
+import { invitationPoster, Poster } from "./poster";
 import { PosterBackground, usePosterBackground } from "./poster-background";
 import { answerProposal, previewFor } from "./create-event/conversation";
 import { PendingChanges } from "./create-event/review";
@@ -202,18 +202,11 @@ function NextStep({ canvas }: { canvas: ReadyCanvas }) {
 function CanvasPoster({ canvas, siteOrigin }: { canvas: ReadyCanvas; siteOrigin?: string }) {
   const { event, background, save, busy } = canvas;
   const origin = siteOrigin ?? window.location.origin;
+  const url = event.code ? `${origin}/e/${event.code}` : null;
   return (
     <>
       <div className="ec-poster">
-        <Poster
-          id="canvas"
-          info={event.info}
-          code={event.code}
-          url={event.code ? `${origin}/e/${event.code}` : null}
-          eventId={event.id}
-          posterId={event.settings.poster_id}
-          preview={background.preview}
-        />
+        <Poster id="canvas" {...invitationPoster(event, url)} preview={background.preview} />
       </div>
       {!event.pending && (
         <PosterBackground

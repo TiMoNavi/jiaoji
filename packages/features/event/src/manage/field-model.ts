@@ -13,6 +13,7 @@ import { describeTime, fromInputTime, toInputTime } from "@jiaoji/web-kit/event/
 import { toEdit, toFormState } from "../form-state";
 import { changedFields } from "../create-event/builder";
 import { eventStage } from "./overview-model";
+import { invitationStatus } from "../invitation-state";
 
 export const fieldLabels = {
   title: "名称",
@@ -75,12 +76,14 @@ export function settingValue(name: Field, event: OwnedEvent) {
       return capacityText(event);
     case "join_policy":
       return joinOptions[event.join_policy].label;
-    case "registration_paused":
-      return event.registration_paused
-        ? "已暂停"
-        : event.join_deadline && Date.parse(event.join_deadline) <= Date.now()
-          ? "已截止"
-          : "正在开放";
+    case "registration_paused": {
+      const { registration, ended } = invitationStatus(event);
+      const text = { closed: "已截止", paused: "已暂停", open: "正在开放" }[registration];
+      if (event.join_policy !== "roster" || ended || event.status !== "published") return text;
+      return registration === "open"
+        ? joinOptions.roster.label
+        : "普通报名" + text + "，名单仍可核对";
+    }
     case "join_deadline":
       return toInputTime(event.join_deadline).replace("T", " ") || "不设截止";
     case "audience":

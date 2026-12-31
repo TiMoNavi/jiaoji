@@ -9,7 +9,7 @@ import {
   type OwnedEvent,
 } from "@jiaoji/schema";
 import { EventHome } from "../event-home";
-import { canApply, joinLabel } from "../invitation-state";
+import { canApply, invitationStatus, joinLabel } from "../invitation-state";
 import { useResource } from "../manage/resources";
 
 type Source = { id: string; code: string };
@@ -154,7 +154,7 @@ const publicWidgets = widgetIds.filter((kind) => Object.hasOwn(PublicEventSettin
 export function invitationContentKey(event: OwnedEvent, now: number) {
   const { info, settings, status, code } = event;
   if (status === "cancelled") return JSON.stringify([code, status, info.title]);
-  const reached = (date: string | null) => date !== null && Date.parse(date) <= now;
+  const { registration, ended, full } = invitationStatus(event, now);
   const entries = widgetEntries(settings);
   return JSON.stringify([
     code,
@@ -166,9 +166,9 @@ export function invitationContentKey(event: OwnedEvent, now: number) {
     event.join_policy,
     event.registration_paused,
     event.join_deadline,
-    reached(event.join_deadline),
-    reached(info.ends_at),
-    info.capacity !== null && event.member_count >= info.capacity,
+    registration,
+    ended,
+    full,
   ]);
 }
 

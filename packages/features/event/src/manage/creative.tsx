@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api, errorText } from "@jiaoji/api-client";
 import type { OwnedEvent } from "@jiaoji/schema";
-import { Poster } from "../poster";
+import { invitationPoster, Poster } from "../poster";
 import { PosterBackground, usePosterBackground } from "../poster-background";
 import { Suggestion } from "../create-event/suggestion";
 import { useEventEditor } from "../create-event/editor";
@@ -74,15 +74,7 @@ export function PosterEditor({ event, onChange, route }: Workspace) {
   return (
     <Sheet title="海报背景" close={() => route.close()} busy={busy}>
       <div className="org-print">
-        <Poster
-          id="background"
-          eventId={event.id}
-          posterId={event.settings.poster_id}
-          info={event.info}
-          code={event.code}
-          preview={background.preview}
-          url={url}
-        />
+        <Poster id="background" {...invitationPoster(event, url)} preview={background.preview} />
       </div>
       <PosterBackground
         background={background}

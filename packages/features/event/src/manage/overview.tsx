@@ -104,7 +104,7 @@ function Numbers({ state, visits }: CurrentProps) {
       <Stat
         label={state.ended ? "报名" : "已报名"}
         value={count}
-        limit={state.ended ? null : event.info.capacity}
+        limit={state.ended || event.join_policy === "roster" ? null : event.info.capacity}
       />
       {stage === "已结束" && <Stat label="到场" value={visits?.here} />}
       {!state.ended && (event.join_policy === "approval" || pending > 0) && (

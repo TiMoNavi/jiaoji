@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { Poster } from "../poster";
+import { invitationPoster, Poster } from "../poster";
 import { PosterDialog } from "../poster-dialog";
 import { fitTitle, textWidth } from "../text-layout";
 import { eventDate } from "./time";
@@ -66,11 +66,10 @@ export function Hero({ home, open, event, url }: EntranceProps & HomeProps) {
           </a>
           <PosterDialog title={title} label="完整海报" className="mh-full">
             <Poster
+              {...invitationPoster(event, url)}
               posterId={image ?? undefined}
               id="member"
               info={{ ...event.info, ...home.poster }}
-              code={event.code}
-              url={url}
             />
           </PosterDialog>
         </div>

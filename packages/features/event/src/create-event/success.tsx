@@ -9,17 +9,32 @@ import {
 } from "@jiaoji/web-kit/poster";
 import { timeText } from "./model";
 import { InvitationPreview } from "./invitation-preview";
+import { useEventTime } from "../event-clock";
+import { canApply, capacityHint, invitationStatus, joinLabel } from "../invitation-state";
+import { invitationPoster } from "../poster";
 
-export function invitation(event: OwnedEvent, link: string) {
-  const { info, join_policy } = event;
-  const limited = info.capacity && join_policy !== "roster";
-  const count = limited
-    ? "限 " + info.capacity + " 人" + (waitlistEnabled(info) ? "，满了可以排候补" : "")
-    : "";
+function invitationText(event: OwnedEvent, link: string, now: number) {
+  const state = invitationStatus(event, now);
+  const { info, join_policy, ended } = state;
+  const available = canApply(state, ended, null);
+  const label = joinLabel(state, ended, null);
+  const action = available ? "点这里" + label : label + "，查看活动";
+  const queue = available && join_policy !== "roster" && waitlistEnabled(info);
+  const hint = queue ? "，" + (state.full ? capacityHint(state) : "满了可以排候补") : "";
+  const count =
+    join_policy === "roster"
+      ? joinOptions.roster.label
+      : info.capacity
+        ? "限 " + info.capacity + " 人" + hint
+        : "";
   const heading = [info.title, timeText(info), info.location, count].filter(Boolean).join("\n");
-  return [heading, info.description, "点这里" + joinOptions[join_policy].button + "：" + link]
-    .filter(Boolean)
-    .join("\n\n");
+  const message = [heading, info.description, action + "：" + link].filter(Boolean).join("\n\n");
+  const summary = available ? "把它发出去，就有人来了" : label + "，可以分享链接查看活动信息。";
+  return { message, summary };
+}
+
+export function invitation(event: OwnedEvent, link: string, now = Date.now()) {
+  return invitationText(event, link, now).message;
 }
 
 type InvitationProps = { event: OwnedEvent; url: string };
@@ -40,14 +55,7 @@ function DownloadStatus({ error, started }: ReturnType<typeof useInvitationDownl
 
 function InviteActions({ event, url }: InvitationProps) {
   const save = useInvitationDownload(event.info.title);
-  const poster = {
-    id: "issued",
-    eventId: event.id,
-    posterId: event.settings.poster_id,
-    code: event.code,
-    info: event.info,
-    url,
-  };
+  const poster = { id: "issued", ...invitationPoster(event, url) };
   return (
     <div className="ce-mini">
       <div className="ce-poster" ref={save.preview}>
@@ -83,7 +91,7 @@ export function Success({ event }: { event: OwnedEvent }) {
     heading.current?.focus({ preventScroll: true });
   }, []);
   const url = window.location.origin + "/e/" + event.code;
-  const message = invitation(event, url);
+  const { message, summary } = invitationText(event, url, useEventTime(event));
   return (
     <div className="host-surface ce-flow">
       <header className="ce-head">
@@ -96,7 +104,7 @@ export function Success({ event }: { event: OwnedEvent }) {
           <h1 ref={heading} tabIndex={-1}>
             发布好了
           </h1>
-          <p>把它发出去，就有人来了</p>
+          <p>{summary}</p>
         </section>
         <div className="ce-sections ce-invite">
           <InviteActions event={event} url={url} />
@@ -107,7 +115,7 @@ export function Success({ event }: { event: OwnedEvent }) {
         </div>
       </div>
       <footer className="ce-foot">
-        <CopyButton value={message} label="复制这段话" className="host-primary" />
+        <CopyButton key={message} value={message} label="复制这段话" className="host-primary" />
       </footer>
     </div>
   );

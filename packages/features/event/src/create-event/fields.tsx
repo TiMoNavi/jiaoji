@@ -97,16 +97,18 @@ function CapacityChips({ form, edit }: Fields) {
 
 export function Capacity({ form, edit }: Fields) {
   const valid = /^[0-9]+$/.test(form.capacity) && +form.capacity > 0 && +form.capacity <= 5000;
+  const rosterOnly = form.join === "roster";
   return (
     <section className="ce-field">
-      <h3>最多多少人</h3>
+      <h3>{rosterOnly ? "普通报名人数上限" : "最多多少人"}</h3>
+      {rosterOnly && <p className="ce-muted">名单不受人数限制。改回普通报名后才会用到这个上限。</p>}
       <CapacityChips form={form} edit={edit} />
       {form.capacity && !valid && (
         <p className="ce-problem" role="alert">
           人数请填 1 到 5000 的整数。
         </p>
       )}
-      {valid && form.join !== "roster" && (
+      {valid && !rosterOnly && (
         <label className="ce-check">
           <input
             type="checkbox"
@@ -115,9 +117,6 @@ export function Capacity({ form, edit }: Fields) {
           />
           满了可以排候补
         </label>
-      )}
-      {valid && form.join === "roster" && (
-        <p className="ce-muted">通过名单核对的人不受名额限制。</p>
       )}
     </section>
   );

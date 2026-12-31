@@ -1,9 +1,10 @@
 "use client";
 
 import type { ActivityPresetIssue, OwnedEvent, PhaseSchedule } from "@jiaoji/schema";
-import { useEffect, useState, type ComponentType } from "react";
+import type { ComponentType } from "react";
 import { useOrganizerMemberCount } from "@jiaoji/web-kit/components/flow/workspace-page";
 import { EventForm } from "./event-form";
+import { useEventTime } from "./event-clock";
 import { LoginPrompt } from "./shell";
 
 import { useRoster } from "./roster-data";
@@ -71,25 +72,9 @@ function Recovery({ error, retry }: { error: string; retry: () => void }) {
   );
 }
 
-function useStage(event: OwnedEvent) {
-  const [now, change] = useState(() => Date.now());
-  const { starts_at, ends_at } = event.info;
-  useEffect(() => {
-    const boundary = [starts_at, ends_at, event.join_deadline]
-      .map((value) => Date.parse(value ?? ""))
-      .filter((ms) => ms > now)
-      .sort((left, right) => left - right)[0];
-    if (!boundary || event.status !== "published") return;
-    const wait = Math.max(0, Math.min(boundary - Date.now() + 100, 2_147_000_000));
-    const handle = window.setTimeout(() => change(Date.now()), wait);
-    return () => clearTimeout(handle);
-  }, [now, starts_at, ends_at, event.status, event.join_deadline]);
-  return eventStage(event, Math.max(now, Date.now()));
-}
-
 function useWorkspace(props: DashboardProps) {
   const { event } = props;
-  const byTime = useStage(event);
+  const byTime = eventStage(event, useEventTime(event));
   useOrganizerMemberCount(event.id, event.member_count, event, byTime);
   const setup = useResource<Setup>("/events/" + event.id + "/setup");
   const roster = useRoster(event.id);
