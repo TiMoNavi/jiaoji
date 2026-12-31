@@ -66,6 +66,7 @@ async function checkCopy(page, invitation, title) {
 async function checkPreview({ page, state, picture }, outer, codeImage) {
   const open = button(outer.locator(".org-poster"), "看邀请页");
   const before = page.url();
+  const entry = await page.evaluate(() => window.navigation?.currentEntry?.key);
   const start = state.test.requests.length;
   await open.click();
   const preview = page.getByRole("dialog", { name: "邀请页预览", exact: true });
@@ -95,6 +96,10 @@ async function checkPreview({ page, state, picture }, outer, codeImage) {
   await button(preview, "关闭").click();
   await preview.waitFor({ state: "hidden" });
   await outer.waitFor();
+  // 关闭时先收起弹窗，再异步后退到同一地址。等原历史记录和画面恢复后再查焦点。
+  if (entry)
+    await page.waitForFunction((key) => window.navigation.currentEntry?.key === key, entry);
+  await ready(page);
   assert.equal(page.url(), before);
   assert(await open.evaluate((node) => node === document.activeElement));
 }
@@ -127,6 +132,7 @@ async function checkPoster({ page, picture }, outer, codeImage) {
   await button(poster, "关闭").click();
   await poster.waitFor({ state: "hidden" });
   await outer.waitFor();
+  await ready(page);
   assert(await open.evaluate((node) => node === document.activeElement));
 }
 
