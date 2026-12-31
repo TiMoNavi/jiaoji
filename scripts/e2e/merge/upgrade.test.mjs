@@ -7,6 +7,7 @@ import { assertEmptyDatabase } from "../enrollment-upgrade-targets.mjs";
 import { seedBeforeMerge, verifyRecovery } from "./upgrade-data.mjs";
 import { installThrough, upgradePlan, verifyJournals } from "./upgrade-migrations.mjs";
 import {
+  compareAdmissionHistory,
   compareDecisions,
   compareExisting,
   compareExtension,
@@ -14,7 +15,7 @@ import {
   compareTables,
   snapshot,
 } from "./upgrade-snapshot.mjs";
-import { seedQueue, seedTemplates } from "./upgrade-queue.mjs";
+import { seedAdmissionHistory, seedQueue, seedTemplates } from "./upgrade-queue.mjs";
 import { rehearseServiceUpgrade, verifyServiceUpgrade } from "./upgrade.mjs";
 
 const dbRequire = createRequire(new URL("../../../packages/db/package.json", import.meta.url));
@@ -66,7 +67,8 @@ async function exercise({ db, pg }) {
   assert.equal(result.extended, 74);
   assert.equal(result.queued, 76);
   assert.equal(result.revised, 77);
-  assert.ok(result.latest >= result.revised);
+  assert.equal(result.admissions, 78);
+  assert.ok(result.latest >= result.admissions);
   verifyTableCounts(result);
 }
 
@@ -103,6 +105,7 @@ function verifyQueueCounts(result) {
   for (const [tables, expectedRows, expectedColumns] of [
     [result.queueTables, 98, 518],
     [result.decisionTables, 103, 523],
+    [result.admissionTables, 111, 524],
   ]) {
     assert.equal(tables.length, 70);
     assert.equal(
@@ -226,7 +229,7 @@ test("扩展迁移拒绝旧数据变化、意外增表增列、错误回填或�
     }
   }));
 
-test("模拟再加一条改列迁移，仍核对第 74、76、77 条边界，再执行两轮最新版迁移和授权", () =>
+test("模拟再加一条改列迁移，仍核对第 74、76、77、78 条边界，再执行两轮最新版迁移和授权", () =>
   isolatedDatabase(async ({ db }) => {
     const plan = await upgradePlan();
     const event = plan.find(({ unit }) => unit.name === "event");
@@ -241,7 +244,7 @@ test("模拟再加一条改列迁移，仍核对第 74、76、77 条边界，再
       db,
       plan,
       async migrate() {
-        if (!calls.length) await verifyJournals(db, plan, "revised");
+        if (!calls.length) await verifyJournals(db, plan, "admissions");
         for (const { unit, migrations } of plan)
           await db.dialect.migrate(migrations, db.session, unit);
         calls.push("migrate");
@@ -250,8 +253,10 @@ test("模拟再加一条改列迁移，仍核对第 74、76、77 条边界，再
     });
     assert.deepEqual(calls, ["migrate", "roles", "migrate", "roles"]);
     assert.equal(result.extended, 74);
+    assert.equal(result.queued, 76);
     assert.equal(result.revised, 77);
-    assert.ok(result.latest > result.revised);
+    assert.equal(result.admissions, 78);
+    assert.ok(result.latest > result.admissions);
     verifyTableCounts(result);
   }));
 
@@ -318,4 +323,53 @@ test("旧活动、排队时间、撤销决定、审批边界及旧通知必须�
       ["UPDATE notify.notifications SET read_at=now()", "持久列内容变化 notify.notifications"],
       ["UPDATE notify.delivery_queue SET version=4", "持久列内容变化 notify.delivery_queue"],
     ]);
+  }));
+
+const admissionErrors = [
+  ...["active", "pending", "waitlisted", "left", "removed"].flatMap((state) =>
+    ["NULL", "NOT NULL"].map((date) => [
+      `UPDATE signup.event_members SET has_joined=NOT has_joined WHERE state='${state}' AND joined_at IS ${date}`,
+      "新增列回填不符 signup.event_members",
+    ]),
+  ),
+  [
+    "ALTER TABLE signup.event_members ALTER has_joined DROP NOT NULL",
+    "新增列结构不符 signup.event_members",
+  ],
+  [
+    "UPDATE signup.event_members SET joined_at=created_at WHERE state='active' AND joined_at IS NULL",
+    "持久列内容变化 signup.event_members",
+  ],
+  [
+    "UPDATE signup.event_members SET waitlisted_at=NULL WHERE joined_at IS NOT NULL",
+    "持久列内容变化 signup.event_members",
+  ],
+  [
+    "UPDATE signup.event_members SET joined_at=joined_at+interval '1 microsecond' WHERE state='left'",
+    "持久列内容变化 signup.event_members",
+  ],
+];
+
+test("第 78 条按场次保留五种状态的入场事实和旧日期，无日期不能补造，后续升级不能覆盖标记", () =>
+  isolatedDatabase(async (memory) => {
+    const { db, pg } = memory;
+    const plan = await upgradePlan();
+    for (const stage of ["legacy", "merged", "extended"]) await installThrough(db, plan, stage);
+    await seedTemplates(db);
+    await installThrough(db, plan, "queued");
+    await seedQueue(db);
+    await installThrough(db, plan, "revised");
+    await seedAdmissionHistory(db);
+    const before = await snapshot(db);
+    await installThrough(db, plan, "admissions");
+    const admissions = await snapshot(db);
+    compareAdmissionHistory(before, admissions);
+    await rejectChanges(memory, before, compareAdmissionHistory, admissionErrors);
+    await rejectChanges(memory, admissions, compareExisting, [
+      ["UPDATE signup.event_members SET has_joined=false", "持久列内容变化 signup.event_members"],
+    ]);
+    const { rows } = await pg.query(`INSERT INTO signup.event_members(event_id,user_id,state)
+      SELECT event_id, gen_random_uuid(), 'pending' FROM signup.event_members LIMIT 1
+      RETURNING has_joined`);
+    assert.equal(rows[0].has_joined, false);
   }));

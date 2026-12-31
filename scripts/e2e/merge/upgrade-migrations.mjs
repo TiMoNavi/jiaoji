@@ -41,6 +41,16 @@ const queueTags = new Map([
   ["signup", ["0003_waitlist"]],
 ]);
 const decisionTags = new Map([["signup", ["0004_application_decisions"]]]);
+const admissionTags = new Map([["signup", ["0005_admission_history"]]]);
+export const upgradeStages = [
+  "legacy",
+  "merged",
+  "extended",
+  "queued",
+  "revised",
+  "admissions",
+  "latest",
+];
 const legacyDigest = "d9178077667833acae448ed1197b892a2ae3388328adbdfb130489b2fe422fe8";
 const extendedDigest = "4945af4c81df0e449c97e20d1156e9396dc46bb3c6798465293dd64d4192dc8e";
 const digest = (source) => createHash("sha256").update(source).digest("hex");
@@ -83,6 +93,7 @@ function boundaries(unit) {
   const extended = afterTags(entries, merged, name, extensionTags);
   const queued = afterTags(entries, extended, name, queueTags);
   const revised = afterTags(entries, queued, name, decisionTags);
+  const admissions = afterTags(entries, revised, name, admissionTags);
   entries.forEach((entry, index) => {
     assert.ok(index === 0 || entry.when > entries[index - 1].when, "迁移时间没有递增 " + name);
   });
@@ -94,6 +105,7 @@ function boundaries(unit) {
     extended,
     queued,
     revised,
+    admissions,
     latest: migrations.length,
     prefix: historicalPrefix(entries, migrations, extended),
   };
@@ -114,9 +126,9 @@ export async function upgradePlan() {
 }
 
 export async function installThrough(db, plan, stage) {
-  const previous = { merged: "legacy", extended: "merged", queued: "extended", revised: "queued" }[
-    stage
-  ];
+  const index = upgradeStages.indexOf(stage);
+  assert.ok(index >= 0, "未知迁移节点");
+  const previous = upgradeStages[index - 1];
   for (const entry of plan) {
     const { unit, migrations } = entry;
     if (!entry[stage] || (previous && entry[previous] === entry[stage])) continue;

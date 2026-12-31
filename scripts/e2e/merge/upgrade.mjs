@@ -3,8 +3,14 @@ import { AssertionError } from "node:assert";
 import { createRequire } from "node:module";
 import { localTargets, assertEmptyDatabase } from "../enrollment-upgrade-targets.mjs";
 import { seedBeforeMerge, verifyRecovery } from "./upgrade-data.mjs";
-import { installThrough, upgradePlan, verifyJournals } from "./upgrade-migrations.mjs";
 import {
+  installThrough,
+  upgradePlan,
+  upgradeStages,
+  verifyJournals,
+} from "./upgrade-migrations.mjs";
+import {
+  compareAdmissionHistory,
   compareDecisions,
   compareExisting,
   compareExtension,
@@ -12,7 +18,12 @@ import {
   compareTables,
   snapshot,
 } from "./upgrade-snapshot.mjs";
-import { checkUpgradeBehavior, seedQueue, seedTemplates } from "./upgrade-queue.mjs";
+import {
+  checkUpgradeBehavior,
+  seedAdmissionHistory,
+  seedQueue,
+  seedTemplates,
+} from "./upgrade-queue.mjs";
 
 const dbRequire = createRequire(new URL("../../../packages/db/package.json", import.meta.url));
 const { drizzle } = dbRequire("drizzle-orm/postgres-js");
@@ -47,14 +58,16 @@ export async function rehearseServiceUpgrade({ db, migrate, roles, plan }) {
   const queueTables = compareQueue(existing, await checkpoint(db, plan, "queued"));
   await seedQueue(db);
   const pending = await snapshot(db);
-  // 第 77 条仍是最新版时，由正式入口执行。以后即使新增迁移，仍先验收这一节点。
+  const decisionTables = compareDecisions(pending, await checkpoint(db, plan, "revised"));
+  await seedAdmissionHistory(db);
+  const historical = await snapshot(db);
+  // 第 78 条仍是最新版时，由正式入口执行。后续版本另验新迁移第一次运行是否保留旧值。
   const latest = () => latestSnapshot(db, plan, migrate, roles);
-  const laterChanges = plan.some((unit) => unit.latest > unit.revised);
-  const revised = laterChanges ? await checkpoint(db, plan, "revised") : await latest();
-  const decisionTables = compareDecisions(pending, revised);
-  const current = laterChanges ? await latest() : revised;
-  if (laterChanges) compareExisting(revised, current);
-  // 服务代码按当前结构读库，后续新增列时仍能单独检查 0004 的回填。
+  const laterChanges = plan.some((unit) => unit.latest > unit.admissions);
+  const admissions = laterChanges ? await checkpoint(db, plan, "admissions") : await latest();
+  const admissionTables = compareAdmissionHistory(historical, admissions);
+  const current = laterChanges ? await latest() : admissions;
+  if (laterChanges) compareExisting(admissions, current);
   await checkUpgradeBehavior(db);
   compareTables(current, await snapshot(db));
   compareTables(current, await latest());
@@ -64,12 +77,8 @@ export async function rehearseServiceUpgrade({ db, migrate, roles, plan }) {
     extensionTables,
     queueTables,
     decisionTables,
-    legacy: count("legacy"),
-    merged: count("merged"),
-    extended: count("extended"),
-    queued: count("queued"),
-    revised: count("revised"),
-    latest: count("latest"),
+    admissionTables,
+    ...Object.fromEntries(upgradeStages.map((stage) => [stage, count(stage)])),
   };
 }
 
@@ -79,14 +88,11 @@ function report(result) {
     extensionTables,
     queueTables,
     decisionTables,
-    legacy,
+    admissionTables,
     merged,
     extended,
-    queued,
-    revised,
-    latest,
   } = result;
-  const stages = [...new Set([legacy, merged, extended, queued, revised, latest])].join(" → ");
+  const stages = [...new Set(upgradeStages.map((stage) => result[stage]))].join(" → ");
   console.info(`00331532 至合并节点再到当前，迁移记录 ${stages}，时间和摘要一致`);
   for (const { name, before, after, columns } of tables) {
     if (after === null) console.info(`${name} 旧占位 ${before} 行 → 表已移除`);
@@ -107,6 +113,9 @@ function report(result) {
   );
   console.info(
     `申请版本升级核对 ${decisionTables.length} 表、${total(decisionTables, "after")} 行、${total(decisionTables, "columns")} 个旧列。旧审批已失效，积压未补发，本轮第 4 版可打开。验证操作已回滚`,
+  );
+  console.info(
+    `入场记录升级核对 ${admissionTables.length} 表、${total(admissionTables, "after")} 行、${total(admissionTables, "columns")} 个旧列。旧在场者缺失的日期仍为空，退出、再申请和撤回后仍保留入场事实`,
   );
 }
 

@@ -77,6 +77,47 @@ export async function seedQueue(db) {
   });
 }
 
+export async function seedAdmissionHistory(db) {
+  // 0004 时已有待审、候补和普通在场记录。补齐各状态下有、无旧入场日期两组，
+  // 跨场复用同一批人，防止把一个人的入场事实带到另一场。重排时间晚于原入场时间。
+  const admitted = "2035-06-01T08:00:00.123456Z";
+  const reapplied = "2035-06-02T08:00:00.654321Z";
+  await db.execute(sql`INSERT INTO signup.event_members
+    (event_id,user_id,state,joined_at,waitlisted_at,decision_revision,first_decision_version)
+    VALUES
+      (${examples[3].id},${attendee},'active',NULL,NULL,1,1),
+      (${examples[3].id},${peer},'pending',${admitted},NULL,1,2),
+      (${examples[4].id},${attendee},'active',${admitted},NULL,0,1),
+      (${examples[4].id},${peer},'waitlisted',${admitted},${reapplied},1,2),
+      (${examples[5].id},${attendee},'left',${admitted},NULL,1,1),
+      (${examples[5].id},${peer},'left',NULL,NULL,1,1),
+      (${examples[1].id},${attendee},'removed',NULL,NULL,1,1),
+      (${examples[1].id},${peer},'removed',${admitted},NULL,1,1)`);
+}
+
+async function checkAdmissionHistory(signup) {
+  const { id, code } = examples[3];
+  const membership = () => signup.membership(id, attendee);
+  const original = await membership();
+  assert.ok(original.state === "active" && original.joined_at === null, "旧在场记录被补造日期");
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt) {
+      const applied = await signup.join(attendee, code);
+      assert.equal(applied.state, "pending", "旧成员重新申请未进入待审核");
+    }
+    await signup.leave(attendee, id);
+    const member = await membership();
+    assert.ok(
+      member.state === "left" && member.has_joined === true && member.joined_at === null,
+      "退出或撤回重新申请后，旧入场事实丢失或日期被补造",
+    );
+  }
+  for (const index of [3, 4]) {
+    const member = await signup.membership(examples[index].id, peer);
+    assert.ok(member.joined_at === null && !("has_joined" in member), "待审或候补暴露历史入场信息");
+  }
+}
+
 async function checkTemplates(service) {
   for (const { id, code, title, template, kind, policy } of examples) {
     const original = await service.get(organizer, id);
@@ -185,6 +226,7 @@ async function probe(db, modules, load) {
   const notify = createNotifyService(db, { identity, events, signups, clock });
   const rosters = createRosterApi(db, { events, signups, clock });
   await verifyWindow(db, signup, notify);
+  await checkAdmissionHistory(signup);
   await checkTemplates(createEventService(db, clock, undefined, signups, cards, rosters));
 }
 
