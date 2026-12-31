@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { origin } from "./backend.mjs";
 import { base, roster, pagePath, overview, sample } from "./enrollment-backend.mjs";
+import { me } from "./fixtures.mjs";
 import {
   button,
   choose,
@@ -125,22 +126,37 @@ function verifyPublication(fixture) {
     [join_policy, location, description],
     ["roster", "青苇工坊", "和朋友一起画河道图"],
   );
+  verifyPastedRoster(fixture, request_id);
+}
+
+function verifyPastedRoster(fixture, request_id) {
   const imports = writes(fixture, "POST " + roster + "/import");
   assert.equal(imports.length, 1);
-  const { methods, informed, admits, initial_setup, content } = imports[0].body;
-  assert.deepEqual(
-    { methods, informed, admits },
-    { methods: ["student"], informed: true, admits: true },
-  );
-  assert.equal(initial_setup.request_id, request_id);
+  const { content, ...settings } = imports[0].body;
+  assert.deepEqual(settings, {
+    filename: "名单.csv",
+    mapping: { 姓名: "name", 手机: "phone", 学号: "student_id" },
+    methods: ["student"],
+    informed: true,
+    admits: true,
+    initial_setup: { request_id, expected_user_id: me.id },
+  });
   assert.equal(
     Buffer.from(content, "base64").toString(),
     "姓名,手机,学号\r\n青禾,,RQ06\r\n芦青,,RQ07\r\n白芷,,RQ08",
   );
-  const publication = writes(fixture, "POST " + base + "/publish")[0].body;
-  assert(fixture.overview.roster_receipt);
-  assert.equal(publication.registration.roster_receipt, fixture.overview.roster_receipt);
+  const { roster_receipt } = imports[0].response;
+  assert(roster_receipt && roster_receipt !== request_id);
   assert.equal(releases(fixture), 1);
+  const [publication] = writes(fixture, "POST " + base + "/publish");
+  assert.deepEqual(publication.body.registration, { form_version: 0, roster_receipt });
+  const split = fixture.sent.indexOf(publication);
+  const isRosterRead = (entry) => entry.req === "GET " + roster;
+  const before = fixture.sent.slice(0, split).filter(isRosterRead);
+  const after = fixture.sent.slice(split + 1).filter(isRosterRead);
+  assert(before.some((entry) => entry.response.total === 3));
+  assert(before.every((entry) => !Object.hasOwn(entry.response, "roster_receipt")));
+  assert(after.length && after.every((entry) => entry.response.roster_receipt === roster_receipt));
 }
 
 async function importFile(page, fixture) {
@@ -166,6 +182,7 @@ async function importFile(page, fixture) {
   const attempts = writes(fixture, submit).slice(previous);
   assert.equal(attempts.length, 2);
   assert.deepEqual(attempts[0].body, attempts[1].body);
+  assert.equal(Object.hasOwn(attempts[1].response, "roster_receipt"), false);
   const { methods, informed, admits, filename, content, mapping } = attempts[1].body;
   assert.equal(filename, sample.name);
   assert.deepEqual(Buffer.from(content, "base64"), sample.buffer);
