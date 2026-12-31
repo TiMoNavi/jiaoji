@@ -1,5 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { field, memberRequest, read, scene, session } from "./member-home-samples";
+import { historicalScene } from "./member-home-historical";
 
 test("空白、草稿和有发布版都能用普通功能，找人保留本场入口，不返回任何候选", async () => {
   const { sources, event, activity } = scene("forum");
@@ -89,7 +90,7 @@ test("手动提前路演仍须按投票时间、投票资格和公布状态判�
 });
 
 test("实际任务数和抽奖资格来自本人记录，待确认不能写成打卡完成", async () => {
-  const { sources, event, activity } = scene("casual");
+  const { sources, event, activity } = historicalScene("casual");
   event.current_phase = "group";
   activity.modules = [field("tasks"), field("lottery", "blocked")];
   const pending = await read(sources);

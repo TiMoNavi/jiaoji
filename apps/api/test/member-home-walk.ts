@@ -6,7 +6,8 @@ import { createActivityService, type ActivitySignups } from "@jiaoji/activity/se
 import { phaseAt } from "@jiaoji/event/phases/clock";
 import type { ActivityKind, EventGate, EventTemplateId } from "@jiaoji/schema";
 import type { HomeEvent } from "../src/home";
-import { read, scene, userId } from "./member-home-samples";
+import { read, userId } from "./member-home-samples";
+import { historicalScene } from "./member-home-historical";
 
 function clockFor(event: HomeEvent) {
   const boundary = (n: number) => event.phases[n]!.starts_at!;
@@ -61,7 +62,7 @@ function gateFor(event: HomeEvent, end: string): EventGate {
 }
 
 async function startDay(db: Db, template: EventTemplateId) {
-  const { event, member, sources } = scene(template);
+  const { event, member, sources } = historicalScene(template);
   const event_id = randomUUID();
   event.id = member.event_id = event_id;
   const times = clockFor(event);
