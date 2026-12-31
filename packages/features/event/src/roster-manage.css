@@ -108,6 +108,17 @@
 .roster-applications .act-row + .act-row {
   border-top: 1px solid var(--host-line);
 }
+.roster-applications .act-row strong {
+  display: block;
+  color: var(--host-vd);
+}
+.roster-applications .act-row strong[data-verified="true"] {
+  color: var(--host-ok);
+}
+.roster-applications .act-row button:only-of-type {
+  grid-column: 2 / -1;
+  justify-self: end;
+}
 .console .roster-applications .ap-link {
   padding: 8px 14px;
   min-height: 44px;
@@ -162,7 +173,8 @@
   .roster-applications .act-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .roster-applications .act-row p {
+  .roster-applications .act-row p,
+  .roster-applications .act-row button:only-of-type {
     grid-column: 1 / -1;
   }
 }
