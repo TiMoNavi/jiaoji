@@ -148,6 +148,27 @@ it("旧公告没有范围时仍公开，改无关设置不改变范围，新正�
   });
 });
 
+it("历史草稿未编辑就发布或重试都不公开原公告，成员可读，明确授权后才对外可见", async () => {
+  const { service } = phaseServer(db, () => new Date(times.before));
+  const { id } = await service.create(owner, riverStudio);
+  await db
+    .update(events)
+    .set({ announcement: text, announcementRevision: 3 })
+    .where(eq(events.id, id));
+  const published = await service.publish(owner, id);
+  const invite = () => service.invite(published.code!);
+  expect(await invite()).toMatchObject({ announcement: "" });
+  expect(await service.memberHome(owner, id)).toMatchObject({ announcement: text });
+  expect(await service.publish(owner, id)).toMatchObject({
+    announcement: text,
+    announcement_public: false,
+    announcement_revision: 3,
+  });
+  await service.update(owner, id, { announcement_public: true, announcement_revision: 3 });
+  expect(await invite()).toMatchObject({ announcement: text });
+  expect(await plazaNotifications(memory, id)).toEqual([]);
+});
+
 it.each([false, true])("历史草稿第一次编辑前只在场内显示，编辑确认公开为 %s", async (show) => {
   const { service } = phaseServer(db, () => new Date(times.before));
   const { id } = await service.create(owner, riverStudio);
