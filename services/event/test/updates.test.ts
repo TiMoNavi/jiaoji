@@ -113,10 +113,30 @@ it("举报只刷新本场管理者的提示，不发正文、目标编号或举�
   updates.close();
 });
 
+it("学号申请只刷新本场报名栏，拒收夹带隐私的消息，和同批入场合并", async () => {
+  const { updates, read, reader } = await channel();
+  const topic = "event.roster.changed";
+  updates.receive(record(topic, { user_id: actor }));
+  updates.receive(record(topic, { student_id: "S001" }));
+  updates.receive(record(topic, { verified_pending_form: true }));
+  updates.receive(record(topic, { event_id: randomUUID() }));
+  updates.receive(record(topic, {}, randomUUID()));
+  updates.receive(record("event.settings.changed"));
+  expect(await read()).toBe('data: {"scope":"event"}\n\n');
+  updates.receive(record(topic));
+  expect(await read()).toBe('data: {"scope":"enrollment"}\n\n');
+  updates.receive(record(topic));
+  updates.receive(record("event.member.changed", { user_id: actor, state: "active" }));
+  expect(await read()).toBe('data: {"scope":"enrollment"}\n\n');
+  await reader.cancel();
+  updates.close();
+});
+
 it.each(["职责撤回", "换号", "注销", "投递中断"])("%s 后已排队的变更也不再发送", async (reason) => {
   const { updates, access, reader } = await channel();
   updates.receive(record("event.duties.changed"));
   updates.receive(record("event.reports.changed"));
+  updates.receive(record("event.roster.changed"));
   if (reason === "换号") access.user = randomUUID();
   if (reason === "注销") access.user = null;
   if (reason === "职责撤回") access.manager = false;

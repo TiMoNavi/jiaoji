@@ -1,5 +1,5 @@
 import type { RosterEvent, RosterMethod } from "@jiaoji/schema";
-import { needsRegistration, revokeClearance } from "../forms/clearance";
+import { checkClearance, needsRegistration, revokeClearance } from "../forms/clearance";
 import { AppError } from "@jiaoji/server";
 import { markClaimed } from "./ownership";
 import type { RosterRuntime } from "./runtime";
@@ -50,6 +50,7 @@ interface Request {
   duties: Duty[];
   method: RosterMethod;
   applicationId?: string;
+  managerApproval?: true;
 }
 
 export interface Ownership {
@@ -66,7 +67,8 @@ export async function grant(
 ): Promise<Ownership> {
   const { entry, userId, now, admits, state, duties } = request;
   const active = state === "active";
-  if (admits && !active && (await needsRegistration(tx, request))) {
+  const previous = await checkClearance(tx, request);
+  if (admits && !active && (await needsRegistration(tx, request, previous))) {
     return { entry, registrationRequired: true, admitted: false };
   }
   const recovered = active && entry.legacyAdmissionUserId === userId.toLowerCase();

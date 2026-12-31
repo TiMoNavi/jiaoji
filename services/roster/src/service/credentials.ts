@@ -1,5 +1,6 @@
 import type { RosterRuntime } from "./runtime";
 import { manager } from "./access";
+import { recordRosterChange } from "./changes";
 import { entries, rosters, registrationClearances } from "../db";
 import { and, eq } from "drizzle-orm";
 import { createHash, randomBytes, randomInt } from "node:crypto";
@@ -43,7 +44,11 @@ export async function destroy(runtime: RosterRuntime, userId: string, eventId: s
   await manager(runtime, userId, eventId);
   await changeRoster(runtime, { userId, eventId, action: "delete" }, async (tx) => {
     await tx.delete(entries).where(eq(entries.eventId, eventId));
-    await tx.delete(rosters).where(eq(rosters.eventId, eventId));
+    const [removed] = await tx
+      .delete(rosters)
+      .where(eq(rosters.eventId, eventId))
+      .returning({ id: rosters.eventId });
+    if (removed) await recordRosterChange(tx, eventId);
   });
 }
 

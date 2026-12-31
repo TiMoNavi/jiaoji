@@ -1,15 +1,35 @@
 import type { RosterApplication, RosterEntry, RosterMethod, RosterOverview } from "@jiaoji/schema";
-import { and, asc, eq, isNotNull } from "drizzle-orm";
-import { entries, studentApplications } from "../db";
+import { and, asc, eq, getTableColumns } from "drizzle-orm";
+import { entries, registrationClearances, studentApplications } from "../db";
+import { matchesStudentApplication } from "../forms/clearance";
 import { lockedManager, manager, record, settings } from "./access";
 import { referenceFor } from "./applications";
 import { assertRetained } from "./retention";
 import { rosterTransaction } from "./locking";
 import { publishedReceipt } from "./registration-proof";
 import type { RosterRuntime } from "./runtime";
-import type { Entry } from "./types";
+import type { Entry, Transaction } from "./types";
 
-type Pending = typeof studentApplications.$inferSelect;
+type Pending = Awaited<ReturnType<typeof pendingApplications>>[number];
+
+function pendingApplications(tx: Transaction, eventId: string) {
+  return tx
+    .select({
+      ...getTableColumns(studentApplications),
+      verified: registrationClearances.applicationId,
+    })
+    .from(studentApplications)
+    .innerJoin(entries, eq(entries.id, studentApplications.entryId))
+    .leftJoin(registrationClearances, matchesStudentApplication())
+    .where(
+      and(
+        eq(studentApplications.eventId, eventId),
+        eq(entries.eventId, eventId),
+        eq(entries.status, "unclaimed"),
+      ),
+    )
+    .orderBy(asc(studentApplications.submittedAt), asc(studentApplications.id));
+}
 
 async function claimantNames(
   identity: RosterRuntime["identity"],
@@ -36,6 +56,7 @@ function byEntry(pending: Pending[], names: Map<string, string>) {
       claimant: names.get(item.userId) ?? "已注销",
       reference: referenceFor(item.eventId, item.userId),
       submitted_at: item.submittedAt.toISOString(),
+      ...(item.verified && { verified_pending_form: true }),
     });
     groups.set(item.entryId, group);
   }
@@ -74,13 +95,7 @@ function snapshot(runtime: RosterRuntime, eventId: string, userId: string, deadl
         .from(entries)
         .where(eq(entries.eventId, eventId))
         .orderBy(asc(entries.id)),
-      pending: await tx
-        .select()
-        .from(studentApplications)
-        .where(
-          and(eq(studentApplications.eventId, eventId), isNotNull(studentApplications.entryId)),
-        )
-        .orderBy(asc(studentApplications.submittedAt), asc(studentApplications.id)),
+      pending: await pendingApplications(tx, eventId),
     };
   });
 }
@@ -101,7 +116,7 @@ export async function overview(
     methods: (config?.methods ?? []) as RosterMethod[],
     total: rows.length,
     claimed: rows.filter((row) => row.status === "claimed").length,
-    awaiting: pending.length,
+    awaiting: pending.filter((item) => !item.verified).length,
     entries: rows
       .map((row) => describe(row, names, groups.get(row.id) ?? []))
       .sort(
