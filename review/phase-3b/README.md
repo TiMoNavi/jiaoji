@@ -1,5 +1,9 @@
 # 停点 3B · 活动图册
 
+**2027-01-01 新版**　[手机连续录屏、七次发布、四栏双端截图和海报](revision/README.md)
+
+## 2026-12-30 首次交付存档
+
 2026-12-30 · [回到验收说明](https://github.com/TiMoNavi/jiaoji/blob/codex/phase-3b/docs/phase-3b/README.md)
 
 先看主办方怎样掌握现场、安排步骤，再看参加者打开活动时有哪些入口。点预览或表内的链接可看原图。
