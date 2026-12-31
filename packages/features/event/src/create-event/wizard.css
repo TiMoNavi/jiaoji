@@ -1,4 +1,8 @@
 /* 样稿 publish-manage.html 中的建场部分。外壳保留侧栏，只让表单正文滚动。 */
+/* 横屏和软键盘缩短视口时，底部操作仍须能滚到。 */
+.tp-app .ui-as-app:has(.ce-flow) {
+  min-height: 0;
+}
 .tp-page.ev:has(.ce-flow) {
   padding: 0;
   overflow: hidden;
