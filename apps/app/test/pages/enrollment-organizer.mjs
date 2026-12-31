@@ -22,6 +22,7 @@ async function manage(page, anchor = "overview") {
   await page.goto(origin + pagePath + "#event-" + anchor);
 }
 const title = "河岸创作夜";
+const corrected = "青禾 学号 RQ06\n芦青 学号 RQ07\n白芷 学号 RQ08";
 
 async function academyTemplate(page) {
   await page.goto(origin + "/organizer/new/form");
@@ -57,8 +58,15 @@ async function correctList(page, dialog) {
     [true, end, end],
   );
   await page.keyboard.insertText(" 学号 RQ07");
-  assert.equal(await input.inputValue(), "青禾 学号 RQ06\n芦青 学号 RQ07\n白芷 学号 RQ08");
+  assert.equal(await input.inputValue(), corrected);
   await dialog.getByRole("status").filter({ hasText: "共 3 人" }).waitFor();
+}
+
+async function confirmList(form, dialog) {
+  await dialog.getByRole("checkbox", { name: /我已告知/ }).check();
+  await button(dialog, "完成").click();
+  await dialog.waitFor({ state: "detached" });
+  assert.equal(await form.locator(".ce-summary").getByText("3 人", { exact: true }).count(), 1);
 }
 
 async function pasteList(page, form, fixture) {
@@ -71,11 +79,17 @@ async function pasteList(page, form, fixture) {
   assert.equal(await consent.isChecked(), false);
   assert.equal(await consent.getAttribute("aria-invalid"), "true");
   assert(await consent.evaluate((node) => node === document.activeElement));
-  assert.equal(await form.locator(".ce-foot button.host-primary").innerText(), "核对名单就能发布");
-  await consent.check();
-  await button(dialog, "完成").click();
-  await dialog.waitFor({ state: "detached" });
-  assert.equal(await form.locator(".ce-summary").getByText("3 人", { exact: true }).count(), 1);
+  await confirmList(form, dialog);
+  await button(form, "上一步").click();
+  await step(page, 2);
+  const informed = form.getByRole("checkbox", { name: /我已告知/ });
+  assert(await informed.isChecked());
+  await informed.uncheck();
+  await preview(page, title, "核对名单并报名");
+  await button(form, "核对名单就能发布").click();
+  assert.equal(await dialog.getByLabel(/粘贴名单/).inputValue(), corrected);
+  assert.equal(await consent.isChecked(), false);
+  await confirmList(form, dialog);
   assert.equal(writes(fixture, "POST /events").length, 0);
   assert.equal(writes(fixture, "POST " + roster + "/import").length, 0);
   assert.equal(releases(fixture), 0);
@@ -152,7 +166,10 @@ async function importFile(page, fixture) {
   const attempts = writes(fixture, submit).slice(previous);
   assert.equal(attempts.length, 2);
   assert.deepEqual(attempts[0].body, attempts[1].body);
-  const { methods, informed, admits } = attempts[1].body;
+  const { methods, informed, admits, filename, content, mapping } = attempts[1].body;
+  assert.equal(filename, sample.name);
+  assert.deepEqual(Buffer.from(content, "base64"), sample.buffer);
+  assert.deepEqual(mapping, { 姓名: "name", 学号: "student_id", 角色: "duty" });
   assert.deepEqual(
     { methods, informed, admits },
     { methods: ["student_code"], informed: true, admits: true },
