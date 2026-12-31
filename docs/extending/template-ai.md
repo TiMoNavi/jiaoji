@@ -4,7 +4,7 @@
 
 ## 增加一种活动起始配置
 
-新建 `packages/schema/extensions/reading_hour/template.json`。这是只有一步的共读会。活动资料中勾选「不设时间，手动推进」才可不填起止时间。建场后仍能改步骤、按钮、板块和开放范围。
+新建 `packages/schema/extensions/reading_hour/template.json`。这是只有一步的共读会。时间选「还没定」会保持报名中。要直接开始，在「不按时间办活动」中选「发布后立即开始，由我手动推进和结束」。建场后仍能改步骤、按钮、板块和开放范围。
 
 ```json
 {
@@ -12,6 +12,15 @@
   "kind": "reading_hour",
   "order": 85,
   "name": "共读会",
+  "creation": {
+    "group": "reading_hour",
+    "label": "共读会",
+    "hint": "阅读、讨论",
+    "example": "周末读一首诗",
+    "order": 85,
+    "mark": "circles",
+    "colors": ["#4857dc", "#156b7b"]
+  },
   "hint": "从一段自由共读开始，之后可加讨论或回顾。",
   "display": {
     "title": "共读会",
@@ -54,16 +63,18 @@
 | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `id`、`kind`、`order`          | `id` 同目录。新活动类型用相同的 `kind`。同一类型想有第二套配置，换 `id`，`kind` 取已存在且 `id` 与 `kind` 相同的类型。`order` 是整数排序。全站只有一个 `default: true`，新增时不要写。                                                                                                                                                                         |
 | `name`、`hint`、`display`      | 名称最多 32 字，提示最多 200 字。`display` 的 `title boards prepare visibility` 依次写建场卡片标题、预设板块、准备工作和可见范围，都要有文字。                                                                                                                                                                                                                 |
-| `setup`                        | `join` 为 `open approval roster` 之一，分别代表直接加入、审批、名单核验。`visibility` 控制名单可见范围，可选 `organizer members public`。`posting` 可选 `members organizer`，`album` 是布尔值。`roster` 可选 `none prefill admit`，分别表示不用名单、预填、核验入场。按学号核验时可加 `method: "student_code"`。`needs_visibility` 为 `members` 或 `private`。 |
+| `setup`                        | `join` 为 `open approval roster` 之一，分别代表谁都能来、我来审核、只限名单。`visibility` 控制名单可见范围，可选 `organizer members public`。`posting` 可选 `members organizer`，`album` 是布尔值。`roster` 可选 `none prefill admit`，分别表示不用名单、预填、核验入场。按学号核验时可加 `method: "student_code"`。`needs_visibility` 为 `members` 或 `private`。 |
 | `initial`                      | 0–20 个起始板块，每项填 `kind`，可选 `links`。要连分场签到可写 `[{"kind":"schedule"},{"kind":"checkin","links":{"sessions":"schedule"}}]`。被连接的来源排在前面，必须声明提供对应资源。不要放旧式 `widget`。组队、作品、比赛都能单独开。                                                                                                                       |
 | `lens`、`matchGoals`、`facets` | 画像提问方式用 `pro hackathon academic casual` 之一。找人目标最多 10 项，每项 1–40 字。额外资料项最多 10 项，不用就留空数组。                                                                                                                                                                                                                                  |
 | `phases`                       | 1–12 步。每步 `id` 不重复，小写英文字母开头，后接小写字母、数字、下划线或短横线，总长最多 31。`label` 1–20 字，`goal` 1–60 字。`period` 用 `before live after` 表示活动前、中、后。`layout` 用 `welcome recruiting workshop showcase review` 之一。编号不能决定阶段行为。                                                                                      |
 | `guide`                        | `headline` 1–40 字。`steps` 0–5 项，`button` 必填。小步和按钮各用 1–32 字 `label` 和入口 `target`。`focus` 最多 32 个已登记板块或小组件代号。`via` 指向 `discover talk team` 之一。                                                                                                                                                                            |
 | 可选调整                       | 每步 `readOnlyFallback` 可给只读状态备用按钮。根级 `sessionsRequired` 要求分场签到核对日程，`evidenceByLayout` 调整找人依据，`omitCommercialIntent` 隐去商业意图。按需使用布尔值。`legacyNotes legacySteps replaceLegacyButton` 留给旧活动升级，不给新模板填。                                                                                                 |
 
+首屏卡片由 `creation` 提供。用 `group` 组织一组变体，用 `label` 和 `hint` 展示类型和简短说明，`example` 作为示例，`colors` 是两个六位颜色值。图标 `mark` 可用 `circles cup screen columns cap plus`。不同模板共用一个首屏入口时，卡片和 `setup.join` 保持一致，给每份模板加不同的 `creation.variant` 和顶层 `order`，第二屏会按顺序让人选。需要参赛方式时可参考[比赛模板](../../packages/schema/extensions/hackathon/template.json)，不需要则省略。旧模板没有卡片时会沿用原名称。
+
 `target` 可用已登记的入口代号，也可用 `profile recommend inbox connections announcement recap info registration materials members`。不要写网址或执行命令。`activity_id` 和 `focus_ids` 用于主办方在具体场次里选实例，新模板不绑某一场编号。
 
-跑 `pnpm extensions:check` 后，可用 `pnpm --filter @jiaoji/schema test test/template-catalog.test.ts --maxWorkers=1` 检查每份模板能否保存。在 `/organizer/new/form` 找到「共读会」。到「活动步骤」加一步、调整顺序、保存，再看参加者主页。修改当前步骤先看影响提示。保存时核对时间，顺序变化不会改时间。删除后面的步骤不应删除板块或记录。主办方可从「现在」确认切换步骤。
+跑 `pnpm extensions:check` 后，可用 `pnpm --filter @jiaoji/schema test test/template-catalog.test.ts --maxWorkers=1` 检查每份模板能否保存。在 `/organizer/new` 找到「共读会」，检查「谁能来」默认是「谁都能来」。填完资料，预览后直接发布。到「现场」的「编辑活动步骤」加一步、调整顺序、保存，再看参加者主页。修改当前步骤先看影响提示。保存时核对时间，顺序变化不会改时间。删除后面的步骤不应删除板块或记录。要试切换，请先定下时间或选择手动推进，进入「现场」的「手动切换」，再选「指定步骤」。
 
 ## 让助手只读登记数
 
@@ -76,7 +87,7 @@
 | `read`                                | `totals` 只给有效提交数，动态投票可附各项票数。只有 `cardinality: "none"` 的图文页可用 `public` 读获准的正文。不要传答卷、联系方式、他人的草稿或仅给主办方看的报名答案。 |
 | `audience`、`defaultEnabled`、`order` | 读者为 `member` 或 `organizer`。新增项默认关闭，明确写 `false`。`order` 为可选安全整数。外部窗口不提供助手工具。                                                         |
 
-现有对话助手面向参加者。要在该助手里看见这个开关，用 `audience: "member"`。`organizer` 的声明不会让参加者助手多出工具。先确认板块已经开放，再到管理页「活动助手」→「活动助手能读什么」，打开助手和该项，点「保存助手设置」。关闭该项后，工具清单和服务调用都要拒绝继续读取。每次查询仍按当前身份、活动和开放情况复核。
+现有对话助手面向参加者。要在该助手里看见这个开关，用 `audience: "member"`。`organizer` 的声明不会让参加者助手多出工具。先确认板块已经开放，再到管理页「设置」→「活动助手」→「活动助手能读什么」，打开助手和该项，点「保存助手设置」。关闭该项后，工具清单和服务调用都要拒绝继续读取。每次查询仍按当前身份、活动和开放情况复核。
 
 生成目录里的 `assistant-tools.json` 从板块说明产生，不能手改。对话或自主调工具必须通过 LibreChat，交给它的清单按本场设置收窄。服务不可用时保留手动操作，不能悄悄改走模型。离线的声明测试不能证明 LibreChat 已联通。
 

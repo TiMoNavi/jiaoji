@@ -16,6 +16,13 @@ E2E_DATABASE_URL=postgres://用户:密码@localhost:5432/jiaoji_e2e E2E_REDIS_UR
 
 另外用一个专门、空白、名称包含 e2e 的回环测试库运行 `E2E_MERGE_UPGRADE=1 pnpm e2e`，只做从合并前版本到现在的逐表核对和重复升级。不会连接真实业务库、删除旧库或清空数据。每个迁移单元独立提交。若中途失败，已提交的测试库会保留，换新实例复验。旧的进场方式升级检查仍独立保留。
 
+## 发布、名额和通知
+
+先用 `node --test --test-concurrency=1 scripts/e2e/organizer-offline.test.mjs` 跑内存服务，检查六类七份模板、旧请求、报名题、名单和板块可见范围。无需外部服务，不能代替并发实测。
+
+- 用上文的 `E2E_MERGE=1`。先关候补核对最后一席，再默认开启候补，让 50 个不同账号同时报名。核对入场 1 人、49 人排队、故障回滚、重复退出只补 1 人且只通知一次。再核对改期、改地点、同时修改、审核撤销、取消和导出。见[队列检查](merge/registration-waitlist.mjs)与[修改检查](merge/registration-changes.mjs)。
+- 用另一套空白测试实例执行 `E2E_MERGE=1 E2E_SPLIT_DATABASES=1 pnpm e2e` 复查。核对六种旧场次的保留和管理请在另一套单库测试实例中单独用 `E2E_MERGE_UPGRADE=1`，见[升级核对](merge/upgrade-queue.mjs)。新模板发布成功不能替代历史场次升级。
+
 ## 现场和推荐走哪些步骤
 
 - [现场](onsite.mjs)和[站内通知](inbox.mjs)走两个会场、签到、任务、补抽和九类通知。
