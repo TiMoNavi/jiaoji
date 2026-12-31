@@ -97,7 +97,11 @@ async function prepare(
     if (replayed) return { replayed };
     if (input.correction_of) {
       await replaceSubmission(tx, sheet, input.correction_of, runtime.clock());
-    } else await storeSheet(tx, sheet, now);
+    } else {
+      await storeSheet(tx, sheet, now);
+      if (actor.state === "waitlisted")
+        await runtime.signups.recheckAfterAnswers(tx, actor.event_id);
+    }
     return { replayed };
   });
 }

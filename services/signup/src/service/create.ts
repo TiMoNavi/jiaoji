@@ -22,7 +22,7 @@ import { requestAction, setMember, undo } from "./review";
 import { finishReviews } from "./worker";
 import { resumeWaitlist } from "./restore";
 import { eraseParticipant } from "./erasure";
-import { fillAfterChange, noticeMembers } from "./queue";
+import { fillAfterChange, noticeMembers, recheckAfterAnswers } from "./queue";
 import type { Db } from "@jiaoji/db";
 
 function expose(runtime: SignupRuntime) {
@@ -55,6 +55,7 @@ function expose(runtime: SignupRuntime) {
     resumeWaitlist: resumeWaitlist.bind(null, runtime),
     eraseParticipant: eraseParticipant.bind(null, runtime),
     fillWaitlist: fillAfterChange.bind(null, runtime),
+    recheckAfterAnswers: recheckAfterAnswers.bind(null, runtime),
     noticeMembers,
     setDuties: setDuties.bind(null, runtime),
     people: people.bind(null, runtime),

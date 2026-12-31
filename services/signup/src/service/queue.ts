@@ -138,6 +138,16 @@ export async function promoteWaiting(runtime: SignupRuntime, tx: Transaction, ev
   await transition(tx, { eventId: event.id, ids, state: "active", now, promoted: true });
 }
 
+// 答卷入口已在锁外核实创建者。只重查原候补队列，不能顺带放行待审核的申请。
+export async function recheckAfterAnswers(
+  runtime: SignupRuntime,
+  tx: Transaction,
+  eventId: string,
+) {
+  const event = await runtime.events.lockedGate(tx, eventId);
+  await promoteWaiting(runtime, tx, event);
+}
+
 export async function canPromote(tx: Transaction, event: EventGate, now: Date) {
   return automatic(event, now) && (await vacant(tx, event)) > 0;
 }

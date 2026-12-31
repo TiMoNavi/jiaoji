@@ -47,9 +47,10 @@ function directory(service: SignupService): InternalApi<typeof SIGNUP_DIRECTORY>
 export function createSignupApi(
   service: SignupService,
 ): InternalApi<typeof SIGNUP_INTERNAL & typeof SIGNUP_DIRECTORY> &
-  Pick<SignupService, "fillWaitlist" | "noticeMembers"> {
+  Pick<SignupService, "fillWaitlist" | "noticeMembers" | "recheckAfterAnswers"> {
   return {
     fillWaitlist: service.fillWaitlist,
+    recheckAfterAnswers: service.recheckAfterAnswers,
     noticeMembers: service.noticeMembers,
     ...directory(service),
     membership: async ({ event_id, user_id }, tx?: Transaction) => ({

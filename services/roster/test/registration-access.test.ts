@@ -45,7 +45,7 @@ async function withResponse(state = "waitlisted") {
 }
 
 it.each(["pending", "waitlisted"])(
-  "%s 凭本人身份读原答卷并补交新版，不能改旧答案、看别人或管理，不自动入场",
+  "%s 凭本人身份读原答卷并补交新版，不能改旧答案、看别人或管理，不直接放行",
   async (state) => {
     const { request, signups, states, edit } = await withResponse(state);
     const mine = () => request("GET", "/mine", noInvite);
@@ -60,7 +60,9 @@ it.each(["pending", "waitlisted"])(
     expect(await (await mine()).json()).toMatchObject({ form: { version: 2 }, complete: false });
     const second = { version: 2, answers: changed.answers };
     expect((await request("PUT", draft, { body: second, ...noInvite })).status).toBe(200);
+    expect(signups.recheckAfterAnswers).not.toHaveBeenCalled();
     expect((await request("POST", submit, { body: changed, ...noInvite })).status).toBe(200);
+    expect(signups.recheckAfterAnswers).toHaveBeenCalledTimes(state === "waitlisted" ? 1 : 0);
     expect(await (await mine()).json()).toMatchObject({
       complete: true,
       submitted_versions: [2, 1],
@@ -70,6 +72,34 @@ it.each(["pending", "waitlisted"])(
     expect(states.get(owner.user_id)).toBe(state);
   },
 );
+
+it("候补带邀请补答，仅第一次有效提交在同一事务重查，重放不重查", async () => {
+  const { request, signups, event, events, edit } = await withResponse();
+  expect((await edit(revision)).status).toBe(200);
+  const send = (body: unknown) => request("POST", submit, { body });
+  expect((await send({ ...changed, answers: [] })).ok).toBe(false);
+  expect(signups.recheckAfterAnswers).not.toHaveBeenCalled();
+  expect(await (await send(changed)).json()).toEqual({ replayed: false });
+  const tx = events.lockedBrief.mock.calls.at(-1)?.[0];
+  expect(tx).toHaveProperty("select");
+  expect(signups.recheckAfterAnswers).toHaveBeenCalledWith(tx, event.id);
+  expect(events.brief).toHaveBeenLastCalledWith({ event_id: event.id, admission: true });
+  expect(await (await send(changed)).json()).toEqual({ replayed: true });
+  expect(signups.recheckAfterAnswers).toHaveBeenCalledOnce();
+  expect(signups.admit).not.toHaveBeenCalled();
+});
+
+it("候补等锁时已经入场，补答保存后不再触发候补检查", async () => {
+  const { request, signups, states, events, event, edit } = await withResponse();
+  expect((await edit(revision)).status).toBe(200);
+  events.brief.mockImplementationOnce(async () => {
+    states.set(owner.user_id, "active");
+    return { event };
+  });
+  const result = await request("POST", submit, { body: changed, ...noInvite });
+  expect(await result.json()).toEqual({ replayed: false });
+  expect(signups.recheckAfterAnswers).not.toHaveBeenCalled();
+});
 
 it.each(["pending", "waitlisted"])(
   "%s 等锁时被移出或撤回，不再允许用旧身份读写",

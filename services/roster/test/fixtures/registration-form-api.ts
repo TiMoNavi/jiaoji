@@ -57,6 +57,7 @@ function fakeSignups(event: RosterEvent) {
       return { member: current };
     },
     admit: vi.fn(),
+    recheckAfterAnswers: vi.fn(async () => {}),
   };
   return { states, signups };
 }
