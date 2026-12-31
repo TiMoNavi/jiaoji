@@ -153,7 +153,97 @@
   color: var(--host-vd);
   text-align: center;
   font-size: 0.9375rem;
+  min-height: 44px;
   padding: 8px;
+}
+.ce-invitation-dialog {
+  width: min(100vw, 1200px);
+  height: min(100dvh, 960px);
+  max-width: 100%;
+  max-height: 100dvh;
+  margin: auto;
+  border: none;
+  padding: 0;
+  background: #fff;
+  color: var(--host-ink);
+  font-size: 1rem;
+  overscroll-behavior: contain;
+}
+.ce-invitation-dialog::backdrop {
+  background: #1a143366;
+}
+.ce-invitation-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.ce-invitation-dialog > header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: max(10px, env(safe-area-inset-top)) 16px 10px;
+  border-bottom: 1px solid var(--host-line);
+}
+.ce-invitation-dialog > header h2 {
+  font-size: 1.125rem;
+  font-weight: 700;
+  margin: 0;
+}
+.ce-invitation-dialog > header p {
+  font-size: 0.875rem;
+  color: var(--host-mute);
+}
+.ce-invitation-dialog > header button {
+  min-height: 44px;
+  flex: none;
+  padding-inline: 8px;
+  font-size: 1rem;
+}
+.ce-invitation-status {
+  margin: auto;
+  padding: 24px;
+  text-align: center;
+}
+.ce-invitation-page {
+  flex: 1;
+  min-height: 5rem;
+  min-inline-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.ce-invitation-page > fieldset {
+  min-inline-size: 0;
+  height: 100%;
+}
+.ce-invitation-page .ev-frame {
+  min-height: 100%;
+}
+.ce-invitation-page button:disabled {
+  cursor: default;
+}
+/* 保留邀请页原本的颜色，名额已满等原本不可用的操作仍是灰色。 */
+.ce-invitation-page .ev-primary[data-available="true"] {
+  background: var(--ev-shine);
+}
+.ce-invitation-page .ev-actions {
+  flex-wrap: wrap;
+}
+.ce-invitation-page .ev-actions button {
+  text-align: center;
+  padding-inline: 14px;
+  min-width: min(7rem, 100%);
+}
+@media (min-width: 920px) and (min-height: 560px) {
+  .ce-invitation-dialog {
+    width: min(calc(100vw - 48px), 1200px);
+    height: min(calc(100dvh - 48px), 960px);
+    border-radius: 24px;
+  }
+  .ce-invitation-page .ev-pane-poster {
+    top: 16px;
+    max-width: max(300px, calc((100dvh - 192px) * 9 / 16));
+  }
 }
 .ce-actions .ev-poster-dialog {
   min-width: min(18rem, calc(100vw - 32px));

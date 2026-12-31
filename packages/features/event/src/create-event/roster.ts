@@ -6,7 +6,7 @@ import {
 } from "@jiaoji/schema";
 
 export type Invitee = { name: string; phone: string; student: string };
-type Parsed = { rows: Invitee[]; error: string };
+type Parsed = { rows: Invitee[]; error: string; invalidLine?: number };
 
 function phoneNumber(value: string) {
   const compact = value.replaceAll("-", "");
@@ -41,12 +41,18 @@ export function parseInvitees(input: string): Parsed {
   for (const [index, line] of input.split(/\r\n?|\n/u).entries()) {
     if (!line.trim()) continue;
     const person = readPerson(line);
+    const invalidLine = index + 1;
     if (!person)
-      return { rows: [], error: "第 " + (index + 1) + " 行请写姓名和正确的手机号或学号。" };
+      return {
+        rows: [],
+        invalidLine,
+        error: "第 " + invalidLine + " 行请写姓名和正确的手机号或学号。",
+      };
     const id = person.phone || person.student;
-    if (seen.has(id)) return { rows: [], error: "第 " + (index + 1) + " 行的手机号或学号重复了。" };
+    if (seen.has(id))
+      return { rows: [], invalidLine, error: "第 " + invalidLine + " 行的手机号或学号重复了。" };
     if (rows.length >= ROSTER_MAX_ROWS)
-      return { rows: [], error: "一次最多填写 " + ROSTER_MAX_ROWS + " 人。" };
+      return { rows: [], invalidLine, error: "一次最多填写 " + ROSTER_MAX_ROWS + " 人。" };
     seen.add(id);
     rows.push(person);
   }

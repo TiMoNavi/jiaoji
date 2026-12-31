@@ -18,7 +18,10 @@ it("发布完成即显示邀请海报、直接保存和复制入口，不依赖�
   expect(html).toContain("竹林纸桥的海报");
   expect(html).toContain("时间待定");
   expect(html).toContain("https://paper.invalid/e/MAP234");
-  expect(html).toContain('href="/e/MAP234"');
+  expect(html).not.toContain('href="/e/MAP234"');
+  expect(html).toMatch(/<button[^>]*aria-haspopup="dialog"[^>]*>看邀请页<\/button>/);
+  expect(html).toContain('aria-label="邀请页预览"');
+  expect(html).toContain('href="/organizer/' + event.id + '">进后台');
   expect(html).toContain("二维码海报");
   expect(html).toMatch(/<\/dialog><button[^>]*>保存海报<\/button>/);
   expect(html).toContain("复制链接");

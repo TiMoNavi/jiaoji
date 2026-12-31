@@ -159,9 +159,34 @@ function RosterCount({ rows }: { rows: ReturnType<typeof parseInvitees>["rows"] 
   ) : null;
 }
 
+function RosterConsent({ form, edit, valid }: Fields & { valid: boolean }) {
+  const missing = form.step === 3 && valid && !form.informed;
+  return (
+    <>
+      <label className="ce-check">
+        <input
+          type="checkbox"
+          checked={form.informed}
+          aria-invalid={missing}
+          aria-describedby={missing ? "ce-consent-error" : undefined}
+          onChange={(e) => edit({ informed: e.target.checked })}
+        />
+        我已告知名单上的人，信息只用于这场活动
+      </label>
+      {missing && (
+        <p id="ce-consent-error" className="ce-problem" role="alert">
+          请先告知名单上的人，再勾选确认。
+        </p>
+      )}
+      <p className="ce-muted">名单仅在本标签页暂存，发布时导入，不会交给 AI。</p>
+    </>
+  );
+}
+
 export function Roster({ form, edit }: Fields) {
   if (form.join !== "roster") return null;
-  const { rows, error } = parseInvitees(form.roster);
+  const { rows, error, invalidLine } = parseInvitees(form.roster);
+  const invalid = !!error && (form.step === 3 || !!form.roster);
   return (
     <section className="ce-field">
       <label htmlFor="ce-roster">
@@ -169,6 +194,9 @@ export function Roster({ form, edit }: Fields) {
       </label>
       <textarea
         id="ce-roster"
+        data-invalid-line={invalidLine}
+        aria-invalid={invalid}
+        aria-describedby={invalid ? "ce-roster-error" : undefined}
         spellCheck={false}
         autoComplete="off"
         className="ce-input"
@@ -177,21 +205,13 @@ export function Roster({ form, edit }: Fields) {
         value={form.roster}
         onChange={(e) => edit({ roster: e.target.value, informed: false })}
       />
-      {form.roster && error && (
-        <p role="alert" className="ce-problem">
+      {invalid && (
+        <p id="ce-roster-error" role="alert" className="ce-problem">
           {error}
         </p>
       )}
       <RosterCount rows={rows} />
-      <label className="ce-check">
-        <input
-          type="checkbox"
-          checked={form.informed}
-          onChange={(e) => edit({ informed: e.target.checked })}
-        />
-        我已告知名单上的人，信息只用于这场活动
-      </label>
-      <p className="ce-muted">名单仅在本标签页暂存，发布时导入，不会交给 AI。</p>
+      <RosterConsent form={form} edit={edit} valid={!error} />
     </section>
   );
 }

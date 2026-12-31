@@ -39,6 +39,8 @@ type EventHomeProps = {
   /** 已经在工作台壳里（登录后的成员和主办方）：外层不再是 main */
   embedded?: boolean;
   activityPanel: ReactNode;
+  /** 只读预览不挂载会处理报名回跳或名单链接的操作区。 */
+  previewActions?: ReactNode;
 };
 
 type EventSummary = Pick<EventHomeProps, "event">;
@@ -268,7 +270,7 @@ function PublishedEvent(props: EventHomeProps) {
           }
           head={<EventHeading event={event} ended={props.ended} />}
           panels={eventPanels(props, inside)}
-          actions={<EventActions {...props} />}
+          actions={props.previewActions ?? <EventActions {...props} />}
         />
       </PeopleProvider>
     </Page>
