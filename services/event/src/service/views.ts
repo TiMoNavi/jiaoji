@@ -159,7 +159,7 @@ export async function hosts(
     notes: row.info.notes,
     highlights: row.info.highlights.map(({ title, text }) => ({ title, text })),
     fee: row.info.fee,
-    capacity: row.info.capacity,
+    capacity: row.joinPolicy === "roster" ? null : row.info.capacity,
     people: [...cards.values()]
       .filter((card) => card.status === "active")
       .map((card) => ({ id: card.id, name: card.displayName })),

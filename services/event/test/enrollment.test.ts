@@ -6,7 +6,7 @@ import { EVENT_INTERNAL } from "@jiaoji/schema";
 import { afterAll, beforeAll, it, expect, vi } from "vitest";
 import { eventOptions } from "../src/main";
 import { createEventApi, eraseEventContent } from "../src/public";
-import { admin, owner, phaseServer } from "./fixtures/phase-app";
+import { admin, owner, peer, phaseServer } from "./fixtures/phase-app";
 import { riverStudio, times } from "./fixtures/phase-samples";
 
 let memory: Awaited<ReturnType<typeof createTestDb>>;
@@ -62,6 +62,50 @@ it("仅名单可先建草稿，没导入或没有可用核验方式时不能发�
     join_policy: "roster",
   });
   expect(enrollment).toHaveBeenCalledTimes(3);
+});
+
+function organizerCards() {
+  const creator = {
+    id: owner,
+    status: "active",
+    displayName: "纸艺主办",
+    handle: null,
+    avatarUpdatedAt: null,
+  };
+  const cards = vi.fn(
+    async (ids: string[]) => new Map(ids.includes(owner) ? [[owner, creator]] : []),
+  );
+  return { creator, cards };
+}
+
+it("参加者助手只在普通报名和审核时看到已设名额，名单直通不受限", async () => {
+  const { creator, cards } = organizerCards();
+  const { service } = phaseServer(db, () => new Date(times.before), {
+    cards,
+    rosters: { enrollment: async () => valid },
+  });
+  const api = createEventApi(service);
+  const { id } = await service.create(owner, {
+    ...riverStudio,
+    join_policy: "open",
+    capacity: 20,
+    people_visibility: "organizer",
+  });
+  const hosts = () => api.hosts({ event_id: id, user_id: peer });
+  await service.publish(owner, id);
+  expect((await hosts()).capacity).toBe(20);
+  await service.update(owner, id, { join_policy: "roster" });
+  expect(await hosts()).toMatchObject({ capacity: null, people: [], note: expect.any(String) });
+  expect((await service.get(owner, id)).info.capacity).toBe(20);
+  await service.update(owner, id, { people_visibility: "members" });
+  expect(await hosts()).toMatchObject({
+    capacity: null,
+    people: [{ id: owner, name: creator.displayName }],
+  });
+  await service.update(owner, id, { join_policy: "approval" });
+  expect((await hosts()).capacity).toBe(20);
+  await service.update(owner, id, { capacity: null });
+  expect((await hosts()).capacity).toBeNull();
 });
 
 it("仅填资料不能切仅名单，失败保留原设置", async () => {
@@ -249,16 +293,7 @@ it("创建者注销后仍能改公告，管理员不能重开报名或改直进�
 });
 
 it("名单和报名表复核旧暂停与未送达的注销，不牵连清理和导出", async () => {
-  const creator = {
-    id: owner,
-    status: "active",
-    displayName: "纸艺主办",
-    handle: null,
-    avatarUpdatedAt: null,
-  };
-  const cards = vi.fn(
-    async (ids: string[]) => new Map(ids.includes(owner) ? [[owner, creator]] : []),
-  );
+  const { creator, cards } = organizerCards();
   const { service } = phaseServer(db, () => new Date(times.before), { cards });
   const api = createEventApi(service);
   const { id } = await service.create(owner, { ...riverStudio, join_policy: "approval" });
