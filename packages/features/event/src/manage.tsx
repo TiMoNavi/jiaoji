@@ -7,7 +7,7 @@ import { EventForm } from "./event-form";
 import { LoginPrompt } from "./shell";
 
 import { useRoster } from "./roster-data";
-import { People } from "./manage/participants";
+import { People, useRosterNavigation } from "./manage/participants";
 import { ConsoleSettings, type EventEditorProps } from "./manage/settings";
 import { OrganizerOverview } from "./manage/overview";
 import { eventStage, type Setup } from "./manage/overview-model";
@@ -105,6 +105,7 @@ function useWorkspace(props: DashboardProps) {
   // 成员离场或重新入场也会影响板块是否配置完整，例如原来的评委资格失效。
   useReload(versions.event + versions.activity + versions.enrollment, setup.refresh);
   useReload(versions.enrollment, roster.refresh);
+  useRosterNavigation(route, event.status, roster.refresh);
   useSetupChanges(live.boards, setup.refresh);
   return { ...props, setup, roster, timeline, stage, ended, pending, live, route };
 }

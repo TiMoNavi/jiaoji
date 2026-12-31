@@ -15,8 +15,9 @@ function review({ roster, application }: ReviewProps, decision: "approve" | "rej
   );
 }
 
-function ReviewApplication({ roster, application }: ReviewProps) {
+function ReviewApplication({ roster, application, ended }: ReviewProps & { ended: boolean }) {
   const { claimant, submitted_at, reference } = application;
+  const canConfirm = !ended && roster.overview?.methods.includes("student");
   return (
     <div className="act-row" role="group" aria-label={`${claimant}，核对号 ${reference}`}>
       <p className="act-hint">
@@ -33,9 +34,7 @@ function ReviewApplication({ roster, application }: ReviewProps) {
           key={decision}
           type="button"
           className="ap-link"
-          disabled={
-            roster.busy || (decision === "approve" && !roster.overview?.methods.includes("student"))
-          }
+          disabled={roster.busy || !!roster.readError || (decision === "approve" && !canConfirm)}
           onClick={() => void review({ roster, application }, decision)}
         >
           {decision === "approve" ? "是本人" : "不是"}
@@ -45,7 +44,8 @@ function ReviewApplication({ roster, application }: ReviewProps) {
   );
 }
 
-function reviewHint({ overview }: RosterState) {
+function reviewHint({ overview }: RosterState, ended: boolean) {
+  if (ended) return "活动已结束，不能再确认身份。仍可拒绝不符的申请。";
   if (!overview?.methods.includes("student")) {
     return "已关闭“只用学号”，现在只能拒绝申请。要确认本人，请重新导入名单并开启该方式。";
   }
@@ -54,9 +54,9 @@ function reviewHint({ overview }: RosterState) {
     : "确认后只填资料，不会自动入场或授予职责。";
 }
 
-type PendingProps = { roster: RosterState; entry: RosterEntry };
+type PendingProps = { roster: RosterState; entry: RosterEntry; ended: boolean };
 
-export function RosterApplications({ roster, entry }: PendingProps) {
+export function RosterApplications({ roster, entry, ended }: PendingProps) {
   if (entry.status !== "awaiting") return null;
   const { applications } = entry;
   // 旧版只给名单行号，同一行有多份申请时，不能拿它代替申请编号。
@@ -79,11 +79,11 @@ export function RosterApplications({ roster, entry }: PendingProps) {
     <>
       <p className="act-hint">
         请与本人当面核对身份。核对号只用于区分申请，不能当作入场凭据。
-        {reviewHint(roster)}
-        同一行只能确认一人。
+        {reviewHint(roster, ended)}
+        {!ended && "同一行只能确认一人。"}
       </p>
       {applications.map((application) => (
-        <ReviewApplication key={application.id} application={application} roster={roster} />
+        <ReviewApplication key={application.id} {...{ application, roster, ended }} />
       ))}
     </>
   );

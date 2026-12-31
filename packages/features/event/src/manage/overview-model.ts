@@ -224,11 +224,48 @@ function livePriority(event: OwnedEvent, plan?: PhaseSchedule, visits?: Attendan
   };
 }
 
+export function awaitingApplications(
+  event: OwnedEvent,
+  roster: Pick<RosterState, "overview" | "readError">,
+) {
+  if (event.status !== "published" || roster.readError) return 0;
+  return roster.overview?.awaiting ?? 0;
+}
+
+function registrationPriority(event: OwnedEvent, awaiting: number): Priority {
+  const prefix = event.info.time_pending ? "时间待定。" : "";
+  const invite = { title: "发邀请", href: "#event-invite" };
+  const verify = { title: "去核对名单", href: "#event-roster" };
+  const headline = awaiting + " 份名单申请待核对";
+  if (event.pending_count)
+    return {
+      title: "去审核",
+      href: "#event-members",
+      hint: prefix + registrationHint(event),
+      headline: event.pending_count + " 个人等你审核",
+      alternative: awaiting
+        ? { ...verify, title: "另有 " + headline }
+        : { ...invite, title: "再叫一些人来" },
+    };
+  if (awaiting)
+    return {
+      ...verify,
+      headline,
+      hint: prefix + "请当面核对申请人的身份，逐份处理。",
+    };
+  return {
+    ...invite,
+    hint: prefix + registrationHint(event),
+    headline: "已经有 " + event.member_count + " 人报名",
+  };
+}
+
 export function afterPublish(
   event: OwnedEvent,
   stage: Stage,
   plan?: PhaseSchedule,
   visits?: Attendance,
+  awaiting = 0,
 ): Priority {
   if (stage === "已取消")
     return {
@@ -248,15 +285,5 @@ export function afterPublish(
         : undefined,
     };
   if (stage === "进行中") return livePriority(event, plan, visits);
-  const count = event.pending_count;
-  const invite = { title: "发邀请", href: "#event-invite" };
-  const hint = (event.info.time_pending ? "时间待定。" : "") + registrationHint(event);
-  if (!count) return { ...invite, hint, headline: "已经有 " + event.member_count + " 人报名" };
-  return {
-    title: "去审核",
-    href: "#event-members",
-    hint,
-    headline: count + " 个人等你审核",
-    alternative: { ...invite, title: "再叫一些人来" },
-  };
+  return registrationPriority(event, awaiting);
 }

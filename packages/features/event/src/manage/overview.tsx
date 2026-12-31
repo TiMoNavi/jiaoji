@@ -6,6 +6,7 @@ import { Invitation } from "./communication";
 import { Announcement, LastAnnouncement, useRecap } from "./announcement";
 import { OwnerDialog } from "./actions";
 import { AlertLink } from "./alerts";
+import { RosterNotice } from "./participants";
 import { Draft } from "./draft";
 import { entryConfigured, entryVisibilityHint } from "./entries-model";
 import { FieldRow } from "./settings";
@@ -14,6 +15,7 @@ import { SignInChoices, projection } from "./sign-in";
 import {
   activityList,
   afterPublish,
+  awaitingApplications,
   attendance,
   pendingTasks,
   progress,
@@ -36,8 +38,14 @@ function codeLink({ state, visits }: Omit<CurrentProps, "proposal">) {
 }
 function Hero(props: Omit<CurrentProps, "proposal"> & { proposal?: CurrentProps["proposal"] }) {
   const { state, visits } = props;
-  const { event, stage, timeline } = state;
-  const action = afterPublish(event, stage, timeline.data, visits);
+  const { event, stage, timeline, roster } = state;
+  const action = afterPublish(
+    event,
+    stage,
+    timeline.data,
+    visits,
+    awaitingApplications(event, roster),
+  );
   const alternate = action.alternative;
   const label = stage === "未开始" ? "报名中" : stage === "进行中" ? "正在进行" : stage;
   return (
@@ -351,6 +359,7 @@ function Published(state: Workspace) {
           </button>
         </p>
       )}
+      {(stage !== "未开始" || state.roster.readError) && <RosterNotice {...state} />}
       {ReportsManager && <AlertLink {...state} />}
       {stage === "已结束" ? <Closing {...state} /> : <Preparation {...state} />}
       <LastAnnouncement {...state} />
