@@ -1,9 +1,14 @@
 // 和登录回跳轮流占用本机虚构接口。第二组端口供独立工作树使用。
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { once } from "node:events";
+import { tsImport } from "tsx/esm/api";
 import { apiPort, origin } from "./backend.mjs";
-import { eventId, invite, owned, me, requestId } from "./fixtures.mjs";
-import { reserve, publish } from "./creation-receipt.mjs";
+import { eventId, invite, owned, me } from "./fixtures.mjs";
+import { emptyRoster, reserve, publish } from "./creation-receipt.mjs";
+
+const { RosterImport } = await tsImport("@jiaoji/schema", import.meta.url);
 
 export const base = "/events/" + eventId;
 export const roster = base + "/roster";
@@ -78,12 +83,80 @@ function applyEdit(event, values) {
   return { ...event, info };
 }
 
+// 每份样例只建一场。同号重试取回原场次，不能把已发布的活动重置成草稿。
+function reserveEvent(fixture, body) {
+  const draft = reserve(body, me.id);
+  if (fixture.creation) {
+    assert.equal(body.request_id, fixture.creation.request_id);
+    assert.equal(body.template_id, fixture.creation.template_id);
+    return fixture.event;
+  }
+  fixture.creation = body;
+  fixture.event = draft;
+  return draft;
+}
+
+// 只重放发布页的三列虚构名单。和管理页一样，未认领的行按姓名展示。
+function pastedEntries({ content, mapping }) {
+  const [header, ...lines] = Buffer.from(content, "base64").toString().split("\r\n");
+  assert.equal(header, "姓名,手机,学号");
+  assert.deepEqual(mapping, { 姓名: "name", 手机: "phone", 学号: "student_id" });
+  assert(lines.length);
+  const entries = lines.map((line) => {
+    const [name, phone, student] = line.split(",");
+    assert(name && (phone || student));
+    return {
+      ...row,
+      id: randomUUID(),
+      duties: [],
+      name,
+      phone_tail: phone.slice(-4) || null,
+      student_id: student || null,
+    };
+  });
+  return entries.sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
+}
+
+function firstImport(fixture, input) {
+  const { event, creation, overview } = fixture;
+  assert.equal(event.status, "draft");
+  assert.equal(event.join_policy, "roster");
+  assert(event.is_owner && creation);
+  assert.deepEqual(input.initial_setup, {
+    expected_user_id: me.id,
+    request_id: creation.request_id,
+  });
+  assert(!fixture.rosterReceipt);
+  assert.deepEqual(overview, emptyRoster());
+  assert(input.admits !== false);
+  assert(input.methods.every((method) => method === "student" || method === "phone"));
+  return pastedEntries(input);
+}
+
+function importRoster(fixture, body) {
+  const input = RosterImport.strict().parse(body);
+  const entries = input.initial_setup ? firstImport(fixture, input) : [row];
+  fixture.overview = overview(input.admits ?? fixture.overview.admits, entries, input.methods);
+  fixture.rosterReceipt = input.initial_setup ? randomUUID() : undefined;
+  const counts = { added: entries.length, updated: 0, skipped: 0, issues: [] };
+  return fixture.rosterReceipt ? { ...counts, roster_receipt: fixture.rosterReceipt } : counts;
+}
+
+function readRoster({ event, overview, rosterReceipt }) {
+  if (
+    event.status === "published" &&
+    event.join_policy === "roster" &&
+    event.is_owner &&
+    rosterReceipt
+  )
+    return { ...overview, roster_receipt: rosterReceipt };
+  return overview;
+}
+
 function management(fixture, req, body) {
   switch (req) {
     case "POST /events":
-      fixture.creation = body;
-      fixture.event = reserve(body, me.id);
-      return fixture.event;
+      return reserveEvent(fixture, body);
     case "GET " + base:
       return fixture.event;
     case "PATCH " + base:
@@ -91,29 +164,20 @@ function management(fixture, req, body) {
       return fixture.event;
     case "POST " + base + "/publish":
       if (body)
-        fixture.event = publish(
-          fixture.event,
-          body,
-          fixture.creation,
-          fixture.overview.roster_receipt,
-        );
+        fixture.event = publish(fixture.event, body, fixture.creation, fixture.rosterReceipt);
       else Object.assign(fixture.event, { status: "published", code: invite.code });
       return fixture.event;
     case "GET " + roster + "/form":
       return { form: null };
     case "GET " + roster:
-      return fixture.overview;
+      return readRoster(fixture);
     case "POST " + roster + "/preview":
       return preview;
-    case "POST " + roster + "/import": {
-      const initial = !!body.initial_setup;
-      const person = initial ? { ...row, duties: [] } : row;
-      const proof = initial ? { roster_receipt: requestId } : {};
-      fixture.overview = { ...overview(body.admits, [person], body.methods), ...proof };
-      return { ...proof, added: 1, updated: 0, skipped: 0, issues: [] };
-    }
+    case "POST " + roster + "/import":
+      return importRoster(fixture, body);
     case "PATCH " + roster:
-      fixture.overview.admits = body.admits;
+      fixture.overview = { ...fixture.overview, admits: body.admits };
+      fixture.rosterReceipt = undefined;
       return null;
   }
 }
@@ -163,7 +227,7 @@ export async function attachSample(page) {
     const json = management(fixture, req, body);
     const result = json === undefined ? participation(fixture, req) : json;
     if (result === undefined) return route.fallback();
-    fixture.sent.push({ req, body });
+    fixture.sent.push({ req, body, response: result });
     return result === null
       ? route.fulfill({ status: 204 })
       : route.fulfill({ status: req === "POST /events" ? 201 : 200, json: result });

@@ -29,7 +29,7 @@ export function reserve(input, owner, id = eventId) {
 }
 
 export function publish(draft, input, creation, receipt = null) {
-  assert.equal(draft.status, "draft");
+  assert(draft.status === "draft" || draft.status === "published");
   assert.equal(draft.is_owner, true);
   const preview = PublishPreview.parse(input);
   assert.deepEqual(preview, {
@@ -40,6 +40,7 @@ export function publish(draft, input, creation, receipt = null) {
     info: draft.info,
     registration: { form_version: 0, roster_receipt: receipt },
   });
+  if (draft.status === "published") return draft;
   return OwnedEvent.parse({ ...draft, status: "published", code: invite.code });
 }
 
