@@ -184,6 +184,44 @@ it("场外名单批量核实授权，服务暂时不可用时不暴露姓名", a
   expect(inside.items.every((item) => !item.has_profile)).toBe(true);
 });
 
+it("核对画像时撤权、换次入场或取消活动，交付前按真实报名记录拦截，创建者仍能读取", async () => {
+  const owner = await person("纸桥主办");
+  const admin = await person("灰桨");
+  const { id, code } = await published(owner);
+  if (!code) throw new Error("已发布活动应有邀请码");
+  const {
+    db,
+    events: { service },
+  } = server();
+  await service.join(admin, code);
+  const assign = () => service.setDuties(owner, id, admin, ["admin"]);
+  await assign();
+  let duringLookup: () => Promise<unknown> = () => service.setDuties(owner, id, admin, []);
+  const directory = createEventModule(db, async () => null, origin, {
+    clock: () => now,
+    publications: {
+      async publishedUserIds({ ids }) {
+        await duringLookup();
+        return { ids, public_ids: ids };
+      },
+    },
+  }).service;
+  const denied = { code: "not_found" };
+  await expect(directory.members(admin, id)).rejects.toMatchObject(denied);
+  duringLookup = async () => {
+    await service.leave(admin, id);
+    await service.join(admin, code);
+  };
+  await expect(directory.people(code, admin)).rejects.toMatchObject(denied);
+  await assign();
+  duringLookup = () => service.cancel(owner, id, { confirm: true });
+  await expect(directory.members(admin, id)).rejects.toMatchObject(denied);
+  await expect(service.members(admin, id)).rejects.toMatchObject(denied);
+  expect(await service.members(owner, id)).toContainEqual(
+    expect.objectContaining({ user_id: admin }),
+  );
+});
+
 it("场外名单同时要求活动设为公开、本人已公开发布，撤回后去掉记录", async () => {
   const { owner, event, sharing, local, people } = await rosterScenario();
   await publishProfile(server().db, sharing, true);

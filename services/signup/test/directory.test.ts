@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { outbox, type Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
-import { SIGNUP_DIRECTORY, type EventGate } from "@jiaoji/schema";
+import { SIGNUP_DIRECTORY } from "@jiaoji/schema";
 import { createApp } from "@jiaoji/server";
 import { permitted } from "@jiaoji/service-kit";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { eventMembers } from "../src/db";
-import { createSignupModule } from "../src";
-import { createSignupApi, eraseSignups, invalidateActivityAdmissions } from "../src/public";
+import { code, directoryFixture } from "./directory-fixture";
+import { eraseSignups, invalidateActivityAdmissions } from "../src/public";
 
 let memory: Awaited<ReturnType<typeof createTestDb>>;
 let db: Db;
@@ -18,63 +18,7 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => memory?.pg.close());
 
-const code = "FOLD23";
-function published(): EventGate {
-  return {
-    id: randomUUID(),
-    title: "纸艺工作坊",
-    status: "published",
-    invite_code: code,
-    people_visibility: "members",
-    join_policy: "open",
-    registration_paused: false,
-    join_deadline: null,
-    ends_at: null,
-    capacity: null,
-    created_at: "2030-03-10T00:00:00Z",
-  };
-}
-
-async function setup(clock?: () => Date) {
-  const gate = published();
-  const host = randomUUID(),
-    guest = randomUUID(),
-    waiting = randomUUID(),
-    closed = randomUUID();
-  const cards = vi.fn(
-    async (ids: string[]) =>
-      new Map(
-        ids.map((id) => [
-          id,
-          {
-            id,
-            displayName: "纸桥",
-            handle: null,
-            avatarUpdatedAt: null,
-            status: id === closed ? "deleted" : "active",
-          },
-        ]),
-      ),
-  );
-  const module = createSignupModule(db, async () => host, "https://paper.invalid", {
-    clock,
-    events: { gates: async () => ({ events: [gate] }), lockedGate: vi.fn(async () => gate) },
-    rosters: { eligibleUsers: async (_tx, _eventId, ids) => ids },
-    cards,
-  });
-  await module.service.found(gate.id, host);
-  await db.insert(eventMembers).values(
-    [guest, waiting, closed].map((userId) => ({
-      userId,
-      eventId: gate.id,
-      state: userId === waiting ? "pending" : "active",
-    })),
-  );
-  const api = createSignupApi(module.service);
-  const people = (user_id: string | null) => api.people({ code, user_id });
-  const members = (user_id: string) => api.members({ event_id: gate.id, user_id });
-  return { gate, host, guest, waiting, closed, cards, people, members, module };
-}
+const setup = (clock?: () => Date) => directoryFixture(db, clock);
 
 it("活动范围先过滤候选，场外只标记候选范围供入口核对，未入场与注销者不进入活动名单", async () => {
   const { host, guest, waiting, people, cards, gate } = await setup();
@@ -87,10 +31,64 @@ it("活动范围先过滤候选，场外只标记候选范围供入口核对，�
   expect(new Set(inside.items.map((row) => row.user_id))).toEqual(new Set([guest, host]));
   expect(JSON.stringify(inside)).not.toMatch(/has_profile|admission|duties/);
   gate.people_visibility = "public";
-  expect(await people(null)).toEqual({ ...inside, visibility: "public", insider: false });
+  expect(await people(null)).toEqual({
+    ...inside,
+    visibility: "public",
+    insider: false,
+    scope_revision: expect.stringMatching(/^[a-f0-9]{64}$/),
+  });
   gate.people_visibility = "organizer";
   expect(await people(guest)).toMatchObject({ visible: false, items: [] });
   expect(await people(host)).toMatchObject({ visible: true, insider: true, items: inside.items });
+});
+
+it("范围复查只读当前成员记录，不再查候选、人数或姓名，范围未变则摘要相同", async () => {
+  const { guest, cards, people, api } = await setup();
+  const original = await people(guest);
+  expect(original.scope_revision).toMatch(/^[a-f0-9]{64}$/);
+  const select = vi.spyOn(db, "select");
+  try {
+    const revision = await api.people({ code, user_id: guest, scope_only: true });
+    expect(revision).toEqual({ ...original, total: 0, items: [] });
+    expect(select).toHaveBeenCalledOnce();
+    expect(cards).toHaveBeenCalledOnce();
+    await api.people({ code, user_id: null, scope_only: true });
+    expect(select).toHaveBeenCalledOnce();
+  } finally {
+    select.mockRestore();
+  }
+});
+
+it("同场再次入场、权限变化、换人和换场，即使仍可读也不能沿用旧范围", async () => {
+  const { gate, guest, host, api, cards } = await setup();
+  const scope = async (user_id: string | null) =>
+    (await api.people({ code, user_id, scope_only: true })).scope_revision;
+  const change = (values: { duties?: string[]; admissionId?: string }) =>
+    db.update(eventMembers).set(values).where(eq(eventMembers.userId, guest));
+  const role = async (user_id: string) =>
+    (await api.standing({ event_id: gate.id, user_id })).standing?.role;
+  const original = await scope(guest);
+  await change({ duties: ["staff"] });
+  expect(await scope(guest)).toEqual(original);
+  await change({ admissionId: randomUUID() });
+  const rejoined = await scope(guest);
+  expect(rejoined).not.toEqual(original);
+  await change({ duties: ["admin"] });
+  const admin = await scope(guest);
+  expect(admin).not.toEqual(rejoined);
+  gate.people_visibility = "public";
+  expect(await scope(guest)).not.toEqual(admin);
+  const anonymous = await scope(null);
+  expect(await scope(randomUUID())).not.toEqual(anonymous);
+  expect(await role(guest)).toBe("organizer");
+  gate.status = "cancelled";
+  await expect(scope(null)).rejects.toMatchObject({ code: "not_found" });
+  expect(await role(guest)).toBeUndefined();
+  expect(await role(host)).toBe("organizer");
+  gate.status = "published";
+  gate.id = randomUUID();
+  expect(await scope(null)).not.toEqual(anonymous);
+  expect(cards).not.toHaveBeenCalled();
 });
 
 it("管理名单保留编号和待审批状态，仅主办方可读", async () => {

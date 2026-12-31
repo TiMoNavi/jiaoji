@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { outbox } from "@jiaoji/db";
 import { outboxMessage } from "@jiaoji/schema";
 import type { SignupRuntime } from "./runtime";
@@ -145,7 +146,12 @@ async function peopleAccess(runtime: SignupRuntime, code: string, userId: string
   const insider = organizer || viewer?.state === "active";
   const visibility = event.people_visibility as PeopleVisibility;
   const visible = organizer || visibility === "public" || (visibility === "members" && insider);
-  return { id: event.id, admission: viewer?.admissionId, scope: { visibility, insider, visible } };
+  const admission = viewer?.admissionId ?? null;
+  const scope = { visibility, insider, visible };
+  const scope_revision = createHash("sha256")
+    .update(JSON.stringify({ event: event.id, userId, admission, organizer, ...scope }))
+    .digest("hex");
+  return { id: event.id, admission, scope: { ...scope, scope_revision } };
 }
 
 /** 入口再核对发布状态及场外公开范围，候选编号不交付给浏览器。 */
@@ -153,13 +159,17 @@ export async function people(
   runtime: SignupRuntime,
   code: string,
   userId: string | null,
+  scopeOnly = false,
 ): ReturnType<InternalApi<typeof SIGNUP_DIRECTORY>["people"]> {
   const before = await peopleAccess(runtime, code, userId);
+  if (scopeOnly) return { ...before.scope, total: 0, items: [] };
   const total = await activeCount(runtime.db, before.id);
   if (!before.scope.visible) return { ...before.scope, total, items: [] };
   const items = await visibleMemberRows(runtime, before.id);
   // 读取账号期间可能已退场、换邀请码或收紧名单可见性。
   const latest = await peopleAccess(runtime, code, userId);
   if (before.id !== latest.id || before.admission !== latest.admission) throw notFound();
+  if (latest.scope.visible && before.scope.scope_revision !== latest.scope.scope_revision)
+    throw notFound();
   return { ...latest.scope, total, items: latest.scope.visible ? items : [] };
 }
