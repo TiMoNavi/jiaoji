@@ -224,6 +224,14 @@ export function compareDecisions(before, revised) {
   return compareTables(before, retained);
 }
 
+export function compareAdmissionHistory(before, admissions) {
+  const retained = new Map(admissions);
+  stripVerified(retained, memberTable, [column("has_joined", "boolean", true)], (get) => [
+    String(get("state") === "active" || get("joined_at") !== null),
+  ]);
+  return compareTables(before, retained);
+}
+
 // 后续版本允许在末尾追加列。即使尚未为它单列检查点，也要抓到第一次升级就改坏旧值的情况。
 export function compareExisting(before, latest) {
   const retained = new Map(latest);
