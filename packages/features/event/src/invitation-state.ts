@@ -1,9 +1,35 @@
-import { joinOptions, waitlistEnabled, type MemberState, type PublicEvent } from "@jiaoji/schema";
+import {
+  joinOptions,
+  waitlistEnabled,
+  type MemberState,
+  type OwnedEvent,
+  type PublicEvent,
+} from "@jiaoji/schema";
+
+type InvitationState = Pick<
+  PublicEvent,
+  "status" | "join_policy" | "registration" | "full" | "info" | "viewer"
+>;
+
+// 主办方拿到人数和时间，访客拿到服务端算出的状态。普通报名截止和活动结束要分开，前者不影响名单核验。
+export function invitationStatus(event: OwnedEvent, now = Date.now()) {
+  const { info, status, join_policy } = event;
+  const reached = (date: string | null) => date !== null && Date.parse(date) <= now;
+  const ended = reached(info.ends_at);
+  const registration: PublicEvent["registration"] =
+    ended || reached(event.join_deadline)
+      ? "closed"
+      : event.registration_paused
+        ? "paused"
+        : "open";
+  const full = info.capacity !== null && event.member_count >= info.capacity;
+  return { info, status, join_policy, registration, full, ended, viewer: null };
+}
 
 export const waiting = (state: MemberState | null | undefined) =>
   state === "pending" || state === "waitlisted";
 
-export function acceptsRegistration(event: PublicEvent) {
+export function acceptsRegistration(event: InvitationState) {
   return (
     event.status !== "cancelled" &&
     event.status !== "draft" &&
@@ -13,7 +39,7 @@ export function acceptsRegistration(event: PublicEvent) {
   );
 }
 
-export function canApply(event: PublicEvent, ended: boolean, state: MemberState | null) {
+export function canApply(event: InvitationState, ended: boolean, state: MemberState | null) {
   if (event.status === "cancelled" || event.status === "draft") return false;
   if (ended || state === "active" || state === "removed") return false;
   if (waiting(state)) return true;
@@ -21,8 +47,9 @@ export function canApply(event: PublicEvent, ended: boolean, state: MemberState 
   return acceptsRegistration(event);
 }
 
-export function joinLabel(event: PublicEvent, ended: boolean, state: MemberState | null) {
+export function joinLabel(event: InvitationState, ended: boolean, state: MemberState | null) {
   if (event.status === "cancelled") return "活动已取消";
+  if (event.status === "draft") return "活动尚未发布";
   if (state === "active") return "已报名";
   if (state === "removed") return "无法报名";
   if (ended) return "活动已结束";
@@ -44,7 +71,7 @@ export function signupHint(event: PublicEvent) {
   return queue ? "有名额就能报名成功，满员后先排候补。" : "请确认是否报名参加这场活动。";
 }
 
-export function capacityHint(event: PublicEvent) {
+export function capacityHint(event: InvitationState) {
   if (!waitlistEnabled(event.info)) return event.full ? "名额已满" : "报满即止";
   if (event.join_policy === "approval") return "审核通过时满员可候补";
   return event.full ? "已满员，可以排候补" : "满员可候补";
