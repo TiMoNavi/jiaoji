@@ -250,6 +250,48 @@ it("报名中可手动调整，时间待定、旧安排、结束与取消时不�
   );
 });
 
+it.each(["#event-timeline", "#event-steps"])("%s 提前结束后区分原定步骤与实际结束时间", (hash) => {
+  const owned = { ...event, info: { ...event.info, ends_at: "2027-01-02T01:15:00Z" } };
+  const html = page(hash, 2, { ...schedule, ended: true }, owned);
+  expect(html).toContain("原定安排");
+  expect(html).toContain("实际于 01-02 09:15 结束");
+  expect(html).toContain("01-02 10:00 起");
+  expect(html).not.toMatch(/当天怎么走|活动记录|指定活动步骤|aria-current="step"|>当前</);
+});
+
+it("会后步骤仍可标为当前，结束时间与原定步骤按同一活动时区显示", () => {
+  const plan = { ...schedule, time_zone: "UTC", ended: true, current_phase: "share" };
+  const html = page("#event-steps", 3, plan);
+  expect(html).toContain("实际于 01-02 03:00 结束");
+  expect(html).toContain("01-02 02:00 起");
+  expect(html).toContain('aria-current="step"><span>当前</span><b>回顾</b>');
+  const gap = page("#event-steps", 3, { ...plan, in_gap: true });
+  expect(gap).not.toContain('aria-current="step"');
+});
+
+it.each(["#event-timeline", "#event-steps"])("%s 手动场次只显示已知的实际结束时刻", (hash) => {
+  const manual = {
+    ...event,
+    info: { ...event.info, untimed: true, starts_at: null, ends_at: null },
+  };
+  const plan: PhaseSchedule = {
+    ...schedule,
+    phases: [{ id: "read", period: "live", label: "阅读", goal: "读图纸" }],
+  };
+  expect(page(hash, 2, plan, manual)).not.toContain("原定安排");
+  const ended = { ...plan, ended: true };
+  const closed = { ...manual, info: { ...manual.info, ends_at: slot(2) } };
+  expect(page(hash, 2, ended, closed)).toContain("实际于 01-02 10:00 结束");
+  for (const owned of [event, manual]) {
+    const html = page(hash, 2, ended, owned);
+    expect(html).toContain("原定安排");
+    expect(html).toContain("活动已结束");
+    expect(html).not.toContain("实际于");
+  }
+  const cancelled = page(hash, 2, ended, { ...closed, status: "cancelled" });
+  expect(cancelled).not.toMatch(/原定安排|实际于/);
+});
+
 it("管理页传入当前场次与阶段，成员变化与其他变更共用一次配置刷新订阅", () => {
   page("#event-overview", 0);
   expect(stubs.report).toHaveBeenLastCalledWith(event.id, event.member_count, event, "未开始");

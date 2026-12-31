@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Workspace } from "../manage";
 import { Entries } from "./entries";
-import { Timeline } from "./timeline";
+import { endedStepHint, Timeline } from "./timeline";
 import { PhaseDialog } from "./timeline-now";
 import { Sections } from "./sections";
 import { Group, Item, Detail } from "./ui";
@@ -74,7 +74,7 @@ function StepRead({ timeline }: Workspace) {
   return timeline.data ? null : <p role="status">正在读取步骤…</p>;
 }
 function stepHint({ stage, event, ended, timeline }: Workspace) {
-  if (ended) return "活动记录";
+  if (ended) return endedStepHint(event.info, timeline.data);
   if (event.info.time_pending) return "时间待定";
   if (timeline.data?.legacy) return "升级后可切换";
   if (timeline.data?.manual_phase) return "已手动指定";
@@ -91,7 +91,7 @@ function CurrentSteps(state: Workspace) {
   const hint = stepHint(state);
   return (
     <div className="console-column console-step-plan">
-      <Group title="当天怎么走" hint={hint} id="event-timeline">
+      <Group title={ended ? "原定安排" : "当天怎么走"} hint={hint} id="event-timeline">
         <StepRead {...state} />
         {plan && <Steps state={state} plan={plan} choose={changeable ? choose : undefined} />}
       </Group>
