@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
@@ -64,24 +63,28 @@ function originalPoster() {
   }).Poster;
 }
 
-// 只抽取各自弹窗实际使用的私有导出函数和尺寸，避免依赖注释或声明顺序。
-function pngFunction(source) {
-  const tree = ts.createSourceFile("poster-dialog.tsx", source, ts.ScriptTarget.Latest, true);
-  const declarations = tree.statements.filter((node) => {
-    if (ts.isFunctionDeclaration(node)) return node.name?.text === "toPng";
-    if (!ts.isVariableStatement(node)) return false;
-    const [entry] = node.declarationList.declarations;
-    return (
-      node.declarationList.declarations.length === 1 &&
-      ["WIDTH", "HEIGHT"].includes(entry.name.getText(tree))
-    );
+// 用 tsx 已安装的打包器把两份源码和依赖一起交给浏览器，不手抄尺寸、校验或图片请求。
+async function browserExporters() {
+  const { build } = createRequire(import.meta.resolve("tsx"))("esbuild");
+  const { outputFiles } = await build({
+    stdin: {
+      contents: [
+        original(eventFolder + "poster-dialog.tsx"),
+        'import { toPng as currentToPng } from "./src/poster/download.ts";',
+        "window.exportOriginal = toPng;",
+        "window.exportCurrent = currentToPng;",
+      ].join("\n"),
+      resolveDir: fileURLToPath(webKit),
+      sourcefile: "poster-dialog.tsx",
+      loader: "tsx",
+    },
+    bundle: true,
+    write: false,
+    platform: "browser",
+    format: "iife",
+    target: "es2022",
   });
-  assert.equal(declarations.length, 3, "请核对海报导出函数 toPng 和 WIDTH、HEIGHT 的定义");
-  const code = declarations.map((node) => node.getText(tree)).join("\n");
-  const { outputText } = ts.transpileModule(code, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022 },
-  });
-  return "(() => {\n" + outputText + "\nreturn toPng;\n})()";
+  return outputFiles[0].text;
 }
 
 export async function posterSources() {
@@ -89,11 +92,9 @@ export async function posterSources() {
     parentURL: import.meta.url,
     tsconfig: fileURLToPath(new URL("tsconfig.json", webKit)),
   });
-  const before = pngFunction(original(eventFolder + "poster-dialog.tsx"));
-  const after = pngFunction(readFileSync(new URL("src/poster/poster-dialog.tsx", webKit), "utf8"));
   return {
     original: originalPoster(),
     current: current.Poster,
-    exporters: "window.exportOriginal = " + before + ";\nwindow.exportCurrent = " + after + ";",
+    exporters: await browserExporters(),
   };
 }

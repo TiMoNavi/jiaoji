@@ -20,12 +20,27 @@ const invitation = {
   code: "RVR632",
   url: "https://example.invalid/e/RVR632",
 };
-const drawing = [
-  '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1200">',
-  '<rect width="800" height="1200" fill="#3e3b70"/>',
-  '<circle cx="420" cy="70" r="320" fill="#f0b46c"/>',
-  '<path fill="#e66550" d="M40 80h140v800H40z"/></svg>',
-].join("");
+
+// 在测试页面里生成一张虚构的本地 PNG，沿用原配图的尺寸、色块和圆形。
+export async function createBackground() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 800;
+  canvas.height = 1200;
+  const context = canvas.getContext("2d");
+  context.fillStyle = "#3e3b70";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.fillStyle = "#f0b46c";
+  context.arc(420, 70, 320, 0, 2 * Math.PI);
+  context.fill();
+  context.fillStyle = "#e66550";
+  context.fillRect(40, 80, 140, 800);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob?.size || blob.type !== "image/png") throw Error("未能生成测试背景 PNG");
+  return {
+    url: URL.createObjectURL(blob),
+    topColor: [...context.getImageData(canvas.width / 2, 10, 1, 1).data],
+  };
+}
 
 export const samples = [
   invitation,
@@ -59,6 +74,6 @@ export const samples = [
       ends_at: "2031-03-18T09:30:00Z",
       fee: "每人五十元 含两份材料",
     },
-    preview: "data:image/svg+xml;base64," + Buffer.from(drawing).toString("base64"),
+    preview: "/api/invites/RVR632/poster/river-paper",
   },
 ];
