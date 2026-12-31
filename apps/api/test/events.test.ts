@@ -1,5 +1,12 @@
-import { eventProfiles } from "@jiaoji/event/db";
-import { EventContext, InviteCode, OwnedEvent, PublicEvent } from "@jiaoji/schema";
+import { outbox } from "@jiaoji/db";
+import { eventProfiles, events } from "@jiaoji/event/db";
+import {
+  EventContext,
+  InviteCode,
+  NotificationRequest,
+  OwnedEvent,
+  PublicEvent,
+} from "@jiaoji/schema";
 import { eq } from "drizzle-orm";
 import { expect, it } from "vitest";
 import { complete, now, origin, useEventFixture } from "./support/event-fixture";
@@ -177,6 +184,8 @@ it("AI 起草：联系方式不进模型，编出来的事实被丢掉，次数�
   const draft = (await response.json()) as Record<string, unknown>;
   expect(draft.keywords).toHaveLength(4);
   expect(draft).not.toHaveProperty("location");
+  expect(draft).not.toHaveProperty("fill.location");
+  expect(JSON.stringify(draft)).not.toContain("模型编的地点");
   expect(server().modelRequest()).toContain("硬件黑客松");
   expect(server().modelRequest()).not.toContain("13800000000");
   expect((await call(null, "POST", "/events/ai-draft", { idea })).status).toBe(401);
@@ -226,6 +235,100 @@ async function pauseRegistration() {
   expect(refused.status).toBe(409);
   return { owner, guest, event, code };
 }
+
+async function announcementAudience() {
+  const owner = await person("手作主办方");
+  const active = await person("已入场的人");
+  const waiting = await person("排候补的人");
+  const pending = await person("待审核的人");
+  const event = await published(owner, { ...complete, capacity: 1, join_policy: "approval" });
+  const path = `/events/${event.id}`;
+  const invite = `/invites/${event.code}`;
+  for (const id of [active, waiting, pending]) {
+    const join = await call(id, "POST", invite + "/join");
+    expect(await join.json()).toEqual({ state: "pending" });
+    if (id === pending) continue;
+    const approved = await call(owner, "PATCH", `${path}/members/${id}`, { action: "approve" });
+    expect(approved.status).toBe(204);
+  }
+  const queued = async () => {
+    const rows = await server().db.select().from(outbox).where(eq(outbox.key, event.id));
+    return rows
+      .filter((row) => row.topic === "notification.requested")
+      .map((row) => NotificationRequest.parse(row.payload))
+      .filter((notice) => notice.kind === "announcement");
+  };
+  return { owner, active, waiting, pending, path, invite, queued };
+}
+
+it("仅给已入场的人排一条公告，单独授权或撤回邀请页展示不再发，旧请求不能重新公开", async () => {
+  const { owner, active, waiting, pending, path, invite, queued } = await announcementAudience();
+  const announcement = "签名册在西侧圆桌";
+  const edit = (id: string, announcement_public: boolean, announcement_revision: number) =>
+    call(id, "PATCH", path, { announcement, announcement_public, announcement_revision });
+  const sent = await call(owner, "PATCH", path, { announcement, announcement_revision: 0 });
+  expect(sent.status).toBe(200);
+  expect(OwnedEvent.parse(await sent.json())).toMatchObject({
+    member_count: 1,
+    pending_count: 1,
+    waitlisted_count: 1,
+    announcement_recipient_count: 1,
+    announcement_public: false,
+    announcement_revision: 1,
+  });
+  for (const id of [active, waiting, pending]) {
+    expect((await edit(id, true, 1)).status).toBe(404);
+    const page = await call(id, "GET", invite);
+    expect(page.status).toBe(200);
+    expect(await page.text()).not.toContain(announcement);
+  }
+  expect((await edit(owner, true, 1)).status).toBe(200);
+  const visible = await call(null, "GET", invite);
+  expect(PublicEvent.parse(await visible.json()).announcement).toBe(announcement);
+  expect((await edit(owner, false, 2)).status).toBe(200);
+  expect((await edit(owner, true, 1)).status).toBe(409);
+  const withdrawn = await call(null, "GET", invite);
+  expect(PublicEvent.parse(await withdrawn.json()).announcement).toBe("");
+  expect(await queued()).toMatchObject([{ version: 1, recipient_ids: [active] }]);
+});
+
+it("历史已发布公告继续公开，改正文后默认只在站内显示", async () => {
+  const owner = await person("展台主办方");
+  const visitor = await person("展台访客");
+  const event = await published(owner);
+  const previous = "公开集合点在展台前";
+  await server()
+    .db.update(events)
+    .set({ announcement: previous, announcementRevision: 7 })
+    .where(eq(events.id, event.id));
+  const path = `/events/${event.id}`;
+  const invite = `/invites/${event.code}`;
+  const paused = await call(owner, "PATCH", path, { registration_paused: true });
+  expect(OwnedEvent.parse(await paused.json())).toMatchObject({
+    announcement_revision: 7,
+    announcement_public: true,
+  });
+  const page = await call(null, "GET", invite);
+  expect(PublicEvent.parse(await page.json()).announcement).toBe(previous);
+  const announcement = "现场签到改到后门";
+  const edit = await call(owner, "PATCH", path, { announcement, announcement_revision: 7 });
+  expect(OwnedEvent.parse(await edit.json())).toMatchObject({
+    announcement,
+    announcement_revision: 8,
+    announcement_public: false,
+  });
+  for (const viewer of [null, visitor, owner]) {
+    const response = await call(viewer, "GET", invite);
+    expect(response.status).toBe(200);
+    const raw = await response.json();
+    expect(PublicEvent.parse(raw).announcement).toBe("");
+    expect(JSON.stringify(raw)).not.toContain(announcement);
+    expect(raw).not.toHaveProperty("announcement_revision");
+    expect(raw).not.toHaveProperty("announcement_public");
+    expect(raw).not.toHaveProperty("announcement_recipient_count");
+    expect(raw).not.toHaveProperty("settings.announcement_public");
+  }
+});
 
 async function reopenRegistration() {
   const { owner, guest, event, code } = await pauseRegistration();

@@ -7,6 +7,8 @@ import { users } from "@jiaoji/identity/db";
 import {
   MemberHome,
   NotificationPage,
+  OwnedEvent,
+  PublicEvent,
   outboxMessage,
   toMcpToolName,
   type ActivityList,
@@ -106,7 +108,7 @@ async function setup(withActivityTools = false) {
       body: JSON.stringify(data),
     });
   const home = async () => MemberHome.parse(await (await call(member, "/home?track=甲厅")).json());
-  const list = async (actor = member) =>
+  const list = async (actor: string = member) =>
     NotificationPage.parse(await (await call(actor, "/notifications")).json());
   const approve = () => local.service.setMember(owner, event.id, member, "approve");
   await local.service.join(member, event.code!);
@@ -257,6 +259,39 @@ it("本机预览必须先登录并入场，默认空画像仍能看五段主页�
   expect(page.phases).toHaveLength(5);
   expect((await list(owner)).items).toEqual([]);
   expect((await call(member, "/home")).headers.get("cache-control")).toContain("no-store");
+});
+
+it("已入场的管理员发新公告时默认只在站内可见，重试也只通知其他报名者一次", async () => {
+  const { app, call, approve, deliver, event, list, service } = await setup();
+  await approve();
+  await service.setDuties(owner, event.id, member, ["admin"]);
+  await service.join(visitor, event.code!);
+  await service.setMember(owner, event.id, visitor, "approve");
+  const announcement = "领材料请到折扇馆北门";
+  const send = () => call(member, "", "PATCH", { announcement, announcement_revision: 0 });
+  for (const response of [await send(), await send()]) {
+    expect(response.status).toBe(200);
+    expect(OwnedEvent.parse(await response.json())).toMatchObject({
+      announcement,
+      announcement_public: false,
+      announcement_revision: 1,
+      announcement_recipient_count: 1,
+    });
+  }
+  const invited = await app.request(`${origin}/api/invites/${event.code}`);
+  expect(invited.status).toBe(200);
+  const raw = await invited.json();
+  expect(PublicEvent.parse(raw).announcement).toBe("");
+  expect(JSON.stringify(raw)).not.toContain(announcement);
+  await deliver();
+  await deliver();
+  const announcements = async (id: string) =>
+    (await list(id)).items.filter((item) => item.kind === "announcement");
+  expect(await announcements(member)).toHaveLength(0);
+  expect(await announcements(owner)).toHaveLength(0);
+  expect(await announcements(visitor)).toHaveLength(1);
+  const home = await call(visitor, "/home");
+  expect(MemberHome.parse(await home.json()).announcement).toBe(announcement);
 });
 
 it("公告投递一次，列表、主页、已读进度一致，改版和移出后不再打开旧目标", async () => {
