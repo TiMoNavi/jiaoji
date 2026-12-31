@@ -73,9 +73,11 @@ function StepRead({ timeline }: Workspace) {
     );
   return timeline.data ? null : <p role="status">正在读取步骤…</p>;
 }
-function stepHint({ stage, event, ended }: Workspace) {
+function stepHint({ stage, event, ended, timeline }: Workspace) {
   if (ended) return "活动记录";
   if (event.info.time_pending) return "时间待定";
+  if (timeline.data?.legacy) return "升级后可切换";
+  if (timeline.data?.manual_phase) return "已手动指定";
   return stage === "进行中" ? "按现场进度切换" : "开始后可以切换";
 }
 
@@ -88,7 +90,7 @@ function CurrentSteps(state: Workspace) {
     event.status === "published" && !event.info.time_pending && !ended && !plan?.legacy;
   const hint = stepHint(state);
   return (
-    <div className="console-column">
+    <div className="console-column console-step-plan">
       <Group title="当天怎么走" hint={hint} id="event-timeline">
         <StepRead {...state} />
         {plan && <Steps state={state} plan={plan} choose={changeable ? choose : undefined} />}
@@ -98,11 +100,18 @@ function CurrentSteps(state: Workspace) {
           {notice}
         </p>
       )}
-      <div className="org-row">
+      <div className="console-step-tools">
         <a className="ap-link" href="#event-steps">
           {ended ? "查看步骤详情" : plan?.legacy ? "查看原步骤和升级预览" : "编辑活动步骤"}
         </a>
-        {changeable && plan && <StepControls plan={plan} choose={choose} />}
+        {changeable && plan && (
+          <details>
+            <summary>手动切换</summary>
+            <div className="org-row">
+              <StepControls plan={plan} choose={choose} />
+            </div>
+          </details>
+        )}
       </div>
       {target !== undefined && (
         <PhaseDialog state={state} target={target} close={() => choose(undefined)} />
@@ -265,7 +274,7 @@ export function ControlDesk(state: Workspace) {
     );
   if (route.anchor === "steps" || (!ended && ["entries", "content"].includes(route.anchor)))
     return (
-      <Detail tab="live">
+      <Detail tab={route.returnTab ?? "live"}>
         <RoomDetail {...state} />
       </Detail>
     );

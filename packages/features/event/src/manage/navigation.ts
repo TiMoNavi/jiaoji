@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export const tabs = {
   home: { title: "首页", anchor: "overview" },
@@ -52,38 +52,78 @@ export function destination(hash: string) {
   return tab ? { tab, anchor } : { tab: "home" as const, anchor: "overview" };
 }
 
-type Location = ReturnType<typeof destination> & { preserve?: boolean; returnHome?: boolean };
+type Location = ReturnType<typeof destination> & {
+  preserve?: boolean;
+  returnTab?: Tab;
+};
+
+export function positionConsole(location: Location) {
+  if (location.preserve || document.querySelector(".console-sheet[open]")) return;
+  const body = document.querySelector(".console-body");
+  if (!body) return;
+  const target = document.getElementById("event-" + location.anchor);
+  if (target?.closest("dialog")) return;
+  // 大栏和独立详情从开头读，保留“返回”入口。只有栏内的旧链接才需要定位到具体项目。
+  if (
+    location.anchor === tabs[location.tab].anchor ||
+    !target ||
+    !body.contains(target) ||
+    target.closest(".console-detail")
+  ) {
+    body.scrollTop = 0;
+    return;
+  }
+  target.scrollIntoView({ block: "start", behavior: "instant" });
+}
+
 function useScroll(location: Location) {
   useEffect(() => {
-    if (location.preserve) return;
-    const frame = requestAnimationFrame(() => {
-      if (document.querySelector(".console-sheet[open]")) return;
-      const target =
-        document.getElementById("event-" + location.anchor) ?? document.getElementById("event-top");
-      if (target?.closest("dialog")) return;
-      const root = document.getElementById("event-top");
-      const body = root?.parentElement?.querySelector(".console-body");
-      if (body && (location.anchor === tabs[location.tab].anchor || target === root))
-        body.scrollTop = 0;
-      const item = location.anchor === tabs[location.tab].anchor ? root : target;
-      if (item !== root) item?.scrollIntoView({ block: "start", behavior: "instant" });
-    });
+    const frame = requestAnimationFrame(() => positionConsole(location));
     return () => cancelAnimationFrame(frame);
   }, [location]);
 }
-export function following(current: Location, hash: string): Location {
+
+function hasReturn({ tab, anchor }: Location) {
+  if (anchor === tabs[tab].anchor || anchor.startsWith("activity-")) return false;
+  return ![
+    "top",
+    "now",
+    "setup",
+    "checkin-members",
+    "activities",
+    "registration",
+    "actions",
+    "change-competition_entry",
+  ].includes(anchor);
+}
+
+export function following(current: Location, hash: string, saved?: Tab): Location {
   const next = destination(hash);
-  if (current.anchor === next.anchor) return current;
-  const returnHome = current.tab === "home" && next.anchor.startsWith("change-");
-  return { ...next, returnHome };
+  const origin = saved ?? current.returnTab ?? current.tab;
+  if (current.anchor === next.anchor && origin === (current.returnTab ?? current.tab))
+    return current;
+  return hasReturn(next) && origin !== next.tab ? { ...next, returnTab: origin } : next;
 }
 
 export function useDestination() {
   const [location, set] = useState<Location>(() => destination(window.location.hash));
+  // 每条历史记录的来处只在本页保留，不改动框架的 history.state 或可复制的链接。
+  const origins = useRef(new WeakMap<NavigationHistoryEntry, Tab>());
+  useEffect(() => {
+    const entry = window.navigation?.currentEntry;
+    if (
+      entry &&
+      hasReturn(location) &&
+      destination(window.location.hash).anchor === location.anchor
+    )
+      origins.current.set(entry, location.returnTab ?? location.tab);
+  }, [location]);
   useEffect(() => {
     const sync = () => {
       const hash = window.location.hash;
-      set((current) => following(current, hash));
+      const entry = window.navigation?.currentEntry;
+      const saved = entry ? origins.current.get(entry) : undefined;
+      set((current) => following(current, hash, saved));
     };
     window.addEventListener("hashchange", sync);
     window.addEventListener("popstate", sync);
@@ -94,10 +134,10 @@ export function useDestination() {
   }, []);
   useScroll(location);
   function close(anchor?: string) {
-    const tab = location.returnHome ? "home" : location.tab;
+    const tab = location.returnTab ?? location.tab;
     const url = "#event-" + (anchor ?? tabs[tab].anchor);
     window.history.replaceState(window.history.state, "", url);
-    set({ ...destination(url), preserve: !anchor });
+    set({ ...destination(url), preserve: !anchor && !location.returnTab });
   }
   return { ...location, close };
 }

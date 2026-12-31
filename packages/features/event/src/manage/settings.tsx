@@ -50,8 +50,8 @@ function CompetitionSetting({ event, pending, setup }: Workspace) {
   if (!competitionField(event)) return null;
   const entry = event.info.competition_entry;
   return (
-    <div id="event-change-competition_entry">
-      <Item label="创建时的参赛方式" value={entry ? entryLabels[entry] : "未单独指定"} />
+    <div className="console-competition" id="event-change-competition_entry">
+      <Item label="参赛方式" value={entry ? entryLabels[entry] : "未单独指定"} />
       <p className="ap-hint">
         {entry && "创建时的选择已固定。"}
         {!pending && event.status !== "cancelled" && (
@@ -244,7 +244,7 @@ function SingleSetting(state: Workspace) {
 
 export function ConsoleSettings(state: Workspace) {
   const panel = panels(state);
-  if (panel) return <Detail tab="settings">{panel}</Detail>;
+  if (panel) return <Detail tab={state.route.returnTab ?? "settings"}>{panel}</Detail>;
   return (
     <div className="console-settings">
       <div className="console-column">

@@ -35,7 +35,8 @@ export function People(state: Workspace) {
       ) : (
         <RosterManager event={event} roster={roster} />
       );
-    return published ? <Detail tab="people">{manager}</Detail> : manager;
+    const back = route.returnTab ?? (published ? "people" : undefined);
+    return back ? <Detail tab={back}>{manager}</Detail> : manager;
   }
   return (
     <div className="org-stack">

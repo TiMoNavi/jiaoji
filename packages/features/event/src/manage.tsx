@@ -79,7 +79,7 @@ function useStage(event: OwnedEvent) {
       .map((value) => Date.parse(value ?? ""))
       .filter((ms) => ms > now)
       .sort((left, right) => left - right)[0];
-    if (!boundary || event.status === "draft") return;
+    if (!boundary || event.status !== "published") return;
     const wait = Math.max(0, Math.min(boundary - Date.now() + 100, 2_147_000_000));
     const handle = window.setTimeout(() => change(Date.now()), wait);
     return () => clearTimeout(handle);
@@ -89,11 +89,11 @@ function useStage(event: OwnedEvent) {
 
 function useWorkspace(props: DashboardProps) {
   const { event } = props;
-  useOrganizerMemberCount(event.id, event.member_count);
+  const byTime = useStage(event);
+  useOrganizerMemberCount(event.id, event.member_count, event, byTime);
   const setup = useResource<Setup>("/events/" + event.id + "/setup");
   const roster = useRoster(event.id);
   const timeline = useTimeline(event);
-  const byTime = useStage(event);
   const route = useDestination();
   const stage = event.status === "published" && timeline.data?.ended ? "已结束" : byTime;
   const ended = stage === "已结束" || stage === "已取消";
@@ -102,7 +102,8 @@ function useWorkspace(props: DashboardProps) {
   const versions = live.versions;
   useReload(versions.event + versions.enrollment, props.load);
   useReload(versions.event, timeline.refresh);
-  useReload(versions.event + versions.activity, setup.refresh);
+  // 成员离场或重新入场也会影响板块是否配置完整，例如原来的评委资格失效。
+  useReload(versions.event + versions.activity + versions.enrollment, setup.refresh);
   useReload(versions.enrollment, roster.refresh);
   useSetupChanges(live.boards, setup.refresh);
   return { ...props, setup, roster, timeline, stage, ended, pending, live, route };
@@ -132,7 +133,7 @@ function Dashboard(props: DashboardProps) {
     <div className="organizer host-surface console">
       <ConsoleHeader {...state} />
       <ConsoleNav {...state} />
-      <div className="console-body" data-tab={route.tab}>
+      <div className="console-body" key={route.tab} data-tab={route.tab}>
         <ConsolePage {...state} />
         {live.status === "degraded" && (
           <p role="status" className="ap-hint">

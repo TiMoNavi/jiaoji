@@ -248,24 +248,26 @@ export function AttendeeTable(props: Props) {
         </p>
       )}
       <Bulk selection={selection} list={list} {...rest} />
-      <table
-        className="attendee-table"
-        aria-label={list.mode === "admins" ? "一起管理的人" : "报名的人"}
-      >
-        <TableHeader list={list} selection={selection} />
-        <tbody>
-          {shown.map((member) => (
-            <Row
-              key={member.user_id}
-              member={member}
-              selection={selection}
-              list={list}
-              excerpt={answers?.get(member.user_id)}
-              {...rest}
-            />
-          ))}
-        </tbody>
-      </table>
+      <div className="attendee-table-frame">
+        <table
+          className="attendee-table"
+          aria-label={list.mode === "admins" ? "一起管理的人" : "报名的人"}
+        >
+          <TableHeader list={list} selection={selection} />
+          <tbody>
+            {shown.map((member) => (
+              <Row
+                key={member.user_id}
+                member={member}
+                selection={selection}
+                list={list}
+                excerpt={answers?.get(member.user_id)}
+                {...rest}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 }

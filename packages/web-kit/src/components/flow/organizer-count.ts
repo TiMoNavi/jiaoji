@@ -2,14 +2,19 @@
 
 import { createContext, useCallback, useContext, useLayoutEffect, useState } from "react";
 import type { EventSummary, MyEvents } from "@jiaoji/schema";
-import { matchesPageAccount } from "../../lib/session";
+import { eventPhase, matchesPageAccount } from "../../lib/session";
 
 type Timing = Pick<EventSummary, "status" | "starts_at" | "ends_at" | "time_pending" | "untimed">;
 type Details = Pick<EventSummary, "id" | "status"> & { info: Omit<Timing, "status"> };
 type Report = (eventId: string, memberCount: number, timing?: Timing) => void;
 export const OrganizerCountContext = createContext<Report | null>(null);
 
-export function useOrganizerMemberCount(eventId: string, memberCount: number, event?: Details) {
+export function useOrganizerMemberCount(
+  eventId: string,
+  memberCount: number,
+  event?: Details,
+  clockStage?: string,
+) {
   const report = useContext(OrganizerCountContext);
   const { id, status } = event ?? {};
   const { starts_at, ends_at, untimed, time_pending } = event?.info ?? {};
@@ -18,7 +23,18 @@ export function useOrganizerMemberCount(eventId: string, memberCount: number, ev
     if (id === undefined) return report?.(eventId, memberCount);
     if (id !== eventId || !status || starts_at === undefined || ends_at === undefined) return;
     report?.(eventId, memberCount, { status, starts_at, ends_at, untimed, time_pending });
-  }, [report, eventId, memberCount, id, status, starts_at, ends_at, untimed, time_pending]);
+  }, [
+    report,
+    eventId,
+    memberCount,
+    id,
+    status,
+    starts_at,
+    ends_at,
+    untimed,
+    time_pending,
+    clockStage,
+  ]);
 }
 
 function sameTiming(item: EventSummary, timing: Timing) {
@@ -31,10 +47,18 @@ function sameTiming(item: EventSummary, timing: Timing) {
   );
 }
 
-function updateEvent(events: MyEvents, eventId: string, memberCount: number, timing?: Timing) {
+function updateEvent(
+  events: MyEvents,
+  checkedAt: number,
+  eventId: string,
+  memberCount: number,
+  timing?: Timing,
+) {
   const item = events.organized.find((event) => event.id === eventId);
   if (item?.role !== "organizer") return;
-  const changedTiming = !!timing && !sameTiming(item, timing);
+  // 复用管理页跨过起止时间时的更新。即使时间字段没改，侧栏也要重新选出当前场次。
+  const changedTiming =
+    !!timing && (!sameTiming(item, timing) || eventPhase(item, checkedAt) !== eventPhase(item));
   if (!changedTiming && item.member_count === memberCount) return;
   const updated = { ...item, ...timing, member_count: memberCount };
   const organized = events.organized.map((event) => (event === item ? updated : event));
@@ -42,7 +66,7 @@ function updateEvent(events: MyEvents, eventId: string, memberCount: number, tim
 }
 
 export function useSidebarEvents(source: MyEvents | null, scope: string | null) {
-  const fresh = { source, scope, events: source, changedTiming: false };
+  const fresh = { source, scope, events: source, changedTiming: false, checkedAt: Date.now() };
   const [snapshot, setSnapshot] = useState(fresh);
   // 切场保留本次会话已读到的人数和时间，重新加载列表或换账号则整份替换。
   const changed = snapshot.source !== source || snapshot.scope !== scope;
@@ -54,11 +78,12 @@ export function useSidebarEvents(source: MyEvents | null, scope: string | null) 
       if (path !== "/organizer/" + eventId.toLowerCase()) return;
       setSnapshot((current) => {
         if (!current.events || current.source !== source || current.scope !== scope) return current;
-        const update = updateEvent(current.events, eventId, memberCount, timing);
+        const update = updateEvent(current.events, current.checkedAt, eventId, memberCount, timing);
         if (!update) return current;
         return {
           ...current,
           events: update.events,
+          checkedAt: Date.now(),
           changedTiming: current.changedTiming || update.changedTiming,
         };
       });
