@@ -81,6 +81,7 @@ export function Sheet({ title, close, children, busy = false }: SheetProps) {
       ref={dialog}
       aria-labelledby={id}
       onCancel={(e) => {
+        if (e.currentTarget !== e.target) return;
         e.preventDefault();
         if (!busy) close();
       }}

@@ -245,16 +245,16 @@
     max-width: max(300px, calc((100dvh - 192px) * 9 / 16));
   }
 }
-.ce-actions .ev-poster-dialog {
+:is(.ce-actions, .org-poster) .ev-poster-dialog {
   min-width: min(18rem, calc(100vw - 32px));
   max-height: 90dvh;
   overflow: auto;
   overscroll-behavior: contain;
 }
-.ce-actions .ev-dialog-row {
+:is(.ce-actions, .org-poster) .ev-poster-dialog .ev-dialog-row {
   flex-wrap: wrap;
 }
-.ce-actions .ev-dialog-row > * {
+:is(.ce-actions, .org-poster) .ev-poster-dialog .ev-dialog-row > * {
   flex: 1 1 max-content;
   text-align: center;
 }

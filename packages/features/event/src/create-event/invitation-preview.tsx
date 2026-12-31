@@ -1,6 +1,13 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { api } from "@jiaoji/api-client";
-import { PublicEvent, type OwnedEvent } from "@jiaoji/schema";
+import {
+  PublicEvent,
+  PublicEventSettings,
+  widgetByInstance,
+  widgetEntries,
+  widgetIds,
+  type OwnedEvent,
+} from "@jiaoji/schema";
 import { EventHome } from "../event-home";
 import { canApply, joinLabel } from "../invitation-state";
 import { useResource } from "../manage/resources";
@@ -141,8 +148,33 @@ function PreviewHeading({ close }: { close: () => void }) {
   );
 }
 
+const publicWidgets = widgetIds.filter((kind) => Object.hasOwn(PublicEventSettings.shape, kind));
+
+// 只让公开内容重新读取，保留外层弹窗、焦点和后退记录。人数变化只在满员状态改变时影响邀请。
+export function invitationContentKey(event: OwnedEvent, now: number) {
+  const { info, settings, status, code } = event;
+  if (status === "cancelled") return JSON.stringify([code, status, info.title]);
+  const reached = (date: string | null) => date !== null && Date.parse(date) <= now;
+  const entries = widgetEntries(settings);
+  return JSON.stringify([
+    code,
+    status,
+    info,
+    settings.poster_id,
+    publicWidgets.map((kind) => widgetByInstance(entries, kind)?.open ?? false),
+    event.announcement_public ? event.announcement : "",
+    event.join_policy,
+    event.registration_paused,
+    event.join_deadline,
+    reached(event.join_deadline),
+    reached(info.ends_at),
+    info.capacity !== null && event.member_count >= info.capacity,
+  ]);
+}
+
 type Props = { event: OwnedEvent; className: string };
-export function InvitationPreview({ event: { id, code }, className }: Props) {
+export function InvitationPreview({ event, className }: Props) {
+  const { id, code } = event;
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   useLayoutEffect(() => {
@@ -172,7 +204,9 @@ export function InvitationPreview({ event: { id, code }, className }: Props) {
         onClose={() => setOpen(false)}
       >
         <PreviewHeading close={() => dialog.current?.close()} />
-        {open && <InvitationContent key={code} id={id} code={code} />}
+        {open && (
+          <InvitationContent key={invitationContentKey(event, Date.now())} id={id} code={code} />
+        )}
       </dialog>
     </>
   );

@@ -69,9 +69,9 @@
 .organizer .org-poster {
   container-type: inline-size;
 }
-/* 旧锚点在海报下方。浏览器定位它时，给整层留出空间，从标题和关闭按钮开始。 */
+/* 旧锚点在海报下方。横屏时海报随宽度变高，取视口长边，定位后仍从标题和关闭按钮开始。 */
 .console-sheet #event-invite {
-  scroll-margin-block-start: 100dvh;
+  scroll-margin-block-start: 100dvmax;
 }
 #event-invite .ap-share-code {
   padding: 12px;

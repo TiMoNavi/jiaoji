@@ -98,7 +98,7 @@ function InviteCopy({ event, url }: { event: OwnedEvent; url: string }) {
       <p className="org-note" style={{ whiteSpace: "pre-wrap" }}>
         {value}
       </p>
-      <CopyButton value={value} label="复制这段话" />
+      <CopyButton key={value} value={value} label="复制这段话" />
     </div>
   );
 }
@@ -174,7 +174,12 @@ function InvitationArt({ event, stage }: Pick<Workspace, "event" | "stage">) {
         <b>{code ? "邀请海报" : "海报预览"}</b>
         {code ? (
           <>
-            <PosterDialog title={event.info.title} label="海报与二维码" className="ev-ghost">
+            <PosterDialog
+              key={JSON.stringify([code, poster.posterId, poster.info])}
+              title={event.info.title}
+              label="海报与二维码"
+              className="ev-ghost"
+            >
               <Poster id="share" {...poster} />
             </PosterDialog>
             <InvitationPreview event={event} className="ap-link" />
@@ -201,7 +206,7 @@ export function Invitation(state: InvitationState) {
       close={() => route.close()}
     >
       <InvitationArt {...state} />
-      {event.code && <SharePanel {...state} code={event.code} ended={ended} />}
+      {event.code && <SharePanel key={event.code} {...state} code={event.code} ended={ended} />}
       {!ended && !state.pending && (
         <a className="ap-link" href="#event-poster">
           修改海报背景

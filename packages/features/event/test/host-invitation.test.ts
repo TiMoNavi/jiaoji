@@ -5,7 +5,9 @@ import { afterEach, expect, it, vi } from "vitest";
 import { JOIN_POLICIES, joinOptions, type JoinPolicy, type OwnedEvent } from "@jiaoji/schema";
 import * as copy from "@jiaoji/web-kit/event/copy-button";
 import { invitation } from "../src/create-event/success";
-import { Invitation } from "../src/manage/communication";
+import { Invitation, SharePanel } from "../src/manage/communication";
+import { invitationContentKey, InvitationPreview } from "../src/create-event/invitation-preview";
+import { PosterDialog } from "../src/poster-dialog";
 import { destination } from "../src/manage/navigation";
 import type { Stage } from "../src/manage/overview-model";
 import { example, install } from "./create-publish-fixture";
@@ -22,19 +24,109 @@ function published(join: JoinPolicy = "approval"): OwnedEvent {
   return { ...state.event, status: "published", code: "MAP234" };
 }
 
-function render(event: OwnedEvent, stage: Stage = "未开始") {
+function invitationState(event: OwnedEvent, stage: Stage = "未开始") {
   vi.stubGlobal("window", { location: { origin, hash } });
-  return renderToStaticMarkup(
-    createElement(Invitation, {
-      event,
-      stage,
-      ended: stage === "已结束" || stage === "已取消",
-      pending: false,
-      route: { ...destination(hash), close: vi.fn() },
-      onChange: vi.fn(),
-    }),
-  );
+  return {
+    event,
+    stage,
+    ended: stage === "已结束" || stage === "已取消",
+    pending: false,
+    route: { ...destination(hash), close: vi.fn() },
+    onChange: vi.fn(),
+  };
 }
+
+function render(event: OwnedEvent, stage: Stage = "未开始") {
+  return renderToStaticMarkup(createElement(Invitation, invitationState(event, stage)));
+}
+
+function invitationControls(event: OwnedEvent) {
+  const [art, share] = Invitation(invitationState(event)).props.children;
+  const [, actions] = art.type(art.props).props.children;
+  const [, buttons] = actions.props.children;
+  const [poster, preview] = buttons.props.children;
+  expect(share.type).toBe(SharePanel);
+  expect(poster.type).toBe(PosterDialog);
+  expect(preview.type).toBe(InvitationPreview);
+  return { share: share.key, poster: poster.key, preview: preview.key };
+}
+
+it("换码只重置海报与分享操作，保留预览外层和返回记录", () => {
+  const event = published();
+  const before = invitationControls(event);
+  const after = invitationControls({ ...event, code: "MXY678" });
+  expect(after.share).not.toBe(before.share);
+  expect(after.poster).not.toBe(before.poster);
+  expect(after.preview).toBe(before.preview);
+  expect(invitationControls({ ...event, member_count: 1 })).toEqual(before);
+});
+
+it("同码改期或更换背景后清除旧海报，不打断换码或关闭邀请预览", () => {
+  const event = published();
+  const before = invitationControls(event);
+  const changes = [
+    { info: { ...event.info, starts_at: "2027-01-02T09:00:00Z", time_pending: false } },
+    { info: { ...event.info, location: "竹林大厅" } },
+    { settings: { ...event.settings, poster_id: "bd07d8e1-984d-4584-a847-2194924c0815" } },
+  ];
+  for (const change of changes) {
+    const after = invitationControls({ ...event, ...change });
+    expect(after.poster).not.toBe(before.poster);
+    expect(after.share).toBe(before.share);
+    expect(after.preview).toBe(before.preview);
+  }
+});
+
+it("同码改期、更改内容、满员或取消后，已打开的预览重新读取公开邀请", () => {
+  const event = published();
+  const key = invitationContentKey(event, 0);
+  const changes: Partial<OwnedEvent>[] = [
+    { code: "MXY678" },
+    { info: { ...event.info, ends_at: "2027-01-02T10:00:00Z" } },
+    { info: { ...event.info, location: "竹林大厅" } },
+    { settings: { ...event.settings, poster_id: "bd07d8e1-984d-4584-a847-2194924c0815" } },
+    { announcement: "公开新安排", announcement_public: true },
+    { registration_paused: true },
+    { join_policy: "open" },
+    { member_count: 18 },
+    { status: "cancelled" },
+  ];
+  for (const change of changes)
+    expect(invitationContentKey({ ...event, ...change }, 0)).not.toBe(key);
+});
+
+it("时间自然越过报名截止和结束时各刷新一次", () => {
+  const event = published();
+  const timed = {
+    ...event,
+    join_deadline: "2027-01-01T08:00:00Z",
+    info: { ...event.info, time_pending: false, ends_at: "2027-01-01T10:00:00Z" },
+  };
+  const deadline = Date.parse(timed.join_deadline);
+  const end = Date.parse(timed.info.ends_at);
+  const key = (at: number) => invitationContentKey(timed, at);
+  expect(key(deadline - 1)).not.toBe(key(deadline));
+  expect(key(deadline)).toBe(key(end - 1));
+  expect(key(end - 1)).not.toBe(key(end));
+});
+
+it("未满员时人数、私有公告与内部信息变化不打断预览", () => {
+  const event = published();
+  const updated = {
+    ...event,
+    info: { ...event.info },
+    announcement: "仅站内通知",
+    announcement_public: false,
+    audience: "内部说明",
+    member_count: 17,
+    pending_count: 1,
+    settings: { ...event.settings, entrances: { order: ["后台顺序"] } },
+  };
+  const key = invitationContentKey(updated, 1);
+  expect(key).toBe(invitationContentKey(event, 0));
+  expect(key).not.toMatch(/仅站内通知|内部说明|后台顺序/);
+  expect(render(updated)).not.toMatch(/仅站内通知|内部说明|后台顺序/);
+});
 
 it("后台沿用原邀请锚点，海报旁就地看访客预览，保留二维码和换码", () => {
   const html = render(published());
