@@ -78,10 +78,14 @@ async function appoint(event, admin, author, judge) {
   const other = await create(event, admin, "contest", { entries: board.id });
   await assign(event, admin, judge, ["guest", "judge"]);
   await member(event, judge, "active", ["guest", "judge"]);
-  const assigned = await send(admin, base + target.id, "PATCH", 200, {
-    version: target.version,
-    config: { ...target.config, judges: [judge.id] },
-  });
+  // 两场都留一位仍在场的评委，确保 403 来自本次任命，而非未配置的比赛。
+  const appointTo = (contest, judges) =>
+    send(admin, base + contest.id, "PATCH", 200, {
+      version: contest.version,
+      config: { ...contest.config, judges },
+    });
+  await appointTo(other, [admin.id]);
+  const assigned = await appointTo(target, [admin.id, judge.id]);
   const entry = assigned.data.entries[0];
   const criterion = assigned.config.criteria[0];
   check(entry?.id && criterion?.id, "比赛没有关联项目或评分项");

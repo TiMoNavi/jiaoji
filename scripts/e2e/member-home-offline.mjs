@@ -17,14 +17,15 @@ async function participants(api, db) {
   const { createProfileApi, createProfileModule } =
     await import("../../apps/api/test/support/local/profile.ts");
   const { createIdentityApi } = await import("../../apps/api/test/support/local/identity.ts");
-  const { createContactModule } = await load("@jiaoji/contact");
+  const { createContactModule } = await import("../../apps/api/test/support/local/contacts.ts");
   const { createContactApi } = await load("@jiaoji/contact/public");
   createEventModule(db, authenticate, origin).register(api);
-  createActivityModule(db, authenticate, origin).register(api);
+  const activity = createActivityModule(db, authenticate, origin);
+  activity.register(api);
   createProfileModule(db, authenticate, origin).register(api);
   const events = createEventApi(db);
   const signups = localSignups(db);
-  const identity = createIdentityApi(db);
+  const identity = createIdentityApi(db, authenticate, randomUUID());
   const directory = { events, signups, identity };
   const secret = randomUUID();
   createContactModule(db, authenticate, origin, secret, directory)(api);
@@ -34,7 +35,33 @@ async function participants(api, db) {
     profiles,
     contacts: createContactApi(db, secret, directory),
     activities: createActivityApi(db, signups),
+    tools: activity.tools,
   };
+}
+
+async function organizer(api, db, { signups, identity, events, activities, profiles, tools }) {
+  const { createRosterService } = await load("@jiaoji/roster/public");
+  const { createRosterModule } = await load("@jiaoji/roster");
+  const { memoryRateLimiter } = await load("@jiaoji/service-kit");
+  const { createOnboarding } = await load("@jiaoji/onboarding/public");
+  const { createAssistantModule, createAssistantService } = await load("@jiaoji/assistant");
+  const { createOnboardingModule } = await load("@jiaoji/onboarding");
+  createOnboardingModule(db, authenticate, origin).register(api);
+  const profile = createOnboarding(db);
+  const roster = createRosterService(db, {
+    events,
+    signups,
+    identity,
+    attempts: memoryRateLimiter({ limit: 10, windowMs: 3600_000 }),
+    onboarding: {
+      onboarding: ({ user_id }) => profile.get(user_id),
+      saveOnboarding: ({ user_id, data }) => profile.save(user_id, data, new Date()),
+    },
+  });
+  createRosterModule(roster, authenticate, origin).register(api);
+  const assistant = createAssistantService(db, { signups, profiles, activities, tools });
+  createAssistantModule(assistant, authenticate, origin)(api);
+  return assistant.api;
 }
 
 async function mount(api, db, replies) {
@@ -48,14 +75,14 @@ async function mount(api, db, replies) {
   createFeedbackModule(feedback, authenticate, origin)(api);
   const { relayOutbox } = await load("@jiaoji/service-kit");
   const { wait, notifications } = await replay(api, db, authenticate, origin, sources, relayOutbox);
-  const assistants = { matchEnabled: async () => ({ enabled: false, activity: false }) };
+  const assistants = await organizer(api, db, sources);
   createMemberHome(authenticate, origin, { ...sources, notifications, assistants }).register(api);
   createReports(authenticate, origin, {
     ...sources,
     rosters: createRosterApi(db, { events: sources.events, signups: sources.signups }),
     match: { feedbackSummary: ({ user_id, event_id }) => feedback.summary(user_id, event_id) },
   }).register(api);
-  return wait;
+  return { wait, queryAssistant: (method, input) => assistants[method](input) };
 }
 
 async function routes(db, replies) {
@@ -63,25 +90,27 @@ async function routes(db, replies) {
   const { apiError, API_ERROR_STATUS } = await load("@jiaoji/schema");
   const app = new Hono();
   const api = new Hono();
-  const wait = await mount(api, db, replies);
+  const services = await mount(api, db, replies);
   app.route("/api", api);
   app.notFound((context) => context.body(null, 501));
   app.onError((error, context) => {
     const code = Object.hasOwn(API_ERROR_STATUS, error.code) ? error.code : "internal";
-    const { status, body } = apiError(code, "离线接口未完成");
+    const details = code === "version_conflict" ? error.details : undefined;
+    const { status, body } = apiError(code, "离线接口未完成", details);
     return context.json(body, status);
   });
-  return { app, wait };
+  return { app, ...services };
 }
 
 function actor(app, id) {
   return {
     id,
-    async request(path, { method, body }) {
+    async request(path, { method, body, inviteCode }) {
       const response = await app.request(origin + path, {
         method,
         headers: {
           Origin: origin,
+          ...(inviteCode ? { "X-Invite-Code": inviteCode } : {}),
           "X-Offline-Participant": id,
           "Content-Type": "application/json",
         },
@@ -98,7 +127,7 @@ function actor(app, id) {
 
 async function fixture(db, replies) {
   const { users } = await load("@jiaoji/identity/db");
-  const { app, wait } = await routes(db, replies);
+  const { app, wait, queryAssistant } = await routes(db, replies);
   const names = new Set();
   const register = async (name, displayName) => {
     if (names.has(name) || !/^[a-z][a-z0-9-]{0,30}$/.test(name))
@@ -115,6 +144,7 @@ async function fixture(db, replies) {
     steps,
     register,
     wait,
+    queryAssistant,
     step: (label) => steps.push(label),
   };
 }

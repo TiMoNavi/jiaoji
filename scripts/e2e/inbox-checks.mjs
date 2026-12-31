@@ -331,6 +331,10 @@ export function createInbox(event, actors, clock = { pause, attempts: 60 }) {
     remaining: (actor, group, grantId) => remaining(boxes.get(actor), event, group, grantId),
     resolved: (actor, id) => resolved(boxes.get(actor), event, id),
     summary: (actor) => summary(boxes.get(actor), event),
+    reopen(actor, id, kind, source, version) {
+      const box = boxes.get(actor);
+      return open(box, event, box.items.get(id), kind, source, version);
+    },
     blocked: (...args) => blocked(root, ...args),
     mask(actor) {
       boxes.get(actor).masked = true;

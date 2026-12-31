@@ -49,17 +49,20 @@ async function inaccessible(actor, root, id) {
 async function isolate({ host, member, peer, inbox }, oldId, clock) {
   await inaccessible(peer, inbox.root, oldId);
   const other = await publish(await draft(host, "另一场通知", "open", twoDays));
-  const elsewhere = createInbox(other, [host], clock);
+  await join(other, member, "active");
+  const elsewhere = createInbox(other, [host, member], clock);
   await send(host, other.path, "PATCH", 200, { announcement: "另一场的纸灯集合" });
-  const id = await elsewhere.collect("announcement", [host], other.id, 1);
+  const id = await elsewhere.collect("announcement", [member], other.id, 1);
   await inaccessible(host, inbox.root, id);
+  await inaccessible(member, inbox.root, id);
+  await inaccessible(member, elsewhere.root, oldId);
   await inbox.pages(member);
   await inbox.pages(peer);
   await inbox.read(member, oldId);
   await inbox.readAll(host);
   await inbox.readAll(member);
   await elsewhere.verify();
-  await elsewhere.readAll(host);
+  await elsewhere.readAll(member);
   await inbox.verify();
 }
 

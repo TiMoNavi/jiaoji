@@ -158,9 +158,22 @@ function booking({ add, deliver, expire, root, id }) {
   decide(member, "reject", 1);
   add(member, "POST", join, 200, { state: "pending" });
   decide(member, "approve", 2);
-  add(host, "PATCH", root, 200, {}, () => deliver("announcement", active, id, 1));
-  add(host, "PATCH", root, 200, {});
+  const announcement = "折页工坊请自备一张纸";
+  const invite = "/api/invites/" + code;
+  const saved = {
+    announcement_public: false,
+    announcement_revision: 1,
+    announcement_recipient_count: 1,
+  };
+  add(host, "PATCH", root, 200, saved, () => deliver("announcement", [member], id, 1));
+  add(host, "PATCH", root, 200, saved);
+  add(member, "GET", root + "/home", 200, { announcement });
+  add(peer, "GET", invite, 200, { announcement: "" });
+  add(host, "PATCH", root, 200, { announcement_revision: 2 });
+  add(peer, "GET", invite, 200, { announcement });
   add(host, "PATCH", root, 200, {}, () => expire(id, "announcement"));
+  add(peer, "GET", invite, 200, { announcement: "" });
+  add(member, "GET", root + "/home", 200, { announcement: "" });
   decide(peer, "approve", 1);
   const post = randomUUID();
   add(host, "POST", root + "/posts", 201, { id: post }, () =>
@@ -328,20 +341,16 @@ function finish(room, other, grant) {
   const { add, remove, expire, deliver, id, root } = room;
   add(host, "POST", "/api/events", 201, { id: other.id, status: "draft" });
   add(host, "POST", other.root + "/publish", 200, { code, join_policy: "open" });
-  add(host, "PATCH", other.root, 200, {}, () => other.deliver("announcement", [host], other.id, 1));
-  add(
-    host,
-    "PATCH",
-    root + "/members/" + peer,
-    204,
-    null,
-    () => {
-      remove();
-      expire(grant, "introduction_result");
-      deliver("approval", [peer], id, 2);
-    },
-    "remove",
+  add(member, "POST", "/api/invites/" + code + "/join", 200, { state: "active" });
+  add(host, "PATCH", other.root, 200, {}, () =>
+    other.deliver("announcement", [member], other.id, 1),
   );
+  function removed() {
+    remove();
+    expire(grant, "introduction_result");
+    deliver("approval", [peer], id, 2);
+  }
+  add(host, "PATCH", root + "/members/" + peer, 204, null, removed, "remove");
   add(host, "PATCH", root + "/members/" + peer, 204, null, null, "remove");
   shift(room, 2, active);
 }

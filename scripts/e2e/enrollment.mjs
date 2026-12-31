@@ -1,20 +1,10 @@
 /** B03：每种报名规则都单独建场，用网关实际返回的资格、职责和人数验收。 */
-import { assert, register, step } from "./http.mjs";
+import { check as assert, send } from "./registration-client.mjs";
 
 const studentId = "E2E203";
 const participantName = "纸桥来宾";
 const school = "纸桥学院";
-
-async function send(actor, path, method, expected, body) {
-  const { status, data } = await actor.request(path, { method, body });
-  // 凭据、验证码和名单内容不进检查日志。
-  const route = path.split("?")[0].replace(/\/invites\/[^/]+/, "/invites/…");
-  assert(status === expected, `${method} ${route} 应返回 ${expected}`, {
-    status,
-    code: data?.error?.code,
-  });
-  return data;
-}
+const oneSeatWithoutQueue = { capacity: 1, waitlist_enabled: false };
 
 const read = (actor, path) => send(actor, path, "GET", 200);
 const joinPath = (event) => `/api/invites/${event.code}/join`;
@@ -108,10 +98,7 @@ async function checkMember(event, person, state, duties = []) {
   if (!state) assert(!rows.length, "拒绝或预填后不应生成报名记录");
   else {
     const [row] = rows;
-    assert(rows.length === 1 && row.state === state, "报名状态或记录条数不符", {
-      expected: state,
-      actual: row?.state,
-    });
+    assert(rows.length === 1 && row.state === state, "报名状态或记录条数不符");
     assert(
       row.role === "member" &&
         row.duties.length === duties.length &&
@@ -124,10 +111,7 @@ async function checkMember(event, person, state, duties = []) {
 
 async function join(event, person, state) {
   const result = await send(person, joinPath(event), "POST", 200);
-  assert(result.state === state, "普通报名返回了错误状态", {
-    expected: state,
-    actual: result.state,
-  });
+  assert(result.state === state, "普通报名返回了错误状态");
 }
 
 async function verifyPrefill(host, person, policy) {
@@ -244,8 +228,9 @@ async function verifyHardStops(host, person) {
   await checkMember(ended, person, null);
 }
 
-async function verifyPendingSwitch(host, first, second) {
-  const event = await publish(await draft(host, "待审改直进", "approval", { capacity: 1 }));
+async function verifyPendingSwitch(host, first, second, queue) {
+  const options = queue ? { capacity: 1 } : oneSeatWithoutQueue;
+  const event = await publish(await draft(host, "待审改直进", "approval", options));
   await join(event, first, "pending");
   await join(event, second, "pending");
   await join(event, first, "pending");
@@ -253,15 +238,18 @@ async function verifyPendingSwitch(host, first, second) {
   await send(host, event.path, "PATCH", 200, { join_policy: "open" });
   const current = await read(host, event.path);
   assert(
-    current.join_policy === "open" && current.member_count === 1 && current.pending_count === 1,
-    "审批改直进应只放到满员",
+    current.join_policy === "open" &&
+      current.member_count === 1 &&
+      current.pending_count === Number(!queue) &&
+      current.waitlisted_count === Number(queue),
+    "审核改为直接报名，满员后原申请的去向不符",
   );
   await checkMember(event, first, "active");
-  await checkMember(event, second, "pending");
+  await checkMember(event, second, queue ? "waitlisted" : "pending");
 }
 
 async function verifyLastSeat(host, people, policy) {
-  const event = await publish(await draft(host, policy + " 最后一席", policy, { capacity: 1 }));
+  const event = await publish(await draft(host, policy + " 最后一席", policy, oneSeatWithoutQueue));
   const approval = policy === "approval";
   if (approval) {
     for (const person of people) await join(event, person, "pending");
@@ -273,11 +261,7 @@ async function verifyLastSeat(host, people, policy) {
   );
   const results = await Promise.all(attempts);
   const winner = results.findIndex(({ status }) => status === (approval ? 204 : 200));
-  assert(
-    winner >= 0 && results[1 - winner].status === 409,
-    "最后一个名额应恰有一人成功",
-    results.map((result) => result.status),
-  );
+  assert(winner >= 0 && results[1 - winner].status === 409, "最后一个名额应恰有一人成功");
   await checkMember(event, people[winner], "active");
   await checkMember(event, people[1 - winner], approval ? "pending" : null);
   const current = await read(host, event.path);
@@ -287,22 +271,52 @@ async function verifyLastSeat(host, people, policy) {
   );
 }
 
-export async function verifyEnrollment(host, other) {
+async function verifyDefaultQueue(host, first, second, policy) {
+  const event = await publish(await draft(host, policy + " 默认候补", policy, { capacity: 1 }));
+  const approval = policy === "approval";
+  await join(event, first, approval ? "pending" : "active");
+  await join(event, second, approval ? "pending" : "waitlisted");
+  if (approval) {
+    await send(host, memberPath(event, first), "PATCH", 204, { action: "approve" });
+    await checkMember(event, second, "pending");
+    await send(host, memberPath(event, second), "PATCH", 204, { action: "approve" });
+  }
+  await join(event, second, "waitlisted");
+  await checkMember(event, first, "active");
+  await checkMember(event, second, "waitlisted");
+  const current = await read(host, event.path);
+  assert(
+    current.member_count === 1 && current.pending_count === 0 && current.waitlisted_count === 1,
+    "满员时应只有一人入场、一人候补",
+  );
+  const row = (await participants(event)).find((item) => item.user_id === second.id);
+  assert(row?.waitlisted_at && row.joined_at === null, "候补记录不应算作已经入场");
+  await send(second, event.path + "/home", "GET", 404);
+  const updated = await send(host, event.path, "PATCH", 200, { capacity: 2 });
+  assert(updated.member_count === 2 && updated.waitlisted_count === 0, "加名额后应自动递补");
+  await checkMember(event, second, "active");
+}
+
+export async function verifyEnrollment(host, other, runtime) {
+  const { register, step } = runtime ?? (await import("./http.mjs"));
   const person = await register("entrant", "联调丁");
   for (const policy of ["open", "approval"]) {
     await verifyPrefill(host, person, policy);
     await verifyAdmission(host, person, other, policy);
   }
   await verifyRosterOnly(host, person);
-  step("报名方式与名单用途六种组合：预填、职责、待审、仅名单和互斥规则");
+  step("谁能来与名单用途六种组合，核对预填、职责、待审核、只限名单和互斥规则");
   await verifyGate(host, person, other, "暂停", { registration_paused: true });
-  await verifyGate(host, person, other, "满员", { capacity: 1 });
+  await verifyGate(host, person, other, "满员", oneSeatWithoutQueue);
   await verifyGate(host, person, other, "截止", {
     join_deadline: new Date(Date.now() - 3600_000).toISOString(),
   });
   await verifyHardStops(host, person);
   step("普通报名受暂停、满员和截止限制，名单改直通可重试；移出和结束两路都不放行");
-  await verifyPendingSwitch(host, person, other);
-  for (const policy of ["open", "approval"]) await verifyLastSeat(host, [person, other], policy);
-  step("最后一席：审批改直进按先后放人，并发报名和并发批准都只进一人");
+  for (const queue of [false, true]) await verifyPendingSwitch(host, person, other, queue);
+  for (const policy of ["open", "approval"]) {
+    await verifyLastSeat(host, [person, other], policy);
+    await verifyDefaultQueue(host, person, other, policy);
+  }
+  step("最后一席关闭候补时并发只进一人，默认满员排队，加名额后入场，审核改为直接报名保留顺序");
 }

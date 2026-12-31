@@ -3,14 +3,40 @@ import { isDeepStrictEqual } from "node:util";
 import { ensure } from "./inbox-checks.mjs";
 import { send } from "./registration-client.mjs";
 
-export async function home({ event, host, member, inbox }) {
-  // 同时有一人还在等审批，公告不能发给他。
-  const edit = { announcement: "折页工坊请自备一张纸" };
-  await send(host, event.path, "PATCH", 200, edit);
-  await send(host, event.path, "PATCH", 200, edit);
-  const id = await inbox.collect("announcement", [host, member], event.id, 1);
-  await send(host, event.path, "PATCH", 200, { announcement: "" });
-  await inbox.blocked(host, id, "expired");
+export async function home({ event, host, member, peer, inbox }) {
+  const announcement = "折页工坊请自备一张纸";
+  const edit = { announcement, announcement_revision: 0 };
+  const save = (change) => send(host, event.path, "PATCH", 200, change);
+  const invite = () => send(peer, "/api/invites/" + event.code);
+  for (const sent of [await save(edit), await save(edit)]) {
+    ensure(
+      sent.announcement_revision === 1 &&
+        sent.announcement_public === false &&
+        sent.announcement_recipient_count === 1,
+      "公告版本、范围或收件人数不符",
+    );
+  }
+  // 发送者和待审的另一位都不能收到，已报名的人仍能从本场主页看到。
+  const id = await inbox.collect("announcement", [member], event.id, 1);
+  ensure(
+    (await send(member, event.path + "/home")).announcement === announcement,
+    "成员未看到公告",
+  );
+  ensure((await invite()).announcement === "", "站内公告出现在邀请页");
+  await inbox.read(member, id);
+  const publicEdit = await save({ announcement_public: true, announcement_revision: 1 });
+  ensure(publicEdit.announcement_revision === 2, "公开范围变更没有更新版本");
+  ensure((await invite()).announcement === announcement, "选择公开后邀请页缺少公告");
+  await inbox.reopen(member, id, "announcement", event.id, 1);
+  await inbox.verify();
+  await save({ announcement: "", announcement_revision: 2 });
+  ensure((await invite()).announcement === "", "邀请页残留已撤下的公告");
+  ensure(
+    (await send(member, event.path + "/home")).announcement === "",
+    "成员首页残留已撤下的公告",
+  );
+  await inbox.blocked(member, id, "expired");
+  await inbox.verify();
 }
 
 export async function plaza({ event, host, member, peer, inbox }) {
