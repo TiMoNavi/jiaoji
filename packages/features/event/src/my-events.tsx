@@ -3,7 +3,7 @@
 import type { MyEvents } from "@jiaoji/schema";
 import { Input } from "./controls";
 import { useEffect, useMemo, useState } from "react";
-import { eventPhase, useSession } from "@jiaoji/web-kit/lib/session";
+import { eventPhase, landingFor, useSession } from "@jiaoji/web-kit/lib/session";
 import { useInvitationCode } from "@jiaoji/web-kit/components/flow/shell";
 import { LoginPrompt } from "./shell";
 import { TextReveal } from "@jiaoji/web-kit/components/effects/text-reveal";
@@ -182,15 +182,18 @@ function EventGroups({ data, groups, infos, origin }: EventListState) {
             items={groups.current}
             infos={infos}
             origin={origin}
-            add={{ href: "/organizer/new", label: "办一场活动", note: "说一句想法，AI 帮你起草" }}
+            add={{
+              href: "/organizer/new",
+              label: "办一场活动",
+              note: "也可以接着填这台设备上的草稿",
+            }}
           />
           <Group
             title="草稿"
-            hint="还没发布，只有你看得到。"
+            hint="点开草稿，继续修改或发布。"
             items={groups.drafts}
             infos={infos}
             origin={origin}
-            add={{ href: "/organizer/new/form", label: "新建草稿", note: "自己填一张表" }}
           />
         </>
       )}
@@ -200,6 +203,13 @@ function EventGroups({ data, groups, infos, origin }: EventListState) {
   );
 }
 
+// 数据到了再定标题，免得逐字入场播两遍。
+function headlineFor({ data, groups }: EventListState): IntroProps["headline"] {
+  if (!data) return null;
+  if (groups.current.length) return ["下一场活动，", "已经在等你。"];
+  return groups.all.length ? ["这一段，", "都已经收好了。"] : ["还没有活动，", "先来一场吧。"];
+}
+
 /**
  * 活动系统的首页（侧栏“全部活动”）：邀请码在最上面，下面是我所有活动的海报。
  * 视觉照首页：浅薰衣草底、两行大字（紫色那行加青柠下划线）、斜放的卡片；标题逐字入场，海报依次升起，都尊重“减少动态效果”。
@@ -207,21 +217,12 @@ function EventGroups({ data, groups, infos, origin }: EventListState) {
  */
 export function MyEventList() {
   const events = useMyEvents();
-  const { signedOut, data, error, session, groups } = events;
-  if (signedOut) return <LoginPrompt returnTo="/events" />;
+  const { signedOut, data, error, session } = events;
+  if (signedOut) return <LoginPrompt returnTo={landingFor("/events" + window.location.hash)} />;
   const name = session.state === "signed-in" ? session.account.display_name : "";
-  const loaded = data !== null;
-  // 标题两段：数据到了再定，免得逐字入场播两遍
-  const headline: [string, string] | null = !loaded
-    ? null
-    : groups.current.length
-      ? ["下一场活动，", "已经在等你。"]
-      : groups.all.length
-        ? ["这一段，", "都已经收好了。"]
-        : ["还没有活动，", "先来一场吧。"];
   return (
     <div className="mv">
-      <EventsIntro name={name} headline={headline} />
+      <EventsIntro name={name} headline={headlineFor(events)} />
       <InvitationForm />
       {error && (
         <p role="alert" className="ev-error">

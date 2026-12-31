@@ -4,6 +4,7 @@ import {
   currentKey,
   deleteThread,
   listThreads,
+  MODULE_PATH,
   openThread,
   recordThread,
   scopedHistory,
@@ -71,6 +72,15 @@ it("侧栏不向别场和别的账号暴露标题，办活动保留旧键且不�
   expect((await scopedHistory(owner, first, 3, signal)).history.map((row) => row.id)).toEqual([
     "host",
   ]);
+});
+
+it("从侧栏打开旧的办活动记录进入原对话，保留原账号和会话", () => {
+  const old = entry("host", "继续办活动");
+  recordThread(owner, "event", old);
+  const meta = listThreads(owner)[0]!;
+  expect(openThread(owner, meta)).toBe(true);
+  expect(MODULE_PATH[meta.module]).toBe("/organizer/new/chat");
+  expect(JSON.parse(storage.get(currentKey("event", owner))!)).toEqual(old);
 });
 
 it("切场不改绑旧记录，删除当前场不清空其他场的正文和当前记录", () => {

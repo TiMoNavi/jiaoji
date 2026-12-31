@@ -137,7 +137,9 @@ function RosterPurpose({ only, admits, busy, change }: PurposeProps) {
       </label>
       <p className="act-hint">{admits ? directNotice : prefillNotice}</p>
       {only && (
-        <p className="act-hint">仅限名单时必须直接入场。要改为只填资料，请先修改报名方式。</p>
+        <p className="act-hint">
+          选“只限名单”时，核验通过后须直接入场。要改为“只填资料”，请先在设置里改“谁能来”。
+        </p>
       )}
     </div>
   );

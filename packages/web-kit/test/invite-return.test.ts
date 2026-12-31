@@ -1,7 +1,7 @@
 import type { EventSummary } from "@jiaoji/schema";
 import { newRequestId } from "../src/lib/utils";
 import { expect, it } from "vitest";
-import { activeEvents, eventPhase, landingFor } from "../src/lib/session";
+import { activeEvents, currentEvent, eventPhase, landingFor } from "../src/lib/session";
 
 it.each([
   ["/start?code=map234", "/e/MAP234?join=1"],
@@ -41,6 +41,13 @@ it.each([
 it.each([
   "/organizer/new",
   "/organizer/new/form",
+  "/organizer/new/chat",
+  "/organizer/host-1#event-registration",
+  "/organizer/host-1#event-change-join_policy",
+  "/organizer/host-1#event-activity-a1",
+  "/organizer/host-1/checkin/b?code=MAP234#desk",
+  "/organizer/host-1/checkin/b#desk",
+  "/events#event-host-1",
   "/organizer/host-1",
   "/organizer/a/checkin/b?code=MAP234",
   "/checkin?event=e&activity=a&t=scan&code=MAP234",
@@ -53,6 +60,23 @@ it.each([
   "/start?edit=1",
 ])("保留主动访问的入口，签到码不当作报名邀请码 %s", (request) => {
   expect(landingFor(request)).toBe(request);
+});
+
+it.each([
+  ["/organizer/new?chat=1", "/organizer/new/chat"],
+  ["/organizer/new?mode=chat", "/organizer/new/chat"],
+  ["/organizer/new/chat?text=原话#event-edit", "/organizer/new/chat"],
+  ["/organizer/new#event-edit", "/organizer/new"],
+  ["/organizer/a?ignore=yes#event-report", "/organizer/a#event-report"],
+  ["/organizer/a/checkin/b?code=MAP234&next=other#desk", "/organizer/a/checkin/b?code=MAP234#desk"],
+  ["/organizer/a/checkin/b#event-report", "/organizer/a/checkin/b"],
+  ["/organizer/a#desk", "/organizer/a"],
+  ["/organizer/a#event-activity-x?text=private", "/organizer/a"],
+  ["/organizer/a#event-edit%2Fabc", "/organizer/a"],
+  ["/events#event-姓名", "/events"],
+])("登录后回到指定页，仅保留符合用途的锚点和参数 %s", (request, target) => {
+  expect(landingFor(request)).toBe(target);
+  expect(landingFor(target)).toBe(target);
 });
 
 it("普通问答和发布回跳只认指定入口与活动编号", () => {
@@ -83,6 +107,26 @@ const event: EventSummary = {
   state: "active",
   member_count: 1,
 };
+
+it("手动推进从发布开始计算，优先于定时和时间待定的场次，结束后不再入选", () => {
+  const pending = { ...event, time_pending: true };
+  const later = {
+    ...event,
+    id: "future",
+    starts_at: new Date(Date.now() + 86_400_000).toISOString(),
+  };
+  const manual = { ...event, id: "live", role: "organizer" as const, untimed: true };
+  const ended = { ...manual, ends_at: new Date(Date.now() - 1).toISOString() };
+  expect(eventPhase(pending)).toBe("upcoming");
+  expect(eventPhase(manual)).toBe("live");
+  expect(eventPhase({ ...manual, status: "draft" })).toBe("upcoming");
+  expect(eventPhase({ ...manual, status: "cancelled" })).toBe("ended");
+  expect(eventPhase(ended)).toBe("ended");
+  expect(currentEvent({ joined: [pending, later], organized: [manual] })).toBe(manual);
+  expect(currentEvent({ joined: [pending, later], organized: [ended] })).toBe(later);
+  expect(currentEvent({ joined: [pending], organized: [ended] })).toBe(pending);
+  expect(currentEvent({ joined: [], organized: [ended] })).toBeNull();
+});
 
 it("名单只认有效成员，老场可回顾，待审、被拒和移出不能拿到入场入口", () => {
   const past = { ...event, ends_at: "2024-01-01T00:00:00.000Z" };

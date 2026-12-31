@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAgentThread } from "@/lib/agent";
 import { goLogin, useSession } from "@jiaoji/web-kit/lib/session";
+import { MODULE_PATH } from "@jiaoji/web-kit/lib/threads";
 import { EventCanvas, type CanvasTarget } from "@jiaoji/feature-event/event-canvas";
 import "@jiaoji/feature-event/event.css";
 import "@jiaoji/feature-event/app.css";
@@ -46,7 +47,7 @@ function useHostThread(account: string | null) {
   const [preview, setPreview] = useState<CanvasTarget>();
   const thread = useAgentThread("event", account, {
     onToolFinished: (tool) => tool.startsWith("event.") && setRefresh((n) => n + 1),
-    onUnauthorized: () => goLogin("/organizer/new"),
+    onUnauthorized: () => goLogin(MODULE_PATH.event),
   });
   const target = preview?.conversationId === thread.conversationId ? preview : undefined;
   useContinuation(target, thread);
@@ -60,7 +61,7 @@ function useHostThread(account: string | null) {
 type Host = ReturnType<typeof useHostThread>;
 
 function hostActions({ router, thread, first, target, retry }: Host) {
-  const href = target?.eventId ? `/organizer/${target.eventId}#event-edit` : "/organizer/new/form";
+  const href = target?.eventId ? `/organizer/${target.eventId}#event-edit` : "/organizer/new";
   const unresolved = !first && (!target || target.status === "loading");
   const expired = target?.status === "expired";
   const retrying = !first && target?.status === "error";
@@ -71,7 +72,7 @@ function hostActions({ router, thread, first, target, retry }: Host) {
         className="tp-ghost"
         disabled={thread.busy || unresolved || target?.pending}
         onClick={
-          expired ? () => goLogin("/organizer/new") : retrying ? retry : () => router.push(href)
+          expired ? () => goLogin(MODULE_PATH.event) : retrying ? retry : () => router.push(href)
         }
       >
         {expired ? "重新登录" : retrying ? "重试预览" : target?.eventId ? "手动修改" : "直接填表"}
@@ -89,13 +90,13 @@ function hostItems({ thread, target }: Host): Item[] {
   const items = agentItems(thread.entries, "都不是？自己写一个");
   const prompt = target?.eventId
     ? "正在编辑已有活动。可以继续补充信息，也可以手动修改。"
-    : "说说想办什么活动，AI 会帮你起草。时间、地点和名额由你提供。想先选模板，可以直接填表。";
+    : "说说想办什么活动，AI 会帮你起草。时间、地点和名额由你提供。也可以直接填表，先选活动类型和谁能来。";
   const note = target?.pending
     ? "请在活动预览里核对这次修改，确认或放弃后再手动编辑。"
     : target?.published
       ? "这场活动已发布。AI 的修改须在活动预览中确认后才会生效。"
       : target?.eventId && !thread.busy
-        ? "打开活动预览查看海报。请到管理页准备现场，创建者本人确认后才会发布。"
+        ? "打开活动预览查看海报。创建者可在管理页发布，现场板块可以稍后再配。"
         : "";
   return [
     { id: -1, from: "block", node: <p className="tp-say tp-say-plain">{prompt}</p> },

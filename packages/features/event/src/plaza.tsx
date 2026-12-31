@@ -30,7 +30,7 @@ const FILTERS: { id: Filter; label: string }[] = [
 ];
 const EMPTY_TEXT: Record<Filter, [string, string]> = {
   all: ["广场还没有人说话", "打个招呼，聊一聊现场见闻，或者分享一张照片。"],
-  announcement: ["还没有公告", "主办方发的通知会出现在这里。"],
+  announcement: ["还没有公告", "这里显示主办方在广场发布的公告。站内通知请到活动主页查看。"],
   mine: ["你还没发过帖子", "你在这场活动里发过的帖子会出现在这里。"],
 };
 
@@ -244,7 +244,7 @@ function FeedStatus({ feed, canPost }: ToolbarProps) {
         <div className="pz-empty">
           <span className="pz-empty-art" aria-hidden="true" />
           <h3>{emptyTitle}</h3>
-          <p>{!canPost && filter === "all" ? "主办方发布的新消息会出现在这里。" : emptyText}</p>
+          <p>{!canPost && filter === "all" ? "主办方在广场发布的帖子会出现在这里。" : emptyText}</p>
         </div>
       )}
     </>

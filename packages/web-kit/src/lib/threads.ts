@@ -51,7 +51,7 @@ export const MODULE_TITLE: Record<AgentModule, string> = {
 export const MODULE_PATH: Record<AgentModule, string> = {
   profile: "/chat",
   people: "/find",
-  event: "/organizer/new",
+  event: "/organizer/new/chat",
 };
 
 function read<T>(key: string, fallback: T): T {
