@@ -71,9 +71,16 @@ export async function publish(
     checkTimes(current.info);
     checkComplete(current.info);
     if (current.joinPolicy === "roster") await verifyEnrollment(runtime, tx, current, true);
+    // 旧草稿从未公开过。首次发布时明确范围，避免按旧版已发布公告推断为公开。
+    const restrict = current.announcement && current.settings.announcement_public === undefined;
     const [row] = await tx
       .update(events)
-      .set({ status: "published", inviteCode: await freeCode(tx), updatedAt: clock() })
+      .set({
+        status: "published",
+        inviteCode: await freeCode(tx),
+        updatedAt: clock(),
+        settings: restrict ? { ...current.settings, announcement_public: false } : undefined,
+      })
       .where(eq(events.id, eventId))
       .returning();
     const profile = await saveProfile(tx, row!);
