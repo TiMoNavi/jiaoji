@@ -43,6 +43,8 @@ export const ActivityPresetStatus = z.object({
         kind: ActivityKind,
         title: z.string().min(1).max(30),
         open: z.boolean(),
+        /** 与参加者读取共用的配置判断。开关和准备建议独立于此。 */
+        configured: z.boolean().optional(),
         links: z.record(z.string().max(20), Uuid),
       }),
     )

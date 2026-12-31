@@ -23,8 +23,18 @@ export type Membership = z.infer<typeof Membership>;
 /** 入口要在交付前核对画像，本次候选的内部编号不能送到场外浏览器。 */
 export const SIGNUP_DIRECTORY = {
   people: query(
-    z.strictObject({ code: z.string(), user_id: Uuid.nullable() }),
+    z.strictObject({
+      code: z.string(),
+      user_id: Uuid.nullable(),
+      /** 仅读取当前场次和读者的可见范围，不再查整份名单。 */
+      scope_only: z.literal(true).optional(),
+    }),
     EventPeople.extend({
+      /** 只供入口比较前后两次读取，不是通行凭据。无候选时可省略。 */
+      scope_revision: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .optional(),
       insider: z.boolean(),
       items: z.array(EventPerson.omit({ has_profile: true }).extend({ user_id: Uuid })),
     }),
