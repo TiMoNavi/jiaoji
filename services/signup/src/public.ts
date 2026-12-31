@@ -39,7 +39,7 @@ function admissions(
 
 function directory(service: SignupService): InternalApi<typeof SIGNUP_DIRECTORY> {
   return {
-    people: ({ code, user_id }) => service.people(code, user_id),
+    people: ({ code, user_id, scope_only }) => service.people(code, user_id, scope_only),
     members: async ({ event_id, user_id }) => ({ items: await service.members(user_id, event_id) }),
   };
 }

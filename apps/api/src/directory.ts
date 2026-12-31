@@ -3,13 +3,15 @@ import {
   type InternalApi,
   type PROFILE_INTERNAL,
   type SIGNUP_DIRECTORY,
+  type SIGNUP_INTERNAL,
 } from "@jiaoji/schema";
 import { AppError, httpGuards, uuidParam, type ApiModule, type Authenticate } from "@jiaoji/server";
 import { log } from "@jiaoji/service-kit";
 import { bodyLimit } from "hono/body-limit";
 
 type Directory = {
-  signups: InternalApi<typeof SIGNUP_DIRECTORY>;
+  signups: InternalApi<typeof SIGNUP_DIRECTORY> &
+    Pick<InternalApi<typeof SIGNUP_INTERNAL>, "standing">;
   profiles: Pick<InternalApi<typeof PROFILE_INTERNAL>, "publishedUserIds">;
 };
 
@@ -46,7 +48,18 @@ async function people(
   const insider = !!user_id && result.insider;
   if (!visible || (!insider && visibility !== "public"))
     return { visibility, visible: false, total, items: [] };
+  if (!result.items.length) return { visibility, visible, total, items: [] };
   const published = await publications(directory, result.items, !insider);
+  // 画像核对期间可能换场、重新入场或失去权限，降级结果也要复核。
+  const latest = await directory.signups.people({ code, user_id, scope_only: true });
+  if (
+    !latest.visible ||
+    latest.visibility !== visibility ||
+    latest.insider !== result.insider ||
+    !result.scope_revision ||
+    latest.scope_revision !== result.scope_revision
+  )
+    throw new AppError("not_found", "名单权限已变化，请刷新活动页");
   const items = result.items.flatMap(({ user_id, ...person }) => {
     const has_profile = published.has(user_id);
     return insider || has_profile ? [{ ...person, has_profile }] : [];
@@ -59,7 +72,11 @@ export function createDirectory(authenticate: Authenticate, origin: string, dire
   const visible = (code: string, userId: string | null) => people(directory, code, userId);
   async function members(user_id: string, event_id: string) {
     const { items } = await directory.signups.members({ user_id, event_id });
+    if (!items.length) return [];
     const published = await publications(directory, items, false);
+    // 常规身份查询允许已取消场次的创建者保留记录，管理员仅在已发布时有权。
+    const { standing } = await directory.signups.standing({ event_id, user_id });
+    if (standing?.role !== "organizer") throw new AppError("not_found", "活动不存在");
     return items.map((member) => ({ ...member, has_profile: published.has(member.user_id) }));
   }
   const register: ApiModule = (api) => {
