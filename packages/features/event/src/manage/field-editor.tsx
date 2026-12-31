@@ -7,7 +7,7 @@ import { Sheet } from "./ui";
 import {
   checkEdit,
   editFields,
-  expectedPromotions,
+  fieldNotice,
   fieldLabels,
   type EditState,
   type Field,
@@ -46,6 +46,7 @@ function useFieldChange(props: Props) {
     blocked,
     edit,
     disabled,
+    notice: changed && !issue ? fieldNotice(name, event, edit, Date.now()) : undefined,
     submit,
     close,
     issue: issue || command.issue,
@@ -53,58 +54,49 @@ function useFieldChange(props: Props) {
   };
 }
 
-function Confirmation({ name, event, edit, stage }: Props & { edit: EventEdit }) {
+function Confirmation({ name, event, edit }: { name: Field; event: OwnedEvent; edit: EventEdit }) {
   if (event.status !== "published") return null;
-  if (name === "time" || name === "location") {
-    const timing =
-      name === "time" &&
-      (!!event.info.untimed !== !!edit.untimed ||
-        !!event.info.time_pending !== !!edit.time_pending);
+  const timing =
+    name === "time" &&
+    (!!event.info.untimed !== !!edit.untimed || !!event.info.time_pending !== !!edit.time_pending);
+  if (timing)
     return (
-      <>
-        <p className="org-note">
-          保存后将通知 {event.member_count} 位已报名的人。仅发站内通知，不发短信或微信。
-        </p>
-        {timing && (
-          <label className="org-check">
-            <input type="checkbox" required />
-            我确认更改时间安排，当前和后续步骤的时间可能受影响。
-          </label>
-        )}
-      </>
+      <label className="org-check">
+        <input type="checkbox" required />
+        我确认更改时间安排，当前和后续步骤的时间可能受影响。
+      </label>
     );
-  }
-  if (edit.join_policy === "open" && event.pending_count > 0)
+  if (edit.join_policy === "open" && event.join_policy !== "open" && event.pending_count > 0)
     return (
       <label className="org-check" key={event.pending_count}>
         <input type="checkbox" required />
-        我确认改为谁都能来。现有 {event.pending_count}{" "}
-        份申请中，符合条件的人将按名额自动处理，结果仅通过站内通知送达。
+        我确认改为谁都能来，并自动处理现有的 {event.pending_count} 份申请。
       </label>
     );
-  const count = stage === "未开始" ? expectedPromotions(event, edit, Date.now()) : 0;
-  return count > 0 ? (
-    <p className="org-note">预计最多递补 {count} 人。只给递补成功的人发站内通知。</p>
-  ) : null;
+  return null;
 }
 
 export function FieldEditor(props: Props) {
   const { name, event, roster } = props;
   const state = useFieldChange(props);
-  const { busy, issue, submit, disabled, close } = state;
-  const notify = event.status === "published" && (name === "time" || name === "location");
+  const { busy, issue, submit, disabled, close, notice } = state;
   return (
     <Sheet title={"修改" + fieldLabels[name]} close={close} busy={busy}>
       <form className="org-stack org-inputs" onSubmit={submit}>
         <fieldset className="console-inputs org-stack" disabled={busy}>
-          <FieldInput {...state} name={name} />
+          <FieldInput {...state} name={name} event={event} />
           {name === "join_policy" && roster.overview && (
             <AdmissionPreview
               policy={state.form.join_policy}
               admits={roster.overview.admits !== false}
             />
           )}
-          <Confirmation {...props} edit={state.edit} />
+          {notice && (
+            <p className="org-note" aria-live="polite">
+              {notice.note}
+            </p>
+          )}
+          <Confirmation name={name} event={event} edit={state.edit} />
         </fieldset>
         {issue && (
           <p role="alert" className="ev-error">
@@ -112,7 +104,7 @@ export function FieldEditor(props: Props) {
           </p>
         )}
         <button type="submit" className="host-primary" disabled={disabled}>
-          {busy ? "正在保存…" : notify ? "保存并通知 " + event.member_count + " 人" : "保存"}
+          {busy ? "正在保存…" : (notice?.button ?? "保存")}
         </button>
       </form>
     </Sheet>

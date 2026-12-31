@@ -12,6 +12,7 @@ import {
 import { describeTime, fromInputTime, toInputTime } from "@jiaoji/web-kit/event/format";
 import { toEdit, toFormState } from "../form-state";
 import { changedFields } from "../create-event/builder";
+import { eventStage } from "./overview-model";
 
 export const fieldLabels = {
   title: "名称",
@@ -56,15 +57,22 @@ export function scheduleText(info: EventInfo) {
   return date + " " + hours;
 }
 
+function capacityText({ info, join_policy }: OwnedEvent) {
+  const roster = join_policy === "roster";
+  if (info.capacity === null) return roster ? "名单和普通报名均不限人数" : "不限";
+  const seats = info.capacity + " 人";
+  const queue = waitlistEnabled(info);
+  if (roster) return "名单不限。普通报名限 " + seats + (queue ? "，可候补" : "，不候补");
+  return "最多 " + seats + (queue ? "，满了排候补" : "，不排候补");
+}
+
 export function settingValue(name: Field, event: OwnedEvent) {
   const { info } = event;
   switch (name) {
     case "time":
       return scheduleText(info);
     case "capacity":
-      return info.capacity
-        ? "最多 " + info.capacity + " 人" + (waitlistEnabled(info) ? "，满了排候补" : "，不排候补")
-        : "不限";
+      return capacityText(event);
     case "join_policy":
       return joinOptions[event.join_policy].label;
     case "registration_paused":
@@ -154,15 +162,66 @@ export function checkEdit(name: Field, form: EditState, event: OwnedEvent, lates
   const changed = !!Object.keys(changedFields(previous, edit)).length;
   return { edit, issue, changed };
 }
+
+function enrollmentPreview(event: OwnedEvent, edit: EventEdit, now: number) {
+  const policy = edit.join_policy ?? event.join_policy;
+  if (event.status !== "published" || policy === "roster") return;
+  const info = { ...event.info, ...edit };
+  const before = eventStage(event, now);
+  const after = eventStage({ ...event, info }, now);
+  if (before === "已结束" || after === "已结束") return;
+  const opened = policy === "open" && event.join_policy !== "open";
+  const raised =
+    event.info.capacity !== null && (info.capacity === null || info.capacity > event.info.capacity);
+  const postponed = before === "进行中" && after === "未开始";
+  if (!opened && !raised && !postponed) return;
+
+  // 服务端先递补原队列，再处理开放报名后的旧申请。关闭新候补不会清空原队列。
+  const free = info.capacity === null ? Infinity : Math.max(0, info.capacity - event.member_count);
+  const promoted = after === "未开始" ? Math.min(event.waitlisted_count ?? 0, free) : 0;
+  const pending = policy === "open" ? event.pending_count : 0;
+  const admitted = Math.min(free, promoted + pending);
+  // 原申请转入候补也会收到结果。答题资格和撤销期只能在保存时核实，所以只报上限。
+  const queue = waitlistEnabled(info);
+  const notified = queue ? promoted + pending : admitted;
+  const later = postponed && !!info.starts_at;
+  return { promoted, pending, admitted, queue, notified, later };
+}
+
 export function expectedPromotions(event: OwnedEvent, edit: EventEdit, now: number) {
-  if (event.status !== "published" || event.info.untimed || edit.capacity === undefined) return 0;
-  if (event.info.starts_at && Date.parse(event.info.starts_at) <= now) return 0;
-  if (
-    event.info.capacity === null ||
-    (edit.capacity !== null && edit.capacity <= event.info.capacity)
-  )
-    return 0;
-  const available =
-    edit.capacity === null ? Infinity : Math.max(0, edit.capacity - event.member_count);
-  return Math.min(event.waitlisted_count ?? 0, available);
+  return enrollmentPreview(event, edit, now)?.promoted ?? 0;
+}
+
+function admissionNotice(plan: ReturnType<typeof enrollmentPreview>) {
+  if (!plan) return "";
+  const { promoted, pending, admitted, queue } = plan;
+  const timing = plan.later ? "若保存时还没到新的开场时间，" : "";
+  const priority = promoted ? timing + "原候补按顺序优先递补，最多 " + promoted + " 人。" : "";
+  if (!pending) return promoted ? priority + "递补成功的人会单独收到通知。" : "";
+  const applications = "按申请顺序核验 " + pending + " 份待审核申请。";
+  const seats = admitted ? "合计最多新增 " + admitted + " 位参加者。" : "目前没有空位。";
+  const overflow = queue ? "满额后转入候补的人也会收到通知。" : "满额后其余申请仍待审核。";
+  return priority + applications + seats + (admitted < promoted + pending ? overflow : "");
+}
+
+export function fieldNotice(name: Field, event: OwnedEvent, edit: EventEdit, now: number) {
+  if (event.status !== "published") return;
+  const change = name === "time" || name === "location";
+  const plan = enrollmentPreview(event, edit, now);
+  const admissions = admissionNotice(plan);
+  if (!change && !admissions) return;
+  const members = change ? event.member_count : 0;
+  const original = change
+    ? members
+      ? "保存后将通知 " + members + " 位已报名的人。"
+      : "当前已报名 0 人。"
+    : "";
+  const extra = plan?.notified ?? 0;
+  const total = members + extra;
+  if (!total) return { note: original + admissions + "本次不发通知。", button: "保存" };
+  const scope = extra && (members || plan?.pending) ? "合计最多通知 " + total + " 人。" : "";
+  return {
+    note: original + admissions + scope + "仅发站内通知，不发短信或微信。",
+    button: (extra ? "保存并通知最多 " : "保存并通知 ") + total + " 人",
+  };
 }

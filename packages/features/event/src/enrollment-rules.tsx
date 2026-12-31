@@ -10,10 +10,21 @@ export type EnrollmentSource = {
   roster?: Pick<RosterState, "overview" | "busy" | "error">;
 };
 
+export function rosterBlockers(event: OwnedEvent) {
+  if (event.status !== "published" || event.join_policy === "roster") return "";
+  return [
+    event.pending_count && event.pending_count + " 份待审核申请",
+    event.waitlisted_count && event.waitlisted_count + " 位候补",
+  ]
+    .filter(Boolean)
+    .join("和");
+}
+
 /** 草稿可以先选仅名单，再导入。已发布活动改规则时必须已经能核验。 */
 export function rosterProblem({ event, roster }: EnrollmentSource, publishing: boolean) {
   if (!event) return publishing ? "请先保存草稿，再导入名单并选择核验方式。" : "";
-  if (event.pending_count > 0) return "请先处理全部待审核的申请，再切换到“只限名单”。";
+  const blockers = rosterBlockers(event);
+  if (blockers) return "请先处理 " + blockers + "，再切换到“只限名单”。";
   if (roster?.busy) return "请等名单保存完成。";
   if (!roster?.overview) {
     return roster?.error ? "请先重试读取名单，再选择“只限名单”。" : "正在读取名单…";

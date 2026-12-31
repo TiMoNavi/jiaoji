@@ -1,4 +1,5 @@
-import { JOIN_POLICIES, joinOptions } from "@jiaoji/schema";
+import { JOIN_POLICIES, joinOptions, type OwnedEvent } from "@jiaoji/schema";
+import { rosterBlockers } from "../enrollment-rules";
 
 import { fieldLabels, type Field, type EditState } from "./field-model";
 
@@ -7,6 +8,7 @@ export type FieldProps = {
   form: EditState;
   set: <K extends keyof EditState>(key: K, value: EditState[K]) => void;
   blocked: string;
+  event: OwnedEvent;
 };
 
 function FixedTime({ form, set }: FieldProps) {
@@ -60,12 +62,13 @@ function Timing(props: FieldProps) {
     </>
   );
 }
-function Capacity(props: FieldProps) {
-  const { form, set } = props;
+function Capacity({ form, set, event }: FieldProps) {
+  const rosterOnly = event.join_policy === "roster";
   return (
     <>
+      {rosterOnly && <small>名单直通不限人数。改回普通报名后才会用到这里的人数和候补设置。</small>}
       <label>
-        最多能来多少人
+        {rosterOnly ? "普通报名人数上限" : "最多能来多少人"}
         <input
           type="number"
           value={form.capacity}
@@ -83,17 +86,20 @@ function Capacity(props: FieldProps) {
               checked={form.waitlist_enabled}
               onChange={(e) => set("waitlist_enabled", e.target.checked)}
             />
-            满了排候补
+            {rosterOnly ? "普通报名满了排候补" : "满了排候补"}
           </label>
-          <small>
-            活动开始前，有人退出或名额增加时按排队顺序递补。开始后可手动递补。名单直通不受人数限制。
-          </small>
+          {!rosterOnly && (
+            <small>
+              活动开始前，有人退出或名额增加时按排队顺序递补。开始后可手动递补。名单直通不受人数限制。
+            </small>
+          )}
         </>
       )}
     </>
   );
 }
-function Admission({ form, set, blocked }: FieldProps) {
+function Admission({ form, set, blocked, event }: FieldProps) {
+  const review = rosterBlockers(event);
   return (
     <>
       {JOIN_POLICIES.map((policy) => (
@@ -116,8 +122,8 @@ function Admission({ form, set, blocked }: FieldProps) {
       {blocked && (
         <small>
           {blocked}{" "}
-          <a className="ap-link" href="#event-roster">
-            核对名单
+          <a className="ap-link" href={review ? "#event-members" : "#event-roster"}>
+            {review ? "查看报名的人" : "核对名单"}
           </a>
         </small>
       )}
