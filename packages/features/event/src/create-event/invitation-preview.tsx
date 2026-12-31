@@ -110,27 +110,72 @@ function InvitationContent({ code, id }: Source) {
   return <ReadOnlyInvitation event={data} url={window.location.origin + "/e/" + code} />;
 }
 
+function entryKey() {
+  return window.navigation?.currentEntry?.key;
+}
+
+// 浏览器回到带锚点的记录时，可能在 popstate 之后才清空弹窗刚归还的焦点。
+function restoreFocus(button: HTMLButtonElement, returned: boolean, atOrigin: () => boolean) {
+  const page = button.ownerDocument;
+  const available = () => page.activeElement === button || page.activeElement === page.body;
+  if (!available() || !button.isConnected) return;
+  // 浏览器可能忽略过于频繁的返回请求。到期只清理，不能让下一次导航触发旧回焦。
+  const expiry = setTimeout(cancel, 1000);
+  let frame: number | undefined;
+  function cancel() {
+    clearTimeout(expiry);
+    window.removeEventListener("popstate", restore);
+    page.removeEventListener("focusin", cancel, { capture: true });
+    page.removeEventListener("pointerdown", cancel, { capture: true });
+    if (frame !== undefined) window.cancelAnimationFrame(frame);
+    frame = undefined;
+  }
+  function restore() {
+    if (!atOrigin() || !available()) return cancel();
+    frame = window.requestAnimationFrame(() => {
+      cancel();
+      if (atOrigin() && button.isConnected && page.activeElement === page.body)
+        button.focus({ preventScroll: true });
+    });
+  }
+  page.addEventListener("focusin", cancel, { capture: true });
+  page.addEventListener("pointerdown", cancel, { capture: true });
+  if (returned) restore();
+  else window.addEventListener("popstate", restore, { once: true });
+  return cancel;
+}
+
 // 只压入同一地址，保留后台锚点及 Next 的完整状态。后退已经离开这一条时不再退第二次。
-export function previewHistory(dialog: HTMLDialogElement) {
+export function previewHistory(dialog: HTMLDialogElement, button?: HTMLButtonElement) {
   const { history, location } = window;
   const url = location.href;
+  const origin = entryKey();
   try {
     history.pushState(history.state, "");
   } catch {
     // 浏览器限制写历史时仍可用关闭按钮和 Escape。
     return;
   }
-  const key = window.navigation?.currentEntry?.key;
+  const key = entryKey();
   let left = false;
   function back() {
     left = true;
     dialog.close();
   }
-  window.addEventListener("popstate", back);
+  window.addEventListener("popstate", back, { once: true });
   return () => {
     window.removeEventListener("popstate", back);
-    if (!left && location.href === url && window.navigation?.currentEntry?.key === key)
-      history.back();
+    if (location.href !== url || (!left && entryKey() !== key)) return;
+    const atOrigin = () => location.href === url && entryKey() === origin;
+    const cancel = button && !dialog.open ? restoreFocus(button, left, atOrigin) : undefined;
+    try {
+      if (!left) history.back();
+    } catch {
+      // 页面不再活跃时，浏览器可能拒绝后退。此时仅保留原生关闭效果。
+      cancel?.();
+      return;
+    }
+    return cancel;
   };
 }
 
@@ -172,21 +217,34 @@ export function invitationContentKey(event: OwnedEvent, now: number) {
   ]);
 }
 
+function usePreviewDialog() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const pending = useRef<(() => void) | undefined>(undefined);
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    if (!open || !dialog.current || !trigger.current) return;
+    pending.current?.();
+    dialog.current.showModal();
+    const finish = previewHistory(dialog.current, trigger.current);
+    return () => {
+      pending.current = finish?.();
+    };
+  }, [open]);
+  useLayoutEffect(() => () => pending.current?.(), []);
+  return { dialog, trigger, open, setOpen };
+}
+
 type Props = { event: OwnedEvent; className: string };
 export function InvitationPreview({ event, className }: Props) {
   const { id, code } = event;
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [open, setOpen] = useState(false);
-  useLayoutEffect(() => {
-    if (!open || !dialog.current) return;
-    dialog.current.showModal();
-    return previewHistory(dialog.current);
-  }, [open]);
+  const { dialog, trigger, open, setOpen } = usePreviewDialog();
   if (!code) return null;
   return (
     <>
       <button
         type="button"
+        ref={trigger}
         className={className}
         aria-haspopup="dialog"
         onClick={(e) => {
