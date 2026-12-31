@@ -5,6 +5,12 @@
 - 最新答复原话（2026-12-30 22:52，北京时间，[#57 产品方留言](https://github.com/TiMoNavi/jiaoji/pull/57#issuecomment-8224707208)）：“停点 3B 还不通过。先重做‘发布活动’和‘管理活动’，做完在停点 3B 再停一次，不要开始阶段 4。”“如果你是活动方，目前发布活动这个流程，不是非常反人类吗？这个得改，发布活动和管理活动。”
 - “服务合成 7 个、步骤自己排、板块统一说明、团队和项目海报、扩展手册都收下，不用重做。停点说明里请产品方确认的三项，都按 A。” 本轮按[批复](reviews/stop-3b.md)第 9 节交付，继续更新 #57。
 
+## 2026-12-31 · 交叉核对新旧报名与通知 · `codex/phase-3b`
+
+- 2U `codex/p3b-r57-queue-upgrade`，rr57_migration_race 00:47 起完成 `74e827a1`、`a2382358`，修复跨位数发件顺序。r57fresh_read_queue 15:58–16:01 复审通过，合入 `550132df`。主代理复跑 14 文件规范、排版，`node --test --test-concurrency=1` 的 registration-queue、registration、upgrade 三文件共 18 项通过，含撤销对照、失败回滚、重复投递、999 到 1000 的顺序和旧表对比。真实 50 人同时争最后一席另用 PostgreSQL 验。2U2 r57fresh_upgrade_history 16:03 起补第 78 条。
+- 2S `codex/p3b-r57-api-compat`，rr57_api_fixtures 00:48 起和 r57fresh_api 15:58–16:03。`e0f81e59`、`b60ab467`、`7645d2d1` 合入 `54ccc49e`。r57fresh_review_api 16:02–16:04 复核。`pnpm -C apps/api exec vitest run … --maxWorkers=1` 原 8 文件 109 项，公告等 2 文件 24 项，全过。首次整仓除 compose-env 外 18 个网关失败均已逐项重跑。网关类型及改动 14 文件排版、规范通过。只在场内的公告没有出现在邀请页，授权后可见，撤回后旧请求不能重新公开。已报名的另一人有一份通知，发送人、待审和候补无。公告在旧草稿未编辑直接发布的情况交 2P 处理。
+- 2L2 由 rr57_retry_account 00:55 起保留原任务修改，2M rr57_reports 01:05 起准备导出。16 点接手时两组分别由 r57fresh_account、r57fresh_reports 从原任务树继续，未再使用旧会话。r57fresh_read_staff 15:58–16:00 只读核对在途和已交任务。
+
 ## 2026-12-31 · 核实空日程和错误分类的检查范围 · `codex/phase-3b`
 
 | 任务 | 只写 | 依赖 | 验收 |
