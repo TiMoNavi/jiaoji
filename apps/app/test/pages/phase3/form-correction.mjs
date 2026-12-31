@@ -69,6 +69,7 @@ function write(state, path, request) {
     assert.equal(request.method(), "POST");
     assert.equal(state.submissions, 1);
     assert.equal(++state.joins, 1);
+    eligibility(state.test, "pending");
     return { state: "pending" };
   }
   if (path === state.mine + "/draft") {
@@ -137,7 +138,7 @@ async function supplement(page, state, capture) {
 
 async function reapply(page, state, capture) {
   const step = enrollmentSteps(page, capture);
-  await button(page, "重新报名").click();
+  await button(page, "申请参加").click();
   const dialog = page.getByRole("dialog", { name: "报名参加" });
   await button(dialog, "修改答卷").click();
   assert.equal(await field(dialog).inputValue(), original);
@@ -146,7 +147,7 @@ async function reapply(page, state, capture) {
   await button(dialog, "取消修改").click();
   await dialog.getByText(original, { exact: true }).waitFor();
   assert.equal(state.submissions, 0);
-  await step(null, "确认报名", null);
+  await step(null, "申请参加", null);
   await capture("reapply");
   await button(dialog, "修改答卷").click();
   await field(dialog).fill(revised);
@@ -157,7 +158,7 @@ async function reapply(page, state, capture) {
   await step("correct-review", "提交补正并重新申请", "取消修改");
   await button(dialog, "提交补正并重新申请").click();
   const pending = page.getByRole("dialog", { name: "申请已提交" });
-  await button(pending, "我的答卷与撤回申请").click();
+  await button(pending, "撤回申请").waitFor();
   await pending.getByText(revised, { exact: true }).waitFor();
   await step(null, "刷新进度", null);
   assert.equal(state.drafts, 0);
@@ -181,9 +182,9 @@ async function updatedForm(page, state, step) {
     ],
   });
   state.sheet = null;
-  await button(page, "我的申请").click();
+  await button(page, "待审核 · 查看申请").click();
   const dialog = page.getByRole("dialog", { name: "报名进度" });
-  await button(dialog, "我的答卷与撤回申请").click();
+  await button(dialog, "刷新进度").waitFor();
   await button(dialog, "补填报名题").waitFor();
   await step("pending-updated", "刷新进度", null);
   await button(dialog, "撤回申请").click();

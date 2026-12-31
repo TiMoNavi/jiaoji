@@ -1,11 +1,15 @@
 // node --import tsx apps/app/test/pages/phase3/management.mjs <仓库外目录> [390|1440|both]
+import { photographer } from "./management-capture.mjs";
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { ACTIVITY_BLOCKS, widgetEntries } from "@jiaoji/schema";
+import { checkTab, openTab, openEditor } from "../organizer-navigation.mjs";
+import { checkSchedule, periods, editTime } from "./management-time.mjs";
 import { openFixtures, origin } from "./backend.mjs";
-import { outputFolder, reviewPage, shot, viewports } from "./capture.mjs";
+import { outputFolder, reviewPage, viewports } from "./capture.mjs";
 import {
   managementCase,
   managementRoute,
@@ -17,103 +21,97 @@ const button = (root, name) => root.getByRole("button", { name, exact: true });
 const link = (root, name) => root.getByRole("link", { name, exact: true });
 const text = (root, value) => root.getByText(value, { exact: true });
 
-async function checkLabels(page) {
-  const labels =
-    ".ap-share-code span, .org-poster strong, .ap-settings-nav a, #event-registration .ap-pill," +
-    ":is(#event-invite, #event-report, #event-actions) button";
-  const wrapped = await page.locator(labels).evaluateAll(async (nodes) => {
-    await document.fonts.ready;
-    return nodes.flatMap((node) => {
-      const range = document.createRange();
-      range.selectNodeContents(node);
-      const tall =
-        range.getBoundingClientRect().height > parseFloat(getComputedStyle(node).fontSize) * 1.65;
-      const clipped = node.clientWidth && node.scrollWidth > node.clientWidth + 1;
-      return tall || clipped ? [node.textContent] : [];
-    });
-  });
-  assert.deepEqual(wrapped, [], "邀请码或操作标签换行、截断");
+async function expandSetup(page) {
+  const setup = page.locator("#event-setup");
+  await setup.locator("summary").waitFor();
+  if ((await setup.getAttribute("open")) === null) await setup.locator("summary").click();
+  await button(setup, "刷新设置").waitFor();
+  return setup;
 }
 
-function photographer(page, images, folder) {
-  return async (name, selector, block = "start") => {
-    if (selector) {
-      const area = page.locator(selector);
-      await area.waitFor();
-      await area.evaluate((node, position) => {
-        node.scrollIntoView({ block: position, behavior: "instant" });
-      }, block);
-    }
-    const overflow = await page
-      .locator(".org-next,.org-availability,.org-period,.org-report,.org-timeline,.ap-share-code")
-      .evaluateAll((nodes) =>
-        nodes
-          .filter((node) => node.clientWidth && node.scrollWidth > node.clientWidth + 1)
-          .map((node) => node.className),
-      );
-    assert.deepEqual(overflow, [], name + " 内容超宽");
-    await checkLabels(page);
-    images.push(await shot(page, folder, "management-" + name));
-  };
+async function verifyEntrances(page, { event, setup }) {
+  const summary = await expandSetup(page);
+  const expected = new Map();
+  for (const { kind, pages, home, label } of ACTIVITY_BLOCKS) {
+    if (!pages.includes("member")) continue;
+    const opened = setup.activities.some((row) => row.kind === kind && row.open);
+    expected.set(home.panelTitle ?? label, opened);
+  }
+  const selected = event.settings.entrances?.order ?? [];
+  for (const { kind, id, initial, title, open } of widgetEntries(event.settings)) {
+    if (id || initial === "always" || selected.includes(kind)) expected.set(title, open);
+  }
+  const links = summary.locator(".org-availability a");
+  assert.equal(await links.count(), expected.size);
+  for (const [name, opened] of expected) {
+    const entry = summary.getByRole("link", { name, exact: true });
+    assert.equal(await entry.getAttribute("data-open"), String(opened), name);
+  }
+}
+
+async function settingsPage(page, panel) {
+  await openTab(page, "设置");
+  await page.locator('.console-body a[href="#event-' + panel + '"]').click();
 }
 
 async function overview({ page, state, picture }) {
-  const { event, template, plan, setup } = state;
+  const { event, template, plan } = state;
   await text(page.locator("#event-top"), event.info.title).waitFor();
-  await button(page.locator("#event-setup"), "刷新设置").waitFor();
-  const stage = event.status === "draft" ? "草稿" : "进行中";
-  await text(page, themes[template][0] + " · " + stage).waitFor();
-  const periods = page.locator(".org-timeline > li > b");
-  await periods.last().waitFor();
-  assert.deepEqual(
-    await periods.allTextContents(),
-    plan.phases.map((period) => period.label),
-  );
-  const opened =
-    setup.activities.filter((item) => item.open).length + Number(event.settings.plaza.enabled);
-  const links = page.locator(".org-availability a");
-  assert.equal(await links.count(), 8);
-  assert.equal(await page.locator('.org-availability a[data-open="true"]').count(), opened);
-  assert.equal(await page.locator('.org-availability a[data-open="false"]').count(), 8 - opened);
-  if (event.status === "published")
-    await button(page.locator("#event-report"), "导出签到").waitFor();
+  await checkTab(page, "首页");
+  if (event.status === "draft") await text(page, themes[template][0] + " · 草稿").waitFor();
+  else await text(page.locator(".console-hero"), "正在进行").waitFor();
+  await verifyEntrances(page, state);
   await picture(template, "#event-top");
+  await checkSchedule(page, plan);
+  if (event.status === "published") {
+    await settingsPage(page, "report");
+    await button(page.locator("#event-report"), "导出签到").waitFor();
+  }
+  await openTab(page, "首页");
 }
 
 async function checkDraft({ page, state }) {
-  const review = page.locator(".org-next");
+  const review = page.locator("#event-overview");
   assert.equal(await button(review, "发布活动").count(), 0);
-  assert.equal(await page.locator("#event-report").count(), 0);
   if (state.template === "custom") {
     await text(review, "管理员可以完善设置，发布需要创建者本人确认。").waitFor();
-    assert.equal(await page.locator("#event-actions").count(), 0);
+    await openTab(page, "设置");
+    assert.equal(
+      await page.locator('a[href="#event-duplicate"],a[href="#event-delete"]').count(),
+      0,
+    );
   } else {
-    const issue = review.getByRole("link", { name: /请填写简介、地点/ });
+    const issue = review.getByRole("link", { name: /请填写地点/ });
     assert.equal(await issue.getAttribute("href"), "#event-edit");
     await issue.click();
-    await button(page.locator("#event-edit"), "收起编辑").waitFor();
+    await checkTab(page, "设置");
+    const editor = await openEditor(page, "location");
+    assert.equal(await editor.getByRole("textbox").inputValue(), "");
+    await button(editor, "关闭").click();
   }
+  assert.equal(await page.locator('a[href="#event-report"],#event-report').count(), 0);
   assert.deepEqual(state.writes, []);
 }
 
 async function publish({ page, state, picture }) {
-  const review = page.locator(".org-next");
+  const review = page.locator("#event-overview");
   await button(review, "发布活动").click();
   await button(review, "再检查一下").click();
   assert.deepEqual(state.writes, []);
   await button(review, "发布活动").click();
-  await picture("publish-confirm", ".org-next", "center");
+  await picture("publish-confirm", "#event-overview", "center");
   await button(review, "确认发布").click();
-  await link(review, "邀请参加者").waitFor();
+  const invitation = page.getByRole("dialog", { name: "发邀请" });
+  await invitation.waitFor();
   assert.deepEqual(state.writes, ["POST " + state.base + "/publish"]);
-  await button(page.locator("#event-setup"), "刷新设置").waitFor();
-  await picture("published", "#event-top");
+  await picture("published", "#event-invite");
+  await invitationPoster(page, picture);
+  await button(invitation, "关闭").click();
+  await settingsPage(page, "report");
   const report = page.locator("#event-report");
   await text(report, "签到人数").waitFor();
   assert.equal(await report.getByText("有帮助比例").count(), 0);
   await picture("zero-attendance", "#event-report");
-  await link(review, "邀请参加者").click();
-  await invitationPoster(page, picture);
 }
 
 async function invitationPoster(page, picture) {
@@ -147,93 +145,56 @@ async function retry({ page, state, picture }) {
   await picture("denied");
   state.denied = false;
   await button(denied.locator(".."), "重新读取").click();
-  const setup = page.locator("#event-setup");
-  await button(setup, "刷新设置").waitFor();
+  const setup = await expandSetup(page);
   state.unavailable = true;
   await button(setup, "刷新设置").click();
-  await text(setup, "暂时无法读取现场设置，请稍后重试").waitFor();
-  await picture("setup-failure", "#event-setup");
+  const problem = page.getByRole("alert").filter({ hasText: "暂时无法读取现场设置，请稍后重试" });
+  await problem.waitFor();
+  await picture("setup-failure", "#event-overview");
   state.unavailable = false;
-  await button(setup, "重试").click();
-  await button(setup, "刷新设置").waitFor();
+  await button(problem, "重新核对板块").click();
+  await expandSetup(page);
   await setup.locator('.org-availability a[data-open="true"]').first().waitFor();
   await picture("entrances-recovered", "#event-setup");
   assert.deepEqual(state.writes, []);
 }
 
-async function periods({ page, state, picture }) {
-  const panel = page.locator("#event-timeline");
-  const selected = panel.locator('li[aria-current="step"] > b');
-  await link(page.locator(".ap-settings-nav"), "活动时段").click();
-  assert.equal(await selected.innerText(), "破冰");
-  await picture("timeline", "#event-timeline");
-  await panel.getByLabel("指定时段").selectOption("group");
-  await button(panel, "手动切到玩").click();
-  await button(panel, "恢复自动").waitFor();
-  assert.equal(state.plan.manual_phase, "group");
-  assert.equal(await selected.innerText(), "玩");
-  await picture("manual-phase", "#event-timeline .org-row.org-inputs", "center");
-  await button(panel, "恢复自动").click();
-  await text(panel, "已恢复自动切换。").waitFor();
-  assert.equal(state.plan.manual_phase, null);
-  assert.equal(await selected.innerText(), "破冰");
-  await picture("automatic-phase", "#event-timeline .org-row.org-inputs", "center");
-}
-
-async function editTime({ page, state, picture }) {
-  const panel = page.locator("#event-timeline");
-  await button(panel, "编辑时间线").click();
-  const times = panel.locator('.org-period input[type="datetime-local"]');
-  const before = await times.nth(1).inputValue();
-  const zone = panel.getByLabel("活动时区");
-  await zone.selectOption("UTC");
-  assert.notEqual(await times.nth(1).inputValue(), before);
-  await zone.selectOption("Asia/Shanghai");
-  assert.equal(await times.nth(1).inputValue(), before);
-  const revision = state.plan.revision;
-  await times.nth(1).fill(await times.nth(3).inputValue());
-  await button(panel, "保存时间线").click();
-  await panel.getByRole("alert").filter({ hasText: "不能重叠" }).waitFor();
-  assert.equal(state.plan.revision, revision);
-  const original = structuredClone(state.plan.phases[3]);
-  await times.nth(1).fill("2031-09-16T11:40");
-  await times.nth(2).fill("2031-09-16T11:40");
-  await panel.locator(".org-period").nth(2).getByLabel("名称").fill("合作造桥");
-  await picture("time-editor", "#event-timeline .org-period:nth-of-type(3)", "center");
-  await button(panel, "保存时间线").click();
-  await text(panel, "时间线已保存。").waitFor();
-  assert.equal(state.plan.revision, revision + 1);
-  assert.equal(state.plan.phases[1].until, "2031-09-16T03:40:00.000Z");
-  assert.equal(state.plan.phases[1].until, state.plan.phases[2].starts_at);
-  assert.equal(state.plan.phases[2].label, "合作造桥");
-  assert.deepEqual(state.plan.phases[3], original);
-  await picture("time-saved", "#event-timeline");
-}
-
 async function assistant({ page, state, picture }) {
   const panel = page.locator("#event-assistant");
-  await link(page.locator(".ap-settings-nav"), "活动助手").click();
-  const options = panel.getByRole("checkbox");
-  await options.last().waitFor();
-  assert.equal(await options.nth(2).isEnabled(), false);
+  await settingsPage(page, "assistant");
+  const capability = (key) =>
+    panel.getByRole("switch", {
+      name: state.settings.capabilities.find(({ name }) => name === key).label,
+      exact: true,
+    });
+  const teams = capability("activity.teams");
+  const introduce = capability("people.introduce");
+  await teams.waitFor();
+  assert(await teams.isDisabled());
+  assert(await capability("event.info").isChecked());
+  assert(!(await introduce.isChecked()));
   await panel.getByLabel("助手名称").fill("纸桥助手");
   await panel.getByLabel("本场补充说明").fill("提醒大家在一楼取材料，先两人一组。");
-  await options.last().check();
+  await introduce.check();
   await button(panel, "保存助手设置").click();
   await text(panel, "已保存助手设置。").waitFor();
   const config = state.settings.assistants[0];
   assert.equal(config.version, 1);
   assert.equal(config.name, "纸桥助手");
   assert.deepEqual(config.capabilities, ["event.info", "people.introduce"]);
-  assert.equal(await options.last().isChecked(), true);
+  assert.equal(await introduce.isChecked(), true);
   assert.equal(await panel.getByLabel("助手名称").inputValue(), config.name);
   await picture("assistant", "#event-assistant");
-  await picture("assistant-permissions", "#event-assistant .org-capabilities", "center");
+  await picture(
+    "assistant-permissions",
+    "#event-assistant .org-capabilities:first-of-type",
+    "center",
+  );
 }
 
 async function report({ page, state, picture }) {
   const panel = page.locator("#event-report");
-  await link(page.locator(".ap-settings-nav"), "数据与导出").click();
+  await settingsPage(page, "report");
   await text(panel, "少于 5").waitFor();
   await text(panel, "部分统计暂时不可用").waitFor();
   assert.equal(await panel.getByText("有帮助比例").count(), 0);
@@ -253,7 +214,7 @@ async function report({ page, state, picture }) {
   await text(panel, "少于 5").waitFor();
   await picture("expired", "#event-report");
   state.exportError = 403;
-  await button(panel, "刷新数据").click();
+  await settingsPage(page, "report");
   await download.click();
   await text(panel, "管理权限已撤销，不能查看或导出活动数据").waitFor();
   assert.equal(await panel.locator(".org-report").count(), 0);
@@ -263,24 +224,30 @@ async function report({ page, state, picture }) {
 }
 
 async function finish({ page, state, picture }) {
-  const actions = page.locator("#event-actions");
-  await button(actions, "结束活动").click();
-  await picture("confirm-end", "#event-actions", "center");
+  await settingsPage(page, "end");
+  const actions = page.getByRole("dialog");
+  await picture("confirm-end", ".console-sheet", "center");
   await button(actions, "确认结束活动").click();
-  await link(page.locator(".org-next"), "查看活动复盘").waitFor();
-  await text(page, "活动已结束，报名题不再开放填写。").waitFor();
+  await link(page.locator(".console-hero"), "发回顾").waitFor();
+  await expandSetup(page);
+  assert.equal(await page.locator('.org-availability a[href="#event-entries"]').count(), 0);
+  await picture("ended", "#event-top");
+  await openTab(page, "现场");
+  assert.equal(await page.getByRole("combobox", { name: "指定活动步骤" }).count(), 0);
+  await page.locator('a[href="#event-steps"]').click();
   await page.locator(".org-timeline li[aria-current=step]").waitFor();
-  await button(page.locator("#event-setup"), "刷新设置").waitFor();
+  assert.equal(await page.locator("#event-timeline select").count(), 0);
+  await openTab(page, "设置");
   assert.equal(
-    await page.locator("#event-timeline select,#event-edit,#event-assistant").count(),
+    await page.locator('a[href^="#event-change-"], a[href="#event-assistant"]').count(),
     0,
   );
-  assert.equal(await page.locator(".org-availability a[href]").count(), 0);
-  await picture("ended", "#event-top");
-  await button(actions, "复制活动").click();
+  await page.locator('a[href="#event-questions"]').click();
+  await text(page, "活动已结束，报名题不再开放填写。").waitFor();
+  await settingsPage(page, "duplicate");
   await button(actions, "确认复制活动").click();
   await button(actions, "继续上次复制").waitFor();
-  await picture("copy-retry", "#event-actions", "center");
+  await picture("copy-retry", ".console-sheet", "center");
   await button(actions, "继续上次复制").click();
   await button(actions, "继续上次复制").waitFor();
   assert.equal(state.copies.length, 2);

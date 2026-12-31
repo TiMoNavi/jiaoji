@@ -121,7 +121,7 @@ async function openPeople({ page, fixture }) {
   await page.waitForFunction(() => !new URL(location.href).searchParams.has("join"));
   if (fixture.state === null || fixture.state === "left") {
     const invitation = page.getByRole("dialog", { name: "报名参加" });
-    await button(invitation, "确认报名").waitFor();
+    await button(invitation, "申请参加").waitFor();
     await page.keyboard.press("Escape");
     await invitation.waitFor({ state: "hidden" });
   }
@@ -165,10 +165,7 @@ async function approval(test) {
   test.data["/me"] = { ...test.data["/me"], profile_published_at: date };
   await test.page.goto(origin + "/go?code=MAP234");
   await returned(test, joinTarget);
-  await test.page
-    .getByText(/等待主办方通过|等待审批|待审/)
-    .first()
-    .waitFor();
+  await test.page.getByText("待审核 · 查看申请").first().waitFor();
   await restricted(test);
   await test.page.getByRole("tab", { name: "活动", exact: true }).click();
   setViewer(test, "active");
@@ -307,7 +304,7 @@ async function lazyScripts(test) {
   setViewer(test, null);
   const { page } = test;
   const resume = await delayScripts(page);
-  const join = button(page, "立即报名");
+  const join = button(page, "申请参加");
   try {
     await page.goto(origin + target, { waitUntil: "commit" });
     await join.waitFor({ state: "attached" });
@@ -316,7 +313,7 @@ async function lazyScripts(test) {
     resume();
   }
   await join.click();
-  await button(page, "确认报名").waitFor();
+  await button(page.getByRole("dialog", { name: "报名参加" }), "申请参加").waitFor();
   assert(!test.calls.some(({ key }) => key.endsWith("/join")));
 }
 

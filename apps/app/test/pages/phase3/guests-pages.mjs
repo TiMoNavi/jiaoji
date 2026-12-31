@@ -280,11 +280,14 @@ async function memberGuest(ctx) {
 
 async function organizer(ctx) {
   const { page, test } = ctx;
-  await page.goto(site + "/organizer/" + test.event.home.event_id);
-  const rows = page.locator("#event-members .ap-members li");
-  await defaults(rows.locator("img.ap-avatar"), 36);
+  await page.goto(site + "/organizer/" + test.event.home.event_id + "#event-members");
+  const rows = page.locator("#event-members tbody tr");
+  await defaults(rows.locator(".attendee-identity img"), 44);
   const members = test.member["/api/events/" + test.event.home.event_id + "/members"];
-  assert.equal(await rows.count(), members.items.length);
+  assert.equal(
+    await rows.count(),
+    members.items.filter((item) => item.role === "member" && item.state === "active").length,
+  );
   await frame(rows.nth(2));
   await record(ctx, "organizer", "主办方管理成员");
   assert.deepEqual(viewedPages(ctx), []);

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { openTab } from "../organizer-navigation.mjs";
 import { ACTIVITY_BLOCKS, AUTOMATION_ATTEMPT_FEN } from "@jiaoji/schema";
 import { button, link, manage } from "./scenes/browser.mjs";
 import { accounts } from "./scenes/stage.mjs";
@@ -18,6 +19,18 @@ const section = (item) => "#event-activity-" + item.id;
 const availability = (page, item) =>
   page.locator('.org-availability a[href="' + section(item) + '"]');
 
+async function checkAvailability(ctx, item, expected, selectedItem) {
+  const { page } = ctx;
+  await openTab(page, "首页");
+  await page.locator("#event-setup summary").click();
+  const { label, open } = expected;
+  const target = availability(page, item).filter({ hasText: label });
+  await target.waitFor();
+  assert.equal(await target.getAttribute("data-open"), String(open));
+  await openTab(page, "现场");
+  await choose(ctx, selectedItem);
+}
+
 async function presets(ctx) {
   const { state, page, photo } = ctx;
   const { list, agenda } = state.boards;
@@ -31,19 +44,21 @@ async function presets(ctx) {
     await page.locator(".ec-module strong").allTextContents(),
     list.items.map((item) => item.title),
   );
+  const connection = page.locator(".console-connection").filter({ hasText: "正在重连" });
+  await connection.waitFor({ state: "attached" });
+  assert.equal(await connection.isVisible(), page.viewportSize().width === 1440);
+  await page.getByRole("status").filter({ hasText: "正在自动重连" }).waitFor();
+  await photo("boards", page.locator("#event-activities"), "start");
+  await openTab(page, "首页");
+  await page.locator("#event-setup summary").click();
   for (const item of list.items)
     assert.equal(await availability(page, item).getAttribute("data-open"), "true");
-  await page
-    .locator('#event-now [data-status="degraded"]')
-    .filter({ hasText: "更新可能慢一点" })
-    .waitFor();
-  await page
-    .locator("#event-now")
-    .getByText(/正在自动重连/)
-    .waitFor();
+  await openTab(page, "现场");
+  await page.locator('a[href="#event-entries"]').click();
   const order = page.locator("#event-entries .entry-order");
   for (const item of list.items) await order.getByText(item.title, { exact: true }).waitFor();
-  await photo("boards", page.locator("#event-activities"), "start");
+  await openTab(page, "现场");
+  await page.locator("#event-activities").waitFor();
 }
 
 async function catalog({ page, state }) {
@@ -81,6 +96,7 @@ async function catalog({ page, state }) {
 async function schedule(ctx) {
   const { state, panel, photo } = ctx;
   const { agenda } = state.boards;
+  await choose(ctx, agenda);
   await button(panel, "添加环节").click();
   await panel.getByLabel("环节名称").fill(title);
   await panel.getByLabel("会场（选填）").fill("体验厅");
@@ -109,9 +125,7 @@ async function schedule(ctx) {
     .getByText(/已关闭/)
     .waitFor();
   assert.equal(await link(panel, "打开签到大屏").count(), 0);
-  await availability(ctx.page, state.boards.checkin)
-    .filter({ hasText: /^签到$/ })
-    .waitFor();
+  await checkAvailability(ctx, state.boards.checkin, { label: /^签到$/, open: true }, state.gate);
 }
 
 async function gateTiming(ctx) {
@@ -129,7 +143,7 @@ async function gateTiming(ctx) {
   assert.equal(gate.open, false, "修改时间不能自动开放分场签到");
   await save(ctx, button(panel, "重新开放"));
   assert.equal(gate.open, true);
-  await availability(ctx.page, state.boards.checkin).filter({ hasText: "签到 × 2" }).waitFor();
+  await checkAvailability(ctx, state.boards.checkin, { label: "签到 × 2", open: true }, gate);
   await panel
     .locator("header")
     .getByText(/未到开放时间/)
@@ -180,10 +194,10 @@ async function teams(ctx) {
   await photo("teams", panel, "start");
   await confirmAction(page, button(panel, "解散"), /解散这支队伍/, false);
   await save(ctx, button(panel, "关闭板块"));
-  await page.locator(".org-availability a[data-open=false]").filter({ hasText: "组队" }).waitFor();
+  await checkAvailability(ctx, team, { label: "组队", open: false }, team);
   assert(!team.open);
   await save(ctx, button(panel, "重新开放"));
-  await page.locator(".org-availability a[data-open=true]").filter({ hasText: "组队" }).waitFor();
+  await checkAvailability(ctx, team, { label: "组队", open: true }, team);
   assert(team.open);
 }
 

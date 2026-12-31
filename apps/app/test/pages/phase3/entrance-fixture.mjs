@@ -45,9 +45,10 @@ export function eligibility(test, state) {
     join_policy: "approval",
     viewer,
   });
-  const row = test.member["/api/events"].joined[0];
-  test.member["/api/events"] =
-    state === "pending" ? { joined: [{ ...row, state }], organized: [] } : empty();
+  const row = fixtureFor(test.event).member["/api/events"].joined[0];
+  test.member["/api/events"] = MyEvents.parse(
+    state === "pending" ? { joined: [{ ...row, state }], organized: [] } : empty(),
+  );
 }
 
 function extra(test, index, title, code, days, role, state = "active") {
@@ -64,6 +65,12 @@ function extra(test, index, title, code, days, role, state = "active") {
   } else {
     test.member["/api/events/" + id] = { ...owned, id, info, status, code };
   }
+  if (state === "pending")
+    test.member["/api/events/" + id + "/notifications"] = {
+      unread_count: 0,
+      items: [],
+      next_cursor: null,
+    };
   return {
     id,
     code,

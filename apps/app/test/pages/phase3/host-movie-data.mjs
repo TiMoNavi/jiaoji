@@ -3,25 +3,17 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  EMPTY_EVENT_INFO,
-  EventCreate,
-  EventInfo,
+  EventEdit,
   EventSuggestion,
   MyEvents,
   OwnedEvent,
   PublicEvent,
   RosterLookup,
   missingForPublish,
-  resolveEventSettings,
 } from "@jiaoji/schema";
-import { consentSample, eventId, invite, owned } from "../fixtures.mjs";
-import {
-  addTasks,
-  hackathon,
-  patchBoard,
-  readSetup,
-  verifySetup,
-} from "./host-movie-activities.mjs";
+import { consentSample, eventId, invite } from "../fixtures.mjs";
+import { emptyRoster, reserve, publish } from "../creation-receipt.mjs";
+import { addTasks, hackathon, patchBoard, readSetup } from "./host-movie-activities.mjs";
 
 const eventPath = "/events/" + eventId;
 const activities = eventPath + "/activities";
@@ -52,42 +44,52 @@ export async function readDraft(filename) {
 
 function create(state, body) {
   assert(state.proposed && !state.owned, "必须先取得本次起草结果，只能创建一场");
-  const input = EventCreate.parse(body);
+  state.creation = body;
+  state.owned = reserve(body, state.accounts.host.id);
+  const { info, template_id, join_policy } = state.owned;
   const expected = state.draft.result;
-  for (const field of Object.keys(expected)) {
-    assert.deepEqual(input[field], expected[field], "建场时未采用原建议的 " + field);
+  for (const field of ["title", "description"]) {
+    assert.equal(info[field], expected.fill?.[field] ?? expected[field]);
   }
-  assert.equal(input.template_id, "hackathon");
-  assert(input.request_id);
-  assert.equal(input.join_policy, "approval");
-  const info = EventInfo.parse({ ...EMPTY_EVENT_INFO, ...input });
+  assert.deepEqual(
+    [template_id, join_policy, info.competition_entry],
+    ["hackathon", "approval", "team"],
+  );
   const facts = state.event.home.poster;
   for (const field of ["starts_at", "ends_at"])
     assert.equal(Date.parse(info[field]), Date.parse(facts[field]));
-  assert.deepEqual([info.location, info.capacity, info.fee], [facts.location, 120, "免费"]);
+  assert.deepEqual([info.location, info.capacity, info.fee], [facts.location, 120, ""]);
   assert.deepEqual(missingForPublish(info), []);
-  state.owned = OwnedEvent.parse({
-    ...owned,
-    ...input,
-    info,
-    status: "draft",
-    code: null,
-    member_count: 0,
-    pending_count: 0,
-    announcement: "",
-    settings: resolveEventSettings(),
-    is_owner: true,
-  });
   state.boards = hackathon();
   assert.equal(readSetup(state.boards).issues.length, 2);
   return { status: 201, json: state.owned };
 }
 
-function publish(state) {
-  assert.equal(state.owned.status, "draft");
-  assert(state.owned.is_owner);
-  verifySetup(state.boards, state.owned);
-  state.owned = OwnedEvent.parse({ ...state.owned, status: "published", code: invite.code });
+export function additions(result) {
+  const { subtitle, keywords, audience } = result;
+  return Object.entries({ subtitle, keywords, audience, fee: "免费" }).filter(
+    ([, value]) => value?.length,
+  );
+}
+
+function edit(state, body) {
+  const [key] = Object.keys(body);
+  const expected = new Map(additions(state.draft.result));
+  assert(expected.has(key) && !state.edited.has(key));
+  const change = EventEdit.parse(body);
+  assert.deepEqual(change, { [key]: expected.get(key) });
+  const { audience, ...details } = change;
+  const info = { ...state.owned.info, ...details };
+  state.owned = OwnedEvent.parse({
+    ...state.owned,
+    info,
+    audience: audience ?? state.owned.audience,
+  });
+  state.edited.add(key);
+  return published(state);
+}
+
+function published(state) {
   const publicEvent = PublicEvent.parse({ ...invite, ...state.owned, viewer: null });
   state.api.guest[invitation] = publicEvent;
   state.api.member[invitation] = PublicEvent.parse({ ...publicEvent, viewer: invite.viewer });
@@ -104,8 +106,12 @@ function submit(state, { path, body, method, role }) {
     return { json: state.draft.result };
   }
   if (method === "POST" && path === "/events") return create(state, body);
-  assert.equal(state.owned?.status, "draft", "禁止修改其他场次或重复发布");
-  if (method === "POST" && path === eventPath + "/publish") return publish(state);
+  if (method === "POST" && path === eventPath + "/publish") {
+    state.owned = publish(state.owned, body, state.creation);
+    return published(state);
+  }
+  assert.equal(state.owned?.status, "published", "发布成功后才能配置板块和资料");
+  if (method === "PATCH" && path === eventPath) return edit(state, body);
   if (method === "POST" && path === activities)
     return { status: 201, json: addTasks(state.boards, body) };
   if (method === "PATCH" && path.startsWith(activities + "/")) {
@@ -132,6 +138,7 @@ function sessionData(state, role, path) {
 
 function managerData(state, path) {
   if (path === eventPath) return state.owned;
+  if (path === eventPath + "/roster") return emptyRoster();
   if (path === eventPath + "/setup") return readSetup(state.boards);
   if (path === eventPath + "/members") return { items: [] };
   if (path === activities)
@@ -162,16 +169,8 @@ function inviteData(state, { path, url }) {
 }
 
 function respond(state, call) {
-  const { path, method, role, url } = call;
+  const { path, method, role } = call;
   if (method !== "GET") return submit(state, call);
-  if (path.startsWith("/events/by-conversation/")) {
-    assert.equal(role, "host");
-    state.emptyPreviews.add(url.href);
-    return {
-      status: 404,
-      json: { error: { code: "not_found", message: "这场对话还没有开始起草活动" } },
-    };
-  }
   const json =
     sessionData(state, role, path) ??
     (role === "host" ? managerData(state, path) : inviteData(state, call));
@@ -185,7 +184,7 @@ export function attachHost(state, draft, accounts) {
   state.accounts = accounts;
   state.draft = draft;
   state.boards = [];
-  state.emptyPreviews = new Set();
+  state.edited = new Set();
   state.activities = () => state.boards;
   state.respond = (call) => respond(state, call);
   return state;

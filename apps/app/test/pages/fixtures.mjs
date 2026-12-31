@@ -106,7 +106,7 @@ const checkin = {
   open: true,
   version: 1,
   links: {},
-  config: {},
+  config: { item_id: null },
   data: { present: [{ user_id: me.id, at: date, by: "scan" }], expected: 18, checked_in_at: date },
 };
 const draft = (account) => ({
@@ -170,6 +170,8 @@ function organizerPages() {
   const root = "/events/" + eventId;
   const empty = { items: [], next_cursor: null };
   return {
+    [root + "/updates"]: null,
+    [root + "/activities/" + activityId + "/people"]: { items: members.slice(0, 18) },
     [root + "/content-reports"]: empty,
     [root + "/activities/content-reports"]: empty,
     [root + "/setup"]: {
@@ -275,7 +277,14 @@ export function examples() {
     [`/events/${eventId}/roster/form`]: { form: null },
     [`/events/${eventId}/roster/form/mine`]: { enabled: false, complete: true },
     [`/events/${eventId}`]: owned,
-    [`/events/${eventId}/roster`]: { total: 0, claimed: 0, awaiting: 0, methods: [], entries: [] },
+    [`/events/${eventId}/roster`]: {
+      admits: true,
+      total: 0,
+      claimed: 0,
+      awaiting: 0,
+      methods: [],
+      entries: [],
+    },
     [`/events/${eventId}/members`]: { items: members },
     [`/events/${eventId}/activities`]: {
       items: [checkin],

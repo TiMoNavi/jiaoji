@@ -42,7 +42,7 @@ async function visitor(test, loaded, state = null) {
   const { page } = test;
   await page.goto(target);
   await page.getByRole("tablist", { name: "活动内容" }).waitFor();
-  const action = state === "pending" ? "等待主办方通过" : "立即报名";
+  const action = state === "pending" ? "待审核 · 查看申请" : "申请参加";
   await page.getByRole("button", { name: action, exact: true }).click({ trial: true });
   await page.getByRole("tab", { name: /成员/ }).click();
   await page.getByText("名单仅限已入场成员查看").waitFor();

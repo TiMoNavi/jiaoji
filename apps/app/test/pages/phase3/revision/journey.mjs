@@ -25,7 +25,7 @@ async function fill(page, title, value) {
 async function start(person, event, next = false) {
   const { page, name, contact } = person;
   await visit(page, "/e/" + event.code);
-  await click(page, "立即报名");
+  await click(page, "报名");
   const panel = page.locator(".en-walk-page");
   await panel.getByText(name, { exact: false }).first().waitFor();
   exclude(await panel.innerText(), contact);
@@ -38,7 +38,7 @@ async function start(person, event, next = false) {
 
 async function submit(person, event, privateValue) {
   const { page } = person;
-  await click(page, "提交报名");
+  await click(page.getByRole("dialog", { name: "报名参加" }), "报名");
   const standing = async () => (await send(event.host, event.path + "/members")).items;
   await until(
     standing,

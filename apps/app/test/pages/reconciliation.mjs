@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { setup, finish, origin } from "./backend.mjs";
 import { eventId } from "./fixtures.mjs";
+import { openTab } from "./organizer-navigation.mjs";
 import { attachSample, pagePath, roster } from "./enrollment-backend.mjs";
 
 const reports = origin + "/api/reports/events/" + eventId;
@@ -109,18 +110,20 @@ async function refresh(card, fixture) {
   fixture.hold = hold;
   await button(card, "刷新数据").click();
   await hold.received.promise;
-  assert.doesNotMatch(await card.innerText(), /50%/);
+  assert.match(await card.innerText(), /50%/);
+  assert.doesNotMatch(await card.innerText(), /61%/);
   fixture.hold = null;
   fixture.value = "75%";
   await button(card, "刷新数据").click();
   await card.getByText(/75%/).waitFor();
+  assert.doesNotMatch(await card.innerText(), /50%|61%/);
   hold.next.resolve();
   await hold.sent.promise;
   await card.getByText(/75%/).waitFor();
   assert.doesNotMatch(await card.innerText(), /61%/);
 }
 
-async function expired(card, fixture) {
+async function expired(page, card, fixture) {
   fixture.status = 410;
   await button(card, "导出签到 2").click();
   await card.getByRole("alert").filter({ hasText: "到期" }).waitFor();
@@ -134,6 +137,11 @@ async function expired(card, fixture) {
   fixture.status = 200;
   await button(card, "重试").click();
   await card.getByText(/75%/).waitFor();
+  assert.equal(await card.getByRole("button", { name: /^导出/ }).count(), 0);
+  // 过期后同一面板始终只显示汇总。另开一次未到期的报告，核对导出时失权。
+  await openTab(page, "设置");
+  await page.locator('a[href="#event-report"]').click();
+  await card.getByText(/75%/).waitFor();
   fixture.status = 403;
   await button(card, "导出报名表").click();
   await card.getByRole("alert").filter({ hasText: "权限" }).waitFor();
@@ -146,14 +154,17 @@ async function run(browser, width) {
   const { page } = test;
   try {
     const data = await simulate(page);
-    await page.goto(origin + pagePath);
+    await page.goto(origin + pagePath + "#event-roster");
+    await mapping(page);
+    await openTab(page, "报名的人");
+    await download(page, data);
+    await openTab(page, "设置");
+    await page.locator('a[href="#event-report"]').click();
     const card = page.locator("#event-report");
     await card.getByText(/50%/).waitFor();
     assert.match(await card.innerText(), /少于 5/);
-    await mapping(page);
-    await download(page, data);
     await refresh(card, data);
-    await expired(card, data);
+    await expired(page, card, data);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     console.info("ok", width, "班级、对账下载、迟到响应、过期、撤权与重试");
   } finally {

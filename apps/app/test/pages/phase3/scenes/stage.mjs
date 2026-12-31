@@ -189,6 +189,7 @@ function organizer(state) {
   ];
   return {
     [eventPath]: event,
+    [eventPath + "/updates"]: null,
     [eventPath + "/setup"]: setup,
     [eventPath + "/members"]: { items: attendees(state) },
     [eventPath + "/roster"]: { ...sample[eventPath + "/roster"], admits: true },

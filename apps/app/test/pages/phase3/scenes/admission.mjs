@@ -73,7 +73,7 @@ function respond(state, call) {
     path === eventPath + "/members/" + accounts.member.id
   ) {
     assert.equal(state.membership, "pending");
-    assert.deepEqual(body, { action: "approve" });
+    assert.deepEqual(body, { action: "approve", undoable: true });
     setViewer(state, "active");
     return { json: { state: "active" } };
   }
@@ -119,12 +119,12 @@ async function submitRegistration(page) {
 }
 
 async function apply(page, state) {
-  const join = button(page, "立即报名");
+  const join = button(page, "申请参加");
   await join.waitFor();
   await pause(page, 1800);
   await click(join);
   await submitRegistration(page);
-  const confirm = button(page, "确认报名");
+  const confirm = button(page.getByRole("dialog", { name: "报名参加" }), "申请参加");
   await confirm.waitFor();
   assert(state.registered && state.contact && state.membership === null);
   assert.equal(new URL(page.url()).pathname, state.event.route);
@@ -146,7 +146,12 @@ async function approve(host, state) {
   await row.waitFor();
   await show(host, list, 2000);
   await click(button(row, "通过"));
-  await list.getByText("没有等你审批的人。").waitFor();
+  await list.getByText("都审完了。").waitFor();
+  await list.getByRole("button", { name: /^已报名/ }).click();
+  await list
+    .locator('tr[data-state="active"]')
+    .filter({ hasText: accounts.member.display_name })
+    .waitFor();
   assert.equal(state.membership, "active");
   await pause(host, 1400);
 }
@@ -175,7 +180,7 @@ async function enter(page, state) {
 export async function play({ state, open, record }) {
   const host = await open("host");
   const guest = await open("member", false);
-  await manage(host);
+  await manage(host, "#event-invite");
   return record(host, async ({ focus }) => {
     const address = await invitation(host, state);
     await guest.goto(address);

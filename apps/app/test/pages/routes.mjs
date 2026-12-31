@@ -18,6 +18,7 @@ const paths = {
     "/organizer/[id]",
     "/organizer/[id]/checkin/[activity]",
     "/organizer/new",
+    "/organizer/new/chat",
     "/organizer/new/form",
     "/register",
     "/start",
