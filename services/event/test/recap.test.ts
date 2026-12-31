@@ -83,7 +83,7 @@ function scene(enabled = true, now = clock) {
     app.request(origin + "/api/events/" + id + "/recap", {
       method: "POST",
       headers: { origin: from, "content-type": "application/json" },
-      body: JSON.stringify(body),
+      body: typeof body === "string" ? body : JSON.stringify(body),
     });
   return { ...ai, call, session, recapFacts };
 }
@@ -94,6 +94,15 @@ async function published() {
   await service.publish(owner, id);
   return { id, service };
 }
+
+it("无内容的 POST 流也能起草，错误格式和非空参数仍然拒绝", async () => {
+  const { id } = await published();
+  const api = scene(false);
+  expect((await api.call(id, "")).status).toBe(200);
+  expect((await api.call(id, " ")).status).toBe(400);
+  expect((await api.call(id, "null")).status).toBe(422);
+  expect((await api.call(id, { bio: "自带材料" })).status).toBe(422);
+});
 
 it("只将三个核实过的数字给模型，改稿和确认发送前不改公告、不发通知", async () => {
   const { service, id } = await published();

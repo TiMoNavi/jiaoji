@@ -130,18 +130,47 @@ function Screen(state: Workflow) {
   );
 }
 
+function StaleAccount({
+  publication,
+  stale,
+  retry,
+}: Pick<Workflow, "publication" | "stale" | "retry">) {
+  return (
+    <section role="alert" className="ap-card">
+      {publication === "confirmed" && "活动已发布，暂不展示邀请。"}
+      {publication === "possible" && "尚未确认发布结果，请先查看我的活动。"}
+      {stale}{" "}
+      {retry ? (
+        <button className="ap-link" type="button" onClick={retry}>
+          重新核对账号
+        </button>
+      ) : (
+        <a className="ap-link" href="/organizer/new/form">
+          重新打开表单
+        </a>
+      )}{" "}
+      <a className="ap-link" href="/events">
+        查看我的活动
+      </a>
+    </section>
+  );
+}
+
 export function CreateWizard({ owner }: { owner: string }) {
   const state = useWorkflow(owner);
   if (state.stale)
+    return <StaleAccount stale={state.stale} publication={state.publication} retry={state.retry} />;
+  if (state.checking) return <p role="status">正在核对账号…</p>;
+  if (state.saved) return <Success event={state.saved} />;
+  if (state.conflict && state.conflict.publication !== "conflict")
     return (
-      <section role="alert" className="ap-card">
-        {state.stale}{" "}
-        <a className="ap-link" href="/organizer/new">
-          刷新并核对账号
-        </a>
+      <section className="host-surface ap-card">
+        <Message {...state} />
+        <button className="ce-link" type="button" onClick={state.restart}>
+          重新开始
+        </button>
       </section>
     );
-  if (state.saved) return <Success event={state.saved} />;
   return (
     <div className="host-surface ce-flow">
       <Header {...state} />

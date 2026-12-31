@@ -26,6 +26,7 @@ export type Form = {
   request: string;
   template: EventTemplateId | null;
   join: JoinPolicy | null;
+  joinChosen: boolean;
   idea: string;
   assisted: boolean;
   title: string;
@@ -63,6 +64,7 @@ export function blank(): Form {
     request: newRequestId(),
     template: null,
     join: null,
+    joinChosen: false,
     idea: "",
     assisted: false,
     title: "",
@@ -93,17 +95,24 @@ export function selected(form: Form) {
 export function templateGroup(form: Form) {
   return groups.find((group) => group.templates.some((template) => template.id === form.template));
 }
+function chosenJoin(form?: Form) {
+  if (!form?.join) return null;
+  // 兼容早期草稿：没有标记时，也要保留先选的或与当时默认值不同的选项。
+  return form.joinChosen || form.join !== selected(form)?.setup.join ? form.join : null;
+}
 export function pickTemplate(template: StartingTemplate, previous?: Form) {
-  const sameGroup =
-    previous && templateGroup(previous)?.card.group === creationCard(template).group;
-  return { template: template.id, join: (sameGroup && previous.join) || template.setup.join };
+  const chosen = chosenJoin(previous);
+  return { template: template.id, join: chosen ?? template.setup.join, joinChosen: !!chosen };
 }
 
 /** 只用服务端核对过的 fill，不把旧建议里的范例和默认时间填进活动。 */
 export function applyFill(form: Form, fill: EventAutofill): Form {
   const choice = fill.template_id ? pickTemplate(eventTemplate(fill.template_id), form) : undefined;
   const next = { ...form, ...choice, assisted: true };
-  if (fill.join_policy) next.join = fill.join_policy;
+  if (fill.join_policy && !chosenJoin(form)) {
+    next.join = fill.join_policy;
+    next.joinChosen = true;
+  }
   if (next.join !== form.join || next.template !== form.template) next.informed = false;
   if (fill.title) next.title = fill.title;
   if (fill.description) next.description = fill.description;

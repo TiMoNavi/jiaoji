@@ -63,7 +63,7 @@ export function JoinOptions({ form, edit }: Fields) {
           type="button"
           key={key}
           aria-pressed={form.join === key}
-          onClick={() => edit({ join: key })}
+          onClick={() => edit({ join: key, joinChosen: true })}
         >
           <i aria-hidden="true" />
           <span>
@@ -90,7 +90,7 @@ export function TemplatePicker(props: Fields) {
               key={card.group}
               aria-pressed={current?.card.group === card.group}
               onClick={() => {
-                if (current?.card.group !== card.group) edit(pickTemplate(templates[0]));
+                if (current?.card.group !== card.group) edit(pickTemplate(templates[0], form));
               }}
             >
               <Mark card={card} />

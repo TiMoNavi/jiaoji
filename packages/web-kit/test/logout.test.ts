@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { LOGOUT_SIGNAL, logout, useLogout } from "../src/lib/session";
+import { eventDraftKey, LOGOUT_SIGNAL, logout, useLogout } from "../src/lib/session";
 
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -132,4 +132,21 @@ it("本地存储被禁用也能完成已确认的退出", async () => {
   await logout("/events");
   expect(assign).toHaveBeenCalledWith("/events");
   expect(useLogout().error).toBe("");
+});
+
+it("确认退出时清掉本标签页的名单暂存，失败时保留，其他功能的记录不动", async () => {
+  const keys = new Set([eventDraftKey("first"), "unrelated", eventDraftKey("second")]);
+  vi.stubGlobal("sessionStorage", {
+    get length() {
+      return keys.size;
+    },
+    key: (index: number) => [...keys][index],
+    removeItem: (key: string) => keys.delete(key),
+  });
+  request.mockResolvedValueOnce(Response.json({ ok: true })).mockResolvedValueOnce(success());
+  await logout();
+  expect(keys.size).toBe(3);
+  await useLogout().retry();
+  expect([...keys]).toEqual(["unrelated"]);
+  expect(assign).toHaveBeenCalledWith("/");
 });

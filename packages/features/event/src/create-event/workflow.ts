@@ -1,19 +1,40 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { OwnedEvent } from "@jiaoji/schema";
-import { draftOwner } from "@jiaoji/web-kit/creation-draft";
-import { LOGOUT_SIGNAL } from "@jiaoji/web-kit/lib/session";
 import { errorText } from "@jiaoji/api-client";
-import { openDraft, type DraftStorage } from "./storage";
+import { useOwner } from "./account";
+import { openDraft, type DraftStorage, type Publication } from "./storage";
 import { applyFill, blank, missing, separateDraft, type Field, type Form } from "./model";
 import { autofill, DraftConflict, publishEvent } from "./publish";
 
+function priorPublication(publication?: Publication) {
+  if (!publication) return;
+  const message =
+    publication === "confirmed"
+      ? "活动已发布，请到我的活动核对邀请。"
+      : "上次发布结果尚未确认，请到我的活动查看。";
+  return new DraftConflict(undefined, message, publication);
+}
+
+// 已发布、等待核对或开始另一份草稿后，旧页面留下的按钮不能再改稿或发起请求。
+function useSnapshot(storage: DraftStorage) {
+  const [snapshot, update] = useState({ form: storage.initial, publication: storage.publication });
+  const latest = useRef(snapshot);
+  function change(form: Form, publication?: Publication) {
+    latest.current = { form, publication };
+    update(latest.current);
+  }
+  return { ...snapshot, change, current: () => latest.current === snapshot };
+}
+
 function useDraft(owner: string) {
   const [storage] = useState(() => openDraft(owner));
-  const [form, change] = useState(storage.initial);
+  const snapshot = useSnapshot(storage);
+  const { form, change } = snapshot;
   const [warning, warn] = useState(storage.warning);
   const [restored, show] = useState(storage.restored);
-  const [issue, fail] = useState<Error>();
+  const [issue, fail] = useState<Error | undefined>(() => priorPublication(storage.publication));
   function edit(next: Partial<Form>) {
+    if (!storage.current()) return;
     const updated = { ...form, ...next };
     if (next.join && next.join !== form.join && next.informed === undefined)
       updated.informed = false;
@@ -34,94 +55,101 @@ function useDraft(owner: string) {
     if (!window.confirm("原活动会保留，可能已经发布。确认要用当前内容另办一场吗？")) return;
     edit(separateDraft(form));
   }
-  return { storage, form, edit, restored, warning, warn, issue, fail, restart, separate };
+  return { ...snapshot, storage, edit, restored, warning, warn, issue, fail, restart, separate };
 }
 
-function useOwner(owner: string, storage: DraftStorage) {
-  const pending = useRef<AbortController | null>(null);
-  const [stale, block] = useState("");
-  useEffect(() => {
-    const controller = new AbortController();
-    function stop(reason: string) {
-      pending.current?.abort();
-      block(reason);
-    }
-    function check() {
-      if (!storage.current()) return stop("另一页改过草稿，请刷新后再继续。");
-      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]);
-      void draftOwner(signal, owner).catch((reason) => {
-        if (!controller.signal.aborted) stop(errorText(reason));
-      });
-    }
-    function changed(event: StorageEvent) {
-      if (event.key === LOGOUT_SIGNAL || !storage.current()) stop("登录账号或草稿已变化。");
-    }
-    window.addEventListener("storage", changed);
-    window.addEventListener("pageshow", check);
-    window.addEventListener("focus", check);
-    window.addEventListener("jiaoji-account", check);
-    return () => {
-      pending.current?.abort();
-      controller.abort();
-      window.removeEventListener("storage", changed);
-      window.removeEventListener("pageshow", check);
-      window.removeEventListener("focus", check);
-      window.removeEventListener("jiaoji-account", check);
-    };
-  }, [owner, storage]);
-  return { pending, stale };
+type Draft = ReturnType<typeof useDraft>;
+
+function publicationUpdates(draft: Draft) {
+  const { form, storage, warn } = draft;
+  function report(signal: AbortSignal, outcome?: Publication) {
+    if (signal.aborted || !storage.current()) return;
+    draft.change(form, outcome);
+    warn(storage.save(form, outcome));
+  }
+  function failed(signal: AbortSignal, error: unknown) {
+    if (signal.aborted) return;
+    if (error instanceof DraftConflict && error.publication !== "conflict") {
+      report(signal, error.publication);
+      if (error.publication === "confirmed") storage.clearRoster();
+    } else report(signal);
+  }
+  return { report, failed };
 }
 
-function useActions(owner: string, draft: ReturnType<typeof useDraft>) {
+function useActions(owner: string, draft: Draft) {
   const { form, edit, storage, fail } = draft;
-  const { pending, stale } = useOwner(owner, storage);
+  const { pending, stale, checking, retry, controls, canEdit: ready } = useOwner(owner, storage);
+  const canChange = () => ready() && draft.current();
+  const canEdit = () => canChange() && !draft.publication;
   const [busy, wait] = useState(false);
   const [saved, finish] = useState<OwnedEvent>();
+  const { report, failed } = publicationUpdates(draft);
   async function run(action: "idea" | "publish") {
-    if (pending.current || stale) return;
-    const controller = new AbortController();
-    pending.current = controller;
-    const context = { owner, signal: controller.signal, assertCurrent: storage.assertCurrent };
+    if (!canEdit()) return;
+    pending.current = new AbortController();
+    const signal = pending.current.signal;
+    const context = { owner, signal, assertCurrent: storage.assertCurrent, ...controls };
+    const onPublication = (outcome?: Publication) => report(signal, outcome);
     fail(undefined);
     wait(true);
     try {
-      if (action === "idea") edit(applyFill(form, await autofill(form.idea, context)));
-      else {
-        const event = await publishEvent(form, { ...context, storage, warn: draft.warn });
+      if (action === "idea") {
+        const fill = await autofill(form.idea, context);
+        if (!signal.aborted) edit(applyFill(form, fill));
+      } else {
+        const submission = { ...context, storage, warn: draft.warn, onPublication };
+        const event = await publishEvent(form, submission);
+        signal.throwIfAborted();
+        storage.assertCurrent();
         storage.save(null);
+        storage.clearRoster();
         finish(event);
       }
     } catch (error) {
-      if (!controller.signal.aborted)
-        fail(error instanceof Error ? error : new Error(errorText(error)));
+      if (action === "publish") failed(signal, error);
+      if (!signal.aborted) fail(error instanceof Error ? error : new Error(errorText(error)));
     } finally {
       pending.current = null;
-      if (!controller.signal.aborted) wait(false);
+      wait(false);
     }
   }
-  return { busy, saved, stale, run };
+  return { busy, saved, stale, checking, retry, run, canEdit, canChange };
 }
 
 export function useWorkflow(owner: string) {
   const draft = useDraft(owner);
-  const { edit, form } = draft;
-  const { busy, saved, stale, run } = useActions(owner, draft);
+  const { form } = draft;
+  const { run, canEdit, canChange, ...status } = useActions(owner, draft);
+  const edit = (next: Partial<Form>) => {
+    if (canEdit()) draft.edit(next);
+  };
   const [field, open] = useState<Field>();
   const next = () => {
+    if (!canEdit()) return;
     if (form.step !== 3) return edit({ step: form.step === 1 ? 2 : 3 });
     const gap = missing(form)[0];
     if (gap) return open(gap.field);
     void run("publish");
   };
-  const conflict = draft.issue instanceof DraftConflict ? draft.issue : undefined;
+  const issue =
+    draft.issue ??
+    (!status.busy && !status.saved ? priorPublication(draft.publication) : undefined);
+  const conflict = issue instanceof DraftConflict ? issue : undefined;
   return {
     ...draft,
+    ...status,
+    edit,
+    restart: () => {
+      if (canChange()) draft.restart();
+    },
+    separate: () => {
+      if (canChange()) draft.separate();
+    },
+    issue,
     field,
     open,
     next,
-    busy,
-    saved,
-    stale,
     conflict,
     fill: () => void run("idea"),
   };
