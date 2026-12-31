@@ -44,6 +44,8 @@ export const DOMAIN_EVENTS = {
   "event.settings.changed": z.strictObject({ event_id: Uuid }),
   /** 管理者重新读取待处理数，不传人物、举报理由或对象。 */
   "event.reports.changed": z.strictObject({ event_id: Uuid }),
+  /** 主办方重新读取名单申请，不投递学号、申请人或核对结果。 */
+  "event.roster.changed": z.strictObject({ event_id: Uuid }),
   "event.duties.changed": z.strictObject({ event_id: Uuid }),
   /** 仅提醒推荐服务重读本场有效到场数，不投递签到人或签到记录。 */
   "activity.checkin.changed": z.strictObject({ event_id: Uuid }),
