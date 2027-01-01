@@ -43,35 +43,47 @@ function PhaseIsland({ prop, state }: { prop: string; state: string }) {
   );
 }
 
-function Phases({ home }: { home: MemberHome }) {
-  const [selected, select] = useState(0);
-  const dialog = useRef<HTMLDialogElement>(null);
+function PhaseChoices({ home, show }: { home: MemberHome; show: (index: number) => void }) {
   const current = home.phases.findIndex((item) => item.id === home.current_phase);
   const strip = usePhaseStrip(current, home.phases.length);
   const style = { "--mh-count": home.phases.length } as CSSProperties;
+  const single = home.phases.length === 1;
+  const Item = single ? "div" : "li";
+  const islands = home.phases.map((phase, index) => {
+    const state = index === current ? "mh-here" : index < current ? "mh-past" : "mh-soon";
+    return (
+      <Item key={phase.id} className={single ? `mh-single ${state}` : state}>
+        <button
+          type="button"
+          className="sky-press"
+          aria-haspopup="dialog"
+          aria-current={current === index ? "step" : undefined}
+          onClick={() => show(index)}
+        >
+          <PhaseIsland prop={phaseProp(home.template_id, phase)} state={state} />
+          {phase.label}
+        </button>
+      </Item>
+    );
+  });
+  if (single) return islands;
+  return (
+    <ol className="mh-phases" ref={strip} style={style} aria-label="活动阶段">
+      {islands}
+    </ol>
+  );
+}
+
+function Phases({ home }: { home: MemberHome }) {
+  const [selected, select] = useState(0);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const show = (index: number) => {
+    select(index);
+    dialog.current?.showModal();
+  };
   return (
     <>
-      <ol className="mh-phases" ref={strip} style={style} aria-label="活动阶段">
-        {home.phases.map((phase, index) => {
-          const state = index === current ? "mh-here" : index < current ? "mh-past" : "mh-soon";
-          return (
-            <li key={phase.id} className={state}>
-              <button
-                type="button"
-                className="sky-press"
-                aria-current={current === index ? "step" : undefined}
-                onClick={() => {
-                  select(index);
-                  dialog.current?.showModal();
-                }}
-              >
-                <PhaseIsland prop={phaseProp(home.template_id, phase)} state={state} />
-                {phase.label}
-              </button>
-            </li>
-          );
-        })}
-      </ol>
+      <PhaseChoices home={home} show={show} />
       <dialog className="mh-phase-info" ref={dialog} aria-labelledby="mh-phase-name">
         <PhaseInfo home={home} index={selected} />
       </dialog>

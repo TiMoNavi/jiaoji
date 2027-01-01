@@ -11,6 +11,10 @@ function slotState({ status, focus }: MemberHomeSlot) {
   return focus ? "mh-hot" : "";
 }
 
+function slotClass(state: string) {
+  return ["mh-slot", state, "sky-press"].filter(Boolean).join(" ");
+}
+
 export function splitSlots(slots: MemberHomeSlot[]) {
   const active = slots.filter(visibleSlot);
   return active.length > 8
@@ -28,7 +32,7 @@ function Slot({ slot, home, open }: HomeProps & { slot: MemberHomeSlot }) {
       data-status={slot.status}
       title={upcoming ? slot.detail : undefined}
       aria-label={upcoming ? slot.label + "，" + slot.detail : undefined}
-      className={`mh-slot sky-press ${slotState(slot)}`}
+      className={slotClass(slotState(slot))}
       onClick={() => open(slot.kind, slotId(slot))}
     >
       {customIcon ? (
@@ -48,7 +52,7 @@ function MoreButton({ rest, show }: { rest: MemberHomeSlot[]; show: () => void }
   return (
     <button
       type="button"
-      className={`mh-slot sky-press ${rest.some((slot) => slot.focus) ? "mh-hot" : ""}`}
+      className={slotClass(rest.some((slot) => slot.focus) ? "mh-hot" : "")}
       aria-haspopup="dialog"
       onClick={show}
     >
