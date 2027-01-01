@@ -4,6 +4,7 @@ import "./product.css";
 import "./cards.css";
 import "./polish.css";
 import "../sky/sky.css";
+import "../sky/sidebar.css";
 
 const body = localFont({
   src: "../fonts/inter-latin.woff2",

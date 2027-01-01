@@ -1,0 +1,156 @@
+/* 只选用工作台侧栏的活动页。发布、管理和参加者主页有各自的导航，访谈没有 data-sky-pose。 */
+@container ui-as (min-width: 901px) {
+  .tp-app
+    > .ui-as-app:has(.event-list, .mail-hub, .ec-screen, .find-stage, .tp-chat[data-sky-pose]) {
+    & > :is(.ui-as-bar--side, .ui-as-side) {
+      --ui-as-focus: var(--sky-lime);
+      background: var(--sky-ink);
+      box-shadow: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+
+    &:not([data-collapsed]) {
+      & > :is(.ui-as-bar--side, .ui-as-side) {
+        margin-inline: 16px;
+        width: auto;
+      }
+      /* 标题往下移入侧栏顶部，不加高正文或预览栏。 */
+      & > .ui-as-bar--side {
+        margin-top: 16px;
+        z-index: 1;
+        border-radius: 28px 28px 0 0;
+        padding: 6px 14px 0;
+      }
+      & > .ui-as-side {
+        padding: 16px 12px 8px;
+        margin-bottom: 16px;
+        border-radius: 0 0 28px 28px;
+        box-shadow: 0 16px 30px -14px #1b1440a6;
+      }
+      & .ui-as-side__workspace {
+        height: 40px;
+        font-size: 21px;
+        font-weight: 900;
+      }
+      & .ui-as-side__logo {
+        width: 42px;
+        height: 36px;
+        color: transparent;
+        background: url("/sky/pose-hi.webp") center / contain no-repeat;
+        box-shadow: none;
+      }
+      & .ui-as-side__label {
+        color: #c8c2ef;
+      }
+      & .ui-as-side__group:empty + .ui-as-side__group {
+        border: none;
+        margin-top: 0;
+        padding-top: 0;
+      }
+    }
+
+    &[data-collapsed] > .ui-as-side {
+      padding-inline: 4px;
+      & .ui-as-side__item:not(.ui-as-side__sub) {
+        width: 40px;
+        padding-inline: 6px;
+      }
+      & .ui-as-side__feature {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 40px;
+        border-radius: 12px;
+        & > :not(svg) {
+          position: absolute;
+          clip-path: inset(50%);
+        }
+      }
+    }
+
+    & .ui-as-side__workspace {
+      color: white;
+    }
+    &
+      :is(
+        .ui-as-bar--side > button,
+        .ui-as-side__workspace > svg,
+        .ui-as-side__empty,
+        .ui-as-side__count,
+        .ui-as-side__history-delete
+      ) {
+      color: #c8c2ef;
+    }
+    & .ui-as-side__group + .ui-as-side__group {
+      border-top-color: #ffffff1f;
+    }
+    & .ui-as-side__item:not(.ui-as-side__feature) {
+      color: #e4e0ff;
+      & > svg {
+        background: none;
+        box-shadow: none;
+        color: #c8c2ef;
+        padding: 3px;
+      }
+      &[aria-current] {
+        background: #3b2f78;
+        color: white;
+        & > svg {
+          color: var(--sky-lime);
+        }
+      }
+      &[aria-current]:not(.ui-as-side__sub)::before {
+        display: none;
+      }
+    }
+    & .ui-as-side__feature {
+      background: linear-gradient(135deg, #5033c1, #673bb6 55%, #843a99);
+      &::before {
+        opacity: 0.35;
+      }
+      &[aria-current] {
+        box-shadow: inset 0 0 0 2px var(--sky-lime);
+      }
+    }
+    & .ui-as-side__feature-kicker {
+      background: #1b14404d;
+    }
+    & .ui-as-side__sub::before {
+      background: #ffffff40;
+    }
+    & .ui-as-side__sub[aria-current]::before {
+      background: var(--sky-lime);
+    }
+    &
+      :is(
+        .ui-as-side__item:not(.ui-as-side__feature, [aria-current]),
+        .ui-as-side__history-delete,
+        .ui-as-bar--side > button,
+        .ui-as-side__workspace
+      ):hover {
+      background: #362a68;
+      color: white;
+    }
+
+    & :is(.tp-side-me, .tp-side-join) {
+      color: white;
+      background: #ffffff12 !important;
+      box-shadow: none;
+    }
+    & .tp-side-me:hover {
+      background: #362a68 !important;
+    }
+    & .tp-side-me b {
+      color: white;
+    }
+    & :is(.tp-side-me small, .tp-side-me > svg, .tp-side-join small) {
+      color: #e4e0ff;
+    }
+    & .tp-side-join input {
+      color: var(--sky-ink);
+      background: white;
+      outline-color: var(--sky-lime);
+    }
+  }
+}
