@@ -24,6 +24,7 @@ import { findEntry } from "./find-search";
 import { FindPlanet } from "./find-planet";
 import { useFindViewport } from "./find-keyboard";
 import "./find-states.css";
+import "./conversation-sky.css";
 
 type Assistant = ReturnType<typeof useAssistant>;
 type Ready = Extract<Assistant["page"], { state: "ready" }>;
@@ -212,6 +213,7 @@ function activityConversation(page: Ready, assistant: Assistant, home: Venue, ov
     <AgentView thread={{ busy, round: thread.round, send: submit }}>
       <Thread
         title="活动助手"
+        skyPose="find"
         top={!over && activityTop(page, assistant)}
         items={[greeting, ...rosterNotice(page.rosterError, over), ...entries]}
         placeholder="想了解什么活动安排？"
@@ -258,7 +260,7 @@ function confirmedScope(page: Assistant["page"], home: Venue | null | undefined)
 function PlanetEntry(props: React.ComponentProps<typeof FindPlanet>) {
   const stage = useFindViewport();
   return (
-    <div ref={stage} className="find-stage" data-mode="planet">
+    <div ref={stage} className="find-stage sky-surface" data-mode="planet">
       <FindPlanet {...props} />
     </div>
   );

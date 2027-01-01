@@ -1,3 +1,31 @@
+.find-stage.sky-surface {
+  --sky-top: #c1b2ff;
+  --sky-middle: #e0d8ff;
+  --sky-end: var(--sky-page);
+}
+
+.find-hello.tp-msg {
+  grid-template-columns: clamp(64px, 21cqw, 112px) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.find-hello .tp-avatar.sky-cloud {
+  width: 100%;
+  margin: 0;
+  filter: drop-shadow(0 9px 7px #5639ca2b);
+}
+
+.find-hello .tp-say {
+  box-shadow: var(--sky-shadow);
+  background: white;
+  color: var(--sky-ink);
+}
+
+.find-question button:enabled {
+  background: var(--sky-action);
+  box-shadow: var(--sky-press);
+}
+
 @media (min-width: 901px) {
   .find-transition {
     padding-left: 252px;
@@ -151,7 +179,7 @@
   }
   .find-caption {
     text-align: left;
-    margin-left: 46px;
+    margin-left: 122px;
   }
   .find-prompts {
     justify-content: flex-start;
@@ -159,6 +187,12 @@
 }
 
 @container find-stage (max-height:585px) {
+  .find-hello.tp-msg {
+    grid-template-columns: 54px minmax(0, 1fr);
+  }
+  .find-caption {
+    margin-left: 0;
+  }
   .find-stage .find-main {
     padding-bottom: 8px;
   }

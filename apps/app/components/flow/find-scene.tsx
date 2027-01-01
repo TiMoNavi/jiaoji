@@ -3,7 +3,6 @@
 import { useState, useEffect, useEffectEvent, useRef } from "react";
 import { Globe2 } from "lucide-react";
 import { CloudState } from "@jiaoji/web-kit/sky";
-import { useReducedMotion } from "motion/react";
 import { consumeFind, returnToCards } from "@jiaoji/feature-discovery/find-handoff";
 import { hideContacts } from "@jiaoji/web-kit/components/flow/store";
 import type { useAssistant } from "@/lib/assistant-thread";
@@ -152,7 +151,6 @@ function FindThread(props: SceneProps & Show) {
   const { page, assistant } = props;
   const { scope, thread, question } = page;
   const submit = (text: string) => assistant.send(hideContacts(text));
-  const instant = useReducedMotion() === true;
   const messages = question ? startTurn(thread, question).entries : thread.entries;
   const entries = agentItems(messages, undefined, {
     load: assistant.loadPerson,
@@ -169,7 +167,7 @@ function FindThread(props: SceneProps & Show) {
     <AgentView thread={{ busy: !!question, round: thread.round, send: submit }}>
       <Thread
         title="活动助手"
-        instant={instant}
+        skyPose="find"
         followLatest={!firstTurn}
         top={<FindTop {...props} />}
         items={[welcome(!!props.home.assistants?.activity), ...entries]}
@@ -206,7 +204,11 @@ export function FindScene(props: SceneProps) {
     void load({ scope: page.scope, reason });
   }, [load, page, reason]);
   return (
-    <div ref={stage} className="find-stage" data-mode={scene.mode}>
+    <div
+      ref={stage}
+      className={scene.mode === "chat" ? "find-stage" : "find-stage sky-surface"}
+      data-mode={scene.mode}
+    >
       {scene.mode === "chat" ? (
         <FindThread {...props} scene={scene} />
       ) : (
