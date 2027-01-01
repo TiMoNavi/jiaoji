@@ -1,6 +1,12 @@
-# 停点 3B · 主办方按自己的活动排流程
+# 停点 3B · 发布和管理活动
 
-2026-12-30 · 等待产品方确认 · [看图](gallery.md) · [独立图册](https://github.com/TiMoNavi/jiaoji/blob/acf329209c5fe5e187aee5777a399e633fde8254/review/phase-3b/README.md) · [看用量](ai.md) · [给开发者的手册](../extending/README.md) · [分工和复核](parallel.md)
+**2027-01-01 修订待确认**　[手机连续录屏](https://github.com/TiMoNavi/jiaoji/blob/4080c29787140977a6158e3d7e863c2e2ef2cbef/review/phase-3b/revision/publish-casual-390.mp4) · [四栏图册](https://github.com/TiMoNavi/jiaoji/blob/4080c29787140977a6158e3d7e863c2e2ef2cbef/review/phase-3b/revision/README.md) · [这次做了什么](revision.md) · [检查和用量](revision-checks.md) · [分工与独审](revision-team.md)
+
+按照 [#57 批复](https://github.com/TiMoNavi/jiaoji/pull/57#issuecomment-8224707208)，发布改为三屏，后台改为四栏。下方保留第一次交付的原图和记录。旧版的“现在”、长页栏目以及文字头像以新版为准。
+
+## 首次交付存档
+
+2026-12-30 · [当时的图册](gallery.md) · [独立图册](https://github.com/TiMoNavi/jiaoji/blob/acf329209c5fe5e187aee5777a399e633fde8254/review/phase-3b/README.md) · [看用量](ai.md) · [给开发者的手册](../extending/README.md) · [分工和复核](parallel.md)
 
 办聚会可以只设一步，不填时间表。主办方可以先安排好入口，开场时再放出来。组队、交项目和比赛各自可用，篮球赛用队伍记比分，摄影比赛直接收个人作品。比赛可以请评委打分、让观众投票，也可以由主办方录入成绩。参加者照常入场，发布画像后才能用推荐。
 
@@ -36,9 +42,9 @@
 | 试着扩展 | 三位新作者仅看手册，各加一个文件夹，合计 5 个新文件。独立窗口访问联系方式、登录、别的板块和外站均失败 | [三份补丁、改动原文和实测](trials.md) |
 | 独立走查 | 不同时修改同一份文件，按工作分组复核。整仓、数据库、浏览器和容器用本机资源，排队执行 | [谁在什么时间做什么](parallel.md) · [本地检查](verification.md#本地检查) |
 
-## 请产品方确认
+## 首次交付的三个选择
 
-以下均按 A 实现，推荐保持 A。可以只回复“停点 3B 通过”，或指出需要调整的项。
+2026-12-30 产品方已确认以下三项均选 A。
 
 | 事项 | A · 推荐 | B |
 | --- | --- | --- |
