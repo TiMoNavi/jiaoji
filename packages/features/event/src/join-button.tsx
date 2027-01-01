@@ -52,7 +52,7 @@ function useRegistration(event: PublicEvent, ended: boolean) {
 type Registration = ReturnType<typeof useRegistration>;
 
 function InvitationSummary({ event }: { event: PublicEvent }) {
-  const art = event.settings?.artwork;
+  const art = event.artwork;
   return (
     <>
       {art && !event.settings.poster_id ? (
@@ -129,7 +129,7 @@ function JoinDialog({ event, registration }: DialogProps) {
     <dialog
       ref={dialog}
       className="ev-dialog en-dialog en-admission"
-      style={event.settings?.artwork && skyStyle(event.settings.artwork)}
+      style={event.artwork && skyStyle(event.artwork)}
       aria-labelledby="join-title"
       onClose={registration.close}
       onCancel={(e) => {

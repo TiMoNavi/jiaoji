@@ -349,7 +349,7 @@ function ClaimDialog({ event, form }: ClaimProps) {
       ref={dialog}
       className={`ev-dialog en-dialog${form.needsForm || form.returning ? " en-admission" : ""}`}
       aria-labelledby="roster-title"
-      style={event.settings?.artwork && skyStyle(event.settings.artwork)}
+      style={event.artwork && skyStyle(event.artwork)}
       onCancel={(e) => {
         if (busy) e.preventDefault();
       }}
