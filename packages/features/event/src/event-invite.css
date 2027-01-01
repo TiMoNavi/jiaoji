@@ -151,10 +151,12 @@
   color: var(--sky-ink);
 }
 .ev-frame .ev-actions {
+  /* 栏目条随正文滚过底部时，不能遮住吸底按钮。 */
+  z-index: 7;
   gap: 8px;
   flex-wrap: wrap;
   border: 0;
-  background: linear-gradient(transparent, var(--sky-page) 24%);
+  background: linear-gradient(transparent, var(--sky-page) 18px);
   backdrop-filter: none;
   padding-top: 20px;
 }
@@ -234,20 +236,14 @@
   .ev-frame .ev-page {
     gap: clamp(34px, 4.5cqi, 74px);
   }
-  .ev-frame .ev-head {
-    gap: 22px;
-  }
-  .ev-frame .ev-facts {
-    gap: 16px;
-  }
   .ev-frame .ev-facts div {
-    padding: 16px 20px 18px;
+    padding-inline: 20px;
   }
   .ev-frame .ev-facts dd {
     font-size: 19px;
   }
   .ev-frame .ev-about {
-    padding: 22px 24px;
+    padding-inline: 24px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
