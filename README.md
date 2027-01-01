@@ -130,6 +130,8 @@
 | 其他活动 · 头图 | [改前和改后](review/visual/m/type-other.jpg) | [改前和改后](review/visual/d/type-other.jpg) |
 | 其他活动 · 预览 | [改前和改后](review/visual/m/preview-other.jpg) | [改前和改后](review/visual/d/preview-other.jpg) |
 
+[单阶段的手机与电脑入口](review/visual/checks/single.jpg) · [推荐卡的默认小图、加载失败与获准照片](review/visual/checks/portrait.jpg)
+
 ## 拍摄说明
 
 2027-01-01 至 2027-01-02。用同一套虚构资料在本机浏览器拍摄。手机 390 × 844，电脑 1440 × 900，窄屏 320 × 720。按系统减少动态效果的设置拍静态图。画面用实际网页，活动、身份、名单与报名响应由本机模拟，录屏没有调用模型。真模型记录见代码分支的 [五段原文](https://github.com/TiMoNavi/jiaoji/blob/codex/visual/docs/visual/assistant.md)。
