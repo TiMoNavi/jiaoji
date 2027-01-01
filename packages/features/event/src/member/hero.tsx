@@ -11,7 +11,7 @@ import { Icon } from "./visuals";
 type EventHeader = EntranceProps & Pick<HomeProps, "home">;
 
 export function memberArtwork({ home, event }: EventHeader) {
-  return home.poster.artwork ?? event.settings.artwork ?? artworkFor(home.template_id);
+  return home.poster.artwork ?? event.artwork ?? artworkFor(home.template_id);
 }
 
 function PosterBar({ home, open }: HomeProps) {
@@ -38,12 +38,11 @@ function PosterBar({ home, open }: HomeProps) {
 
 function FullPoster({ home, event, url }: EventHeader) {
   // 头图可按类型补场景，完整海报只用发布时保存的美术。
-  const artwork = home.poster.artwork ?? event.settings.artwork;
-  const settings = { ...event.settings, artwork };
+  const artwork = home.poster.artwork ?? event.artwork;
   return (
     <PosterDialog title={home.poster.title} label="完整海报" className="mh-full sky-press">
       <Poster
-        {...invitationPoster({ ...event, settings }, url)}
+        {...invitationPoster({ ...event, artwork }, url)}
         posterId={home.poster.poster_id ?? undefined}
         id="member"
         info={{ ...event.info, ...home.poster }}

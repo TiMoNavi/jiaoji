@@ -36,7 +36,7 @@ function Icon({ name }: { name: Tab }) {
 export function hostArtwork(event: OwnedEvent) {
   return event.status === "draft"
     ? artworkFor(event.template_id)
-    : (event.settings.artwork ?? artworkFor(event.template_id));
+    : (event.artwork ?? artworkFor(event.template_id));
 }
 
 export function ConsoleHeader({ event }: Workspace) {

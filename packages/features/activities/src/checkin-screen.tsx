@@ -139,7 +139,7 @@ function projection(screen: State) {
       title={details.value?.info.title}
       art={
         screen.manager && details.value
-          ? (details.value.settings?.artwork ?? artworkFor(details.value.template_id))
+          ? (details.value.artwork ?? artworkFor(details.value.template_id))
           : undefined
       }
       end={details.value?.info.ends_at}

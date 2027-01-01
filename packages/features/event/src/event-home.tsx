@@ -244,10 +244,7 @@ function PublishedEvent(props: EventHomeProps) {
     !!viewer?.event_id && (viewer.state === "active" || (manager && viewer.state === null));
   const audience = !inside ? "public" : manager ? "organizer" : "members";
   return (
-    <Page
-      className="ev ev-frame"
-      style={event.settings.artwork && skyStyle(event.settings.artwork)}
-    >
+    <Page className="ev ev-frame" style={event.artwork && skyStyle(event.artwork)}>
       <PeopleProvider
         key={[code, viewer?.event_id, viewer?.state, audience, event.people_visibility].join(":")}
         code={code}
