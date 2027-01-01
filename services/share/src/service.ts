@@ -15,6 +15,7 @@ import {
 } from "@jiaoji/schema";
 import { AppError, type ObjectStore } from "@jiaoji/server";
 import { randomUUID } from "node:crypto";
+import { posterPreview, type PreviewSize } from "./poster-preview";
 
 export type ShareEvents = Pick<
   InternalApi<typeof EVENT_INTERNAL>,
@@ -145,14 +146,15 @@ async function currentPoster(events: ShareEvents, source: PosterSource, id: stri
 
 function posterReader(events: ShareEvents, objects?: ObjectStore) {
   return {
-    async poster(id: string, source: PosterSource) {
+    async poster(id: string, source: PosterSource, preview?: PreviewSize) {
       const eventId = await currentPoster(events, source, id);
       if (!objects) throw new AppError("unavailable", "图片存储暂不可用，请稍后重试");
       const image = await objects.get(posterKey(eventId, id));
       if (!image) throw notFound();
-      // 读取图片期间，入场资格、邀请码和当前海报都可能改变。
+      const result = preview ? await posterPreview(image.bytes, preview) : image;
+      // 读取或缩放图片期间，入场资格、邀请码和当前海报都可能改变。
       if ((await currentPoster(events, source, id)) !== eventId) throw notFound();
-      return image;
+      return result;
     },
   };
 }
