@@ -3,6 +3,7 @@ import { SkillChart, SkillChartRef, type ResolvedAssistant, type SseEvent } from
 import { AppError } from "@jiaoji/server";
 import type { MatchReview } from "../people-check";
 import type { MissingPeople } from "./missing";
+import type { Reviewer } from "./reviewer";
 import { chartEvidence, chartReply, restoreReply, type Passage } from "./index";
 
 type Reader = { id: string; userId: string; matches?: MatchReview };
@@ -52,11 +53,16 @@ export async function verifyChartReply(
   key: string,
   text: string,
   question: string,
+  reviewer?: Reviewer,
 ) {
   const result = await fetchChart(reader, chart);
   if (chartKey(result, key.split(".")[0]) !== key) unavailable();
-  const { passage, text: answer } = chartReply(chartEvidence(result), text, question);
-  return passage ? { text: answer, review: { chart, key, passage } } : { text: answer };
+  const data = chartEvidence(result);
+  const { passage, text: answer } = await chartReply(reviewer, data, text, question);
+  // 核对期间名单或授权可能变了，交付前再比一次同一份资料。
+  const latest = await fetchChart(reader, chart);
+  if (chartKey(latest, key.split(".")[0]) !== key) unavailable();
+  return { text: answer, review: { chart, key, passage } };
 }
 
 async function restore(reader: Reader, assistant: ResolvedAssistant, saved: SavedChart) {

@@ -276,11 +276,17 @@ export function Description({ form, edit }: Fields) {
   );
 }
 
+function roughTip(rough: Form["rough"]) {
+  if (!rough?.length) return "已经按你那句话填好了。";
+  const names = rough.map((item) => (item === "time" ? "时间" : "人数")).join("和");
+  return names + "是按你说的大概填的，点一下就能改。";
+}
+
 export function Details(props: Fields) {
   return (
     <>
       {props.form.assisted && (
-        <p className="ce-tip">请核对 AI 按你那句话填的内容。没提到的地方可以自己补。</p>
+        <p className="ce-tip">{roughTip(props.form.rough)}没提到的地方空着，你接着补就行。</p>
       )}
       <div className="ce-sections">
         <div className="ce-fields">

@@ -53,7 +53,18 @@ export function peopleEvidence(people: PersonBrief[]) {
     if (!visible || !quote) return [];
     const sameName = people.some((other, i) => i !== index && other.name === visible);
     const name = sameName ? "第" + (index + 1) + "位" + visible : visible;
-    return [{ name, quote, partial: person.fit === "weak" || person.fit === "partial" }];
+    // 推荐理由和提醒在推荐服务里已逐句核对过，缺了它们助手只会念原话。
+    const why = permitted(person.reason);
+    const note = permitted(person.note);
+    return [
+      {
+        name,
+        quote,
+        ...(why ? { why } : {}),
+        ...(note ? { note } : {}),
+        partial: person.fit === "weak" || person.fit === "partial",
+      },
+    ];
   });
   return { kind: "people" as const, facts };
 }

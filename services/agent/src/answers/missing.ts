@@ -1,11 +1,22 @@
 import { isEventFactQuestion } from "../event-question";
 
 const findResponses = {
-  clarify: "你想解决什么问题，或者想认识哪一类人？",
-  unavailable: "这次没能核对本场人选，请稍后重新找人。",
-  none: "当前范围里还没有可见且同意被推荐的画像，可以稍后再找。",
-  empty: "这次没有找到合适的人选，可以换个说法，或者放宽一点条件。",
+  clarify: "你想找人聊点什么，还是一起做点什么？说具体一点，我好帮你找。",
+  unavailable: "刚才没查成，过一会儿再让我找一次吧。",
+  none: "现在还没有人开放推荐，可能大家还在填画像。晚点再来找我看看。",
+  empty: "这场还没看到正好合适的人。要不换个说法，或者说说你最想解决的那一件事？",
 };
+
+/** 核对助手需要知道这一轮为什么没有人物资料，不交给用户看。 */
+export const situations: Record<MissingPeople, string> = {
+  clarify: "需求还不清楚，正在问用户一个问题，还没有找人",
+  unavailable: "这次没查成，不能说成没有这样的人",
+  none: "这场还没有人开放推荐，不等于没人报名",
+  empty: "有人开放推荐，但没有人写到用户要的经历",
+};
+export const applied = "用户要认识的那一位，申请窗这一轮已经打开，申请还没有发出。";
+export const earlier =
+  "这一轮没有重新查人物资料。facts 是最近一批推荐过的人，可以照着说，不在里面的人和经历不能说。日程、地点、吃饭这类活动安排是前面几轮查过的，放行";
 
 export type MissingPeople = keyof typeof findResponses;
 
@@ -58,7 +69,8 @@ function anonymousQuestion(answer: string) {
 }
 
 export function missingReply(text: string) {
-  return noPeople(/[?？]$/u.test(text.trim()) ? "clarify" : "unavailable");
+  if (/[?？]$/u.test(text.trim())) return noPeople("clarify");
+  return "这个我刚才没弄准，你再问我一次？";
 }
 
 // 问法可以省略“人”甚至只说一个职业。没有姓名或经历的来源时，回答本身也必须检查。

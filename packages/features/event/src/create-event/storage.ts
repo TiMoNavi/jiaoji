@@ -29,6 +29,11 @@ function valid(form: Form) {
     !form.questions.every((id) => questionChoices.some((q) => q.id === id))
   )
     return false;
+  if (
+    form.rough !== undefined &&
+    !(Array.isArray(form.rough) && form.rough.every((key) => key === "time" || key === "capacity"))
+  )
+    return false;
   return validFields(form);
 }
 

@@ -11,14 +11,14 @@ export interface AnswerInput extends ModelAccess {
 }
 
 export const answerPrompt = `你在回答关于本场参与者的问题。
-只问事实时用一句话贴着原文回答，不另加建议或邀请。说人话，不提标记、分数或核对过程。只输出回答正文。`;
+用自己的话讲清楚，像跟朋友介绍另一个朋友，不逐句照抄原文。问事实就答事实，问选谁就给出看法和理由。不提标记、分数或核对过程。只输出回答正文。`;
 
 export function answerLimit(question: string) {
   const brief =
     /简短|简单说|简要|一句话|简洁|精简|长话短说|(?:不用|不必|不要|别|无需|不需要).{0,6}(?:展开|详|细说|多说)/u;
   const expand =
     /展开(?:讲|说|谈|一点|一下|介绍|分析|解释|聊|描述|[吧。？！?!]|$)|细说|详谈|详细(?:地|一点|点|些|说|讲|谈|聊|介绍|解释|分析|描述|比较|对比|列出|[吧。？！?!]|$)|说(?:得)?(?:更)?细(?:一点|点|些)|多说(?:一点|点|些)/u;
-  return !brief.test(question) && expand.test(question) ? 150 : 80;
+  return !brief.test(question) && expand.test(question) ? 320 : 160;
 }
 
 export const answerCheck = `只核对 <draft>，逐人检查事实和下面的答题要求。不能混用不同人的经历。错人、夸大贡献、隐含在问句里的无依据前提、泄露个人信息、替人承诺都要指出。

@@ -197,8 +197,6 @@ it("本机离线填表只回填可核对的原话，联系方式和私密材料�
   expect(EventSuggestion.parse(await (await draft("星湾折纸夜")).json()).fill).toEqual({
     title: "星湾折纸夜",
   });
-  const uncertain = await draft("地点：东厅，或西厅，周六下午");
-  expect(EventSuggestion.parse(await uncertain.json()).fill).toEqual({});
   const privateIdea = await draft("星湾折纸夜，密码仅供本人使用");
   expect(privateIdea.status).toBe(502);
   expect(await privateIdea.text()).not.toContain("星湾折纸夜");

@@ -24,6 +24,7 @@ const singles = [
   independent,
   matcher,
   photo,
+  "packages/server/src/json-draft.ts",
   "services/event/src/draft.ts",
   agent + "creation-draft/index.ts",
   agent + "librechat-agents.ts",
@@ -359,5 +360,19 @@ test("活动助手跨文件传递的提问函数仍须遵循对话失败处理",
       "import {ask} from './dialog';function form(){ if(ask())return draftStories(data) }",
     ),
     [],
+  );
+});
+
+test("回复核对只能在装配处接一次，不能在对话流程里调用，也不能带历史或工具", () => {
+  const use = "import { createReviewer } from '../drafts/review'; createReviewer({env})(input)";
+  rejected(agent + "answers/index.ts", use, /起草|客户端/u);
+  rejected(agent + "turn.ts", use.replace("../", "./"), /起草|客户端/u);
+  const json = "packages/server/src/json-draft.ts";
+  changed(json, '{ role: "system", content: system },', "...history,", /单次/u);
+  changed(json, "    stream: false,", "    stream: false, tools,", /工具|单次/u);
+  rejected(
+    agent + "turn.ts",
+    "import { draftJson } from '@jiaoji/server'; draftJson(a, b)",
+    /客户端/u,
   );
 });

@@ -2,6 +2,7 @@ import {
   capabilityOfTool,
   SkillChartRef,
   UiShowSkillsArgs,
+  type PersonBrief,
   type UiDirective,
   type SseEvent,
 } from "@jiaoji/schema";
@@ -62,6 +63,7 @@ export async function currentResults(redis: Redis, id: string, eventId: string, 
     { card: Extract<UiDirective, { tool: "ui.show_people" }>; event: SseEvent } | undefined;
   let missing: ReviewNote["missingPeople"];
   let chartAttempt = false;
+  let applying = false;
   const access = { people: false, activity: false };
   await scan(
     redis,
@@ -79,10 +81,12 @@ export async function currentResults(redis: Redis, id: string, eventId: string, 
       if (event.type !== "tool.finished" && event.type !== "tool.started") return;
       rememberRead(access, event);
       if (event.data.tool === "ui.show_skills") chartAttempt = true;
+      if (event.type === "tool.finished" && event.data.tool === "match.introduce" && event.data.ok)
+        applying = true;
       if (event.data.tool === "match.find") missing = event.missingPeople ?? "unavailable";
     },
   );
-  return { charts, found, missing, chartAttempt, access };
+  return { charts, found, missing, chartAttempt, applying, access };
 }
 
 // 上下文只保存对话正文。后续轮次按简卡序号定位，不能把成员自行填写的文字拼进系统指令。
@@ -90,6 +94,7 @@ export async function recentTargets(redis: Redis, id: string, question: string) 
   let latest:
     | {
         event: SseEvent;
+        people: PersonBrief[];
         content: string;
         entries: { id: string; position: number; named: boolean }[];
         selected?: string;
@@ -108,6 +113,7 @@ export async function recentTargets(redis: Redis, id: string, question: string) 
     }));
     latest = {
       entries,
+      people: card.args.people,
       event,
       content:
         "最近一批已展示简卡，编号只供调用工具，不能在正文中复述。named 表示问题中含此人的名字，同名或目标不清先询问序号。" +

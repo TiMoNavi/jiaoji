@@ -182,7 +182,7 @@ it("AI 起草：联系方式不进模型，编出来的事实被丢掉，次数�
   const response = await call(owner, "POST", "/events/ai-draft", { idea });
   expect(response.status).toBe(200);
   const draft = (await response.json()) as Record<string, unknown>;
-  expect(draft.keywords).toHaveLength(4);
+  expect(draft).toHaveProperty("fill.title");
   expect(draft).not.toHaveProperty("location");
   expect(draft).not.toHaveProperty("fill.location");
   expect(JSON.stringify(draft)).not.toContain("模型编的地点");

@@ -42,7 +42,7 @@ function scene() {
   return { ...room, read, close };
 }
 
-it("只统计本场已发生的开放日程，时间以本场结束为界，不送出题目和讲者资料", async () => {
+it("只统计本场已发生的开放日程，时间以本场结束为界，只送出办完的环节名，不送讲者资料", async () => {
   const room = scene();
   await scene().schedule();
   await room.close(await room.schedule());
@@ -60,7 +60,12 @@ it("只统计本场已发生的开放日程，时间以本场结束为界，不�
     item(endsAt - hour / 2),
     item(endsAt + hour),
   ]);
-  expect(await room.read()).toEqual({ sessions: 1, attendees: null, projects: 0 });
+  expect(await room.read()).toEqual({
+    sessions: 1,
+    session_titles: [drawing.title],
+    attendees: null,
+    projects: 0,
+  });
 });
 
 it("没开签到和开了零人分开，空分场不算。真实补签关掉后仍按本次入场去重", async () => {

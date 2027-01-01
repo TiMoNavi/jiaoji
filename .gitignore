@@ -38,6 +38,7 @@ Thumbs.db
 # Next.js 生成
 next-env.d.ts
 tools/eval-event/.runs/
+tools/eval-voice/.runs/
 
 # pnpm 本地缓存（机器相关，不入库）
 .pnpm-store/

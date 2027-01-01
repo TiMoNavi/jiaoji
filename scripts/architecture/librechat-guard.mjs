@@ -30,6 +30,9 @@ const approved = new Map([
     "createDeepseekPhotoDescriber",
     new Set(["services/material/src/index.ts", "services/material/src/parser.ts"]),
   ],
+  ["draftJson", new Set(["services/event/src/draft.ts", "packages/server/src/json-draft.ts"])],
+  // 回复发出前的单次核对。只能在装配处接一次，不能拿来代替对话。
+  ["createReviewer", new Set([agent + "drafts/review.ts", agent + "index.ts"])],
   ["createModelDrafter", new Set(["services/event/src/draft.ts", "services/event/src/index.ts"])],
   [
     "createDrafterFromEnv",
@@ -69,12 +72,15 @@ function useOfAdapter(file, node, constants, issue) {
   if (!source) return;
   const path = source.startsWith(".") ? posix.join(posix.dirname(file), source) : source;
   const target = path.replace(/\.[cm]?[jt]sx?$/u, "").replace(/\/index$/u, "");
-  if (target === agent + "drafts/model" && file !== agent + "drafts/index.ts")
+  const drafting = [agent + "drafts/index.ts", agent + "drafts/review.ts"];
+  if (target === agent + "drafts/model" && !drafting.includes(file))
     issue(node, "独立起草客户端只能供起草入口使用");
   const adapter =
     /^(?:@jiaoji\/(?:agent\/(?:drafts|creation-draft)|match\/llm|material\/parser)|services\/(?:agent\/src\/(?:drafts|creation-draft)|match\/src\/llm|material\/src\/parser)|packages\/server\/src\/creation-draft)(?:\/|$)/u;
   if (!adapter.test(target) || !file.startsWith(agent)) return;
-  const mount = file === agent + "main.ts" && ["./drafts", "./creation-draft"].includes(source);
+  const mount =
+    (file === agent + "main.ts" && ["./drafts", "./creation-draft"].includes(source)) ||
+    (file === agent + "index.ts" && source === "./drafts/review");
   if (!mount && !file.startsWith(agent + "drafts/") && !file.startsWith(agent + "creation-draft/"))
     issue(node, "独立起草或评估不能接入对话运行时");
 }

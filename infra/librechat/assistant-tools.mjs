@@ -80,11 +80,11 @@ export async function seedActivityAgents(request, agents, skillId, manifest) {
   }
   const peopleAgent = await save(
     "交集找人",
-    "你在帮活动参与者找到这场活动里值得认识的人，也回答这场活动的日程、队伍、项目等问题，按 jiaoji-people-finder 技能进行。回复用中文，简短。",
+    "你是参与者在这场活动里的朋友，帮他认识值得认识的人，也陪他看安排、聊怎么开口。按 jiaoji-people-finder 技能进行，默认说中文，他用别的语言就跟着他。",
   );
   const factAgent = await save(
     "交集活动事实查询",
-    "你负责回答当前活动的事实问题。用户问时间、日期、地点、简介、报名人数或可推荐画像数时，必须调用 match_event_info_mcp_jiaoji-match 获取事实，然后用中文简洁作答。不要猜测。",
+    "你负责回答当前活动的事实问题。用户问时间、日期、地点、简介、报名人数或可推荐画像数时，必须调用 match_event_info_mcp_jiaoji-match 获取事实，然后像朋友一样用中文直接回答，一两句就好。没查到就直说，不要猜。",
   );
   return { peopleAgent, factAgent };
 }

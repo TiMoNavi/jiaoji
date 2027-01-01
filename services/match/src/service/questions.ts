@@ -80,17 +80,19 @@ export async function askAbout(
 
 // 只放完整原话，不能为了限字省略否定或前提。多人时保留原来序号。
 function fallback(input: AnswerInput) {
-  const limit = answerLimit(input.question);
+  const limit = 320;
   const lines = ["这点还没法确认。以下是本人原话。"];
   const many = input.people.length > 1;
   for (const [index, person] of input.people.entries()) {
     const card = questionCard(person.card, input);
     const prefix = many ? `第${index + 1}位：` : "· ";
+    // 每人多给几条。只给一条时，看的人会误以为另外的事本人没写。
+    let shown = 0;
     for (const fact of card?.facts ?? []) {
       const line = prefix + fact.text;
       if (Array.from([...lines, line].join("\n")).length > limit) continue;
       lines.push(line);
-      if (many || lines.length === 4) break;
+      if (++shown === 3) break;
     }
   }
   return lines.length > 1 ? lines.join("\n") : "现有资料不足以回答这个问题，建议直接问对方。";

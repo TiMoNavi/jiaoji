@@ -6,6 +6,7 @@ import type { TurnDelegation } from "../src/gateway";
 import { appendEvent, eventsAfter, type Redis, type EventBody } from "../src/replay";
 import { runTurn, type Turn, type TurnRuntime } from "../src/turn";
 import { chartKey, restoreChartReplies } from "../src/answers/chart-review";
+import type { Reviewer } from "../src/answers/reviewer";
 
 export const first = { id: randomUUID(), name: "木桥" };
 export const other = { id: randomUUID(), name: "绿弦" };
@@ -46,7 +47,10 @@ type ResponsePlan = {
   withdraw?: boolean;
 };
 
-function assistant(redis: Redis) {
+/** 测流程时默认核对通过。传 undefined 模拟没配核对服务。 */
+export const pass: Reviewer = async () => ({ ok: true });
+
+function assistant(redis: Redis, reviewer?: Reviewer) {
   const history: AgentMessage[] = [];
   const store = {
     begin: async () => ({ seq: history.length + 1, context: [...history] }),
@@ -65,6 +69,7 @@ function assistant(redis: Redis) {
     redis,
     agentOf: async () => "offline",
     callAgent: send,
+    reviewer,
   } as unknown as TurnRuntime;
   return {
     send,
@@ -77,12 +82,12 @@ function assistant(redis: Redis) {
   };
 }
 
-export function workshop() {
+export function workshop({ reviewer }: { reviewer?: Reviewer } = { reviewer: pass }) {
   const { events, redis, grants, next } = journal();
   const event_id = randomUUID(),
     id = randomUUID(),
     userId = randomUUID();
-  const { send, runtime, store, history, setReply } = assistant(redis);
+  const { send, runtime, store, history, setReply } = assistant(redis, reviewer);
   let runId = "";
   const append = async (event: EventBody) => {
     await appendEvent(redis, id, event, runId);

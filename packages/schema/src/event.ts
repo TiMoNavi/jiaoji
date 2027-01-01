@@ -346,6 +346,13 @@ export const EventAutofill = EventInfo.pick({
   .extend({
     template_id: EventTemplateId.optional(),
     join_policy: JoinPolicy.optional(),
+    /** 只说了哪天、没说几点时用它。时刻由本人补。 */
+    day: z.iso.date().optional(),
+    /** 按“下午”“50 人左右”这类大概说法填的项，页面提醒可以改。 */
+    rough: z
+      .array(z.enum(["time", "capacity"]))
+      .max(2)
+      .optional(),
   });
 export type EventAutofill = z.infer<typeof EventAutofill>;
 export const EventRecap = z.strictObject({ text: line(500), source: z.enum(["ai", "template"]) });

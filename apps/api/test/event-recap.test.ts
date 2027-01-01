@@ -27,13 +27,15 @@ beforeAll(async () => {
 }, 60000);
 afterAll(async () => memory?.pg.close());
 
+const written = "我们一起走完了折纸环节，作品墙上留下了 1 件作品。";
+
 function assembly() {
   const time = { value: opens };
   const clock = () => new Date(time.value);
   const login = async (request: Request) => request.headers.get("x-person");
   const send = vi.fn<typeof fetch>(async () =>
     Response.json({
-      choices: [{ message: { content: '{"text":["1B","3A","2A","4A","5A"]}' } }],
+      choices: [{ message: { content: JSON.stringify({ text: written }) } }],
     }),
   );
   const drafter = createModelDrafter({ baseUrl: origin, key: "", model: "sample", request: send });
@@ -85,7 +87,7 @@ async function prepare({ service, boards }: ReturnType<typeof assembly>) {
   return id;
 }
 
-it("同进程从实际报名、签到、日程和作品得到数字，名称只拼在本地回顾，不代发", async () => {
+it("同进程从实际报名、签到、日程和作品得到数字和环节名，不带作品、人名和面向人群，不代发", async () => {
   const api = assembly();
   const id = await prepare(api);
   expect((await api.call(id, host)).status).toBe(409);
@@ -96,12 +98,17 @@ it("同进程从实际报名、签到、日程和作品得到数字，名称只�
   const recap = EventRecap.parse(await response.json());
   expect(recap.source).toBe("ai");
   expect(recap.text).toContain("纸船交流夜");
-  expect(recap.text).toContain("1 人签到");
-  expect(recap.text).toContain("1 个环节");
-  expect(recap.text).toContain("1 件作品");
+  expect(recap.text).toContain(written);
   expect(api.send).toHaveBeenCalledTimes(1);
   const request = String(api.send.mock.calls[0]![1]?.body);
-  expect(request).not.toMatch(/纸船|小禾|小满|江堤|备注|折纸环节|个人作品|仅主办方/u);
+  const body = JSON.parse(request);
+  expect(JSON.parse(body.messages[1].content)).toMatchObject({
+    title: "纸船交流夜",
+    sessions: ["折纸环节"],
+    attendees: 1,
+    projects: 1,
+  });
+  expect(request).not.toMatch(/小禾|小满|江堤|环节备注|纸船一号|个人作品|仅主办方/u);
   for (const key of [id, host, guest]) expect(request).not.toContain(key);
   expect((await api.service.get(host, id)).announcement).toBe("");
 });

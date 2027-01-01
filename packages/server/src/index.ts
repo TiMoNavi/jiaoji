@@ -2,6 +2,7 @@ export * from "./app";
 export * from "./conversations";
 export * from "./creation-draft/privacy";
 export * from "./creation-draft";
+export * from "./json-draft";
 export * from "./env";
 export * from "./http";
 export * from "./identity";

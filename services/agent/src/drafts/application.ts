@@ -8,7 +8,7 @@ import {
 } from "@jiaoji/schema";
 import { AppError, redactMaterial } from "@jiaoji/server";
 import type { DraftOptions, DraftTask } from "./types";
-import { validMessage } from "./message";
+import { problemInMessage } from "./message";
 
 const fallback = "你可以自己写，照常发送申请。";
 const reply = ApplicationDraft.pick({ message: true });
@@ -61,12 +61,24 @@ function prepare(source: unknown, input: ApplicationDraftInput) {
   if (!selected || (input.topic && input.revision !== revision)) throw changed();
   const facts = basis(data, selected);
   if (!facts.mine || !facts.theirs) throw changed();
+  const topic = selected.need_by ?? "hello";
+  // 依据来自本次读取，不允许模型重填、替换或拼接原话。
+  const read = (raw: unknown) => ApplicationDraft.parse({ ...facts, ...reply.parse(raw) });
   return {
-    prompt: { topic: selected.need_by ?? "hello", ...facts, variant: input.variant ?? 0 },
+    prompt: { topic, ...facts, variant: input.variant ?? 0 },
+    review(raw: unknown) {
+      const message = typeof raw === "object" && raw && "message" in raw ? raw.message : "";
+      if (typeof message !== "string" || !message.trim()) return;
+      const problem = problemInMessage({ ...facts, message });
+      return {
+        skill: "jiaoji-application-checker",
+        prompt: { topic, ...facts, message, problem },
+        problem,
+      };
+    },
     check(raw: unknown) {
-      // 依据来自本次读取，不允许模型重填、替换或拼接原话。
-      const draft = ApplicationDraft.parse({ ...facts, ...reply.parse(raw) });
-      if (!validMessage(draft, selected.need_by)) throw new Error("申请依据不符");
+      const draft = read(raw);
+      if (problemInMessage(draft)) throw new Error("申请依据不符");
       return draft;
     },
   };

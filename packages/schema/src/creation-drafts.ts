@@ -51,6 +51,8 @@ export const RecapFacts = z.strictObject({
   sessions: z.int().nonnegative(),
   attendees: z.int().nonnegative().nullable(),
   projects: z.int().nonnegative(),
+  /** 已经办完的环节名称，只给主办方写回顾用 */
+  session_titles: z.array(z.string().trim().min(1).max(80)).max(8).optional(),
 });
 export type RecapFacts = z.infer<typeof RecapFacts>;
 export interface RecapWindow {

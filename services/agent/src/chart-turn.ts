@@ -1,9 +1,18 @@
 import type { SkillChartRef, UiShowSkillsArgs } from "@jiaoji/schema";
 import type { Redis } from "./replay";
-import { currentResults, type recentTargets } from "./skill-charts";
+import { currentResults, recentTargets } from "./skill-charts";
 import { chartEnabled, verifyChartReply, type SavedChart } from "./answers/chart-review";
 import { checkedAnswer, peopleEvidence } from "./answers";
-import { noPeople, plainChartMessage, needsProof, missingReply } from "./answers/missing";
+import { reviewed, type Reviewer } from "./answers/reviewer";
+import {
+  applied,
+  earlier,
+  missingReply,
+  needsProof,
+  noPeople,
+  plainChartMessage,
+  situations,
+} from "./answers/missing";
 import { skillCountQuestion } from "./event-question";
 import type { Turn } from "./turn";
 
@@ -149,8 +158,8 @@ const refusal =
   /没有权限|无法|不能|未能|不可用|不支持|没(?:有)?(?:能|法|成功|生成|展示|显示)|暂未|尚未|未开放|未开启|没开|失败|重试|先发布|unavailable|cannot/iu;
 const clarify =
   /先选|哪(?:个|位|一位|种|张)|第几位|请问|请先|请明确|请确认|请告诉|需要你|(?:要|想|指|需要).{0,14}(?:还是|吗|么)|which (?:person|one)/iu;
-const retry = "这次没有成功显示所需的图表，请重新提问，并说明想看谁或全场。";
-const closed = "暂时不能查看这类图表，请先发布画像并确认本场已开放找人和看人。";
+const retry = "这张图刚才没放出来。你想看哪一位，还是看全场？再说一次我重新画。";
+const closed = "这类图现在还看不了。先把你的画像发布出来，本场也开放找人后就能看。";
 
 // 分句核对。“已展示人选”不是出图确认，后接追问也不能抹掉前面的出图承诺。
 function chartClaim(answer: string, plan?: Plan) {
@@ -171,6 +180,7 @@ async function chartConclusion(
   request: Turn,
   card: Results["charts"][number],
   text: string,
+  reviewer?: Reviewer,
 ): Promise<Reply> {
   const { assistant, recheck } = request;
   const confirm = async () => {
@@ -184,32 +194,102 @@ async function chartConclusion(
     card.key,
     text,
     request.content.text,
+    reviewer,
   ).catch(() => null);
-  if (!reply || !(await confirm())) return { text: "图表资料或可见范围已变化，请重新提问。" };
+  if (!reply || !(await confirm())) return { text: "图上的资料刚刚有变化，麻烦再问我一次。" };
   return reply;
 }
 
-async function peopleConclusion(request: Turn, found: NonNullable<Results["found"]>, text: string) {
-  const current = await request.recheck?.([found.event]);
-  if (
-    !current?.enabled ||
-    current.purpose === "activity" ||
-    !current.tools.includes("match.find") ||
-    current.event_id !== request.assistant?.event_id
-  )
-    return { text: "这些资料暂时无法核对，请回到本场重新找人。" };
+async function peopleConclusion(
+  request: Turn,
+  found: NonNullable<Results["found"]>,
+  text: string,
+  reviewer?: Reviewer,
+) {
+  const allowed = async () => {
+    const current = await request.recheck?.([found.event]);
+    return (
+      !!current?.enabled &&
+      current.purpose !== "activity" &&
+      current.tools.includes("match.find") &&
+      current.event_id === request.assistant?.event_id
+    );
+  };
+  const closedFound = { text: "这几位的资料刚刚有变化，麻烦回到本场重新找一次。" };
+  if (!(await allowed())) return closedFound;
   const evidence = peopleEvidence(found.card.args.people);
-  return { text: checkedAnswer(evidence, text) };
+  const answer = await checkedAnswer(reviewer, evidence, text, request.content.text);
+  // 核对要等模型，期间本人可能撤回资料。交付前再确认一次。
+  return (await allowed()) ? { text: answer } : closedFound;
 }
 
-async function activityAnswer(redis: Redis, request: Turn, after: number, text: string) {
+/** 这一轮没有人物资料。正常聊天放行，只有点名或报人数时才改，改不了再用兜底的话。 */
+async function withoutPeople(
+  reviewer: Reviewer | undefined,
+  request: Turn,
+  text: string,
+  note: string,
+  otherwise: string,
+) {
+  const answer = await reviewed(reviewer, { question: request.content.text, text, note });
+  return { text: answer ?? otherwise };
+}
+
+/** 接着聊前面推荐过的人，例如“那我怎么开口”。最近那批简卡仍能看时，才拿来当依据。 */
+async function rememberedPeople(
+  redis: Redis,
+  request: Turn,
+  text: string,
+  applying: boolean,
+  reviewer?: Reviewer,
+) {
+  const { id, content, recheck } = request;
+  const latest = await recentTargets(redis, id, content.text).catch(() => undefined);
+  const visible = async () =>
+    !!latest && !!(await Promise.resolve(recheck?.([latest.event])).catch(() => undefined));
+  const data = latest && (await visible()) ? peopleEvidence(latest.people) : undefined;
+  const question = content.text;
+  const note = (applying ? applied : "") + earlier;
+  const answer = await reviewed(reviewer, { question, text, data, note });
+  if (answer && data && !(await visible())) return { text: missingReply(text) };
+  return { text: answer ?? missingReply(text) };
+}
+
+async function activityAnswer(
+  redis: Redis,
+  request: Turn,
+  after: number,
+  text: string,
+  reviewer?: Reviewer,
+) {
   if (!needsProof(request.content.text, text)) return { text };
   const eventId = request.assistant?.event_id;
   if (request.module !== "activity" || !eventId) return { text: closed };
   const result = await currentResults(redis, request.id, eventId, after).catch(() => null);
   const access = { people: false, activity: result?.access.activity === true };
   if (access.activity && !needsProof(request.content.text, text, access)) return { text };
-  return { text: "这次没有可核对的资料，请先确认活动安排或稍后重试。" };
+  return withoutPeople(
+    reviewer,
+    request,
+    text,
+    "用户还不能找人和看人，这一轮也没有查到活动资料",
+    "这个我手上没有资料，说不准。你可以问问主办方，或者换个活动里的事问我。",
+  );
+}
+
+/** 没要看图的一轮。找到人、没找到人、接着聊前面的人，各按手上的资料核对。 */
+async function spokenAnswer(
+  redis: Redis,
+  request: Turn,
+  { found, missing, access, applying }: Results,
+  text: string,
+  reviewer?: Reviewer,
+) {
+  if (found) return peopleConclusion(request, found, text, reviewer);
+  if (missing)
+    return withoutPeople(reviewer, request, text, situations[missing], noPeople(missing));
+  if (needsProof(request.content.text, text, access))
+    return rememberedPeople(redis, request, text, applying, reviewer);
 }
 
 export async function chartAnswer(
@@ -218,20 +298,19 @@ export async function chartAnswer(
   after: number,
   plan: Plan | undefined,
   text: string,
+  reviewer?: Reviewer,
 ): Promise<Reply> {
   const claim = chartClaim(text, plan);
   const { module, assistant, id } = request;
   const ordinary = !claim && (!plan || plainChartMessage(text.trim()));
   if (module !== "people" || !assistant?.event_id)
-    return ordinary ? activityAnswer(redis, request, after, text) : { text: closed };
+    return ordinary ? activityAnswer(redis, request, after, text, reviewer) : { text: closed };
   const delivered = await currentResults(redis, id, assistant.event_id, after).catch(() => null);
-  if (!delivered) return { text: "暂时无法核对本轮资料，请稍后重试。" };
-  if (!delivered.charts.length && !plan && delivered.found)
-    return peopleConclusion(request, delivered.found, text);
-  if (!delivered.charts.length && delivered.missing && !plan)
-    return { text: noPeople(delivered.missing) };
-  if (!delivered.charts.length && !plan && needsProof(request.content.text, text, delivered.access))
-    return { text: missingReply(text) };
+  if (!delivered) return { text: "我这边刚才没查成，过一会儿再问我一次吧。" };
+  if (!delivered.charts.length && !plan) {
+    const reply = await spokenAnswer(redis, request, delivered, text, reviewer);
+    if (reply) return reply;
+  }
   if (!delivered.charts.length && ordinary && !delivered.chartAttempt) return { text };
   if (!chartEnabled(assistant)) return { text: closed };
   const claimed = claim && charts.test(claim) ? category(claim, true) : undefined;
@@ -244,5 +323,5 @@ export async function chartAnswer(
     (plan?.expectedChart?.person_id && card.ref.person_id !== plan.expectedChart.person_id)
   )
     return { text: retry };
-  return chartConclusion(request, card, text);
+  return chartConclusion(request, card, text, reviewer);
 }

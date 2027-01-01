@@ -8,15 +8,10 @@ import { appendEvent, releaseTurn, turnLock, type Redis } from "./replay";
 import { isEventFactQuestion } from "./event-question";
 import { recentTargets } from "./skill-charts";
 import { chartAnswer, chartPlan } from "./chart-turn";
-import { answerInstructions } from "./answers";
 import type { SavedChart } from "./answers/chart-review";
 import type { MatchReview } from "./people-check";
-import {
-  AssistantOutputFilter,
-  conciseAnswer,
-  conciseTurn,
-  sanitizeAssistantOutput,
-} from "./output";
+import { AssistantOutputFilter, sanitizeAssistantOutput } from "./output";
+import type { Reviewer } from "./answers/reviewer";
 import { redactContacts } from "@jiaoji/server";
 
 /**
@@ -34,6 +29,8 @@ export interface TurnRuntime {
     eventQuestion: boolean,
     assistant: ResolvedAssistant | undefined,
   ) => Promise<string>;
+  /** 人物和人数发出去前再核对一遍。没有配置时，这类回复改用兜底的话。 */
+  reviewer?: Reviewer;
 }
 
 export interface Turn {
@@ -68,7 +65,7 @@ function messagesFor(
       ? [
           {
             role: "system" as const,
-            content: assistantInstructions(module, content.text),
+            content: assistantInstructions(module),
           },
         ]
       : []),
@@ -77,7 +74,7 @@ function messagesFor(
           {
             role: "system" as const,
             content:
-              "当前用户询问的是本场活动的事实。必须先调用 match_event_info_mcp_jiaoji-match，拿到工具返回后再用中文简短回答。不得用 match.find、match.browse 或记忆代替。工具失败时，明确说明查询失败，不得编造或声称没有工具。",
+              "用户在问这场活动的事实。先调用 match_event_info_mcp_jiaoji-match 查清楚再答，不用 match.find、match.browse 或记忆代替。没查成就直说没查成，不编。",
           },
         ]
       : []),
@@ -86,20 +83,16 @@ function messagesFor(
   ];
 }
 
-function assistantInstructions(module: string, question: string) {
-  const scope =
-    module === "activity"
-      ? "只回答本场开放的活动问题，不能找人、看人或展示人物图表。要找人需先发布画像且本场已开启。"
-      : "可以在这段对话里接着找人。每次请求能力分析、与我对照、全场分布，都必须在当前轮重新调用 ui_show_skills_mcp_jiaoji-ui 的 person、pair、event。只传类型和已展示的目标，按最近一批简卡从 1 起的 position 选人。不能用之前的出图回复代替本轮调用。不猜数字，不打分。想认识时只用 match.introduce 打开申请窗，不能写申请理由。";
-  const length = conciseTurn(module, question)
-    ? "回复限 80 字内，先说答案。"
-    : "用户要求细说，可适当展开。";
+// 语气、长短和用工具的规则都在 Skill 里，这里只交代本轮才知道的事。
+function assistantInstructions(module: string) {
+  if (module === "activity")
+    return (
+      "这位用户还不能找人、看人或看能力图，活动里的其他事都可以聊。" +
+      "他想找人时，告诉他先发布画像，并等本场开放找人。"
+    );
   return (
-    "你是活动助手。问日程先查 activity.schedule，按工具实际返回回答。" +
-    scope +
-    length +
-    (module === "people" ? answerInstructions : "") +
-    "不能代发、确认或承诺已完成操作。"
+    "现在可以找人、看人和看能力图。每次要看图都要在这一轮重新调用 ui_show_skills_mcp_jiaoji-ui，" +
+    "不能拿之前的图代替。人选按最近一批简卡从 1 起的 position 来定。"
   );
 }
 
@@ -247,10 +240,10 @@ async function answerTurn(runtime: TurnRuntime, request: Turn, progress: Progres
   }
   let answer = output.flush();
   if (verify) {
-    const reply = await chartAnswer(redis, request, after, plan, output.result());
+    const { reviewer } = runtime;
+    const reply = await chartAnswer(redis, request, after, plan, output.result(), reviewer);
     progress.chartReply = reply.review;
     answer = reply.text;
-    if (conciseTurn(module, request.content.text)) answer = conciseAnswer(answer);
   }
   await emitDelta(redis, request, progress, answer);
   if (!progress.answer.trim() && module === "profile" && progress.finish !== "error") {

@@ -24,12 +24,12 @@ const schedules = providers("sessions");
 const boards = providers("entries");
 const sources = [...schedules, ...boards, ...providers("teams"), ...providers("attendees")];
 
-/** 只取时间和连线核验需要的字段。日程题目只查是否填写，不取讲者、地点、资料或收藏记录。 */
+/** 取时间、连线核验和写回顾需要的环节名称，不取讲者、地点、资料或收藏记录。 */
 function settings(tx: Transaction, event: RecapWindow) {
   const { id, kind, open, config, links } = activities;
   const intervals = sql`(
     select jsonb_agg(jsonb_build_object(
-      'id', item->'id', 'title', case when length(trim(item->>'title')) > 0 then '环节' end,
+      'id', item->'id', 'title', nullif(trim(item->>'title'), ''),
       'starts_at', item->'starts_at', 'ends_at', item->'ends_at',
       'track', '', 'location', '', 'speaker', '', 'description', ''
     ))
@@ -63,7 +63,8 @@ function completed(rows: Settings, event: RecapWindow) {
       const start = Date.parse(item.starts_at);
       const end = item.ends_at ? Date.parse(item.ends_at) : start;
       return start >= first && start < last && end <= last;
-    }).length;
+    })
+    .map((item) => item.title);
 }
 
 /** 目前作品只在场内展示。只核实仍有本次入场成员的交件数量，不读取作品正文、署名、链接。 */
@@ -108,8 +109,12 @@ export function recapReader(signups: Pick<ActivitySignups, "roster">) {
     const members = await membersOf({ signups }, event.id, tx);
     const rows = configuredRows(await settings(tx, event), event, members.admissions);
     const attendance = await countAttendance(tx, event, members, rows);
+    const titles = completed(rows, event);
     return {
-      sessions: completed(rows, event),
+      sessions: titles.length,
+      ...(titles.length
+        ? { session_titles: [...new Set(titles)].slice(0, 8).map((text) => text.slice(0, 80)) }
+        : {}),
       attendees: attendance.enabled ? attendance.user_ids.length : null,
       projects: await submissions(tx, rows, event, members),
     };

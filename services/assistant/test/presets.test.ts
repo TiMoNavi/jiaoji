@@ -4,7 +4,7 @@ import { composeInstructions } from "../src/presets";
 it("没有主办方补充时也告知助手如何回答功能未开放", () => {
   const instructions = composeInstructions("仅做活动问答", "");
   expect(instructions.startsWith("仅做活动问答\n")).toBe(true);
-  expect(instructions).toContain("这场活动没有开放这个功能");
+  expect(instructions).toContain("这场没开这个功能");
   expect(instructions).not.toContain("以下是主办方");
 });
 it("补充位于固定规则之后且明确权限范围", () => {

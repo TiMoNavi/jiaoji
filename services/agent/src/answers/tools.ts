@@ -25,13 +25,18 @@ export function toolDescription({ namespace, definition }: AgentTool) {
     return {
       ...definition,
       description:
-        "按这次需要找人，由服务端直接展示简卡。找到人后根据 conclusion 说出具体原因，不再调用其他工具或给选择题。只在需要澄清时问一句，不猜报名人数。",
+        "按这次需要找人，简卡由服务端直接放到用户眼前。回来后根据 conclusion 里的 why、quote 和 note，用自己的话讲讲为什么值得聊。找到人后直接讲，不用再给选项。需求不清楚时会返回一个问题。",
     };
   if (name === "ui.show_skills")
     return {
       ...definition,
       description:
-        "分析能力用 person，和我对照用 pair，全场用 event。个人和对照只选本段对话已展示的 person_id 或简卡 position。只根据本轮 conclusion 的计数和原话回答，不再调用其他工具。",
+        "看一个人用 person，和我对照用 pair，全场用 event。个人和对照只选本段对话已展示的 person_id 或简卡 position。图由服务端展示，你根据 conclusion 说说图上看不出来的意思，数字照它给的用。",
+    };
+  if (name === "ui.ask_choice")
+    return {
+      ...definition,
+      description: "他完全没方向时，用几个选项帮他想。已经找到人或能直接回答时不要用。",
     };
   return definition;
 }

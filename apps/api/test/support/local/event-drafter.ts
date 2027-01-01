@@ -2,11 +2,15 @@ import { eventFill, modelIdea } from "@jiaoji/event/autofill";
 import type { EventDrafter } from "@jiaoji/event/draft";
 import { defaultEventKind, EventSuggestion, eventTemplate } from "@jiaoji/schema";
 
-/** 离线只把第一句交给正式的名称核对逻辑。联调提示和兜底字段不进入填表结果。 */
+/** 离线没有模型。只认“名称：”“地点：”“限 20 人”这种固定写法来顶替，再交给正式的格式核对。 */
 export const sampleDrafter: EventDrafter = async (idea, signal) => {
   signal?.throwIfAborted();
-  const [first] = modelIdea(idea).split(/[，,。；;！!\r\n]/u);
-  const fill = eventFill(idea, first?.trim() ?? "");
+  const text = modelIdea(idea);
+  const [first = ""] = text.split(/[，,。；;！!\r\n]/u);
+  const title = first.replace(/^(?:活动)?名称[：:]/u, "").trim();
+  const place = /地点[：:]\s*([^，,。；;]+)/u.exec(text)?.[1];
+  const capacity = /(?:限|最多)\s*(\d+)\s*人/u.exec(text)?.[1];
+  const fill = eventFill({ title, place, capacity }, new Date());
   return EventSuggestion.parse({
     fill,
     title: fill.title ?? "",

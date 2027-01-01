@@ -14,6 +14,7 @@ import type { Context } from "hono";
 import { application, topicList } from "./application";
 import { complete } from "./model";
 import { reserve } from "./quota";
+import { accept, readVerdict } from "../verdict";
 import { stories } from "./stories";
 import type { DraftOptions, DraftTask } from "./types";
 
@@ -92,20 +93,27 @@ async function attempt(
 
 async function execute<Result>(context: ContextForDraft, task: DraftTask<Result>) {
   const source = await sourceOf(task);
-  const { prompt, check } = task.prepare(source);
+  const { prompt, check, review } = task.prepare(source);
   if (!context.options.env.DEEPSEEK_API_KEY?.trim())
     throw new AppError("unavailable", "暂未开通起草。" + task.fallback);
-  const first = await attempt(context, task, source, prompt);
+  let first = await attempt(context, task, source, prompt);
   await recheck(context, task, source);
-  try {
-    return check(first);
-  } catch (error) {
-    if (task.kind !== "application") throw error;
+  if (!review) return check(first);
+  let material = review(first);
+  // 模型没按格式写出来时重写一次。写出来但有错的，交给核对助手改。
+  if (!material) {
+    first = await attempt(context, task, source, prompt);
+    await recheck(context, task, source);
+    material = review(first);
   }
-  // 只重写核对未通过的申请。不回传错误原文，模型中断、限流和超时都不重试。
-  const rewrite = await attempt(context, task, source, { ...prompt, rewrite: true });
+  if (!material) return check(first);
+  const { skill, prompt: reviewPrompt, problem } = material;
+  const verdict = readVerdict(await attempt(context, { ...task, skill }, source, reviewPrompt));
   await recheck(context, task, source);
-  return check(rewrite);
+  const text = (reviewPrompt as { message: string }).message;
+  return check(
+    accept(verdict, text, problem) ? first : { message: verdict.ok ? "" : verdict.reply },
+  );
 }
 
 async function bounded<Result>(
