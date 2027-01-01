@@ -8,9 +8,9 @@
 
 | 任务 | 只能改哪些地方 | 依赖 | 怎样算完 |
 | --- | --- | --- | --- |
-| 0 主代理 | `packages/schema`、`packages/web-kit` 公共视觉、`packages/ui`、`apps/app` 公共样式与美术、板块与步骤说明、必要的加载和发布标记 | 从 `2bf5d7d5` 开出，合入 `origin/main` 和 `origin/claude/ai-voice`，走样稿 | 先提交图片、主题、图标、按钮、卡片、底栏和状态组件。旧海报不变，自传背景优先 |
-| A 参加者 | `packages/features/event/src/member`（不含海报）、`event-home.tsx` 及专用样式 | 0 | 六种头图，阶段按实际数量摆小岛，主线、入口和顺序照旧 |
-| B 展示与首次打开 | `my-events.tsx`、`create-event/invitation*`、活动海报及邀请展示、`web-kit/src/poster`、首次打开组件和入口 | 0 | 列表、预览、邀请、下载一致，首开三屏可跳过、不重复 |
+| 0 主代理 | `packages/schema`、`packages/web-kit` 公共视觉、`packages/ui`、`apps/app` 公共样式与美术、板块与步骤说明、必要的加载和发布标记（活动服务与首页接口） | 从 `2bf5d7d5` 开出，合入 `origin/main` 和 `origin/claude/ai-voice`，走样稿 | 先提交图片、主题、图标、按钮、卡片、底栏和状态组件。旧海报不变，自传背景优先 |
+| A 参加者 | `packages/features/event/src/member` 内首页、头图及专用样式 | 0 | 六种头图，阶段按实际数量摆小岛，主线、入口和顺序照旧 |
+| B 展示与首次打开 | `my-events.tsx`、`create-event/invitation*` 和 `preview.tsx`、`success.tsx`、`event-home.tsx` 邀请展示和活动海报、`web-kit/src/poster`、首次打开组件和入口 | 0 | 列表、预览、邀请、下载一致，首开三屏可跳过、不重复 |
 | C 主办方 | `event/src/create-event`（除 B）、`manage`、`manage.tsx`、主办方表单、名单及专用样式 | 0 | 发布三屏、管理四栏适配两端，保留流程、入口与原文 |
 | D 其他页面 | `features/activities`、`contacts`、`discovery`、`inbox`、报名、广场、登录和其他未分给 A–C 的界面与专用样式 | 0 | 统一空态、等候、出错、成功和小物件，保留找人交互，不碰个人说明书 |
 | 双端核对 | 新会话各看手机、电脑，独立只读。各任务合并前由未参与者核对 | A–D | 对照样稿、改前改后并排图，核对 320 宽、减少动态效果、图片预算与加载失败 |
