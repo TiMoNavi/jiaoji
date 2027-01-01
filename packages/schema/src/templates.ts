@@ -3,16 +3,13 @@ import { ActivityKind } from "./activity";
 import { EventKind, LensKind } from "./common";
 import { EventArtwork, JoinPolicy, PeopleVisibility, PostingRule } from "./event";
 import { CompetitionEntry, PhaseLayout, PhaseLimits, PhasePeriod } from "./extension-contracts";
-import { EventTemplateId, PhaseGuide } from "./phase-guide";
+import { EventTemplateId, PhaseGuide, PhaseProp } from "./phase-guide";
 import { templateData, templateIds } from "./generated/extensions/catalog";
 
 const line = z.string().trim().min(1);
 const key = line.regex(/^[a-z][a-z0-9_-]{0,30}$/);
 const step = z.strictObject({
-  prop: z
-    .string()
-    .regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,39}$/)
-    .optional(),
+  prop: PhaseProp.optional(),
   id: key,
   label: line.max(20),
   goal: line.max(60),
@@ -88,13 +85,12 @@ const shape = z.strictObject({
 });
 export type StartingTemplate = z.infer<typeof shape>;
 const entries = z.record(EventTemplateId, shape).parse(templateData);
-// 步骤原样用于排期、与默认值比对及保存。美术信息只留在显示用的索引里。
+// 保留完整的模板声明，给主页另建索引，覆盖普通和参赛两套步骤。
 const stepArt = new Map<string, string>();
 for (const template of Object.values(entries)) {
   for (const phase of [...template.phases, ...(template.competitionPlan?.phases ?? [])]) {
     if (!phase.prop) continue;
     stepArt.set(`${template.id}/${phase.id}`, phase.prop);
-    delete phase.prop;
   }
 }
 export function templateStepProp(id: EventTemplateId, phaseId: string) {
