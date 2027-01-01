@@ -1,0 +1,214 @@
+/* 管理栏目和工作台的其他入口共用一条侧栏，保留原来的折叠、拖宽和手机抽屉。 */
+.console .console-tabs {
+  position: absolute;
+}
+.console-tabs em {
+  position: absolute;
+  left: calc(50% + 6px);
+  top: 0;
+  min-width: 20px;
+  height: 20px;
+  text-align: center;
+  color: white;
+  font: 700 13px/20px sans-serif;
+  border-radius: 999px;
+  background: #c72156;
+  padding-inline: 5px;
+}
+.console .console-tabs > a:focus-visible {
+  outline-color: var(--sky-lime);
+}
+.console-connection {
+  display: none;
+}
+.console.organizer {
+  position: relative;
+}
+@media (min-width: 901px) {
+  .tp-app .ui-as-app:has(.host-surface):not([data-collapsed]) {
+    --bar-h: 84px;
+  }
+  .ui-as-app:has(.host-surface):not([data-collapsed]) > :is(.ui-as-bar--side, .ui-as-side) {
+    margin-inline: 16px;
+    width: auto;
+    display: flex;
+    background: var(--sky-ink);
+    color: white;
+    border: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+  .ui-as-app:has(.host-surface):not([data-collapsed]) > .ui-as-bar--side {
+    margin-top: 16px;
+    height: calc(var(--bar-h) - 16px);
+    border-radius: 28px 28px 0 0;
+    padding: 4px 14px 0;
+  }
+  .ui-as-app:has(.host-surface):not([data-collapsed]) > .ui-as-side {
+    margin-bottom: 16px;
+    border-radius: 0 0 28px 28px;
+    padding: 0 12px 12px;
+  }
+  .ui-as-app:has(.host-surface):not([data-collapsed]) .ui-as-side__workspace {
+    color: white;
+    font-size: 21px;
+    font-weight: 900;
+    height: 50px;
+  }
+  .ui-as-app:has(.host-surface):not([data-collapsed]) .ui-as-side__logo {
+    color: transparent;
+    width: 48px;
+    height: 42px;
+    background: url("/sky/pose-hi.webp") center / contain no-repeat;
+    box-shadow: none;
+  }
+  .ui-as-app:has(.host-surface):not([data-collapsed]) .ui-as-side__logo svg {
+    visibility: hidden;
+  }
+  .ui-as-app:has(.host-surface):not([data-collapsed])
+    :is(
+      .ui-as-bar--side > button,
+      .ui-as-side__workspace > svg,
+      .ui-as-side__label,
+      .ui-as-side__empty,
+      .ui-as-side__history-delete
+    ) {
+    color: #c8c2ef;
+  }
+  .ui-as-app:has(.host-surface):not([data-collapsed]) .ui-as-side__item:not(.ui-as-side__feature) {
+    color: #e4e0ff;
+    font-weight: 650;
+    border-radius: 16px;
+    min-height: 42px;
+  }
+  .ui-as-app:has(.host-surface):not([data-collapsed])
+    .ui-as-side__item:not(.ui-as-side__feature)
+    > svg {
+    background: none;
+    box-shadow: none;
+    color: #c8c2ef;
+    padding: 3px;
+  }
+  .ui-as-app:has(.host-surface):not([data-collapsed])
+    .ui-as-side__item[aria-current]:not(.ui-as-side__feature)
+    > svg {
+    color: var(--sky-lime);
+  }
+  .ui-as-app:has(.host-surface):not([data-collapsed])
+    :is(
+      .ui-as-side__item:not(.ui-as-side__feature),
+      .ui-as-bar--side > button,
+      .ui-as-side__workspace
+    ):is([aria-current], :hover) {
+    background: #3b2f78;
+    color: white;
+  }
+  .ui-as-app:has(.host-surface):not([data-collapsed]) .ui-as-side__item[aria-current]::before {
+    display: none;
+  }
+  .ui-as-app:has(.host-surface) .ui-as-side__group + .ui-as-side__group {
+    border-top-color: #ffffff1f;
+  }
+  .ui-as-app:has(.host-surface):not([data-collapsed]) .ui-as-side__foot {
+    margin-top: auto;
+  }
+  .ui-as-app:has(.host-surface):not([data-collapsed]) .tp-side-me {
+    background: #ffffff12 !important;
+    color: white;
+    box-shadow: none;
+  }
+  .ui-as-app:has(.host-surface):not([data-collapsed]) .tp-side-me :is(b, small, svg) {
+    color: #e4e0ff;
+  }
+  .ui-as-app:has(.host-surface):not([data-collapsed]) .tp-side-join {
+    background: #ffffff12;
+    border-radius: 16px;
+    color: white;
+  }
+}
+/* 工作台收起或窗口过矮时，仍在内容底部切换栏目。 */
+@media (min-width: 960px) {
+  .ui-as-app .console-tabs {
+    inset: auto 14px 12px;
+    width: auto;
+    margin: 0 auto;
+    padding: 6px;
+    flex-direction: row;
+    gap: 0;
+  }
+  .ui-as-app .console-tabs .sky-brand {
+    display: none;
+  }
+  .ui-as-app .console-tabs a {
+    flex: 1;
+    justify-content: center;
+    gap: 5px;
+    padding: 0;
+    white-space: nowrap;
+  }
+  .console-tabs em {
+    position: static;
+    margin-left: auto;
+  }
+}
+@media (min-width: 960px) and (min-height: 600px) {
+  .tp-app .ui-as-app[data-header]:has(.console):not([data-collapsed]) {
+    --host-links: 284px;
+  }
+  .tp-app .ui-as-app[data-header]:has(.console):not([data-collapsed]) > .ui-as-main {
+    grid-column: 1 / -1;
+  }
+  .tp-app .ui-as-app:has(.console):not([data-collapsed]) > :is(.ui-as-bar--side, .ui-as-side) {
+    z-index: 2;
+  }
+  .tp-app .ui-as-app:has(.console):not([data-collapsed]) > .ui-as-side {
+    margin-top: var(--host-links);
+  }
+  .tp-app .ui-as-app:has(.console):not([data-collapsed]) .ap-main {
+    max-width: none;
+  }
+  .ui-as-app:not([data-collapsed]) .console.organizer {
+    padding-left: var(--side-col);
+    --sky-dock: 36px;
+  }
+  .ui-as-app:not([data-collapsed]) .console-tabs {
+    width: calc(var(--side-col) - 32px);
+    height: var(--host-links);
+    inset: var(--bar-h) auto auto 16px;
+    padding: 6px 12px 30px;
+    margin: 0;
+    flex-direction: column;
+    gap: 6px;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .ui-as-app:not([data-collapsed]) .console-tabs a {
+    flex: none;
+    justify-content: flex-start;
+    padding: 0 12px;
+    gap: 6px 12px;
+  }
+  .ui-as-app:not([data-collapsed]) .console-connection {
+    display: block;
+    position: absolute;
+    top: calc(var(--bar-h) + var(--host-links) - 30px);
+    left: 32px;
+    width: calc(var(--side-col) - 64px);
+    color: #c8c2ef;
+    text-align: center;
+    font-size: 13px;
+    line-height: 30px;
+    border-bottom: 1px solid #ffffff1f;
+    pointer-events: none;
+    z-index: 10;
+  }
+}
+@media (max-height: 560px) {
+  .console .console-tabs {
+    bottom: max(4px, env(safe-area-inset-bottom));
+    padding-block: 3px;
+  }
+  .console .console-tabs a {
+    min-height: 44px;
+  }
+}

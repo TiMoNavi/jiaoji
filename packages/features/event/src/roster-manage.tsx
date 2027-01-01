@@ -2,6 +2,7 @@
 
 /** 主办方的名单：传表、对列、选核验方式、发核验码、确认申请（18 第 2 节）。 */
 import type { OwnedEvent, RosterField, RosterMethod, RosterOverview } from "@jiaoji/schema";
+import { CloudState } from "@jiaoji/web-kit/sky";
 import { api } from "@jiaoji/api-client";
 import { useState } from "react";
 import { duplicateRows, mappingProblem } from "./enrollment/roster-review";
@@ -306,9 +307,9 @@ function RosterMessages({ message, issues, error }: RosterState) {
         </p>
       ))}
       {error && (
-        <p role="alert" className="ev-error">
+        <CloudState compact role="alert" className="ev-error">
           {error}
-        </p>
+        </CloudState>
       )}
     </>
   );
@@ -366,12 +367,16 @@ export function RosterManager({ event, roster, ended }: ManagerProps) {
           重试读取名单
         </button>
       )}
-      {!overview && !roster.readError && <p role="status">正在读取名单…</p>}
+      {!overview && !roster.readError && (
+        <CloudState compact role="status">
+          正在读取名单…
+        </CloudState>
+      )}
       <RosterTable roster={roster} pending ended={ended} />
       {overview && (
-        <p className="act-hint">
+        <CloudState pose="card" compact={!!overview.total || !!draft}>
           上传 Excel 或 CSV，最多 2,000 行、5 MB。请先核对列名、重复提示和名单用途。
-        </p>
+        </CloudState>
       )}
       {overview && <RosterFile roster={roster} />}
       {draft && <ImportForm roster={roster} draft={draft} only={only} />}

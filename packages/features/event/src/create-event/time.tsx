@@ -1,3 +1,4 @@
+import { PropIcon } from "@jiaoji/web-kit/sky";
 import { useLayoutEffect, useRef } from "react";
 import { type Fields, type Form, weekendDates } from "./model";
 
@@ -114,6 +115,7 @@ export function TimeFields(props: Fields) {
   return (
     <section className="ce-field" ref={section}>
       <h3>
+        <PropIcon name="calendar" />
         什么时候 <small>北京时间</small>
       </h3>
       <PickDate {...props} calendar={calendar} />

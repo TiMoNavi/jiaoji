@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { artworkFor, type OwnedEvent } from "@jiaoji/schema";
+import { PropIcon, SkyNav } from "@jiaoji/web-kit/sky";
 import { tabs, type Tab } from "./navigation";
 import { awaitingApplications } from "./overview-model";
 import type { Workspace } from "../manage";
@@ -10,36 +12,36 @@ const paths = {
   live: "M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 19a10 10 0 0 1 0-14M19 5a10 10 0 0 1 0 14",
   settings:
     "M4 7h9M17 7h3M4 17h3M11 17h9M15 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM9 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
-  share: "M12 15V4M8 8l4-4 4 4M5 13v6h14v-6",
-  bell: "M6 17V11a6 6 0 0 1 12 0v6l1.5 1.5h-15zM10 21h4",
-  scan: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 12l3 3 5-6",
-  calendar: "M5 6h14v14H5zM5 10h14M9 3v4M15 3v4",
-  download: "M12 4v11M8 11l4 4 4-4M5 19h14",
-  list: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01",
 };
-export type IconName = keyof typeof paths;
 
-export function Icon({ name, path }: { name?: IconName; path?: string }) {
+function Icon({ name }: { name: Tab }) {
   return (
     <svg
       viewBox="0 0 24 24"
       width="22"
       height="22"
-      fill="none"
+      fill="currentColor"
+      fillOpacity="0.2"
       stroke="currentColor"
       strokeWidth="1.9"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      <path d={name ? paths[name] : path} />
+      <path d={paths[name]} />
     </svg>
   );
 }
 
+export function hostArtwork(event: OwnedEvent) {
+  return event.status === "draft"
+    ? artworkFor(event.template_id)
+    : (event.settings.artwork ?? artworkFor(event.template_id));
+}
+
 export function ConsoleHeader({ event }: Workspace) {
   return (
-    <header className="console-top" id="event-top">
+    <header className="console-top sky-surface" id="event-top">
       <a href="/events">我的活动</a>
       <h1 title={event.info.title}>{event.info.title || "还没起名字的活动"}</h1>
       {event.code ? <a href={"/e/" + event.code}>看活动页</a> : <a href="#event-invite">看海报</a>}
@@ -52,7 +54,7 @@ export function ConsoleNav({ route, event, roster, ended }: Workspace) {
   const pending = event.status === "published" ? event.pending_count : 0;
   const identityLabel = awaiting + " 份名单申请" + (ended ? "未核对" : "待核对");
   return (
-    <nav className="console-tabs" aria-label="活动管理">
+    <SkyNav className="console-tabs" aria-label="活动管理">
       {(Object.keys(tabs) as Tab[]).map((tab) => (
         <a
           key={tab}
@@ -77,7 +79,7 @@ export function ConsoleNav({ route, event, roster, ended }: Workspace) {
           )}
         </a>
       ))}
-    </nav>
+    </SkyNav>
   );
 }
 
@@ -159,17 +161,22 @@ export function Group({
   title,
   hint,
   id,
+  prop,
   children,
 }: {
   title: string;
   hint?: ReactNode;
   id?: string;
+  prop?: string;
   children: ReactNode;
 }) {
   return (
     <section className="console-group" id={id}>
       <header>
-        <h2>{title}</h2>
+        <h2>
+          {prop && <PropIcon name={prop} />}
+          {title}
+        </h2>
         {hint && <span>{hint}</span>}
       </header>
       <div className="console-rows">{children}</div>

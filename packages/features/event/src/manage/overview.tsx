@@ -1,5 +1,6 @@
 import type { ActivityList } from "@jiaoji/schema";
 import { useEffect, useState } from "react";
+import { blockProp, CloudState, PropIcon } from "@jiaoji/web-kit/sky";
 import type { Workspace } from "../manage";
 import { useReportDownload } from "../report-panel";
 import { Invitation } from "./communication";
@@ -11,140 +12,13 @@ import { Draft } from "./draft";
 import { entryConfigured, entryVisibilityHint } from "./entries-model";
 import { FieldRow } from "./settings";
 import { PhaseDialog } from "./timeline-now";
-import { SignInChoices, projection } from "./sign-in";
-import {
-  activityList,
-  afterPublish,
-  awaitingApplications,
-  attendance,
-  pendingTasks,
-  progress,
-  setupHints,
-  type Attendance,
-} from "./overview-model";
+import { SignInChoices } from "./sign-in";
+import { activityList, attendance, pendingTasks, progress, setupHints } from "./overview-model";
 import { useResource } from "./resources";
 import { useReload } from "./live";
-import { Icon, Group, Sheet, type IconName } from "./ui";
+import { Group, Sheet } from "./ui";
+import { Hero, Priority, type CurrentProps } from "./priority";
 import "./overview.css";
-
-type CurrentProps = {
-  state: Workspace;
-  visits?: Attendance;
-  proposal: ReturnType<typeof useRecap>;
-};
-function codeLink({ state, visits }: Omit<CurrentProps, "proposal">) {
-  const [desk] = visits?.desks ?? [];
-  return desk && visits?.desks.length === 1 ? projection(state.event, desk.id) : "#event-code";
-}
-function Hero(props: Omit<CurrentProps, "proposal"> & { proposal?: CurrentProps["proposal"] }) {
-  const { state, visits } = props;
-  const { event, stage, timeline, roster } = state;
-  const action = afterPublish(
-    event,
-    stage,
-    timeline.data,
-    visits,
-    awaitingApplications(event, roster),
-  );
-  const alternate = action.alternative;
-  const label = stage === "未开始" ? "报名中" : stage === "进行中" ? "正在进行" : stage;
-  return (
-    <section className="console-hero" data-stage={stage} id="event-now">
-      <span>{label}</span>
-      <h2>{action.headline}</h2>
-      <p>{action.hint}</p>
-      <a
-        className="host-primary"
-        href={action.href === "#event-code" ? codeLink(props) : action.href}
-        onClick={
-          action.href === "#event-recap"
-            ? (e) => {
-                if (!e.metaKey && !e.ctrlKey && !e.shiftKey) void props.proposal?.start();
-              }
-            : undefined
-        }
-      >
-        {action.title}
-      </a>
-      {alternate && (
-        <a className="console-alt" href={alternate.href}>
-          {alternate.title}
-        </a>
-      )}
-    </section>
-  );
-}
-
-function Stat({ label, value, limit }: { label: string; value?: number; limit?: number | null }) {
-  return (
-    <div>
-      <dt>{label}</dt>
-      <dd>
-        {value ?? "—"}
-        {limit != null && <span> / {limit}</span>}
-      </dd>
-    </div>
-  );
-}
-function Numbers({ state, visits }: CurrentProps) {
-  const { event, stage } = state;
-  const count = event.member_count;
-  const pending = event.pending_count;
-  const queue = event.waitlisted_count ?? 0;
-  const left = visits ? Math.max(0, count - visits.here) : undefined;
-  if (stage === "进行中")
-    return (
-      <dl className="console-numbers">
-        <Stat label="已签到" value={visits?.here} limit={count} />
-        <Stat label="还没到" value={left} />
-      </dl>
-    );
-  return (
-    <dl className="console-numbers">
-      <Stat
-        label={state.ended ? "报名" : "已报名"}
-        value={count}
-        limit={state.ended || event.join_policy === "roster" ? null : event.info.capacity}
-      />
-      {stage === "已结束" && <Stat label="到场" value={visits?.here} />}
-      {!state.ended && (event.join_policy === "approval" || pending > 0) && (
-        <Stat label="待审核" value={pending} />
-      )}
-      {!state.ended && queue > 0 && <Stat label="候补" value={queue} />}
-    </dl>
-  );
-}
-
-function Shortcuts(props: CurrentProps) {
-  const code: [IconName, string, string] = ["scan", "签到码", codeLink(props)];
-  const note: [IconName, string, string] = ["bell", "发通知", "#event-announcement"];
-  const running = props.state.stage === "进行中";
-  const links: [IconName, string, string][] = running
-    ? [
-        code,
-        note,
-        ["people", "补签", "#event-checkin-members"],
-        ["live", "现场板块", "#event-activities"],
-      ]
-    : [
-        ["share", "发邀请", "#event-invite"],
-        note,
-        ["calendar", "改时间地点", "#event-reschedule"],
-        code,
-      ];
-  return (
-    <div className="console-shortcuts">
-      {links.map(([icon, label, href]) => (
-        <a key={label} href={href}>
-          <span>
-            <Icon name={icon} />
-          </span>
-          {label}
-        </a>
-      ))}
-    </div>
-  );
-}
 
 function Closing({ event }: Workspace) {
   const [denied, deny] = useState("");
@@ -160,7 +34,7 @@ function Closing({ event }: Workspace) {
           onClick={download}
           disabled={!!denied || files.busy || files.expired}
         >
-          <Icon name="download" />
+          <PropIcon name="form" />
           <span>
             <b>导出名单</b>
             <small>下载报名名单 CSV</small>
@@ -168,7 +42,7 @@ function Closing({ event }: Workspace) {
           <i>{files.busy ? "准备中…" : "导出"}</i>
         </button>
         <a className="console-task" href="#event-report">
-          <Icon name="list" />
+          <PropIcon name="chat" />
           <span>
             <b>参加者反馈</b>
             <small>查看反馈汇总和本场数据</small>
@@ -201,7 +75,7 @@ export function Preparation({
     <Group title={live ? "现场还可以补充" : "开始前可以准备"} hint={live ? "可选" : "不做也能办"}>
       {tasks.map((item) => (
         <a className="console-task" key={item.id} href={item.href}>
-          <Icon path={item.icon} />
+          <PropIcon name={blockProp(item.kind)} />
           <span>
             <b>{item.caption}</b>
             <small>{item.message}</small>
@@ -215,12 +89,12 @@ export function Preparation({
 
 function SetupRetry({ error, load }: Workspace["setup"]) {
   return (
-    <p className="ev-error" role="alert">
+    <CloudState compact className="ev-error" role="alert">
       {error}{" "}
       <button className="ap-link" onClick={load}>
         重新核对板块
       </button>
-    </p>
+    </CloudState>
   );
 }
 
@@ -335,7 +209,7 @@ function useVisits(data: ActivityList | undefined, setup: Workspace["setup"]["da
 }
 
 function Published(state: Workspace) {
-  const { event, stage, ended, live, ReportsManager } = state;
+  const { event, stage, live, ReportsManager } = state;
   const { activity, enrollment, event: settings } = live.versions;
   const { data, refresh, error } = useResource<ActivityList>("/events/" + event.id + "/activities");
   useReload(activity + enrollment + settings, refresh);
@@ -344,20 +218,14 @@ function Published(state: Workspace) {
   const props = { state, visits, proposal };
   return (
     <>
-      <div className="console-priority">
-        <Hero {...props} />
-        <div>
-          <Numbers {...props} />
-          {!ended && <Shortcuts {...props} />}
-        </div>
-      </div>
+      <Priority {...props} />
       {error && (
-        <p role="alert">
+        <CloudState compact role="alert">
           签到数据暂不可用。{error}{" "}
           <button className="ap-link" onClick={refresh}>
             重试
           </button>
-        </p>
+        </CloudState>
       )}
       {(stage !== "未开始" || state.roster.readError) && <RosterNotice {...state} />}
       {ReportsManager && <AlertLink {...state} />}

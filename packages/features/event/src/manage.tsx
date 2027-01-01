@@ -2,6 +2,7 @@
 
 import type { ActivityPresetIssue, OwnedEvent, PhaseSchedule } from "@jiaoji/schema";
 import type { ComponentType } from "react";
+import { CloudState, skyStyle } from "@jiaoji/web-kit/sky";
 import { useOrganizerMemberCount } from "@jiaoji/web-kit/components/flow/workspace-page";
 import { EventForm } from "./event-form";
 import { useEventTime } from "./event-clock";
@@ -17,13 +18,14 @@ import { ControlDesk } from "./manage/desk";
 import { useOrganizerUpdates, useReload, useSetupChanges, type PanelSummary } from "./manage/live";
 import { useResource } from "./manage/resources";
 import { useDestination } from "./manage/navigation";
-import { ConsoleHeader, ConsoleNav } from "./manage/ui";
+import { ConsoleHeader, ConsoleNav, hostArtwork } from "./manage/ui";
 import "./manage/organizer.css";
 import "./manage/console.css";
+import "./manage/navigation.css";
 
 export function CreateEvent() {
   const { loading, login, error, load, data } = useResource<{ id: string }>("/account/me");
-  if (loading) return <p role="status">正在加载…</p>;
+  if (loading) return <CloudState role="status">正在加载…</CloudState>;
   if (login) return <LoginPrompt returnTo="/organizer/new/form" />;
   if (error) return <Recovery error={error} retry={load} />;
   return (
@@ -58,17 +60,17 @@ type DashboardProps = ManagerProps & EventEditorProps & { load: () => void };
 
 function Recovery({ error, retry }: { error: string; retry: () => void }) {
   return (
-    <section className="ap-card org-stack">
+    <CloudState className="sky-card">
       <p role="alert" className="ev-error">
         {error}
       </p>
-      <div className="org-row">
+      <div className="org-row console-recover">
         <button type="button" className="ev-ghost" onClick={retry}>
           重新读取
         </button>
         <a href="/events">返回我的活动</a>
       </div>
-    </section>
+    </CloudState>
   );
 }
 
@@ -116,15 +118,15 @@ function Dashboard(props: DashboardProps) {
   const state = useWorkspace(props);
   const { live, route, event } = state;
   return (
-    <div className="organizer host-surface console">
+    <div className="organizer host-surface console sky-motion" style={skyStyle(hostArtwork(event))}>
       <ConsoleHeader {...state} />
       <ConsoleNav {...state} />
       <div className="console-body" key={route.tab} data-tab={route.tab}>
         <ConsolePage {...state} />
         {live.status === "degraded" && (
-          <p role="status" className="ap-hint">
+          <CloudState role="status" compact>
             即时更新暂时中断，正在自动重连，期间会定时刷新。
-          </p>
+          </CloudState>
         )}
       </div>
       <div className="console-connection">
@@ -154,11 +156,7 @@ function ManagedWorkspace(props: ManagerProps) {
   if (state.error && !state.data) return <Recovery error={state.error} retry={state.load} />;
   const event = state.data;
   if (!event || event.id.toLowerCase() !== props.id.toLowerCase())
-    return (
-      <p role="status" className="ap-loading">
-        正在加载活动管理…
-      </p>
-    );
+    return <CloudState role="status">正在加载活动管理…</CloudState>;
   return (
     <>
       {state.error && (

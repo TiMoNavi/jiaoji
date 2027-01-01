@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { CloudState } from "@jiaoji/web-kit/sky";
+import { Banner } from "./priority";
 import { joinOptions, type OwnedEvent } from "@jiaoji/schema";
 import type { Workspace } from "../manage";
 import { AdmissionPreview } from "../enrollment-rules";
@@ -98,7 +100,11 @@ function Review(state: Workspace) {
           </a>
         )
       )}
-      {!setup.data && !setup.error && <p role="status">正在核对草稿…</p>}
+      {!setup.data && !setup.error && (
+        <CloudState role="status" compact pose="write">
+          正在核对草稿…
+        </CloudState>
+      )}
       {roster.overview && roster.overview.total > 0 && (
         <AdmissionPreview policy={event.join_policy} admits={roster.overview.admits !== false} />
       )}
@@ -109,16 +115,16 @@ function Review(state: Workspace) {
 export function Draft(state: Workspace) {
   const { event, pending, setup } = state;
   return (
-    <div className="console-column" id={pending ? "event-setup" : undefined}>
-      <section className="ap-card org-stack">
+    <div className="console-column console-draft" id={pending ? "event-setup" : undefined}>
+      <Banner event={event} stage={state.stage}>
         <span className="org-eyebrow">
           {templateNames[setup.data?.template_id ?? event.kind]} · 草稿
         </span>
         <h2>{pending ? "草稿尚待配置" : "发布前检查"}</h2>
         {pending ? <ResumeSetup {...state} /> : <Review {...state} />}
-      </section>
+      </Banner>
       {!pending && (
-        <Group title="活动资料" hint={<a href="#event-invite">看海报</a>}>
+        <Group title="活动资料" prop="calendar" hint={<a href="#event-invite">看海报</a>}>
           {(["title", "time", "location", "description", "join_policy", "capacity"] as const).map(
             (name) => (
               <FieldRow name={name} event={event} key={name} />

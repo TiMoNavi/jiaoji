@@ -1,31 +1,38 @@
 "use client";
 
 import { Uuid } from "@jiaoji/schema";
+import { CloudState } from "@jiaoji/web-kit/sky";
 import { matchesPageAccount } from "@jiaoji/web-kit/lib/session";
 import { useResource } from "./manage/resources";
 import type { EventFormProps } from "./create-event/editor";
 import { CreateWizard } from "./create-event/wizard";
 import "./create-event/wizard.css";
+import "./create-event/choices.css";
 import "./create-event/fields.css";
 import "./create-event/invitation.css";
 
 function AccountForm({ id }: { id: string }) {
   if (!Uuid.safeParse(id).success || !matchesPageAccount(id.toLowerCase()))
-    return <p role="alert">登录账号已变化，请刷新页面后再办活动。</p>;
+    return <CloudState role="alert">登录账号已变化，请刷新页面后再办活动。</CloudState>;
   return <CreateWizard key={id} owner={id.toLowerCase()} />;
 }
 
 function ResolveAccount() {
   const { loading, error, data, load } = useResource<{ id: string }>("/account/me");
-  if (loading) return <p role="status">正在读取草稿…</p>;
+  if (loading)
+    return (
+      <CloudState role="status" pose="write">
+        正在读取草稿…
+      </CloudState>
+    );
   if (error || !data?.id)
     return (
-      <p role="alert">
+      <CloudState role="alert">
         {error || "暂时无法核对账号。"}
         <button className="ap-link" onClick={load}>
           重新读取
         </button>
-      </p>
+      </CloudState>
     );
   return <AccountForm id={data.id} />;
 }

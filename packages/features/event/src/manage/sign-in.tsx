@@ -1,3 +1,4 @@
+import { CloudState, PropIcon } from "@jiaoji/web-kit/sky";
 import type { Workspace } from "../manage";
 import { Sheet } from "./ui";
 import type { Attendance } from "./overview-model";
@@ -23,21 +24,25 @@ export function SignInChoices({ state, visits, error, retry }: SignInProps) {
   return (
     <Sheet title="签到码" close={() => route.close()}>
       {error && (
-        <p role="alert">
+        <CloudState compact role="alert">
           {error}{" "}
           <button className="ap-link" onClick={retry}>
             重新读取
           </button>
-        </p>
+        </CloudState>
       )}
-      {!visits && !error && <p role="status">正在核对签到板块…</p>}
+      {!visits && !error && (
+        <CloudState role="status" compact>
+          正在核对签到板块…
+        </CloudState>
+      )}
       {visits && !visits.desks.length && (
         <>
-          <p>
+          <CloudState compact>
             {visits.nextAt
               ? "签到尚未开放，请在开放时间后打开签到码。"
               : "目前没有可用的签到码。请检查签到板块和关联日程。"}
-          </p>
+          </CloudState>
           <a className="console-secondary" href="#event-activities">
             去现场设置
           </a>
@@ -45,6 +50,7 @@ export function SignInChoices({ state, visits, error, retry }: SignInProps) {
       )}
       {visits?.desks.map((desk) => (
         <a key={desk.id} className="console-secondary" href={projection(event, desk.id)}>
+          <PropIcon name="ticket" />
           {desk.caption} · 打开签到码
         </a>
       ))}

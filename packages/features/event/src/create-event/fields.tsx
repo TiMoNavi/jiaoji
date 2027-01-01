@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { creationCard } from "@jiaoji/schema";
+import { CloudState, PropIcon } from "@jiaoji/web-kit/sky";
 import {
   entryLabels,
   pickTemplate,
@@ -16,7 +17,10 @@ export function Title({ form, edit }: Fields) {
   const template = selected(form)!;
   return (
     <label className="ce-field">
-      <b>活动叫什么</b>
+      <b>
+        <PropIcon name="pencil" />
+        活动叫什么
+      </b>
       <input
         className="ce-input"
         value={form.title}
@@ -31,7 +35,10 @@ export function Title({ form, edit }: Fields) {
 export function Place({ form, edit }: Fields) {
   return (
     <section className="ce-field">
-      <label htmlFor="ce-location">在哪里</label>
+      <label htmlFor="ce-location">
+        <PropIcon name="map" />
+        在哪里
+      </label>
       <input
         className="ce-input"
         id="ce-location"
@@ -100,7 +107,10 @@ export function Capacity({ form, edit }: Fields) {
   const rosterOnly = form.join === "roster";
   return (
     <section className="ce-field">
-      <h3>{rosterOnly ? "普通报名人数上限" : "最多多少人"}</h3>
+      <h3>
+        <PropIcon name="team" />
+        {rosterOnly ? "普通报名人数上限" : "最多多少人"}
+      </h3>
       {rosterOnly && <p className="ce-muted">名单不受人数限制。改回普通报名后才会用到这个上限。</p>}
       <CapacityChips form={form} edit={edit} />
       {form.capacity && !valid && (
@@ -131,6 +141,7 @@ export function Questions({ form, edit }: Fields) {
   return (
     <section className="ce-field">
       <h3>
+        <PropIcon name="form" />
         报名时问什么 <small>选填，选中的题须回答</small>
       </h3>
       <div className="ce-chips">
@@ -189,6 +200,7 @@ export function Roster({ form, edit }: Fields) {
   return (
     <section className="ce-field">
       <label htmlFor="ce-roster">
+        <PropIcon name="card" />
         粘贴名单 <small>每行一个人，姓名后加手机号或学号</small>
       </label>
       <textarea
@@ -220,7 +232,10 @@ export function Variants({ form, edit }: Fields) {
   if (group.templates.length < 2) return null;
   return (
     <section className="ce-field">
-      <h3>更接近哪一种</h3>
+      <h3>
+        <PropIcon name="cube" />
+        更接近哪一种
+      </h3>
       <div className="ce-chips">
         {group.templates.map((template) => (
           <button
@@ -241,7 +256,10 @@ export function Entry({ form, edit }: Fields) {
   if (!creationCard(selected(form)!).competition) return null;
   return (
     <section className="ce-field">
-      <h3>怎么参赛</h3>
+      <h3>
+        <PropIcon name="trophy" />
+        怎么参赛
+      </h3>
       <div className="ce-chips">
         {(Object.keys(entryLabels) as Form["entry"][]).map((entry) => (
           <button
@@ -262,6 +280,7 @@ export function Description({ form, edit }: Fields) {
   return (
     <label className="ce-field">
       <b>
+        <PropIcon name="book" />
         介绍一下 <small>选填</small>
       </b>
       <textarea
@@ -286,15 +305,17 @@ export function Details(props: Fields) {
   return (
     <>
       {props.form.assisted && (
-        <p className="ce-tip">{roughTip(props.form.rough)}没提到的地方空着，你接着补就行。</p>
+        <CloudState className="ce-tip" compact pose="cheer">
+          {roughTip(props.form.rough)}没提到的地方空着，你接着补就行。
+        </CloudState>
       )}
-      <div className="ce-sections">
-        <div className="ce-fields">
+      <div className="ce-sections ce-details">
+        <div className="ce-fields sky-card">
           <Title {...props} />
           <TimeFields {...props} />
           <Place {...props} />
         </div>
-        <div className="ce-fields">
+        <div className="ce-fields sky-card">
           <Capacity {...props} />
           <Variants {...props} />
           <Entry {...props} />
