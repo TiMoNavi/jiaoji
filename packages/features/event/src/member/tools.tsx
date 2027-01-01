@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from "react";
-import type { MemberHomeSlot } from "@jiaoji/schema";
+import { blockDefinition, type MemberHomeSlot } from "@jiaoji/schema";
+import { blockProp, PropIcon } from "@jiaoji/web-kit/sky";
 import type { HomeProps } from "./types";
 import { slotId, visibleSlot } from "./entries";
 import { Icon } from "./visuals";
@@ -19,6 +20,7 @@ export function splitSlots(slots: MemberHomeSlot[]) {
 
 function Slot({ slot, home, open }: HomeProps & { slot: MemberHomeSlot }) {
   const upcoming = slot.status === "upcoming";
+  const customIcon = slot.icon && slot.icon !== blockDefinition(slot.kind).icon;
   return (
     <button
       type="button"
@@ -26,12 +28,16 @@ function Slot({ slot, home, open }: HomeProps & { slot: MemberHomeSlot }) {
       data-status={slot.status}
       title={upcoming ? slot.detail : undefined}
       aria-label={upcoming ? slot.label + "，" + slot.detail : undefined}
-      className={`mh-slot ${slotState(slot)}`}
+      className={`mh-slot sky-press ${slotState(slot)}`}
       onClick={() => open(slot.kind, slotId(slot))}
     >
-      <i>
-        <Icon name={slot.kind} path={slot.icon} />
-      </i>
+      {customIcon ? (
+        <i>
+          <Icon name={slot.kind} path={slot.icon} size={34} />
+        </i>
+      ) : (
+        <PropIcon name={blockProp(slot.kind)} />
+      )}
       <b>{slot.label}</b>
       <span>{upcoming ? openingTime(slot.activity?.opens_at, home) : slot.detail}</span>
     </button>
@@ -42,13 +48,11 @@ function MoreButton({ rest, show }: { rest: MemberHomeSlot[]; show: () => void }
   return (
     <button
       type="button"
-      className={rest.some((slot) => slot.focus) ? "mh-slot mh-hot" : "mh-slot"}
+      className={`mh-slot sky-press ${rest.some((slot) => slot.focus) ? "mh-hot" : ""}`}
       aria-haspopup="dialog"
       onClick={show}
     >
-      <i>
-        <Icon name="more" />
-      </i>
+      <PropIcon name="map" />
       <b>更多</b>
       <span>还有 {rest.length} 个</span>
     </button>

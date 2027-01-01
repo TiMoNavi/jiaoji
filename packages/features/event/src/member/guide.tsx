@@ -1,5 +1,6 @@
-import { useRef, useState, useEffect, type CSSProperties } from "react";
+import { useRef, useState, useEffect } from "react";
 import type { MemberHome } from "@jiaoji/schema";
+import { phaseProp, PropIcon, SkyButton, SkyImage } from "@jiaoji/web-kit/sky";
 import type { HomeProps } from "./types";
 import { countdown, localTime } from "./time";
 import { Icon } from "./visuals";
@@ -27,8 +28,18 @@ function PhaseInfo({ home, index }: { home: MemberHome; index: number }) {
       {dates[1] && <p>{dates[1]} 结束</p>}
       {phase.goal && <p>{phase.goal}</p>}
       <p>{phase.id === home.current_phase ? "正在这个阶段" : "活动进度由主办方安排"}</p>
-      <button type="submit">知道了</button>
+      <SkyButton type="submit">知道了</SkyButton>
     </form>
+  );
+}
+
+function PhaseIsland({ prop, state }: { prop: string; state: string }) {
+  return (
+    <span className="mh-isle" aria-hidden="true">
+      <SkyImage name={state === "mh-soon" ? "isle-dim" : "isle-base"} className="mh-base" />
+      <PropIcon name={prop} />
+      {state === "mh-past" && <Dot />}
+    </span>
   );
 }
 
@@ -36,26 +47,24 @@ function Phases({ home }: { home: MemberHome }) {
   const [selected, select] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
   const current = home.phases.findIndex((item) => item.id === home.current_phase);
-  const strip = usePhaseStrip(current);
-  if (home.phases.length === 1) return null;
-  const style = { "--mh-count": home.phases.length } as CSSProperties;
+  const strip = usePhaseStrip(current, home.phases.length);
   return (
     <>
-      <ol className="mh-phases" ref={strip} style={style} aria-label="活动阶段">
+      <ol className="mh-phases" ref={strip} aria-label="活动阶段">
         {home.phases.map((phase, index) => {
-          const state = index === current ? "mh-here" : index < current ? "mh-past" : "";
+          const state = index === current ? "mh-here" : index < current ? "mh-past" : "mh-soon";
           return (
-            <li key={phase.id}>
+            <li key={phase.id} className={state}>
               <button
                 type="button"
-                className={state}
+                className="sky-press"
                 aria-current={current === index ? "step" : undefined}
                 onClick={() => {
                   select(index);
                   dialog.current?.showModal();
                 }}
               >
-                <Dot />
+                <PhaseIsland prop={phaseProp(home.template_id, phase)} state={state} />
                 {phase.label}
               </button>
             </li>
@@ -69,16 +78,24 @@ function Phases({ home }: { home: MemberHome }) {
   );
 }
 
-function usePhaseStrip(current: number) {
+function usePhaseStrip(current: number, count: number) {
   const list = useRef<HTMLOListElement>(null);
   useEffect(() => {
     const bar = list.current;
-    const item = bar?.children[current];
-    if (!bar || !item || bar.scrollWidth <= bar.clientWidth) return;
-    const box = item.getBoundingClientRect(),
-      area = bar.getBoundingClientRect();
-    bar.scrollLeft += box.left - area.left - (bar.clientWidth - box.width) / 2;
-  }, [current]);
+    if (!bar) return;
+    const center = () => {
+      const item = bar.querySelector("button:focus") ?? bar.children[current];
+      if (!item || bar.scrollWidth <= bar.clientWidth) return;
+      const box = item.getBoundingClientRect();
+      const area = bar.getBoundingClientRect();
+      bar.scrollLeft += box.left - area.left - (bar.clientWidth - box.width) / 2;
+    };
+    center();
+    if (!window.ResizeObserver) return;
+    const observer = new ResizeObserver(center);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [current, count]);
   return list;
 }
 
@@ -113,19 +130,21 @@ export function Guide({ home, open }: HomeProps) {
   return (
     <section className="mh-card mh-guide" aria-labelledby="member-quest">
       <Phases home={home} />
-      <div className="mh-quest-top">
-        <b>本阶段主线</b>
-        <span>{countdown(home)}</span>
+      <div className="mh-quest">
+        <div className="mh-quest-top">
+          <b>本阶段主线</b>
+          <span>{countdown(home)}</span>
+        </div>
+        <h2 id="member-quest">{headline}</h2>
+        <Steps home={home} open={open} />
+        <SkyButton
+          className="mh-action"
+          type="button"
+          onClick={() => open(button.target, button.activity_id)}
+        >
+          {button.label}
+        </SkyButton>
       </div>
-      <h2 id="member-quest">{headline}</h2>
-      <Steps home={home} open={open} />
-      <button
-        className="mh-action"
-        type="button"
-        onClick={() => open(button.target, button.activity_id)}
-      >
-        {button.label}
-      </button>
     </section>
   );
 }

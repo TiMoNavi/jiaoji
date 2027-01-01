@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { Cloud, SkyNav } from "@jiaoji/web-kit/sky";
 import { moduleFor } from "./entries";
 export { Tools } from "./tools";
 import type { HomeProps } from "./types";
@@ -20,9 +20,14 @@ const matching: Readonly<Record<string, readonly [string, string]>> = {
 
 function ConnectionHistory({ open }: Pick<HomeProps, "open">) {
   return (
-    <button type="button" className="mh-find mh-connections" onClick={() => open("connections")}>
+    <button
+      type="button"
+      className="mh-find mh-connections sky-press"
+      onClick={() => open("connections")}
+    >
       <strong>本场联系人</strong>
       <small>结束后可看推荐历史</small>
+      <Cloud pose="find" />
       <em>看记录</em>
     </button>
   );
@@ -37,10 +42,11 @@ function Find({ home, open }: HomeProps) {
   return (
     <button
       type="button"
-      className={locked ? "mh-find mh-locked" : "mh-find"}
+      className={locked ? "mh-find mh-locked sky-press" : "mh-find sky-press"}
       onClick={() => open("recommend")}
     >
       <strong>{title}</strong>
+      <Cloud pose="find" />
       {locked ? (
         <>
           <small>AI 按你的画像，推荐现场值得认识的人</small>
@@ -77,9 +83,10 @@ function ActivityAssistant({ home, open }: HomeProps) {
       ? "活动安排现在就能问，发布画像后还能找人和看人"
       : "问问本场的活动安排";
   return (
-    <button type="button" className="mh-find" onClick={() => open("ask")}>
+    <button type="button" className="mh-find sky-press" onClick={() => open("ask")}>
       <strong>活动助手</strong>
       <small className="mh-goal">{intro}</small>
+      <Cloud pose="find" />
       <em>{people ? (activity ? "问活动、找人" : "找人") : "问活动"}</em>
     </button>
   );
@@ -94,10 +101,10 @@ export function Features({ home, open }: HomeProps) {
   return (
     <section className="mh-features" aria-label={profile && people ? "画像和推荐" : "特色功能"}>
       {profile && (
-        <button type="button" className="mh-profile" onClick={() => open("profile")}>
+        <button type="button" className="mh-profile sky-press" onClick={() => open("profile")}>
           <strong>{home.profile.title}</strong>
           <small>{text}</small>
-          <img src="/avatars/default-rect.png" alt="" />
+          <Cloud pose="card" />
           <em>{action}</em>
         </button>
       )}
@@ -119,9 +126,8 @@ export function Tabs({
 }: HomeProps & { onHome: boolean; back: () => void }) {
   const eventId = home.event_id;
   const people = peopleOpen(home);
-  const style = { "--mh-nav-count": people ? 4 : 3 } as CSSProperties;
   return (
-    <nav className="mh-tabs" aria-label="主导航" style={style}>
+    <SkyNav className="mh-tabs" aria-label="主导航">
       <button type="button" aria-current={onHome ? "page" : undefined} onClick={back}>
         <Icon name="home" />
         主页
@@ -136,10 +142,10 @@ export function Tabs({
         <Icon name="inbox" />
         消息
       </a>
-      <a href={profileOpen(home) ? `/me?event=${eventId}` : "/me"}>
+      <a className="mh-account" href={profileOpen(home) ? `/me?event=${eventId}` : "/me"}>
         <Icon name="me" />
         我的
       </a>
-    </nav>
+    </SkyNav>
   );
 }

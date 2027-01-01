@@ -1,6 +1,7 @@
 "use client";
 
 import type { MemberHome, NotificationItem, NotificationKind } from "@jiaoji/schema";
+import { blockProp, CloudState, PropIcon } from "@jiaoji/web-kit/sky";
 import { useEffect, useRef } from "react";
 import { useNews, type NewsProps, type NewsState } from "./state";
 import { noticeFor } from "../entries";
@@ -61,6 +62,7 @@ interface RowProps extends ListProps {
 function NotificationButton({ item, home, expanded, state }: RowProps) {
   const { label, full } = timestamp(home, item.occurred_at, expanded);
   const title = item.kind ? item.title : "活动权限已变更，请联系主办方。";
+  const notice = item.kind && noticeFor(item.kind);
   return (
     <button
       type="button"
@@ -69,6 +71,7 @@ function NotificationButton({ item, home, expanded, state }: RowProps) {
       aria-label={`${item.read_at ? "已读" : "未读"}，${title}，${full}`}
       onClick={() => state.act({ item, mode: "open" })}
     >
+      <PropIcon name={notice ? blockProp(notice.destination) : "bell"} />
       <b>
         {!item.read_at && <span className="mh-news-unread" />}
         {title}
@@ -76,7 +79,7 @@ function NotificationButton({ item, home, expanded, state }: RowProps) {
       <time dateTime={item.occurred_at} title={full}>
         {label}
       </time>
-      {item.kind && <span>{noticeFor(item.kind)?.hint ?? hints[item.kind] ?? "查看活动详情"}</span>}
+      {item.kind && <span>{notice?.hint ?? hints[item.kind] ?? "查看活动详情"}</span>}
     </button>
   );
 }
@@ -126,25 +129,29 @@ function NotificationList(props: ListProps) {
   const { summary, error, busy, retry } = state;
   if (error || summary === null) {
     return (
-      <div className="mh-news-error" role="alert">
+      <CloudState compact className="mh-news-error" role="alert">
         <span>{error || "暂时无法读取本场通知。"}</span>
         <button type="button" disabled={busy} onClick={retry}>
           重试
         </button>
-      </div>
+      </CloudState>
     );
   }
   if (!summary)
     return (
-      <p role="status" className="mh-news-status">
+      <CloudState compact pose="find" role="status" className="mh-news-status">
         正在读取通知…
-      </p>
+      </CloudState>
     );
   const items = expanded ? summary.items : summary.items.slice(0, 2);
   return (
     <>
       {expanded && <CenterBar state={state} unread={summary.unread_count} />}
-      {!items.length && <p className="mh-news-status">本场暂无通知</p>}
+      {!items.length && (
+        <CloudState compact className="mh-news-status">
+          本场暂无通知
+        </CloudState>
+      )}
       <ul className="mh-news-list">
         {items.map((item) => (
           <NotificationRow key={item.id} item={item} {...props} />

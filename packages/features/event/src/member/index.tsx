@@ -3,13 +3,14 @@
 import { loginUrl } from "@jiaoji/api-client";
 import { useEffect } from "react";
 import { blockDefinition } from "@jiaoji/schema";
+import { blockProp, CloudState, PropIcon, SkyButton, skyStyle } from "@jiaoji/web-kit/sky";
 import { ComponentPage, moduleFor, secondaryEntries } from "./entries";
 import { CancelledEvent } from "../event-cancelled";
 import { finishAdmission } from "../invite-route";
 import { rememberPoster } from "../poster-route";
 import { memberAccess } from "./access";
 import { useHome } from "./data";
-import { Hero } from "./hero";
+import { Hero, memberArtwork } from "./hero";
 import { Guide } from "./guide";
 import { Features, Tabs, Tools } from "./ports";
 import { ScheduleCard } from "./schedule";
@@ -29,26 +30,26 @@ function Waiting({ error, login, refresh, code }: ReturnType<typeof useHome> & {
   return (
     <main className="ev mh mh-wait">
       {error ? (
-        <section className="mh-card" role="alert">
+        <CloudState className="mh-card" role="alert">
           <h1>暂时打不开活动主页</h1>
           <p>{error}</p>
           {login ? (
             <a
-              className="ev-primary"
+              className="sky-button"
               href={loginUrl(`/e/${code}`)}
               onClick={() => rememberPoster(code)}
             >
               重新登录
             </a>
           ) : (
-            <button className="ev-primary" type="button" onClick={refresh}>
-              重试
-            </button>
+            <SkyButton onClick={refresh}>重试</SkyButton>
           )}
           <a href="/events">查看我的活动</a>
-        </section>
+        </CloudState>
       ) : (
-        <p role="status">正在查看活动进度…</p>
+        <CloudState pose="find" role="status">
+          正在查看活动进度…
+        </CloudState>
       )}
     </main>
   );
@@ -58,16 +59,19 @@ function More({ home, event, open }: MemberPageProps & HomeActions) {
   const { participant, manager } = memberAccess(event.viewer);
   return (
     <nav className="mh-more" aria-label="更多活动信息">
-      <button type="button" onClick={() => open("intro")}>
+      <button type="button" className="sky-press" onClick={() => open("intro")}>
+        <PropIcon name="book" />
         活动详情
       </button>
       {participant && (
-        <button type="button" onClick={() => open("registration")}>
+        <button type="button" className="sky-press" onClick={() => open("registration")}>
+          <PropIcon name="form" />
           我的报名
         </button>
       )}
       {(manager || event.people_visibility !== "organizer") && (
-        <button type="button" onClick={() => open("members")}>
+        <button type="button" className="sky-press" onClick={() => open("members")}>
+          <PropIcon name="team" />
           参加者
         </button>
       )}
@@ -75,13 +79,15 @@ function More({ home, event, open }: MemberPageProps & HomeActions) {
         const spec = moduleFor(key);
         if (!spec?.menu || (spec.participantOnly && !participant)) return null;
         return (
-          <button key={key} type="button" onClick={() => open(key)}>
+          <button key={key} type="button" className="sky-press" onClick={() => open(key)}>
+            <PropIcon name={blockProp(key)} />
             {blockDefinition(key).label}
           </button>
         );
       })}
       {manager && (
-        <button type="button" onClick={() => open("manage")}>
+        <button type="button" className="sky-press" onClick={() => open("manage")}>
+          <PropIcon name="pencil" />
           管理活动
         </button>
       )}
@@ -95,24 +101,20 @@ function Dashboard(props: MemberPageProps & HomeActions) {
     <>
       <Hero {...props} />
       <div className="mh-body">
-        <div className="mh-primary">
-          <Guide home={home} open={open} />
-          <Features home={home} open={open} />
-          <Tools home={home} open={open} />
-        </div>
-        <div className="mh-aside">
-          <HomeNews home={home} open={open} refresh={refresh} reconcile={props.reconcile} />
-          <ScheduleCard home={home} open={open} />
-          {home.issues.length > 0 && (
-            <div role="status" className="mh-warning">
-              部分信息暂时无法显示。
-              <button type="button" onClick={refresh}>
-                重新加载
-              </button>
-            </div>
-          )}
-          <More {...props} />
-        </div>
+        <Guide home={home} open={open} />
+        <Features home={home} open={open} />
+        <Tools home={home} open={open} />
+        <HomeNews home={home} open={open} refresh={refresh} reconcile={props.reconcile} />
+        <ScheduleCard home={home} open={open} />
+        {home.issues.length > 0 && (
+          <CloudState compact role="status" className="mh-warning">
+            部分信息暂时无法显示。
+            <button type="button" onClick={refresh}>
+              重新加载
+            </button>
+          </CloudState>
+        )}
+        <More {...props} />
       </div>
     </>
   );
@@ -150,7 +152,7 @@ function MemberContent(props: MemberPageProps & Omit<HomeActions, "open">) {
   }, [panel, search]);
   const shared = { ...props, open };
   return (
-    <main className="ev mh" data-event-id={home.event_id}>
+    <main className="ev mh" data-event-id={home.event_id} style={skyStyle(memberArtwork(props))}>
       <div className="mh-shell">
         {panel ? (
           <Subpage {...shared} panel={panel} search={search} key={panel + search} back={back} />

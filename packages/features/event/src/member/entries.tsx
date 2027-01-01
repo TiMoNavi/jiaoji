@@ -1,4 +1,5 @@
 import { Suspense, type ComponentType } from "react";
+import { CloudState } from "@jiaoji/web-kit/sky";
 import {
   BLOCKS,
   findBlock,
@@ -101,9 +102,15 @@ export function widgetOpen(home: MemberHome, key: string, id?: string) {
 export function ComponentPage({ kind, ...props }: WidgetProps & { kind: BlockKey }) {
   const Page = moduleFor(kind)?.Page;
   if (!Page || !findBlock(kind)?.pages.includes("member"))
-    return <p role="status">这个入口暂时不可用，请回活动主页查看。</p>;
+    return <CloudState role="status">这个入口暂时不可用，请回活动主页查看。</CloudState>;
   return (
-    <Suspense fallback={<p role="status">正在打开…</p>}>
+    <Suspense
+      fallback={
+        <CloudState pose="find" role="status">
+          正在打开…
+        </CloudState>
+      }
+    >
       <Page key={[props.eventId, kind, props.instanceId].join("/")} {...props} />
     </Suspense>
   );
