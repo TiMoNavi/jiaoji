@@ -2,6 +2,8 @@
   --sky-top: #b4baff;
   --sky-middle: #ded5ff;
   --sky-end: var(--sky-page);
+  position: fixed;
+  inset: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   place-items: center;
@@ -83,12 +85,15 @@
 }
 @media (min-width: 900px) {
   .tp-full.entry-transition {
-    grid-template-columns: minmax(0, 58fr) minmax(0, 42fr);
-    padding-inline: 6vw;
-    gap: 4vw;
+    grid-template-columns: minmax(0, 54fr) minmax(0, 46fr);
+    padding-inline: max(6vw, 50vw - 36rem);
+    gap: min(4vw, 4rem);
     background:
-      radial-gradient(55% 72% at 18% 20%, #ffe7f4aa, transparent 70%),
+      radial-gradient(52% 62% at 24% 32%, #ffe7f4bb, transparent 70%),
       linear-gradient(116deg, var(--sky-top), var(--sky-middle) 44%, var(--sky-page) 74%);
+  }
+  .entry-illustration {
+    background: radial-gradient(28% 4% at 50% 96%, #6453bc38, transparent);
   }
   .entry-message {
     text-align: left;
