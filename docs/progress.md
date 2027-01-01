@@ -1,9 +1,15 @@
 # 交集进度
 
 - 阶段 3B · 修订发布活动和管理活动
-- 状态：进行中
+- 状态：等待确认
 - 最新答复原话（2026-12-30 22:52，北京时间，[#57 产品方留言](https://github.com/TiMoNavi/jiaoji/pull/57#issuecomment-8224707208)）：“停点 3B 还不通过。先重做‘发布活动’和‘管理活动’，做完在停点 3B 再停一次，不要开始阶段 4。”“如果你是活动方，目前发布活动这个流程，不是非常反人类吗？这个得改，发布活动和管理活动。”
 - “服务合成 7 个、步骤自己排、板块统一说明、团队和项目海报、扩展手册都收下，不用重做。停点说明里请产品方确认的三项，都按 A。” 本轮按[批复](reviews/stop-3b.md)第 9 节交付，继续更新 #57。
+
+## 2027-01-01 · 停点 3B 修订复验，等待确认 · `codex/phase-3b`
+
+- [发布和管理](phase-3b/revision.md) · [第 9 节逐项核对](phase-3b/revision-checks.md) · [连续录屏与图册](https://github.com/TiMoNavi/jiaoji/blob/4080c29787140977a6158e3d7e863c2e2ef2cbef/review/phase-3b/revision/README.md) · [分工及交叉审查](phase-3b/revision-team.md)。`codex/p3b-r57-delivery-ci` 的 `59faa067` 补上首次远端超时和本次复验记录。本轮共 192 个新会话，具名 191 个，另有未署名的 0R。并行写代码最多 4 个。
+- 相对本次修订首次推送 `7f799c6b`，仅调整测试调度和上述记录。`pnpm exec turbo run test --continue --concurrency=4 -- --maxWorkers=1` 复验用时 14 分 32.4 秒。二维码和空日程各用 1,355 毫秒、895 毫秒。37 包、560 文件、6,501 项通过，8 项按原条件跳过，失败 0 项、缓存命中 0 项。与逐包运行的测试文件、用例数及跳过情况相同。全仓、数据库、两种联调、旧库升级与 Docker 检查仍对应同一套程序。
+- 最新主线 `3233acd8` 已在本分支。[本次自动检查](https://github.com/TiMoNavi/jiaoji/pull/57/checks)由推送触发，6 项全部通过后才更新 [#57](https://github.com/TiMoNavi/jiaoji/pull/57) 标题和说明并附本次运行链接。没有新的选择题。等产品方明确回复“停点 3B 通过”，不自行合并，不开始阶段 4。
 
 ## 2027-01-01 · 复验 3V3R 核对用时与同时运行的包数 · `codex/phase-3b`
 
