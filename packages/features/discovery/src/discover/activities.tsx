@@ -1,3 +1,4 @@
+import { blockProp, PropIcon } from "@jiaoji/web-kit/sky";
 import { ArrowUpRight, CalendarDays, ClipboardCheck, Layers, Users } from "lucide-react";
 import { findBlock, type DiscoveryActivityCard } from "@jiaoji/schema";
 import { labels } from "./route";
@@ -93,7 +94,16 @@ export function ActivityCard({ card, page }: { card: DiscoveryActivityCard; page
       <a href={href}>
         <span className="jd-who">
           <span className="jd-badge">
-            <Icon aria-hidden size={23} />
+            {slot.icon && slot.icon !== findBlock(slot.kind)?.icon ? (
+              <svg viewBox="0 0 24 24" className="jd-custom-glyph" aria-hidden>
+                <path d={slot.icon} />
+              </svg>
+            ) : (
+              <>
+                <Icon aria-hidden size={23} />
+                <PropIcon name={blockProp(slot.kind)} />
+              </>
+            )}
           </span>
           <b>{labels[card.kind]}</b>
           {"remaining" in card && <span className="jd-remaining">还差 {card.remaining} 人</span>}

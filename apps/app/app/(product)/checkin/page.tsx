@@ -1,3 +1,4 @@
+import { CloudState } from "@jiaoji/web-kit/sky";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { CheckinScan } from "@jiaoji/feature-activities/checkin-scan";
@@ -13,8 +14,8 @@ export const metadata: Metadata = {
 
 export default function CheckinPage() {
   return (
-    <main className="ev">
-      <Suspense fallback={<p role="status">正在加载…</p>}>
+    <main className="ev ec-scan-page sky-surface">
+      <Suspense fallback={<CloudState role="status">正在加载…</CloudState>}>
         <CheckinScan />
       </Suspense>
     </main>

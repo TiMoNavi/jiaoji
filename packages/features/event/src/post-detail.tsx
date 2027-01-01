@@ -1,6 +1,7 @@
 "use client";
 
 /** 帖子详情：把一条帖子完整地打开（正文不收起、评论展开）。手机上整屏，电脑上居中的卡片。 */
+import { CloudState } from "@jiaoji/web-kit/sky";
 import type { EventPost } from "@jiaoji/schema";
 import { useEffect, useRef, useState } from "react";
 import { errorText } from "@jiaoji/api-client";
@@ -45,14 +46,14 @@ function useCurrentPost({ eventId, instanceId, post, onChange, onRemove }: PostD
 function DetailStatus({ error }: { error: string }) {
   if (error)
     return (
-      <p className="pz-error" role="alert">
+      <CloudState className="pz-error" role="alert">
         {error} 请返回广场重新打开。
-      </p>
+      </CloudState>
     );
   return (
-    <p className="pz-note" role="status">
+    <CloudState className="pz-note" role="status">
       正在打开帖子…
-    </p>
+    </CloudState>
   );
 }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { Cloud } from "@jiaoji/web-kit/sky";
 import { ApiFailure, errorText, loginUrl } from "@jiaoji/api-client";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -70,6 +71,7 @@ export function CheckinScan() {
   if (!target)
     return (
       <section className="act-screen ec-receipt">
+        <Cloud pose="find" className="sky-float" eager />
         <h1>签到</h1>
         <p role="alert">链接不完整，请重新扫现场屏幕上的二维码。</p>
         <a className="ev-ghost" href="/events">

@@ -1,3 +1,4 @@
+import { CloudState } from "@jiaoji/web-kit/sky";
 import { createContext, useContext } from "react";
 import type { ActivityKind, ActivityView } from "@jiaoji/schema";
 import type { PosterTarget } from "@jiaoji/web-kit/poster";
@@ -8,9 +9,9 @@ const Destination = createContext<string | undefined>(undefined);
 
 export function ExpiredPoster() {
   return (
-    <p className="ac-empty" role="status">
+    <CloudState className="ac-empty" role="status">
       这张海报已失效，请返回活动主页查看其他安排。
-    </p>
+    </CloudState>
   );
 }
 

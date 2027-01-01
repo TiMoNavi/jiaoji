@@ -1,3 +1,4 @@
+import { CloudState } from "@jiaoji/web-kit/sky";
 import { useEffect, useId, useRef, useState } from "react";
 import { errorText } from "@jiaoji/api-client";
 import type { EventMember, RegistrationSubmissions } from "@jiaoji/schema";
@@ -20,7 +21,9 @@ async function load({ eventId, member, version }: ReadProps): Promise<ResponseLi
 function ResponseContent({ data, individual }: { data: ResponseList; individual: boolean }) {
   const { form, items, names } = data;
   if (!form || !items.length)
-    return <p>这一版还没有{individual ? "这位参加者的" : ""}已提交答卷。</p>;
+    return (
+      <CloudState compact>这一版还没有{individual ? "这位参加者的" : ""}已提交答卷。</CloudState>
+    );
   if (individual) return <AnswerSheet form={form} answers={items[0].answers} />;
   return (
     <>
@@ -81,7 +84,9 @@ function Entries(props: ReadProps) {
   return data ? (
     <ResponseContent data={data} individual={!!member} />
   ) : (
-    <p role="status">正在读取答卷…</p>
+    <CloudState compact role="status">
+      正在读取答卷…
+    </CloudState>
   );
 }
 
@@ -107,6 +112,40 @@ function useVersions(props: Props) {
   }, [props.eventId]);
   return { latest, version, error, setVersion };
 }
+function VersionNavigation({
+  version,
+  latest,
+  setVersion,
+}: {
+  version: number;
+  latest: number;
+  setVersion: (version: number) => void;
+}) {
+  return (
+    <div className="en-toolbar">
+      <button
+        type="button"
+        className="en-link"
+        disabled={version <= 1}
+        onClick={() => setVersion(version - 1)}
+      >
+        上一版
+      </button>
+      <strong>
+        第 {version} 版 / 共 {latest} 版
+      </strong>
+      <button
+        type="button"
+        className="en-link"
+        disabled={version >= latest}
+        onClick={() => setVersion(version + 1)}
+      >
+        下一版
+      </button>
+    </div>
+  );
+}
+
 function ResponseVersions(props: Props) {
   const { latest, version, error, setVersion } = useVersions(props);
   if (error)
@@ -115,31 +154,16 @@ function ResponseVersions(props: Props) {
         {error} 请关闭后重试。
       </p>
     );
-  if (latest === undefined) return <p role="status">正在读取版本…</p>;
-  if (!latest) return <p>本场还没有设置报名题。</p>;
+  if (latest === undefined)
+    return (
+      <CloudState compact role="status">
+        正在读取版本…
+      </CloudState>
+    );
+  if (!latest) return <CloudState compact>本场还没有设置报名题。</CloudState>;
   return (
     <>
-      <div className="en-toolbar">
-        <button
-          type="button"
-          className="en-link"
-          disabled={version <= 1}
-          onClick={() => setVersion(version - 1)}
-        >
-          上一版
-        </button>
-        <strong>
-          第 {version} 版 / 共 {latest} 版
-        </strong>
-        <button
-          type="button"
-          className="en-link"
-          disabled={version >= latest}
-          onClick={() => setVersion(version + 1)}
-        >
-          下一版
-        </button>
-      </div>
+      <VersionNavigation version={version} latest={latest} setVersion={setVersion} />
       <Entries key={version} version={version} {...props} />
     </>
   );

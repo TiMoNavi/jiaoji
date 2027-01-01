@@ -1,4 +1,5 @@
 "use client";
+import { CloudState } from "@jiaoji/web-kit/sky";
 import { useEffect, useState } from "react";
 import { blockDefinition, type TeamView } from "@jiaoji/schema";
 import { api } from "@jiaoji/api-client";
@@ -103,7 +104,9 @@ function TeamList(props: TeamProps) {
         </p>
       )}
       {!sorted.length && (
-        <p className="ac-empty">{active ? "还没有队伍，可以先写下招募方向。" : "暂无队伍记录。"}</p>
+        <CloudState className="ac-empty">
+          {active ? "还没有队伍，可以先写下招募方向。" : "暂无队伍记录。"}
+        </CloudState>
       )}
       <div className="ac-cards">
         {sorted.map((team) => (

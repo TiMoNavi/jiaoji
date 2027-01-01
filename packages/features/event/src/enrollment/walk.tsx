@@ -1,3 +1,4 @@
+import { Cloud } from "@jiaoji/web-kit/sky";
 import { QuestionField } from "./fields";
 import { Review, Start } from "./summary";
 import { type Step, type WalkProps, useStep, useWalkFrame } from "./use-step";
@@ -82,6 +83,7 @@ function StepPage({ step, props }: View) {
   const { mine, flow, run, sheet, proceed } = props;
   return (
     <div className="en-walk-page" tabIndex={-1} aria-label={"第 " + step.index + " 步"}>
+      <Cloud pose="write" className="en-mobile-cloud sky-float" />
       {sheet.plan.resume && <p className="en-eyebrow">接着上次的草稿填写</p>}
       <StepContent step={step} props={props} />
       {step.start && mine.complete && flow && (
@@ -99,6 +101,7 @@ function Aside({ props }: Pick<View, "props">) {
   const { sheet, flow } = props;
   return (
     <aside className="en-walk-aside">
+      <Cloud pose="write" className="sky-float" />
       <p>这场报名</p>
       <strong>{flow?.title ?? "我的报名答卷"}</strong>
       <p>

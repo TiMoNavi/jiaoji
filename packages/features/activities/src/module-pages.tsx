@@ -1,4 +1,5 @@
 "use client";
+import { CloudState } from "@jiaoji/web-kit/sky";
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import type { ActivityKind, ActivityView } from "@jiaoji/schema";
 import type { BlockProps } from "./activity-types";
@@ -63,18 +64,18 @@ export function ModulePages({ kind, children }: Props) {
   const { result, reload } = usePages(kind);
   if (result?.kind !== kind)
     return (
-      <p className="ac-loading" role="status">
+      <CloudState className="ac-loading" compact role="status">
         正在打开…
-      </p>
+      </CloudState>
     );
   if (!result.views)
     return (
-      <div role="alert" className="ac-error ac-actions">
+      <CloudState compact role="alert" className="ac-error">
         这项内容暂时打不开，请检查网络后再试。
         <button type="button" className="ac-link" onClick={reload}>
           重新加载
         </button>
-      </div>
+      </CloudState>
     );
   return children(result.views);
 }

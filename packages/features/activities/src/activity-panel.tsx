@@ -1,4 +1,5 @@
 "use client";
+import { CloudState } from "@jiaoji/web-kit/sky";
 import type { ActivityKind, ActivityView } from "@jiaoji/schema";
 import { parsePosterTarget } from "@jiaoji/web-kit/poster";
 import { PosterDestination } from "./poster/target";
@@ -12,6 +13,7 @@ import { displayOf } from "./module-view";
 import type { MemberContext } from "./activity-types";
 import "./activity-member.css";
 import "./activity-member-cards.css";
+import "./activity-sky.css";
 
 type PanelProps = {
   peopleEnabled?: boolean;
@@ -29,12 +31,12 @@ type Loaded = ReturnType<typeof useActivities>;
 function Feedback({ data, code }: { data: Loaded; code: string }) {
   if (!data.error)
     return (
-      <p className="ac-loading" role="status">
+      <CloudState className="ac-loading" role="status">
         正在读取现场安排…
-      </p>
+      </CloudState>
     );
   return (
-    <div role="alert" className="ac-error ac-actions">
+    <CloudState compact role="alert" className="ac-error">
       <span>{data.error}</span>
       {data.login && parsePosterTarget(window.location) !== undefined ? (
         <button className="ac-link" type="button" onClick={() => window.location.reload()}>
@@ -49,7 +51,7 @@ function Feedback({ data, code }: { data: Loaded; code: string }) {
           重新加载
         </button>
       )}
-    </div>
+    </CloudState>
   );
 }
 function milestones(activity: ActivityView) {
@@ -157,12 +159,12 @@ function ActivityPicker(props: PickerProps) {
   const { link, options, selected, change } = usePicker(props);
   if (!selected)
     return (
-      <p className="ac-empty" role="status">
+      <CloudState className="ac-empty" role="status">
         {link.notice === undefined
           ? "这里暂未开放，请返回活动主页查看其他安排。"
           : ((props.kind && displayOf(props.kind).notice?.unavailable) ??
             "原内容暂不可见，请返回活动主页查看最新进展。")}
-      </p>
+      </CloudState>
     );
   return (
     <>

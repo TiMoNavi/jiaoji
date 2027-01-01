@@ -1,5 +1,6 @@
 "use client";
 
+import { CloudState } from "@jiaoji/web-kit/sky";
 import { useEffect, useId, useRef, useState } from "react";
 import { ApiFailure, errorText } from "@jiaoji/api-client";
 import type { ContentReport } from "@jiaoji/schema";
@@ -143,6 +144,33 @@ function Decisions({ review }: { review: Review }) {
   );
 }
 
+function ReviewHeading({
+  title,
+  row,
+  sending,
+  close,
+}: Pick<Props, "row" | "close"> & { title: string; sending: boolean }) {
+  return (
+    <>
+      <div className="pz-mod-heading">
+        <h3 id={title}>核查{targetNames[row.target_kind]}</h3>
+        <button type="button" disabled={sending} onClick={close}>
+          返回列表
+        </button>
+      </div>
+      <p className="pz-mod-reason">举报原因 · {reasonNames[row.reason]}</p>
+    </>
+  );
+}
+
+function ReviewFeedback({ error }: Pick<Review, "error">) {
+  return error ? (
+    <CloudState compact role="alert" pose="find">
+      {error}
+    </CloudState>
+  ) : null;
+}
+
 export function ReviewDialog(props: Props) {
   const review = useReview(props);
   const title = useId();
@@ -159,17 +187,15 @@ export function ReviewDialog(props: Props) {
         if (!sending) close();
       }}
     >
-      <div className="pz-mod-heading">
-        <h3 id={title}>核查{targetNames[row.target_kind]}</h3>
-        <button type="button" disabled={sending} onClick={close}>
-          返回列表
-        </button>
-      </div>
-      <p className="pz-mod-reason">举报原因 · {reasonNames[row.reason]}</p>
-      {!loaded && !error && <p role="status">正在核对原内容…</p>}
+      <ReviewHeading title={title} row={row} sending={sending} close={close} />
+      {!loaded && !error && (
+        <CloudState compact role="status">
+          正在核对原内容…
+        </CloudState>
+      )}
       {loaded && <Original eventId={row.event_id} instanceId={row.instance_id} preview={preview} />}
       {loaded && <Decisions review={review} />}
-      {error && <p role="alert">{error}</p>}
+      <ReviewFeedback error={error} />
       {loaded && (
         <button
           type="button"

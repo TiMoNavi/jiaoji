@@ -1,0 +1,82 @@
+.jd.jd-live,
+.jd.jd-status,
+.jd:has(> .jd-wrap) {
+  background:
+    radial-gradient(78% 48% at 93% 30%, #ffffffb0, transparent),
+    linear-gradient(180deg, #ffffffa6, #ffffffce),
+    linear-gradient(
+      145deg,
+      var(--sky-top, #b7a4ff),
+      var(--sky-middle, #dcd0ff),
+      var(--sky-end, #ffe3f3)
+    );
+}
+
+.jd-status .jd-card {
+  background: #fffffff0;
+  box-shadow: var(--sky-shadow);
+  border-radius: 28px;
+}
+
+.jd-status .jd-card > .sky-cloud,
+.jd .jd-empty > .sky-cloud,
+.jd .jd-finish > div > .sky-cloud {
+  width: clamp(92px, 21svh, 190px);
+  margin: 0 auto;
+  filter: drop-shadow(0 14px 14px #8965d63b);
+}
+
+.jd .jd-finish > div > .sky-cloud {
+  width: clamp(82px, 17svh, 166px);
+  margin-bottom: 8px;
+}
+
+.jd .jd-top .jd-round:last-child:has(.sky-prop) {
+  display: grid;
+  place-items: center;
+  background: white;
+  box-shadow: var(--sky-shadow);
+}
+
+.jd .jd-round > :is(.sky-prop, svg),
+.jd .jd-badge > :is(.sky-prop, svg) {
+  grid-area: 1 / 1;
+}
+
+.jd .jd-round .sky-prop {
+  width: 34px;
+  height: 34px;
+}
+
+.jd .jd-badge .sky-prop {
+  width: 42px;
+  height: 42px;
+}
+
+.jd .jd-cloud-button .jd-cloud-icon {
+  inset: 8% 4%;
+  width: 92%;
+  height: 84%;
+}
+
+.jd .jd-cloud-fallback {
+  position: absolute;
+  inset: 20px;
+  pointer-events: none;
+  color: var(--sky-deep);
+}
+
+.jd :is(.jd-round, .jd-badge) svg:has(+ .sky-prop[src]:not([data-unavailable])),
+.jd .jd-cloud-icon[src]:not([data-unavailable]) + .jd-cloud-fallback {
+  visibility: hidden;
+}
+
+.jd .jd-custom-glyph {
+  width: 25px;
+  height: 25px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

@@ -1,3 +1,4 @@
+import { CloudState } from "@jiaoji/web-kit/sky";
 import { useRef, useState, type ReactNode } from "react";
 import type { RegistrationMine, RegistrationSubmitInput } from "@jiaoji/schema";
 import { ApiFailure, errorText } from "@jiaoji/api-client";
@@ -10,6 +11,7 @@ import { useAnswers, type ReturningMember } from "./answer-state";
 import { Walk } from "./walk";
 import { startFromInvite } from "../invite-route";
 import "./enrollment.css";
+import "./admission-sky.css";
 
 type Actions = {
   busy: boolean;
@@ -88,7 +90,9 @@ type ReceiptProps = {
 function Receipt({ mine, answers, children }: ReceiptProps) {
   return (
     <>
-      <p>第 {mine.form.version} 版答卷已提交。</p>
+      <CloudState compact pose="cheer">
+        第 {mine.form.version} 版答卷已提交。
+      </CloudState>
       <AnswerSheet form={mine.form} answers={answers} />
       {children}
     </>
@@ -168,9 +172,9 @@ function Loaded(props: LoadedProps) {
     <div className="en-stack en-answer">
       {error && (
         <div className="en-retry">
-          <p role="alert" className="ev-error">
+          <CloudState compact role="alert" pose="find" className="ev-error">
             {error}
-          </p>
+          </CloudState>
           <button type="button" className="en-link" disabled={busy} onClick={reload}>
             {stale || denied ? "重新读取最新报名表" : "放弃未保存的修改，重新读取"}
           </button>

@@ -1,3 +1,4 @@
+import { CloudState } from "@jiaoji/web-kit/sky";
 import { useState } from "react";
 import { ExpiredPoster, usePosterObject } from "../../poster/target";
 import { PosterTools } from "../../poster/tools";
@@ -103,7 +104,7 @@ function ProjectList(props: BlockProps<Board>) {
           ))}
         </div>
       )}
-      {!sorted.length && <p className="ac-empty">还没有人提交作品。</p>}
+      {!sorted.length && <CloudState className="ac-empty">还没有人提交作品。</CloudState>}
       <div className="ac-cards">
         {sorted.map((entry) => (
           <Project key={entry.id} entry={entry} state={state} />

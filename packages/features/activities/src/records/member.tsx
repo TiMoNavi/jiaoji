@@ -1,5 +1,6 @@
 "use client";
 
+import { CloudState } from "@jiaoji/web-kit/sky";
 import { blockDefinition, Uuid } from "@jiaoji/schema";
 import { Heading, Management, Confirm } from "../activity-controls";
 import { stageOf, type Stage } from "../activity-state";
@@ -128,7 +129,11 @@ function BoundEntry({ activity, eventId, onChange, ended, userId }: Props & { us
           {write.failure}
         </p>
       )}
-      {write.saved && <p role="status">操作已保存</p>}
+      {write.saved && (
+        <CloudState compact pose="cheer" role="status">
+          操作已保存
+        </CloudState>
+      )}
       <Results activity={activity} />
       <Entries activity={activity} busy={write.busy} withdraw={withdraw} />
     </>
@@ -190,9 +195,9 @@ function Picture({
   const message = hiddenPicture(activity, stage);
   if (message)
     return (
-      <p className="ac-empty" role="status">
+      <CloudState className="ac-empty" role="status">
         {message}
-      </p>
+      </CloudState>
     );
   if (stage === "active" && activity.data.has_image)
     return <RecordImage eventId={eventId} activity={activity} />;

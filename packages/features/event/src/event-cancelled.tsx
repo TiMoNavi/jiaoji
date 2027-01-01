@@ -1,3 +1,5 @@
+import "./cancelled.css";
+import { Cloud } from "@jiaoji/web-kit/sky";
 import type { EventCancellation } from "@jiaoji/schema";
 import { ParticipationNews } from "./member/news/participation";
 
@@ -11,7 +13,8 @@ type CancellationProps = {
 
 export function CancelledEvent({ title, cancellation, eventId, code, owner }: CancellationProps) {
   return (
-    <main className="ev ev-empty" style={{ overflowWrap: "anywhere" }}>
+    <main className="ev ev-empty ev-cancelled sky-surface" style={{ overflowWrap: "anywhere" }}>
+      <Cloud pose="sleep" className="sky-float" eager />
       <h1 className="ev-empty-title">活动已取消</h1>
       <p>{title}</p>
       {cancellation?.reason && (

@@ -1,0 +1,209 @@
+/* 邮箱仍由工作台提供导航；内嵌的申请面板复用状态提示，不另设页面背景。 */
+.mail-page.mail-hub {
+  --sky-top: #b9b4ff;
+  --sky-middle: #dcd4ff;
+  --sky-end: var(--sky-page);
+  background:
+    radial-gradient(60% 52% at 80% 14%, #ffffffae, transparent 72%),
+    linear-gradient(var(--sky-top), var(--sky-middle) 42%, var(--sky-end) 92%);
+  overflow: auto;
+  color: var(--sky-ink);
+}
+.mail-hub .mail-frame {
+  padding-top: clamp(14px, 3cqw, 34px);
+  padding-bottom: max(40px, env(safe-area-inset-bottom));
+}
+.mail-hub h1 {
+  font-size: clamp(24px, 4cqw, 36px);
+  font-weight: 900;
+}
+.mail-hub .mail-title button {
+  color: var(--sky-deep);
+  background: #ffffffcf;
+}
+.mail-hub .mail-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 5px;
+  background: #ffffffb8;
+  border: 0;
+  border-radius: 26px;
+}
+.mail-hub .mail-tabs button {
+  flex: 1 1 auto;
+  gap: 6px;
+  border-radius: 22px;
+  padding: 7px 9px;
+  min-height: 46px;
+  color: var(--sky-text);
+  font-weight: 750;
+}
+.mail-hub .mail-tabs .sky-prop {
+  width: 29px;
+  height: 29px;
+}
+.mail-hub .mail-tabs button[aria-pressed="true"] {
+  color: var(--sky-deep);
+  background: white;
+  box-shadow: 0 8px 14px -8px #5436c254;
+}
+.mail-hub .mail-tabs button[aria-pressed="true"]::after {
+  display: none;
+}
+.mail-hub .mail-tabs b {
+  background: var(--sky-lime);
+  color: var(--sky-ink);
+}
+.mail-hub .mail-card {
+  border-radius: 24px;
+  border-color: #ffffffcf;
+  box-shadow: var(--sky-shadow);
+}
+.mail-hub .mail-card[aria-current="true"] {
+  border-color: var(--sky-violet);
+}
+.mail-hub .mail-card .mail-context b[data-state="pending"] {
+  background: var(--sky-lime);
+  color: var(--sky-ink);
+}
+.mail-hub :is(.mail-card, .mail-compose) .mail-buttons .mail-primary {
+  background: var(--sky-action);
+  box-shadow: var(--sky-press);
+  border-radius: 24px;
+  font-weight: 750;
+}
+.mail-hub .mail-card .mail-quiet {
+  border-radius: 24px;
+}
+.mail-hub .sky-state[role="alert"] {
+  background: #fff4f5;
+  border-radius: 22px;
+}
+.mail-hub .mail-scope,
+.mail-hub .mail-privacy {
+  color: var(--sky-text);
+  font-size: 14px;
+}
+.mail-hub .mail-backlog {
+  background: #ffffffd9;
+}
+.mail-hub .mail-apply-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.mail-hub .mail-empty {
+  position: relative;
+  isolation: isolate;
+}
+.mail-hub .mail-empty .sky-state {
+  padding: clamp(24px, 7dvh, 72px) 8px 0;
+  gap: 20px;
+}
+.mail-hub .mail-empty .sky-cloud {
+  width: clamp(180px, 61cqw, 330px);
+}
+.mail-hub .mail-empty strong {
+  display: block;
+  font-size: clamp(22px, 5.8cqw, 32px);
+  font-weight: 900;
+  line-height: 1.3;
+  color: var(--sky-ink);
+  text-wrap: balance;
+}
+.mail-wisp {
+  position: absolute;
+  top: 4%;
+  left: 1%;
+  width: clamp(58px, 19cqw, 96px);
+  z-index: -1;
+}
+.mail-wisp.mail-wisp-right {
+  top: 32%;
+  right: 3%;
+  left: auto;
+  width: clamp(46px, 14cqw, 68px);
+  animation-delay: -3s;
+}
+.mail-grid:has(.mail-empty) .mail-privacy {
+  width: min(100%, 23em);
+  margin: 10px auto 0;
+  border: 0;
+  padding-top: 0;
+  justify-content: center;
+  text-align: center;
+}
+.mail-grid:has(.mail-empty) .mail-privacy svg {
+  display: none;
+}
+.mail-grid:has(.mail-empty) .mail-privacy a {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  margin: 20px auto 0;
+  padding: 0 24px;
+  min-height: 50px;
+  border-radius: 26px;
+  color: white;
+  font-weight: 750;
+  font-size: 16px;
+  text-decoration: none;
+  background: var(--sky-action);
+  box-shadow: var(--sky-press);
+}
+@container (max-width: 460px) {
+  .mail-hub .mail-tabs button {
+    gap: 4px;
+    padding-inline: 5px;
+  }
+  .mail-hub .mail-tabs .sky-prop {
+    width: 23px;
+    height: 23px;
+  }
+  .mail-hub .mail-tabs:has(b) button:first-child .sky-prop {
+    display: none;
+  }
+}
+@container (max-width: 365px) {
+  .mail-hub .mail-tabs button .sky-prop {
+    display: none;
+  }
+  .mail-hub .mail-tabs button {
+    font-size: 14px;
+  }
+}
+@container (min-width: 900px) {
+  .mail-hub .mail-grid:has(.mail-empty) {
+    display: block;
+    width: min(1120px, 100% - 64px);
+  }
+  .mail-hub .mail-grid:has(.mail-empty) .mail-tabs {
+    flex-direction: row;
+    width: min(500px, 100%);
+    margin: 0 auto 12px;
+  }
+  .mail-hub .mail-grid:has(.mail-empty) .mail-tabs button {
+    justify-content: center;
+  }
+  .mail-hub .mail-grid:has(.mail-empty) .mail-backlog,
+  .mail-hub .mail-grid:has(.mail-empty) .mail-scope {
+    max-width: 580px;
+    margin: 12px auto;
+  }
+  .mail-hub .mail-grid:not(:has(.mail-empty)) .mail-tabs button {
+    padding: 12px 16px;
+    gap: 12px;
+  }
+  .mail-hub .mail-empty .sky-state {
+    padding-top: clamp(14px, 4dvh, 46px);
+  }
+  .mail-hub .mail-grid:has(.mail-empty) .mail-privacy {
+    font-size: 17px;
+  }
+  .mail-wisp {
+    left: 8%;
+  }
+  .mail-wisp.mail-wisp-right {
+    right: 10%;
+  }
+}

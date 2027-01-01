@@ -1,5 +1,6 @@
 "use client";
-import { Inbox, RefreshCw, UsersRound, Send, ShieldCheck } from "lucide-react";
+import { CloudState, PropIcon, SkyImage } from "@jiaoji/web-kit/sky";
+import { RefreshCw, ShieldCheck } from "lucide-react";
 import { Shell } from "@jiaoji/web-kit/components/flow/shell";
 import { EventProfileScope } from "@jiaoji/web-kit/contacts";
 import { useSession } from "@jiaoji/web-kit/lib/session";
@@ -10,14 +11,15 @@ import { InboxPanelRows, type PanelProps } from "./panel";
 import "./inbox.css";
 import "./details.css";
 import "./invitation.css";
+import "./mail-sky.css";
 
 const tabs = [
-  { label: "收到的", key: "incoming", icon: Inbox, empty: "还没有收到好友申请" },
-  { label: "发出的", key: "outgoing", icon: Send, empty: "还没有发出好友申请" },
+  { label: "收到的", key: "incoming", icon: "chat", empty: "还没有收到好友申请" },
+  { label: "发出的", key: "outgoing", icon: "rocket", empty: "还没有发出好友申请" },
   {
     label: "好友",
     key: "contacts",
-    icon: UsersRound,
+    icon: "hands",
     empty: "成为好友后，可以在这里查看联系方式",
   },
 ] as const;
@@ -33,14 +35,14 @@ function InboxNav({ state }: { state: Mailbox }) {
         </button>
       </header>
       <nav className="mail-tabs" aria-label="好友申请">
-        {tabs.map(({ key, label, icon: Icon }) => (
+        {tabs.map(({ key, label, icon }) => (
           <button
             key={key}
             aria-pressed={tab === key}
             disabled={busy && !!state.data}
             onClick={() => choose(key)}
           >
-            <Icon size={17} />
+            <PropIcon name={icon} />
             {label}
             {key === "incoming" && pending > 0 && (
               <b aria-label={`共 ${pending} 条待处理`}>{pending}</b>
@@ -68,25 +70,44 @@ function InboxStatus({ state, compact = false }: { state: Mailbox; compact?: boo
   const { busy, data, rows, tab, error, notice, stale } = state;
   return (
     <>
-      {busy && (!compact || !data) && <p role="status">正在更新收件箱…</p>}
-      {error && <p role="alert">{error}</p>}
+      {busy && (!compact || !data) && (
+        <CloudState compact={!!data || compact} role="status">
+          正在更新收件箱…
+        </CloudState>
+      )}
+      {error && (
+        <CloudState compact role="alert" pose="find">
+          {error}
+        </CloudState>
+      )}
       {notice && (!compact || !state.deferred) && (
-        <p role="status" className="mail-notice">
+        <CloudState compact pose="cheer" role="status" className="mail-notice">
           {notice}
-        </p>
+        </CloudState>
       )}
       {data && stale && (
-        <p role="alert">
+        <CloudState compact role="alert">
           这条申请已更新或失效。<a href="/inbox">查看全部收件箱</a>
-        </p>
+        </CloudState>
       )}
-      {data && !stale && rows.length === 0 && (
-        <div className="mail-empty">
-          <Inbox size={34} />
-          {tabs.find((item) => item.key === tab)?.empty}
-        </div>
-      )}
+      {data && !stale && rows.length === 0 && <MailEmpty compact={compact} tab={tab} />}
     </>
+  );
+}
+
+function MailEmpty({ compact, tab }: { compact: boolean; tab: Mailbox["tab"] }) {
+  return (
+    <div className="mail-empty">
+      {!compact && (
+        <>
+          <SkyImage name="extra-puff" className="mail-wisp sky-float" />
+          <SkyImage name="extra-puff" className="mail-wisp mail-wisp-right sky-float" />
+        </>
+      )}
+      <CloudState compact={compact}>
+        <strong>{tabs.find((item) => item.key === tab)?.empty}</strong>
+      </CloudState>
+    </div>
   );
 }
 
@@ -193,14 +214,14 @@ export function InboxContent({ contacts, query = {} }: { contacts: Features; que
   return (
     <Shell current="inbox">
       <EventProfileScope key={key}>
-        <main className="mail-page">
+        <main className="mail-page mail-hub sky-surface">
           <div className={route.type === "list" ? "mail-frame mail-grid" : "mail-frame"}>
             {route.type === "list" && <MailboxView key={key} contacts={contacts} scope={route} />}
             {route.type === "compose" && <contacts.Introduction key={key} {...route} />}
             {route.type === "invalid" && (
-              <p role="alert">
+              <CloudState role="alert">
                 链接不完整，请从活动重新打开，或<a href="/inbox">查看收件箱</a>。
-              </p>
+              </CloudState>
             )}
           </div>
         </main>

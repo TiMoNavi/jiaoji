@@ -1,5 +1,6 @@
 "use client";
 
+import { CloudState } from "@jiaoji/web-kit/sky";
 import { useEffect, useRef, useState } from "react";
 import { ApiFailure, errorText } from "@jiaoji/api-client";
 import {
@@ -112,11 +113,24 @@ function settled(view: View, row: ContentReport) {
 
 type RecordProps = { view: View; manage: boolean; onReview?: () => void };
 
+function ReportTime({ row }: { row: ContentReport }) {
+  return (
+    <time dateTime={row.created_at}>
+      {new Date(row.created_at).toLocaleString("zh-CN", {
+        dateStyle: "medium",
+        timeStyle: "short",
+      })}
+    </time>
+  );
+}
+
 function Records({ view, manage, onReview }: RecordProps) {
   if (!view.data) return null;
   if (!view.data.rows.length)
     return (
-      <p className="pz-mod-empty">{manage ? "这里还没有收到举报。" : "你还没有提交过举报。"}</p>
+      <CloudState className="pz-mod-empty" compact>
+        {manage ? "这里还没有收到举报。" : "你还没有提交过举报。"}
+      </CloudState>
     );
   return (
     <ul className="pz-mod-list">
@@ -127,12 +141,7 @@ function Records({ view, manage, onReview }: RecordProps) {
             <strong>
               {targetNames[row.target_kind]} · {reasonNames[row.reason]}
             </strong>
-            <time dateTime={row.created_at}>
-              {new Date(row.created_at).toLocaleString("zh-CN", {
-                dateStyle: "medium",
-                timeStyle: "short",
-              })}
-            </time>
+            <ReportTime row={row} />
           </div>
           {manage && row.status === "pending" && (
             <button
@@ -158,12 +167,20 @@ function Progress({ view }: { view: View }) {
   return (
     <>
       {message && (
-        <p role="status" className="pz-mod-success">
+        <CloudState compact role="status" pose="cheer" className="pz-mod-success">
           {message}
-        </p>
+        </CloudState>
       )}
-      {error && <p role="alert">{error}</p>}
-      {busy && <p role="status">正在读取举报记录…</p>}
+      {error && (
+        <CloudState compact role="alert" pose="find">
+          {error}
+        </CloudState>
+      )}
+      {busy && (
+        <CloudState compact role="status">
+          正在读取举报记录…
+        </CloudState>
+      )}
     </>
   );
 }
@@ -269,7 +286,9 @@ export function ModerationPanel({ eventId, settings, revision }: ModerationProps
         </p>
       )}
       {automatic && loading ? (
-        <p role="status">正在核对各广场的待处理举报…</p>
+        <CloudState compact role="status">
+          正在核对各广场的待处理举报…
+        </CloudState>
       ) : (
         <Reports
           key={[eventId, id].join("/")}

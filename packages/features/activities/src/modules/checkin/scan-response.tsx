@@ -1,3 +1,4 @@
+import { Cloud } from "@jiaoji/web-kit/sky";
 import type { Receipt } from "./receipt";
 import { Success } from "./success";
 
@@ -15,9 +16,7 @@ export function ScanResponse({ receipt, code, retry }: Props) {
     <section className={receipt?.done ? undefined : "act-screen ec-receipt"}>
       {!receipt?.done && (
         <>
-          <span className="ec-indicator" aria-hidden="true">
-            {receipt ? "!" : "…"}
-          </span>
+          <Cloud pose={receipt ? "find" : "sleep"} className="sky-float" eager />
           <h1>现场签到</h1>
         </>
       )}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { Cloud } from "@jiaoji/web-kit/components/flow/cloud";
+import { Search } from "lucide-react";
+import { Cloud } from "@jiaoji/web-kit/sky";
 import { holdDuration } from "./cloud-question";
 
 type Press = { id: number; timer: number };
@@ -63,7 +64,8 @@ export function CloudButton({ onTap, onHold, disabled }: ButtonProps) {
         if (!suppress.current || event.detail === 0) onTap();
       }}
     >
-      <Cloud className="jd-cloud-icon" />
+      <Cloud pose="find" className="jd-cloud-icon" />
+      <Search className="jd-cloud-fallback" size={22} aria-hidden />
       <svg viewBox="0 0 62 62" className="jd-cloud-ring" aria-hidden>
         <circle
           cx="31"

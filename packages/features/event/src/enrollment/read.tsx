@@ -1,3 +1,4 @@
+import { CloudState, PropIcon } from "@jiaoji/web-kit/sky";
 import { useEffect, useState, type ReactNode } from "react";
 import { ApiFailure, errorText } from "@jiaoji/api-client";
 import type { RegistrationMine } from "@jiaoji/schema";
@@ -55,15 +56,20 @@ export function Mine(props: MineProps) {
   if (failure)
     return (
       <div className="en-stack">
-        <p role="alert" className="ev-error">
+        <CloudState compact role="alert" pose="find" className="ev-error">
           {failure}
-        </p>
+        </CloudState>
         <button type="button" className="en-link" onClick={retry}>
           重新读取报名表
         </button>
       </div>
     );
-  if (!loaded) return <p role="status">正在读取报名表…</p>;
+  if (!loaded)
+    return (
+      <CloudState compact role="status">
+        正在读取报名表…
+      </CloudState>
+    );
   return props.children(loaded);
 }
 
@@ -74,7 +80,7 @@ function Previous({ participant, version }: { participant: Participant; version:
         mine.enabled && mine.sheet?.status === "submitted" ? (
           <AnswerSheet form={mine.form} answers={mine.sheet.answers} />
         ) : (
-          <p>这版没有可查看的答卷。</p>
+          <CloudState compact>这版没有可查看的答卷。</CloudState>
         )
       }
     </Mine>
@@ -117,11 +123,12 @@ export function MyAnswers({
   onFill?: () => void;
   busy?: boolean;
 }) {
-  if (!mine.enabled) return <p>本场没有开放报名题。</p>;
+  if (!mine.enabled)
+    return <CloudState className="en-no-questions">本场没有开放报名题。</CloudState>;
   return (
     <div className="en-stack">
-      <p>
-        第 {mine.form.version} 版 ·{" "}
+      <p className="en-sheet-heading">
+        <PropIcon name="form" />第 {mine.form.version} 版 ·{" "}
         {mine.sheet?.status === "submitted"
           ? "已提交"
           : mine.sheet

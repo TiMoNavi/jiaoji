@@ -1,3 +1,4 @@
+import { CloudState } from "@jiaoji/web-kit/sky";
 import { useState } from "react";
 import { Check, ChevronLeft, LockKeyhole, Pencil, Plus, Users, X } from "lucide-react";
 import { ApiFailure, errorText } from "@jiaoji/api-client";
@@ -85,7 +86,11 @@ function NeedList({ editor }: { editor: Manager }) {
           写一条需要
         </button>
       )}
-      {!needs.items.length && <p className="jd-empty">还没有写过本场需要。</p>}
+      {!needs.items.length && (
+        <CloudState compact pose="write">
+          还没有写过本场需要。
+        </CloudState>
+      )}
       <ul className="jd-needs">
         {needs.items.map((item) => (
           <NeedItem key={item.id} item={item} editor={editor} />

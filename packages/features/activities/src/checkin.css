@@ -1,9 +1,10 @@
 .act-screen.ec-screen,
 .act-screen.ec-receipt {
   width: min(100%, 1120px);
+  box-sizing: border-box;
   margin: 0 auto;
   padding: clamp(16px, 4vh, 44px) 14px;
-  color: #1a1632;
+  color: var(--sky-ink);
   overflow-wrap: anywhere;
   grid-template-columns: minmax(0, 1fr);
   align-content: center;
@@ -20,6 +21,7 @@
   line-height: 1.3;
 }
 .ec-projection {
+  box-sizing: border-box;
   width: 100%;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -27,8 +29,8 @@
   justify-items: center;
   align-items: center;
   padding: clamp(22px, 4vw, 48px) 14px;
-  background: linear-gradient(115deg, #efedff, #faf9ff 76%);
-  border-radius: 24px;
+  border-radius: 30px;
+  box-shadow: var(--sky-shadow);
 }
 .ec-projection .ec-heading,
 .ec-projection .ec-code,
@@ -42,7 +44,7 @@
 .ec-projection small,
 .ec-work small,
 .ec-receipt small {
-  color: #5b5775;
+  color: var(--sky-text);
   font-size: 14px;
   line-height: 1.6;
 }
@@ -90,20 +92,6 @@
   max-width: 440px;
   padding-inline: 24px;
   font-size: 17px;
-}
-.ec-receipt .ec-indicator {
-  display: grid;
-  place-content: center;
-  width: 74px;
-  height: 74px;
-  font-size: 32px;
-  border-radius: 50%;
-  color: #5b3df5;
-  background: #efedff;
-}
-.ec-receipt .ec-indicator[data-done="true"] {
-  color: #11684a;
-  background: #d9f7e9;
 }
 .ec-screen :is(a, button):focus-visible,
 .ec-receipt :is(a, button):focus-visible {
@@ -156,7 +144,6 @@
 }
 .ec-projector .ec-projection {
   max-width: 1440px;
-  background: none;
 }
 .ec-screen .ec-projector .act-qr {
   width: min(100%, 62vmin, 720px);
@@ -168,5 +155,126 @@
   .ec-projector .ec-heading p,
   .ec-projector .ec-code strong {
     font-size: clamp(20px, 2.2vw, 38px);
+  }
+}
+
+.ev.ec-scan-page {
+  --sky-top: #b9b4ff;
+  --sky-middle: #e1d9ff;
+  --sky-end: var(--sky-page);
+  background:
+    radial-gradient(60% 52% at 82% 18%, #ffffffb8, transparent 70%),
+    linear-gradient(var(--sky-top), var(--sky-middle), var(--sky-end) 88%);
+  min-height: 100svh;
+  text-align: center;
+}
+.ec-scan-page .ec-receipt {
+  box-sizing: border-box;
+  min-height: 92svh;
+}
+.ec-scan-page .ec-receipt .sky-cloud {
+  width: clamp(152px, 54vw, 290px);
+}
+.ec-scan-page .ec-receipt :is(p, .ev-ghost) {
+  color: var(--sky-text);
+}
+.ec-screen .ec-heading .sky-image,
+.ec-desk-entry .sky-prop {
+  width: auto;
+  height: min(17svh, 130px);
+  margin-inline: auto;
+}
+.ec-screen .ec-projection .ec-code {
+  background: white;
+  box-shadow: var(--sky-shadow);
+  width: min(100%, 510px);
+  padding: 12px;
+  border-radius: 24px;
+  box-sizing: border-box;
+}
+.ec-screen .ec-projector .ec-code {
+  width: 100%;
+}
+.ec-screen .act-qr.sky-state {
+  padding: 6px;
+  box-sizing: border-box;
+}
+.ec-projection .act-qr.sky-state .sky-cloud {
+  width: min(45%, 120px);
+}
+.ec-screen .act-count {
+  background: #ffffffd9;
+  border-radius: 22px;
+  padding: 8px 16px;
+}
+.ec-screen .ec-heading {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.ec-screen .ec-projection .ec-heading > small {
+  color: var(--sky-ink);
+  font-weight: 700;
+  font-size: 16px;
+}
+.ec-screen .ec-desk,
+.ec-screen .ec-work {
+  padding: 16px;
+  border-radius: 24px;
+  background: white;
+  box-shadow: var(--sky-shadow);
+  box-sizing: border-box;
+  max-width: 100%;
+}
+.ec-screen .ec-desk-entry {
+  display: grid;
+  gap: 15px;
+  border-radius: 28px;
+  background: var(--sky-wash);
+  padding: 28px;
+}
+:is(.ec-screen, .ec-scan-page) .ev-ghost {
+  background: var(--sky-wash);
+  color: var(--sky-deep);
+  border-radius: 28px;
+}
+:is(.ec-screen, .ec-scan-page) .ev-primary {
+  background: var(--sky-action);
+  box-shadow: var(--sky-press);
+  border-radius: 28px;
+}
+.ec-screen .ec-projector[open] {
+  border: 0;
+  box-sizing: border-box;
+  background: var(--sky-page);
+}
+@media (min-width: 800px) {
+  .ec-screen .ec-heading .sky-image {
+    height: min(26svh, 240px);
+  }
+  .ec-projector .ec-heading .sky-image {
+    height: min(31svh, 320px);
+  }
+}
+@media (max-width: 799px) {
+  .ec-screen .ec-projection {
+    gap: 12px;
+    padding: 16px 12px;
+  }
+  .ec-screen .ec-projection .ec-heading {
+    grid-template-columns: minmax(0, 1fr) 34%;
+    text-align: left;
+    justify-items: start;
+    gap: 4px;
+  }
+  .ec-screen .ec-heading .sky-image {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    justify-self: end;
+    max-height: 100px;
+    width: 100%;
+  }
+  .ec-screen .ec-heading .act-count {
+    grid-column: 1/-1;
+    justify-self: center;
   }
 }

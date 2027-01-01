@@ -1,3 +1,4 @@
+import { CloudState } from "@jiaoji/web-kit/sky";
 import { useEffect, useState, type ReactNode } from "react";
 import { ApiFailure, errorText } from "@jiaoji/api-client";
 import type { Participant } from "./data";
@@ -92,7 +93,12 @@ export function Sources({ participant, children }: Props) {
         )}
       </div>
     );
-  if (!source) return <p role="status">正在核对你之前填过的资料…</p>;
+  if (!source)
+    return (
+      <CloudState compact role="status">
+        正在核对你之前填过的资料…
+      </CloudState>
+    );
   return (
     <>
       {notice && (

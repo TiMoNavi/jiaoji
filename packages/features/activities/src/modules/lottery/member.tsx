@@ -1,4 +1,5 @@
 "use client";
+import { CloudState } from "@jiaoji/web-kit/sky";
 import type { Lottery, BlockProps } from "../../activity-types";
 import { Heading, Management } from "../../activity-controls";
 import { Winners, prizesFor } from "./display";
@@ -57,7 +58,7 @@ export function LotteryBlock(props: BlockProps<Lottery>) {
         </Management>
       )}
       {participant && !ended && <Conditions {...props} />}
-      {!config.prizes.length && <p className="ac-empty">暂时还没有奖项。</p>}
+      {!config.prizes.length && <CloudState className="ac-empty">暂时还没有奖项。</CloudState>}
       {data.empty_reason && organizer && <p className="ac-warning">{data.empty_reason}</p>}
       {!announced && <Prizes activity={activity} />}
     </>

@@ -1,3 +1,4 @@
+import { CloudState } from "@jiaoji/web-kit/sky";
 import type { Person } from "@jiaoji/schema";
 import { useState, type ReactNode } from "react";
 import { searchPeople } from "./routes";
@@ -32,11 +33,13 @@ export function MemberList<T extends Person>(props: MemberListProps<T>) {
         </button>
       </div>
       {loading ? (
-        <p role="status">正在核实名单…</p>
+        <CloudState compact pose="find" role="status">
+          正在核实名单…
+        </CloudState>
       ) : !visible.length ? (
-        <p role="status">
+        <CloudState compact pose="find" role="status">
           {term ? "没有符合的成员，请换个关键词。" : (empty ?? "还没有可操作的成员。")}
-        </p>
+        </CloudState>
       ) : (
         <ul className="act-rows ec-people">
           {visible.map((person) => (
@@ -50,11 +53,11 @@ export function MemberList<T extends Person>(props: MemberListProps<T>) {
 
 export function ListError({ message, retry }: { message: string; retry: () => void }) {
   return (
-    <p className="ec-note" role="alert">
+    <CloudState compact className="ec-note" role="alert">
       {message}{" "}
       <button type="button" className="ap-link" onClick={retry}>
         重新核对名单
       </button>
-    </p>
+    </CloudState>
   );
 }

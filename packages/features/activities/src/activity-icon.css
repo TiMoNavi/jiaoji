@@ -1,0 +1,30 @@
+.ac-glyph,
+.ac-glyph + .sky-prop {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: center;
+  align-self: center;
+  width: var(--ac-figure, 42px);
+  height: var(--ac-figure, 42px);
+  box-sizing: border-box;
+}
+.ac-glyph {
+  fill: none;
+  stroke: var(--sky-deep);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  padding: 6px;
+}
+.ac-glyph:has(+ .sky-prop[src]:not([data-unavailable])) {
+  visibility: hidden;
+}
+.ec-picker .ec-module[data-open="false"] :is(.ac-glyph, .sky-prop) {
+  filter: grayscale(1);
+  opacity: 0.57;
+}
+@container controls (max-width: 350px) {
+  .ec-picker .ec-module {
+    --ac-figure: 32px;
+  }
+}

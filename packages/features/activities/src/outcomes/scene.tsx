@@ -1,3 +1,4 @@
+import { Cloud } from "@jiaoji/web-kit/sky";
 import type { ReactNode } from "react";
 import "./scene.css";
 
@@ -16,7 +17,7 @@ function Home({ code, page }: { code?: string; page: boolean }) {
   const destination = code ? "/e/" + encodeURIComponent(code) : "/events";
   const label = !code ? "去我的活动" : page ? "进入活动主页" : "返回活动主页";
   return (
-    <a href={destination} className="jr-return" data-primary={page}>
+    <a href={destination} className="jr-return sky-press" data-primary={page}>
       {label}
       <span aria-hidden="true">→</span>
     </a>
@@ -39,7 +40,10 @@ export function Scene({
     <div className="jr-scene" data-page={page}>
       <section className="jr-frame" data-palette={palette} data-ticket={ticket}>
         <div className="jr-hero">
-          {art}
+          <div className="jr-celebrate">
+            <Cloud pose="cheer" className="sky-float" />
+            {art}
+          </div>
           <Title className="jr-title">{title}</Title>
           <p className="jr-note">{note}</p>
         </div>

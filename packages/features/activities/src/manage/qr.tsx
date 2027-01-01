@@ -1,3 +1,4 @@
+import { CloudState } from "@jiaoji/web-kit/sky";
 import { errorText } from "@jiaoji/api-client";
 import type { CheckinCode } from "@jiaoji/schema";
 import qrcode from "qrcode-generator";
@@ -50,12 +51,12 @@ export function RotatingQr(props: Props) {
   const now = useNow();
   if (error)
     return (
-      <div role="alert">
+      <CloudState role="alert" pose="find">
         <p>{error}</p>
         <button className="ev-ghost" type="button" onClick={retry}>
           重新取码
         </button>
-      </div>
+      </CloudState>
     );
   const seconds = image ? Math.ceil((image.until - now) / 1000) : 0;
   return (
@@ -64,9 +65,9 @@ export function RotatingQr(props: Props) {
       {image && seconds > 0 ? (
         <Qr value={image.url} />
       ) : (
-        <div className="act-qr" role="status">
+        <CloudState className="act-qr" role="status">
           正在更新签到码…
-        </div>
+        </CloudState>
       )}
       <small>{seconds > 0 ? `${seconds} 秒后自动换码` : "请稍候"} · 重复扫码只记一次</small>
     </div>

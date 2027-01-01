@@ -1,5 +1,6 @@
 "use client";
 
+import { Cloud, Island, skyStyle } from "@jiaoji/web-kit/sky";
 import { waitlistEnabled, type MemberState, type PublicEvent } from "@jiaoji/schema";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api } from "@jiaoji/api-client";
@@ -51,8 +52,14 @@ function useRegistration(event: PublicEvent, ended: boolean) {
 type Registration = ReturnType<typeof useRegistration>;
 
 function InvitationSummary({ event }: { event: PublicEvent }) {
+  const art = event.settings?.artwork;
   return (
     <>
+      {art && !event.settings.poster_id ? (
+        <Island art={art} className="sky-float" />
+      ) : (
+        <Cloud pose="hi" className="sky-float" />
+      )}
       <p>{event.info.title}</p>
       {event.viewer?.state === "left" && <p>你目前还没有入场，请按本场当前规则重新报名。</p>}
       <p>{signupHint(event)}</p>
@@ -122,6 +129,7 @@ function JoinDialog({ event, registration }: DialogProps) {
     <dialog
       ref={dialog}
       className="ev-dialog en-dialog en-admission"
+      style={event.settings?.artwork && skyStyle(event.settings.artwork)}
       aria-labelledby="join-title"
       onClose={registration.close}
       onCancel={(e) => {

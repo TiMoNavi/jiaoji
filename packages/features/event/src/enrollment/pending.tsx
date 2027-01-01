@@ -1,3 +1,4 @@
+import { CloudState, Cloud } from "@jiaoji/web-kit/sky";
 import { errorText } from "@jiaoji/api-client";
 import { fromInvite, type Participant } from "./data";
 import type { RegistrationMine } from "@jiaoji/schema";
@@ -87,6 +88,7 @@ function Progress({ props, state, fill }: ProgressProps) {
   const { eventId, error, review } = state;
   return (
     <div className="en-stack en-pending">
+      <Cloud pose="sleep" className="sky-float" />
       <p>
         {waitlisted
           ? "你还在候补，暂时不能入场。补上名额后会收到站内通知。"
@@ -113,7 +115,9 @@ function Progress({ props, state, fill }: ProgressProps) {
           重新读取答卷与报名记录
         </button>
       ) : (
-        <p role="status">正在读取报名信息…</p>
+        <CloudState compact role="status">
+          正在读取报名信息…
+        </CloudState>
       )}
     </div>
   );

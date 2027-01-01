@@ -20,7 +20,17 @@
 }
 
 .pz-toolbar {
-  gap: 6px;
+  gap: 8px;
+}
+.pz-toolbar .pz-channel {
+  display: none;
+}
+.pz-toolbar .pz-filters {
+  background: var(--sky-wash);
+}
+.pz-toolbar .pz-filters button[aria-pressed="true"] {
+  color: var(--sky-deep);
+  box-shadow: 0 6px 14px -6px #4829ab44;
 }
 
 .pz-context {
@@ -41,7 +51,7 @@
 }
 
 .pz-bar .pz-filters button {
-  min-height: 40px;
+  min-height: 44px;
   padding-inline: clamp(10px, 3.5vw, 18px);
 }
 
@@ -52,8 +62,9 @@
 }
 
 .pz-feed .pz-post {
-  border-radius: 18px;
-  box-shadow: 0 0 0 1px #e6e3f3;
+  border-radius: 22px;
+  border: 1px solid var(--sky-line);
+  box-shadow: 0 12px 24px -18px #513bab70;
   gap: 10px;
 }
 
@@ -120,61 +131,6 @@
   min-height: 44px;
 }
 
-.pz .pz-editor textarea:focus-visible {
-  outline: 2px solid #cfc6ff;
-  outline-offset: 5px;
-  border-radius: 5px;
-}
-
-.pz-empty .pz-empty-art {
-  position: relative;
-  display: block;
-  width: 44px;
-  height: 34px;
-  background: var(--violet, #5b3df5);
-  border-radius: 13px 13px 13px 1px;
-  box-shadow: 8px 6px 0 -1px var(--lime, #d9f85f);
-  margin: 6px 10px 16px 0;
-}
-
-.pz-empty-art::before,
-.pz-empty-art::after {
-  content: "";
-  position: absolute;
-  top: 11px;
-  left: 10px;
-  width: 23px;
-  height: 3px;
-  border-radius: 30px;
-  background: #fff;
-}
-
-.pz-empty-art::after {
-  top: 19px;
-  width: 14px;
-}
-
-.pz-empty .pz-empty-art[data-album] {
-  border-radius: 7px;
-  transform: rotate(-6deg);
-}
-
-.pz-empty-art[data-album]::before {
-  width: 6px;
-  height: 6px;
-  top: 7px;
-  left: 28px;
-}
-
-.pz-empty-art[data-album]::after {
-  height: 14px;
-  width: 34px;
-  top: 15px;
-  left: 5px;
-  border-radius: 1px;
-  clip-path: polygon(0 100%, 35% 0, 55% 63%, 70% 33%, 100% 100%);
-}
-
 .pz-album-page {
   gap: 22px;
 }
@@ -213,6 +169,12 @@
     align-self: start;
     gap: 18px;
   }
+  .pz-toolbar .pz-channel {
+    display: block;
+    width: 86px;
+    height: 80px;
+    margin: 0 auto;
+  }
   .pz-feed {
     grid-column: 1;
     grid-row: 1;
@@ -240,5 +202,111 @@
   }
   .pz-feed .pz-post {
     padding: 20px 22px 12px;
+  }
+}
+
+.pz-empty.sky-state {
+  display: flex;
+  text-align: center;
+  padding: clamp(20px, 6vw, 52px) 16px;
+  border-radius: 26px;
+  background:
+    radial-gradient(62% 50% at 85% 14%, #ffffffbf, transparent 78%),
+    linear-gradient(165deg, var(--sky-middle, #dcd4ff), var(--sky-page) 92%);
+}
+.pz-empty.sky-state h3 {
+  color: var(--sky-ink);
+  font-size: clamp(21px, 4vw, 28px);
+  line-height: 1.35;
+}
+.pz-empty.sky-state p {
+  color: var(--sky-text);
+  margin: 6px auto;
+  font-size: 15px;
+}
+.pz .sky-state[role="alert"],
+.pz-mod .sky-state[role="alert"],
+.pz-mod-dialog .sky-state[role="alert"] {
+  background: #fff3f5;
+  color: #831a40;
+  border-radius: 16px;
+}
+.pz .pz-bar .ev-primary:not(:disabled),
+.pz .pz-editor .ev-primary:not(:disabled),
+.pz .pz-comments .ev-primary:not(:disabled) {
+  background: var(--sky-action);
+  box-shadow: var(--sky-press);
+}
+.pz-post .pz-act[aria-pressed="true"] {
+  color: var(--sky-deep);
+  background: var(--sky-wash);
+}
+.pz-post .pz-comments {
+  background: var(--sky-page);
+  border-radius: 20px;
+}
+.pz-post .pz-comments input {
+  border-radius: 26px;
+  background: white;
+}
+.pz-write,
+.pz-album-page .pz-context {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: linear-gradient(140deg, var(--sky-wash), #fff0f8);
+  padding: 12px 14px;
+  border-radius: 20px;
+  color: var(--sky-text);
+}
+.pz-album-page .pz-context span {
+  margin-right: auto;
+}
+.pz-write .sky-cloud {
+  width: clamp(72px, 18vw, 105px);
+  flex: none;
+}
+.pz-write .pz-guidance {
+  color: var(--sky-text);
+  font-size: 14px;
+}
+.pz-editor footer .ev-ghost,
+.pz-detail .pz-detail-bar {
+  background: var(--sky-page);
+}
+.pz-editor footer .sky-prop {
+  width: 26px;
+  height: 26px;
+  margin-right: 6px;
+}
+.pz-editor .pz-editor-body textarea {
+  background: white;
+  border-radius: 16px;
+  padding: 12px;
+  border: 1px solid var(--sky-line);
+}
+.pz .pz-editor .pz-editor-body textarea:focus-visible {
+  outline: 2px solid var(--sky-violet);
+  outline-offset: 0;
+  border-radius: 16px;
+}
+@container plaza (max-width: 360px) {
+  .pz-bar {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .pz-toolbar .pz-filters {
+    flex: 1;
+  }
+  .pz-toolbar .pz-filters button {
+    padding-inline: 6px;
+    flex: 1;
+    white-space: nowrap;
+  }
+  .pz-bar .pz-new {
+    padding-inline: 12px;
+  }
+  .pz-post .pz-comments form {
+    flex-wrap: wrap;
   }
 }

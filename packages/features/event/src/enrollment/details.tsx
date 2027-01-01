@@ -1,5 +1,6 @@
 "use client";
 
+import { CloudState } from "@jiaoji/web-kit/sky";
 import { useId, useRef, useState } from "react";
 import { errorText } from "@jiaoji/api-client";
 import { leaveEvent } from "./data";
@@ -108,9 +109,9 @@ function DetailsBody({
   close,
 }: DetailsProps & Pick<ExitProps, "busy" | "setBusy"> & { close: () => void }) {
   return (
-    <div className="en-stack">
+    <div className="en-stack en-personal">
       {ended ? (
-        <p>活动已结束。如需查看报名记录，请联系主办方。</p>
+        <CloudState>活动已结束。如需查看报名记录，请联系主办方。</CloudState>
       ) : (
         <RegistrationRecord key={eventId} eventId={eventId} busy={busy} setBusy={setBusy} />
       )}

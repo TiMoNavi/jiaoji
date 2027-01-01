@@ -1,3 +1,4 @@
+import { Cloud } from "@jiaoji/web-kit/sky";
 import { ApiFailure, errorText } from "@jiaoji/api-client";
 import { useEffect, useRef, useState } from "react";
 import type { Run } from "../activity-types";
@@ -89,6 +90,7 @@ export function Feedback({ write }: { write: ReturnType<typeof useWrite> }) {
   if (!busy && !failure && !saved) return null;
   return (
     <div className="ec-response" role={failure ? "alert" : "status"} data-failed={!!failure}>
+      <Cloud className="ec-response-cloud" pose={busy ? "sleep" : failure ? "find" : "cheer"} />
       <span>{busy ? "正在保存…" : failure || "操作已保存"}</span>
       {!busy && (
         <button type="button" className="ap-link" onClick={clear}>
