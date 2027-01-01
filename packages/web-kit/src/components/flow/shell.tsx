@@ -5,6 +5,7 @@ import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { AppShell } from "../app-shell";
+import { SMALL_DEFAULT_AVATAR } from "../../lib/me";
 import { goLogin, landingFor, useSession } from "../../lib/session";
 import { workspaceEvent, type AssistantSelection } from "./workspace-event";
 import { api } from "@jiaoji/api-client";
@@ -150,7 +151,7 @@ function userInfo({ name, account, event }: Viewer, { avatarVersion }: Layout) {
     avatar: account?.handle
       ? avatarVersion
         ? `/api/avatars/${encodeURIComponent(account.handle)}?v=${avatarVersion}`
-        : "/avatars/default-circle.png"
+        : SMALL_DEFAULT_AVATAR
       : undefined,
     email: event ? `${event.title}${event.role === "organizer" ? "主办方" : "参与者"}` : "交集用户",
   };
@@ -326,7 +327,7 @@ export function Face({ name, handle, size }: FaceProps) {
   return (
     <img
       className="tp-photo"
-      src="/avatars/default-circle.png"
+      src={SMALL_DEFAULT_AVATAR}
       alt={`${name || "用户"}的默认头像`}
       style={style}
     />

@@ -75,6 +75,8 @@ export function useMyHome() {
   return { home, setHome, error, reload };
 }
 
+export const SMALL_DEFAULT_AVATAR = "/_next/image?url=%2Favatars%2Fdefault-circle.png&w=128&q=75";
+
 export function avatarUrl(handle: string | null, version: number | null) {
   return handle && version ? `/api/avatars/${encodeURIComponent(handle)}?v=${version}` : undefined;
 }
