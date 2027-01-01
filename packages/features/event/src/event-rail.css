@@ -52,7 +52,8 @@
   bottom: -34px;
   right: -10px;
   width: min(76cqi, 232px);
-  aspect-ratio: auto;
+  /* 懒加载前先占位，否则零高的图会落在卡片裁剪区外。加载后沿用各岛原比例。 */
+  aspect-ratio: auto 1;
 }
 .event-card-art .sky-cloud {
   position: absolute;
