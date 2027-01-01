@@ -19,7 +19,7 @@ import {
 } from "@/app/(product)/find/direction";
 import { AgentView, agentItems } from "./agent-view";
 import { Say, Thread, type Item } from "./thread";
-import { FindScene, useFindBridge } from "./find-scene";
+import { FindScene, searching, useFindBridge } from "./find-scene";
 import { findEntry } from "./find-search";
 import { FindPlanet } from "./find-planet";
 import { useFindViewport } from "./find-keyboard";
@@ -206,7 +206,7 @@ function activityConversation(page: Ready, assistant: Assistant, home: Venue, ov
   const submit = (value: string) =>
     over ? Promise.resolve() : assistant.send(hideContacts(value));
   const entries = agentItems(thread.entries);
-  if (question) entries.push({ id: -2, from: "me", node: <p>{question}</p> });
+  if (question) entries.push({ id: -2, from: "me", node: <p>{question}</p> }, searching);
   const busy = !!question;
   return (
     <AgentView thread={{ busy, round: thread.round, send: submit }}>

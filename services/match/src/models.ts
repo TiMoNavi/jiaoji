@@ -28,6 +28,8 @@ export type ModelName = "deepseek-flash" | "deepseek-v4-pro";
 export interface ChatRequest {
   /** 仅补充角度共享，覆盖整轮补评。 */
   supplementSignal?: AbortSignal;
+  /** 人选已确定，所有推荐理由的写作、核对和改写共用这一轮的剩余时间。 */
+  presentationSignal?: AbortSignal;
   model: ModelName;
   system?: string;
   user: string;

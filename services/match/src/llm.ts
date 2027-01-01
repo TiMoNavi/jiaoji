@@ -75,7 +75,7 @@ async function readCompletion(response: Response) {
 function requestOptions(
   options: DeepseekOptions,
   body: string,
-  supplement?: AbortSignal,
+  deadline?: AbortSignal,
 ): RequestInit {
   const request = AbortSignal.timeout(options.timeoutMs ?? 90_000);
   return {
@@ -85,7 +85,7 @@ function requestOptions(
       "Content-Type": "application/json",
     },
     body,
-    signal: supplement ? AbortSignal.any([request, supplement]) : request,
+    signal: deadline ? AbortSignal.any([request, deadline]) : request,
   };
 }
 
@@ -93,12 +93,13 @@ export function createDeepseekClient(options: DeepseekOptions): ChatFn {
   const base = (options.baseUrl ?? "https://api.deepseek.com/v1").replace(/\/$/u, "");
   const doFetch = options.fetch ?? fetch;
   return async function chat(req: ChatRequest) {
-    const retries = req.supplementSignal ? 0 : (options.retries ?? 4);
+    const deadline = req.supplementSignal ?? req.presentationSignal;
+    const retries = deadline ? 0 : (options.retries ?? 4);
     const body = requestBody(req);
     let last = new Error("模型调用失败");
     for (let attempt = 0; attempt <= retries; attempt += 1) {
       let result: Awaited<ReturnType<typeof readCompletion>> | undefined;
-      const init = requestOptions(options, body, req.supplementSignal);
+      const init = requestOptions(options, body, deadline);
       try {
         init.signal?.throwIfAborted();
         const response = await doFetch(`${base}/chat/completions`, init);

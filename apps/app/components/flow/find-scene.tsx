@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useEffectEvent, useRef } from "react";
 import { Globe2 } from "lucide-react";
+import { CloudState } from "@jiaoji/web-kit/sky";
 import { useReducedMotion } from "motion/react";
 import { consumeFind, returnToCards } from "@jiaoji/feature-discovery/find-handoff";
 import { hideContacts } from "@jiaoji/web-kit/components/flow/store";
@@ -137,13 +138,13 @@ const welcome = (activity: boolean): Item => ({
   node: <p className="tp-say tp-say-plain">{openingLine(false, activity)}</p>,
 });
 
-const searching: Item = {
-  id: -3,
-  from: "ai",
+export const searching: Item = {
+  id: -4,
+  from: "block",
   node: (
-    <p className="tp-say tp-say-plain" role="status">
+    <CloudState compact pose="find" role="status">
       正在核对本场信息…
-    </p>
+    </CloudState>
   ),
 };
 

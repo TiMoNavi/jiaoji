@@ -13,6 +13,7 @@ export function measured(
     await confirm();
     // 复核权限期间可能已经到时，未发出的模型请求不记用量。
     request.supplementSignal?.throwIfAborted();
+    request.presentationSignal?.throwIfAborted();
     let usage: Awaited<ReturnType<ChatFn>>["usage"];
     try {
       const reply = await ask(request);

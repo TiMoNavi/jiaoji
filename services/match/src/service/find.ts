@@ -9,7 +9,7 @@ import type { Archetype, MatchCard, MatchContext } from "../types";
 import { modelText } from "../verify";
 import { rememberSelection } from "./find-history";
 import { MatchError } from "./results";
-import type { MatchRuntime } from "./runtime";
+import { startPresentation, type MatchRuntime } from "./runtime";
 import { briefOf, currentEvent, dialogueFor, eventBrief, phaseFields, scoped } from "./scope";
 import { ledgerFor, sessionKey } from "./sessions";
 import { clip } from "./text";
@@ -81,12 +81,13 @@ async function writePicks(runtime: MatchRuntime, selection: Selection) {
   const { owner, eventId, context, cards, asker, query, result } = selection;
   const angles = new Map(result.angles.map((angle) => [angle.id, angle]));
   const byId = new Map(cards.map((card) => [card.userId, card]));
+  const presenter = startPresentation(runtime);
   const written = await Promise.all(
     result.picks.map(async (pick) => {
       const card = byId.get(pick.userId);
       const angle = angles.get(pick.angle);
       if (!card || !angle) return undefined;
-      const presentation = await present(runtime.presenter, {
+      const presentation = await present(presenter, {
         context,
         query,
         intent: result.intent,
