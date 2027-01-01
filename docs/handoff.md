@@ -1,14 +1,22 @@
-# 项目全局与交接（2026-12-30）
+# 项目全局与交接（2027-01-01）
 
-给接手的人或新会话看的第一页：这个项目要做什么、用户想要什么、做到哪了、还差什么。细节在链接的文档里。
+从这里查看交集的产品目标、当前进度和待确认事项。
 
 从 2026-12-25 起由朋友的 Codex 推进。任务见 [KICKOFF.md](../KICKOFF.md)，分支和停点按 [AGENTS.md](../AGENTS.md) 执行。停点 3、3B 分开确认。
 
 ## 当前交接
 
+2026-12-30，产品方在 [#57](https://github.com/TiMoNavi/jiaoji/pull/57#issuecomment-8224707208) 收下 7 个服务、可安排步骤、板块说明、海报和扩展手册。三个选择均按 A，要求重做发布和管理。2027-01-01 按[批复](reviews/stop-3b.md)重新送审，停在停点 3B。没有合并 #57，也没有开始阶段 4。
+
+- [先看一场休闲局的连续录屏](https://github.com/TiMoNavi/jiaoji/blob/4080c29787140977a6158e3d7e863c2e2ef2cbef/review/phase-3b/revision/publish-casual-390.mp4)，再看[三种进度、四栏双端截图](https://github.com/TiMoNavi/jiaoji/blob/4080c29787140977a6158e3d7e863c2e2ef2cbef/review/phase-3b/revision/README.md)和[原功能的位置](phase-3b/revision.md#旧栏目到哪里找)。
+- [逐项检查](phase-3b/revision-checks.md)核对七个模板、名单与候补、可撤销审核、通知、旧库、助手和五项修复。[分工与复核](phase-3b/revision-team.md)列出所有工作窗口。[D129 至 D131](design/10-decisions.md)记录产品决定。
+- 新建先确认类型和谁能来，第三屏直接发布。后台用首页、报名的人、现场、设置。开始前的准备项不妨碍发布，缺内容的板块不对参加者和助手开放。时间待定仍在报名，手动推进才直接开始。只有创建者能取消场次。
+
+### 上轮通过的内容及前置条件
+
 产品方于 2026-12-29 在 [#56](https://github.com/TiMoNavi/jiaoji/pull/56#issuecomment-8187957029) 明确“停点 3 通过”，同日[补充服务合并要求](https://github.com/TiMoNavi/jiaoji/pull/56#issuecomment-8188431824)。按要求先合并服务，再完成阶段 3B。当前分支为 `codex/phase-3b`，到停点 3B 等确认。原话和最新状态见[进度](progress.md)。只有收到产品方明确的“停点 3B 通过”才能进入阶段 4。
 
-- [本轮验收](phase-3b/README.md)包括[后台与海报图册](phase-3b/gallery.md)、[五场虚构活动](phase-3b/verification.md)、[三次独立试加](phase-3b/trials.md)、[起草和助手](phase-3b/ai.md)、[启动与报名对照](phase-3b/services.md)及[逐表升级](phase-3b/upgrade.md)。
+- [2026-12-30 交付存档](phase-3b/README.md)包括[后台与海报图册](phase-3b/gallery.md)、[五场虚构活动](phase-3b/verification.md)、[三次独立试加](phase-3b/trials.md)、[起草和助手](phase-3b/ai.md)、[启动与报名对照](phase-3b/services.md)及[逐表升级](phase-3b/upgrade.md)。
 - 今后加内容从[开发手册](extending/README.md)开始，先确定已有引擎能否表达。带外部代码的版本由平台和本场主办方分别同意。试件只保存了补丁和验证记录。
 - 上线前仍要用真实 LibreChat 分别验证访谈、找人和问活动。第四轮找人最长约 190 秒，留给阶段 4 排查。此次未部署。
 
