@@ -34,7 +34,8 @@ jobs:
           - name: typecheck
             run: pnpm exec turbo run typecheck --continue && pnpm db:check
           - name: test
-            run: pnpm exec turbo run test --continue
+            # 同时跑太多包和测试文件会争抢资源，导致用例超时。最多并行 4 个包，每包一次跑 1 个文件。
+            run: pnpm exec turbo run test --continue --concurrency=4 -- --maxWorkers=1
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
