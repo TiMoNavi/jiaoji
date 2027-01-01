@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { CompetitionEntry, EventEntrances } from "./extension-contracts";
 import { EventTemplateId } from "./phase-guide";
+import { EventArtwork } from "./event-artwork";
 import { EventKind, IsoDateTime, Uuid } from "./common";
 
 export const EVENT_STATUSES = ["draft", "published", "cancelled"] as const;
@@ -48,14 +49,7 @@ export const POSTING_RULES = ["members", "organizer"] as const;
 export const PostingRule = z.enum(POSTING_RULES);
 export type PostingRule = z.infer<typeof PostingRule>;
 
-/** 第一次发布时保存当时的场景和天空色。旧海报没有这项，继续沿用原设计。 */
-const skyColor = z.string().regex(/^#[0-9a-f]{6}$/i);
-export const EventArtwork = z.strictObject({
-  scene: z.string().regex(/^scene-[a-z0-9][a-z0-9_-]{0,39}$/),
-  colors: z.tuple([skyColor, skyColor, skyColor]),
-});
-export type EventArtwork = z.infer<typeof EventArtwork>;
-
+export { EventArtwork };
 export const EventSettings = z.object({
   artwork: EventArtwork.optional(),
   /** 只由海报上传接口生成，普通 settings 编辑不能指定图片 */
