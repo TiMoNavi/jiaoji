@@ -1,7 +1,7 @@
 # 交集进度
 
 - 阶段 V · 页面美化（`codex/visual`）
-- 状态：等待确认
+- 状态：进行中
 - 最新答复原话（2027-01-01 22:31，北京时间，[#57 产品方留言](https://github.com/TiMoNavi/jiaoji/pull/57#issuecomment-8283250052)）：“停点 3B 通过。原定的阶段 4（全面体检）取消，不做。接下来单独开分支 `codex/visual`，只做页面美化，手机和电脑都要好看。做完停在“停点 V”。”
 
 ## 2027-01-01 · [停点 V](reviews/stop-3b-pass.md) 分工
@@ -19,6 +19,7 @@
 | 实拍纠正 | J 仅 `event/src/event-invite.css` 的布局，K 仅 `apps/app/components/flow/entry-transition.css`，L 仅 `web-kit` 外层菜单样式，M 仅 `event/src/member` 的阶段与头图样式 | 双端核对 | 宽屏报名按钮与栏目各有位置，登录过渡底色填满屏幕，电脑侧栏一致，宽屏八座岛可见 |
 | 对话及交付 | 主代理只改找人耗时所涉代码、等待反馈和文档，评审分支另放虚构截图、录屏。另开独立会话只读核对交付材料 | 双端核对时并行，最后统一交付 | 真实 LibreChat 五段对话，查明慢在哪、记录首位出现时间。整仓检查一次，开“停点 V”合并请求，等自动检查 |
 | 模板读取与排期 | 主代理仅改 `packages/schema/src` 的阶段和模板声明、`services/event/src/phases/manage.ts` 的保存边界。新会话只读核对 | 整仓检查发现扩展模板的步骤图标在读取后丢失 | 模板读取保留完整说明，排期比较、保存不混入图标。原扩展断言和相关排期检查通过 |
+| 自动检查修正 | 主代理仅改 `scripts/architecture/librechat-guard.test.mjs` 里的旧调用样例。新会话只读核对 | [#58 首次检查](https://github.com/TiMoNavi/jiaoji/actions/runs/53166327801) 的原样例仍查旧超时参数 | 真实调用换用共用时限后，原规则仍拦住被替换的请求正文。其余检查跑完再一起推送 |
 
 2027-01-02，`codex/visual` 先合入主线 `8f751177`、说话调整 `ab17b282`。已在浏览器切过样稿六页、两端、六类和七组“现在”。[75 组双端对照](https://github.com/TiMoNavi/jiaoji/blob/8b50347fa8acce15209d19451774b95d3a75f5b2/README.md)、[六张海报与录屏](visual/README.md)已放在 `codex/review-visual`。320 宽页面无横向溢出，390 宽样例首屏图片最多 372,315 字节。29 个新会话的[分工](visual/team.md)和[五段真实对话](visual/assistant.md)已核对。找人首卡 9.848–10.748 秒，费用估算 0.305328 元。本地 `pnpm check` 只跑一次，扩展 33/34 时停下。`ad6ef76a` 修复读取模板丢失图标，原用例 1/1、相关 `vitest` 49/49、两包 `typecheck` 和四文件格式与规范通过。全套结果见合并请求的自动检查。等停点 V 确认，未部署。
 
