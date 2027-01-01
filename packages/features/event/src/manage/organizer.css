@@ -330,7 +330,7 @@
     grid-template-columns: minmax(0, 1.55fr) minmax(288px, 1fr);
   }
   .org-timeline {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(156px, 100%), 1fr));
   }
   .org-timeline > li {
     display: flex;

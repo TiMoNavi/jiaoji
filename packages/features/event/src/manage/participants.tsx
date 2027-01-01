@@ -1,3 +1,4 @@
+import { CloudState, PropIcon } from "@jiaoji/web-kit/sky";
 import type { OwnedEvent } from "@jiaoji/schema";
 import { useEffect, useRef } from "react";
 import type { Workspace } from "../manage";
@@ -27,14 +28,14 @@ export function RosterNotice({ event, roster, ended }: Workspace) {
   if (event.status !== "published") return null;
   if (roster.readError)
     return (
-      <p className="ap-hint" role="alert">
+      <CloudState compact role="alert">
         {roster.readError}{" "}
         {!roster.readBlocked && (
           <button type="button" className="ap-link" onClick={() => void roster.retry()}>
             重试读取名单
           </button>
         )}
-      </p>
+      </CloudState>
     );
   const count = awaitingApplications(event, roster);
   if (!count) return null;
@@ -75,9 +76,11 @@ export function People(state: Workspace) {
   if (rosterOpen || !published) {
     const manager =
       event.status === "cancelled" ? (
-        <a className="ap-link" href="#event-report">
-          活动已取消，查看或导出名单
-        </a>
+        <CloudState>
+          <a className="ap-link" href="#event-report">
+            活动已取消，查看或导出名单
+          </a>
+        </CloudState>
       ) : (
         <RosterManager event={event} roster={roster} ended={state.ended} />
       );
@@ -92,6 +95,7 @@ export function People(state: Workspace) {
         !roster.readBlocked &&
         !awaitingApplications(event, roster) && (
           <a className="console-secondary" href="#event-roster">
+            <PropIcon name="card" />
             {state.ended ? "查看名单" : "导入与核对名单"}
             {!roster.readError && roster.overview?.total
               ? " · " + roster.overview.total + " 人"

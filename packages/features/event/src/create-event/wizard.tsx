@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { joinOptions } from "@jiaoji/schema";
+import { CloudState } from "@jiaoji/web-kit/sky";
 import { EditSheet, Preview } from "./preview";
 import { Idea, TemplatePicker } from "./template-picker";
 import { Details } from "./fields";
@@ -65,7 +66,7 @@ function Header({ form, edit, busy }: Workflow) {
 function Message({ issue, conflict, separate }: Workflow) {
   if (!issue) return null;
   return (
-    <div className="ce-problem" role="alert">
+    <CloudState className="ce-problem" compact role="alert">
       {issue.message}
       {conflict && (
         <div className="ce-retry">
@@ -77,7 +78,7 @@ function Message({ issue, conflict, separate }: Workflow) {
           </button>
         </div>
       )}
-    </div>
+    </CloudState>
   );
 }
 
@@ -151,7 +152,7 @@ function StaleAccount({
   retry,
 }: Pick<Workflow, "publication" | "stale" | "retry">) {
   return (
-    <section role="alert" className="ap-card">
+    <CloudState role="alert" className="sky-card">
       {publication === "confirmed" && "活动已发布，暂不展示邀请。"}
       {publication === "possible" && "尚未确认发布结果，请先查看我的活动。"}
       {stale}{" "}
@@ -167,7 +168,7 @@ function StaleAccount({
       <a className="ap-link" href="/events">
         查看我的活动
       </a>
-    </section>
+    </CloudState>
   );
 }
 
@@ -175,11 +176,16 @@ export function CreateWizard({ owner }: { owner: string }) {
   const state = useWorkflow(owner);
   if (state.stale)
     return <StaleAccount stale={state.stale} publication={state.publication} retry={state.retry} />;
-  if (state.checking) return <p role="status">正在核对账号…</p>;
+  if (state.checking)
+    return (
+      <CloudState role="status" pose="card">
+        正在核对账号…
+      </CloudState>
+    );
   if (state.saved) return <Success event={state.saved} />;
   if (state.conflict && state.conflict.publication !== "conflict")
     return (
-      <section className="host-surface ap-card">
+      <section className="sky-card">
         <Message {...state} />
         <button className="ce-link" type="button" onClick={state.restart}>
           重新开始
@@ -187,7 +193,7 @@ export function CreateWizard({ owner }: { owner: string }) {
       </section>
     );
   return (
-    <div className="host-surface ce-flow" key={state.form.request}>
+    <div className="host-surface ce-flow sky-motion" key={state.form.request}>
       <Header {...state} />
       <Screen {...state} />
       <Footer {...state} />

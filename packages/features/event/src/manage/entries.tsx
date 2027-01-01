@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { CloudState, PropIcon, blockProp } from "@jiaoji/web-kit/sky";
 import { errorText } from "@jiaoji/api-client";
 import { blockDefinition, EntranceBaseline, type ActivityPresetStatus } from "@jiaoji/schema";
 import type { EventEditorProps } from "./settings";
@@ -105,13 +106,30 @@ function entryStatus(row: EntryChoice) {
   if (row.preparation === "unknown") return "请核对设置";
   return row.open ? "已开放" : "未开放";
 }
+function MoveArrow({ up }: { up: boolean }) {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d={up ? "M12 20V4m-7 7 7-7 7 7" : "M12 4v16m-7-7 7 7 7-7"}
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 function EntryRow({ row, index, count, saving, move }: RowProps) {
   const block = blockDefinition(row.kind);
   const title = row.title || block.title;
   const disabled = (offset: number) => saving || index + offset < 0 || index + offset >= count;
   return (
     <li>
-      <span className="entry-rank">{index + 1}</span>
+      <span className="entry-rank" data-open={row.open}>
+        <PropIcon name={blockProp(row.kind)} />
+        <span>{index + 1}</span>
+      </span>
       <div>
         <b>{title}</b>
         <small>
@@ -130,15 +148,7 @@ function EntryRow({ row, index, count, saving, move }: RowProps) {
             aria-disabled={disabled(offset)}
             onClick={() => !disabled(offset) && move(index, index + offset)}
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path
-                d={offset < 0 ? "M12 20V4m-7 7 7-7 7 7" : "M12 4v16m-7-7 7 7 7-7"}
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
+            <MoveArrow up={offset < 0} />
           </button>
         );
       })}
@@ -203,7 +213,7 @@ function Order(state: State) {
           ))}
         </ol>
       ) : (
-        <p className="org-muted">还没有入口，请先添加现场板块。</p>
+        <CloudState compact>还没有入口，请先添加现场板块。</CloudState>
       )}
       {draft && <SaveOrder {...state} draft={draft} moved={moved} />}
     </>

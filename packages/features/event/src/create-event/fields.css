@@ -11,8 +11,22 @@
 }
 .ce-field > :is(b, h3, label:not(.ce-check)) {
   line-height: 1.45;
-  font-weight: 700;
+  font-weight: 800;
   font-size: 1rem;
+}
+.ce-field .sky-prop {
+  display: inline-block;
+  width: 31px;
+  height: 31px;
+  vertical-align: middle;
+  margin-right: 8px;
+}
+.ce-details .ce-fields {
+  padding: clamp(16px, 3cqi, 28px);
+}
+.ce-details .ce-field + .ce-field {
+  padding-top: 16px;
+  border-top: 1px solid var(--host-line);
 }
 .ce-field small {
   color: var(--host-mute);
@@ -23,9 +37,9 @@
   display: block;
   width: 100%;
   padding: 10px 14px;
-  border: 1.5px solid #d3cde8;
+  border: 1.5px solid var(--host-line);
   border-radius: 14px;
-  background: white;
+  background: #faf9ff;
   min-height: 50px;
   font-size: 1rem;
   line-height: 1.5;
@@ -33,6 +47,7 @@
 .ce-flow .ce-input:focus {
   outline: none;
   border-color: var(--host-v);
+  background: white;
   box-shadow: 0 0 0 3px #5b3df52e;
 }
 .ce-chips {
@@ -59,8 +74,9 @@
 }
 .ce-chips [aria-pressed="true"] {
   color: white;
-  background: var(--host-ink);
-  border-color: var(--host-ink);
+  background: var(--sky-action);
+  border-color: var(--sky-violet);
+  font-weight: 700;
 }
 .ce-pair {
   display: grid;
@@ -98,7 +114,7 @@
 }
 .ce-more summary {
   cursor: pointer;
-  padding-block: 4px;
+  padding-block: 8px;
 }
 .ce-more[open] summary {
   color: var(--host-vd);
@@ -106,7 +122,7 @@
 .ce-dialog {
   padding: 20px;
   margin: auto;
-  background: var(--host-paper);
+  background: white;
   color: var(--host-ink);
   border-radius: 24px;
   width: min(92%, 490px);

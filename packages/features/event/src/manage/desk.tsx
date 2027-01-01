@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { CloudState, phaseProp, PropIcon, SkyImage } from "@jiaoji/web-kit/sky";
 import type { Workspace } from "../manage";
 import { Entries } from "./entries";
 import { endedStepHint, Timeline } from "./timeline";
@@ -64,14 +65,18 @@ function Feed({ visible }: ReturnType<typeof useRecent>) {
 function StepRead({ timeline }: Workspace) {
   if (timeline.error)
     return (
-      <p role="alert">
+      <CloudState compact role="alert">
         {timeline.error}{" "}
         <button className="ap-link" onClick={timeline.load}>
           重试
         </button>
-      </p>
+      </CloudState>
     );
-  return timeline.data ? null : <p role="status">正在读取步骤…</p>;
+  return timeline.data ? null : (
+    <CloudState compact role="status">
+      正在读取步骤…
+    </CloudState>
+  );
 }
 function stepHint({ stage, event, ended, timeline }: Workspace) {
   if (ended) return endedStepHint(event.info, timeline.data);
@@ -91,7 +96,7 @@ function CurrentSteps(state: Workspace) {
   const hint = stepHint(state);
   return (
     <div className="console-column console-step-plan">
-      <Group title={ended ? "原定安排" : "当天怎么走"} hint={hint} id="event-timeline">
+      <Group prop="map" title={ended ? "原定安排" : "当天怎么走"} hint={hint} id="event-timeline">
         <StepRead {...state} />
         {plan && <Steps state={state} plan={plan} choose={changeable ? choose : undefined} />}
       </Group>
@@ -164,6 +169,22 @@ function StepControls({
   );
 }
 
+function StepArt({
+  plan,
+  index,
+  step,
+}: Pick<StepProps, "plan"> & { index: number; step: StepProps["plan"]["phases"][number] }) {
+  const current = plan.phases.findIndex((item) => item.id === plan.current_phase);
+  const future = current >= 0 && plan.phases.findIndex((item) => item.id === step.id) > current;
+  return (
+    <span className="console-step-art">
+      <SkyImage name={future ? "isle-dim" : "isle-base"} />
+      <PropIcon name={phaseProp(plan.template_id, step)} />
+      <span>{index + 1}</span>
+    </span>
+  );
+}
+
 function Steps({ state, plan, choose }: StepProps) {
   const today = liveSteps(plan);
   const steps = today.length ? today : captions(plan.phases, (item) => item.label);
@@ -179,7 +200,7 @@ function Steps({ state, plan, choose }: StepProps) {
         );
         return (
           <li key={step.id} aria-current={current ? "step" : undefined}>
-            <span>{index + 1}</span>
+            <StepArt plan={plan} index={index} step={step} />
             <div>
               <b>{step.caption}</b>
               {(step.starts_at || step.until) && <small>{span}</small>}
@@ -222,12 +243,12 @@ function RoomLinks(state: Workspace) {
   return (
     <>
       {setup.error && (
-        <p role="alert">
+        <CloudState compact role="alert">
           {setup.error}{" "}
           <button className="ap-link" onClick={setup.load}>
             重新读取现场设置
           </button>
-        </p>
+        </CloudState>
       )}
       {!ended && (
         <div className="console-rows">
@@ -248,14 +269,14 @@ function RoomDetail(state: Workspace) {
   if (panel === "content") return <Sections {...state} />;
   if (!setup.data)
     return (
-      <p role="status">
+      <CloudState role="status">
         {setup.error || "正在读取主页入口…"}
         {setup.error && (
           <button type="button" className="ap-link" onClick={setup.load}>
             重新读取
           </button>
         )}
-      </p>
+      </CloudState>
     );
   return <Entries {...state} activities={setup.data.activities} />;
 }
@@ -265,12 +286,12 @@ export function ControlDesk(state: Workspace) {
   const history = useRecent(state);
   if (event.status === "cancelled")
     return (
-      <p>
+      <CloudState>
         活动已取消，现场已关闭。
         <a className="ap-link" href="#event-report">
           查看数据与导出
         </a>
-      </p>
+      </CloudState>
     );
   if (route.anchor === "steps" || (!ended && ["entries", "content"].includes(route.anchor)))
     return (

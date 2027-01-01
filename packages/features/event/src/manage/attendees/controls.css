@@ -31,22 +31,56 @@
 }
 .host-surface .attendee-list .attendee-tabs {
   display: flex;
-  gap: 6px;
+  gap: 4px;
   margin-bottom: 2px;
+  padding: 6px;
+  background: white;
+  box-shadow: var(--sky-shadow);
+  border-radius: 24px;
 }
 .host-surface .attendee-list .attendee-tabs button:not(.host-primary) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-width: 0;
   flex: 1;
-  min-height: 44px;
-  padding-inline: 4px;
-  border-radius: 14px;
-  font-size: 15px;
+  min-height: 52px;
+  padding: 6px;
+  border-radius: 18px;
+  font-size: 16px;
+  background: transparent;
+  color: var(--sky-text);
+}
+.attendee-tabs .sky-prop,
+.attendee-missing .sky-prop {
+  width: 36px;
+  height: 36px;
+}
+.attendee-missing {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.attendee-missing a {
+  color: var(--host-vd);
+  font-weight: 700;
+}
+@container attendee-panel (width < 480px) {
+  .host-surface .attendee-list .attendee-tabs button:not(.host-primary) {
+    flex-direction: column;
+    gap: 3px;
+    font-size: 14px;
+    padding-inline: 2px;
+  }
 }
 .host-surface
   .attendee-list
   :is(.attendee-tabs, .attendee-tools, .attendee-duties)
   > button[aria-pressed="true"] {
   color: #fff;
-  background: var(--host-ink);
+  background: var(--sky-action);
+  box-shadow: var(--sky-press);
 }
 .host-surface .attendee-list button.attendee-link:not(.host-primary),
 .host-surface .attendee-list .attendee-excerpt button.ap-pill {

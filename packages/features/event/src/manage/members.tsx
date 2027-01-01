@@ -1,3 +1,4 @@
+import { CloudState, PropIcon } from "@jiaoji/web-kit/sky";
 import { waitlistEnabled, type OwnedEvent } from "@jiaoji/schema";
 import {
   useMemberList,
@@ -36,6 +37,8 @@ const anchors = {
 };
 const titles = { pending: "待审核", active: "已报名", waitlisted: "候补", removed: "已移出" };
 
+const filterIcons = { pending: "form", active: "team", waitlisted: "hourglass", removed: "card" };
+
 function Filters({ list, counts }: Toolbar) {
   const { filter, setFilter, event } = list;
   if (list.mode === "admins") return null;
@@ -54,7 +57,10 @@ function Filters({ list, counts }: Toolbar) {
           aria-pressed={filter === key}
           onClick={() => setFilter(key)}
         >
-          {titles[key]} {counts[key]}
+          <PropIcon name={filterIcons[key]} />
+          <span>
+            {titles[key]} {counts[key]}
+          </span>
         </button>
       ))}
     </div>
@@ -134,19 +140,28 @@ function Messages({ list, empty }: { list: MemberList; empty: boolean }) {
   return (
     <>
       {list.error && (
-        <p role="alert" className="ev-error">
+        <CloudState compact role="alert" className="ev-error">
           {list.error}
-        </p>
+        </CloudState>
       )}
       {list.readError && (
         <button type="button" onClick={() => void list.load()}>
           重新读取成员
         </button>
       )}
-      {!list.items && !list.error && <p role="status">正在读取报名名单…</p>}
+      {!list.items && !list.error && (
+        <CloudState role="status" compact>
+          正在读取报名名单…
+        </CloudState>
+      )}
       {list.items && !list.error && list.notice && <p role="status">{list.notice}</p>}
       {list.items && !list.error && empty && (
-        <p className="attendee-empty">{messages[list.filter]}</p>
+        <CloudState
+          className="attendee-empty sky-card"
+          pose={list.filter === "pending" ? "cheer" : "sleep"}
+        >
+          {messages[list.filter]}
+        </CloudState>
       )}
     </>
   );
@@ -155,8 +170,11 @@ function Messages({ list, empty }: { list: MemberList; empty: boolean }) {
 function DeskNote({ attendance }: { attendance: Attendance }) {
   if (attendance.missing)
     return (
-      <p>
-        这场活动还没有可补签的签到板块。<a href="#event-activities">去设置签到</a>
+      <p className="attendee-missing">
+        <PropIcon name="ticket" />
+        <span>
+          这场活动还没有可补签的签到板块。<a href="#event-activities">去设置签到</a>
+        </span>
       </p>
     );
   if (attendance.opens)

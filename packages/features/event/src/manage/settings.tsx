@@ -75,7 +75,7 @@ function Basics(state: Workspace) {
   const { event, ended, pending } = state;
   const basics: Field[] = ["title", "time", "location", "description"];
   return (
-    <Group title="活动" id="event-edit">
+    <Group title="活动" id="event-edit" prop="calendar">
       {basics.map((name) => (
         <FieldRow event={event} name={name} key={name} readOnly={ended || pending} />
       ))}
@@ -87,7 +87,7 @@ function Registration({ event, ended, pending, roster }: Workspace) {
   const fields: Field[] = ["join_policy", "capacity", "registration_paused", "join_deadline"];
   if (ended) fields.splice(fields.indexOf("registration_paused"), 1);
   return (
-    <Group title="报名" id="event-registration">
+    <Group title="报名" id="event-registration" prop="ticket">
       {fields.map((name) => (
         <FieldRow key={name} event={event} name={name} readOnly={ended || pending} />
       ))}
@@ -115,7 +115,7 @@ function Management(state: Workspace) {
   const { event, ended, ReportsManager, pending } = state;
   const published = event.status === "published";
   return (
-    <Group title="其他" id="event-actions">
+    <Group title="其他" id="event-actions" prop="cube">
       {published && !ended && (
         <Item
           label="一起管理"
@@ -161,7 +161,7 @@ const more: Field[] = [
 function Additional({ event, ended, pending }: Workspace) {
   if (pending) return null;
   return (
-    <Group title="海报与更多资料">
+    <Group title="海报与更多资料" prop="card">
       {event.status === "published" && (
         <Item
           label={ended ? "原邀请" : "发邀请"}

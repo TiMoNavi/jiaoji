@@ -1,3 +1,4 @@
+import { CloudState } from "@jiaoji/web-kit/sky";
 import { SaveAssistant, type AssistantConfig, type EventAssistants } from "@jiaoji/schema";
 import { useState, type FormEvent } from "react";
 import { useReload } from "./live";
@@ -198,6 +199,20 @@ function AssistantEditor(props: EditorProps) {
   );
 }
 
+function AssistantStatus({ error, message }: { error?: string; message: string }) {
+  if (error)
+    return (
+      <CloudState compact role="alert">
+        {error}
+      </CloudState>
+    );
+  return message ? (
+    <p className="ap-ok" role="status">
+      {message}
+    </p>
+  ) : null;
+}
+
 export function AssistantPanel({ eventId, revision = 0 }: { eventId: string; revision?: number }) {
   const path = "/assistants/events/" + eventId;
   const { data: loaded, loading, load, error, refresh } = useResource<EventAssistants>(path);
@@ -216,13 +231,8 @@ export function AssistantPanel({ eventId, revision = 0 }: { eventId: string; rev
           {loading ? "读取中…" : error ? "重试" : "刷新设置"}
         </button>
       </div>
-      {error && <p role="alert">{error}</p>}
-      {!error && !loading && message && (
-        <p className="ap-ok" role="status">
-          {message}
-        </p>
-      )}
-      {data && !data.assistants.length && <p>这场活动没有可配置的助手。</p>}
+      <AssistantStatus error={error} message={loading ? "" : message} />
+      {data && !data.assistants.length && <CloudState>这场活动没有可配置的助手。</CloudState>}
       {data?.assistants.map((config) => (
         <AssistantEditor
           key={eventId + config.preset}

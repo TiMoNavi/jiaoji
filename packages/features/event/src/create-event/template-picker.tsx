@@ -1,60 +1,13 @@
-import { useRef } from "react";
-import { JOIN_POLICIES, joinOptions, type CreationCard } from "@jiaoji/schema";
+import { useId, useRef } from "react";
+import { artworkFor, JOIN_POLICIES, joinOptions, type JoinPolicy } from "@jiaoji/schema";
+import { Cloud, Island, PropIcon, SkyButton, skyStyle } from "@jiaoji/web-kit/sky";
 import { groups, pickTemplate, templateGroup, type Fields } from "./model";
 
-const shapes = {
-  circles: (
-    <>
-      <circle cx="11" cy="20" r="8" />
-      <circle cx="22" cy="14" r="8" fill="currentColor" opacity=".85" />
-    </>
-  ),
-  cup: (
-    <>
-      <path d="M7 5h18v9a9 9 0 0 1-18 0z" />
-      <path d="M14 22h4v4h-4zM9 26h14v3H9z" fill="currentColor" />
-    </>
-  ),
-  screen: (
-    <>
-      <rect x="4" y="6" width="24" height="15" rx="3" />
-      <path d="M14 21h4l3 7H11z" fill="currentColor" />
-    </>
-  ),
-  columns: (
-    <>
-      <rect x="4" y="12" width="10" height="16" rx="2" />
-      <rect x="16" y="4" width="12" height="24" rx="2" fill="currentColor" />
-    </>
-  ),
-  cap: (
-    <>
-      <path d="M3 9l13-5 13 5-13 6z" fill="currentColor" />
-      <path d="M8 14v8c4 4 12 4 16 0v-8l-8 4z" />
-    </>
-  ),
-  plus: (
-    <>
-      <rect x="5" y="5" width="22" height="22" rx="7" opacity=".15" />
-      <path d="M16 10v12M10 16h12" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-    </>
-  ),
+const joinIcons: Record<JoinPolicy, string> = {
+  open: "flagGoal",
+  approval: "form",
+  roster: "card",
 };
-
-export function Mark({ card }: { card: CreationCard }) {
-  return (
-    <svg
-      viewBox="0 0 32 32"
-      width="32"
-      height="32"
-      aria-hidden="true"
-      fill={card.colors[0]}
-      color={card.colors[1]}
-    >
-      {shapes[card.mark]}
-    </svg>
-  );
-}
 
 export function JoinOptions({ form, edit }: Fields) {
   return (
@@ -62,11 +15,12 @@ export function JoinOptions({ form, edit }: Fields) {
       {JOIN_POLICIES.map((key) => (
         <button
           type="button"
+          className="sky-press"
           key={key}
           aria-pressed={form.join === key}
           onClick={() => edit({ join: key, joinChosen: true })}
         >
-          <i aria-hidden="true" />
+          <PropIcon name={joinIcons[key]} />
           <span>
             <b>{joinOptions[key].label}</b>
             <small>{joinOptions[key].hint}</small>
@@ -74,6 +28,29 @@ export function JoinOptions({ form, edit }: Fields) {
         </button>
       ))}
     </div>
+  );
+}
+
+type Choice = {
+  group: (typeof groups)[number];
+  active: boolean;
+  select: (clicked: boolean) => void;
+};
+function TemplateChoice({ group, active, select }: Choice) {
+  const { card } = group;
+  const art = card.artwork ?? artworkFor();
+  return (
+    <button
+      type="button"
+      className="sky-surface sky-press"
+      style={skyStyle(art)}
+      aria-pressed={active}
+      onClick={(event) => select(!!event.detail)}
+    >
+      <b>{card.label}</b>
+      <small>{card.hint}</small>
+      <Island art={art} />
+    </button>
   );
 }
 
@@ -86,21 +63,17 @@ export function TemplatePicker(props: Fields) {
       <section>
         <h2>办什么活动？</h2>
         <div className="ce-types" role="group" aria-label="办什么活动">
-          {groups.map(({ card, templates }) => (
-            <button
-              type="button"
-              key={card.group}
-              aria-pressed={current?.card.group === card.group}
-              onClick={(event) => {
-                if (current?.card.group === card.group) return;
-                edit(pickTemplate(templates[0], form));
-                if (!current && event.detail) who.current?.scrollIntoView({ block: "nearest" });
+          {groups.map((group) => (
+            <TemplateChoice
+              key={group.card.group}
+              group={group}
+              active={current?.card.group === group.card.group}
+              select={(clicked) => {
+                if (current?.card.group === group.card.group) return;
+                edit(pickTemplate(group.templates[0], form));
+                if (!current && clicked) who.current?.scrollIntoView({ block: "nearest" });
               }}
-            >
-              <Mark card={card} />
-              <b>{card.label}</b>
-              <small>{card.hint}</small>
-            </button>
+            />
           ))}
         </div>
       </section>
@@ -113,6 +86,7 @@ export function TemplatePicker(props: Fields) {
 }
 
 export function Idea({ form, edit, fill, busy }: Fields & { fill: () => void; busy: boolean }) {
+  const id = useId();
   return (
     <form
       className="ce-idea"
@@ -121,16 +95,20 @@ export function Idea({ form, edit, fill, busy }: Fields & { fill: () => void; bu
         fill();
       }}
     >
-      <input
-        placeholder="周六下午桌游局，20 人"
-        aria-label="说一句话让 AI 填"
-        maxLength={500}
-        value={form.idea}
-        onChange={(event) => edit({ idea: event.target.value })}
-      />
-      <button disabled={busy} type="submit">
-        {busy ? "正在填…" : "AI 帮我填"}
-      </button>
+      <Cloud pose="write" className="sky-float" eager />
+      <label htmlFor={id}>说一句话让 AI 填</label>
+      <div>
+        <input
+          id={id}
+          placeholder="周六下午桌游局，20 人"
+          maxLength={500}
+          value={form.idea}
+          onChange={(event) => edit({ idea: event.target.value })}
+        />
+        <SkyButton className="sky-bright" disabled={busy} type="submit">
+          {busy ? "正在填…" : "AI 帮我填"}
+        </SkyButton>
+      </div>
     </form>
   );
 }
