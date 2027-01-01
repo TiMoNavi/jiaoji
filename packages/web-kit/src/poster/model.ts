@@ -53,6 +53,20 @@ export function posterBackgroundPath(path?: string | null) {
   return null;
 }
 
+const previews = { card: "?preview=card", screen: "?preview=screen" };
+
+export function posterPreview(path: string | null, size: keyof typeof previews) {
+  const original = posterBackgroundPath(path);
+  return original?.startsWith("/api/") ? original + previews[size] : original;
+}
+
+// 只有屏幕预览会进入导出的 SVG。只剥去这一种完整后缀，再按原图规则校验。
+export function originalPosterBackground(href: string | null) {
+  if (href?.startsWith("/api/") && href.endsWith(previews.screen))
+    return posterBackgroundPath(href.slice(0, -previews.screen.length));
+  return posterBackgroundPath(href);
+}
+
 export interface PosterSource {
   host: string;
   values: Readonly<Record<string, string | undefined>>;

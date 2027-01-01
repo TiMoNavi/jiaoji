@@ -1,4 +1,5 @@
 import { artworkFor } from "@jiaoji/schema";
+import { invitationBackground, posterPreview } from "@jiaoji/web-kit/poster";
 import { Island, PropIcon, SkyEdge, SkyImage } from "@jiaoji/web-kit/sky";
 import { invitationPoster, Poster } from "../poster";
 import { PosterDialog } from "../poster-dialog";
@@ -53,11 +54,13 @@ function FullPoster({ home, event, url }: EventHeader) {
 
 export function Hero(props: EntranceProps & HomeProps) {
   const { home, event } = props;
-  const { title, location, poster_id: image } = home.poster;
+  const { title, location, poster_id } = home.poster;
+  const background = invitationBackground({ code: event.code, posterId: poster_id ?? undefined });
+  const image = posterPreview(background, "screen");
   return (
     <header className="mh-poster sky-surface" data-upload={!!image}>
       {image ? (
-        <img alt="" className="mh-poster-bg" src={`/api/invites/${event.code}/poster/${image}`} />
+        <img alt="" className="mh-poster-bg" src={image} />
       ) : (
         <>
           <SkyImage name="extra-puff" className="mh-puff-top sky-float" eager />
