@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { inspectKey } from "./validate.mjs";
+import { inspectKey, checkProp } from "./validate.mjs";
 
 const key = /^[a-z][a-z0-9_-]{0,30}$/;
 const entries = ["individual", "team", "either"];
@@ -11,11 +11,13 @@ const cardFields = [
   "order",
   "mark",
   "colors",
+  "artwork",
   "variant",
   "competition",
 ];
 const marks = ["circles", "cup", "screen", "columns", "cap", "plus"];
 const phaseFields = [
+  "prop",
   "id",
   "label",
   "goal",
@@ -48,11 +50,27 @@ function fields(value, where, allowed) {
   }
 }
 
+function checkArtwork(artwork, where) {
+  if (artwork === undefined) return;
+  fields(artwork, where, ["scene", "colors"]);
+  assert(
+    typeof artwork.scene === "string" && /^scene-[a-z0-9][a-z0-9_-]{0,39}$/.test(artwork.scene),
+    where + " 场景文件名有误",
+  );
+  assert(
+    Array.isArray(artwork.colors) &&
+      artwork.colors.length === 3 &&
+      artwork.colors.every((value) => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value)),
+    where + " 需要三个天空颜色值",
+  );
+}
+
 function checkCard(item) {
   const card = item.creation;
   if (card === undefined) return;
   const where = item.id + ".creation";
   fields(card, where, cardFields);
+  checkArtwork(card.artwork, where + ".artwork");
   assert(typeof card.group === "string" && key.test(card.group), where + " 分组编号有误");
   assert(Number.isSafeInteger(card.order), where + " 需要整数排序");
   assert(marks.includes(card.mark), where + " 图标有误");
@@ -204,6 +222,7 @@ function checkProgram(program, available, where, competition = false) {
     );
     ids.add(phase.id);
     const path = where + "." + phase.id;
+    if (phase.prop !== undefined) checkProp(phase.prop, path);
     text(phase.label, 20, path + ".label");
     text(phase.goal, 60, path + ".goal");
     assert(["before", "live", "after"].includes(phase.period), path + " 缺少步骤属性");

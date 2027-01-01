@@ -2,6 +2,7 @@
   "kind": "album",
   "title": "相册",
   "label": "相册",
+  "prop": "camera",
   "icon": "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 8h1",
   "description": "集中看本场广场中已公开的照片。",
   "version": 1,

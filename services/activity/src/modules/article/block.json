@@ -3,6 +3,7 @@
   "title": "图文",
   "label": "图文",
   "description": "放一张现场示意图，配上路线、提示或故事。",
+  "prop": "book",
   "icon": "M4 4h16v16H4zM4 15l5-5 4 4 3-3 4 4M15 8h1",
   "order": 120,
   "version": 1,

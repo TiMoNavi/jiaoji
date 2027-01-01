@@ -2,6 +2,7 @@
   "kind": "tasks",
   "title": "打卡任务",
   "label": "打卡",
+  "prop": "flagGoal",
   "icon": "M6 21V4h12l-3 4.5l3 4.5H6",
   "description": "参加者完成指定任务并核对进度。",
   "version": 1,

@@ -62,6 +62,7 @@ export interface BlockDescription {
   label: string;
   description: string;
   icon: string;
+  prop?: string;
   engine: "native" | "records" | "widget" | "external" | "automation";
   order: number;
   version: number;

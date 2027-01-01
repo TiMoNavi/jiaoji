@@ -3,6 +3,7 @@
   "title": "投票",
   "label": "投票",
   "description": "从几个选项中选一个。只展示合计票数，没人能查看他人的选择。",
+  "prop": "vote",
   "icon": "M4 12h16v8H4zM8 12V4h8v8M10 8l1 1 3-3M8 16h8",
   "order": 140,
   "version": 1,

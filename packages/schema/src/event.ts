@@ -48,7 +48,16 @@ export const POSTING_RULES = ["members", "organizer"] as const;
 export const PostingRule = z.enum(POSTING_RULES);
 export type PostingRule = z.infer<typeof PostingRule>;
 
+/** 第一次发布时保存当时的场景和天空色。旧海报没有这项，继续沿用原设计。 */
+const skyColor = z.string().regex(/^#[0-9a-f]{6}$/i);
+export const EventArtwork = z.strictObject({
+  scene: z.string().regex(/^scene-[a-z0-9][a-z0-9_-]{0,39}$/),
+  colors: z.tuple([skyColor, skyColor, skyColor]),
+});
+export type EventArtwork = z.infer<typeof EventArtwork>;
+
 export const EventSettings = z.object({
+  artwork: EventArtwork.optional(),
   /** 只由海报上传接口生成，普通 settings 编辑不能指定图片 */
   poster_id: Uuid.optional(),
   entrances: EventEntrances.optional(),
@@ -63,7 +72,7 @@ export const DEFAULT_EVENT_SETTINGS: EventSettings = {
 };
 
 /** 主办方开始改入口时看到的开关、来源和顺序。海报可独立更新。 */
-export const EntranceBaseline = EventSettings.omit({ poster_id: true });
+export const EntranceBaseline = EventSettings.omit({ poster_id: true, artwork: true });
 export type EntranceBaseline = z.infer<typeof EntranceBaseline>;
 
 /** 修改板块设置时只写要改的项 */
@@ -79,9 +88,10 @@ export type EventSettingsEdit = z.infer<typeof EventSettingsEdit>;
 
 /** 把库里存的（可能缺项的）设置补成完整的，新增板块不用改旧数据 */
 export function resolveEventSettings(
-  stored: (EventSettingsEdit & { poster_id?: string }) | null | undefined,
+  stored: (EventSettingsEdit & { poster_id?: string; artwork?: EventArtwork }) | null | undefined,
 ): EventSettings {
   return {
+    ...(stored?.artwork ? { artwork: stored.artwork } : {}),
     ...(stored?.poster_id ? { poster_id: stored.poster_id } : {}),
     ...(stored?.entrances ? { entrances: stored.entrances } : {}),
     plaza: { ...DEFAULT_EVENT_SETTINGS.plaza, ...stored?.plaza },
@@ -234,6 +244,7 @@ export type OwnedEvent = z.infer<typeof OwnedEvent>;
 
 /** 邀请链接不给出未开放入口的题目、实例编号和管理排序。 */
 export const PublicEventSettings = EventSettings.pick({
+  artwork: true,
   poster_id: true,
   plaza: true,
   album: true,
@@ -266,6 +277,8 @@ export type PublicEvent = z.infer<typeof PublicEvent>;
 
 /** “我的活动”列表中的一项 */
 export const EventSummary = z.object({
+  artwork: EventArtwork.optional(),
+  poster_id: Uuid.optional(),
   time_pending: z.boolean().optional(),
   untimed: z.boolean().optional(),
   id: Uuid,

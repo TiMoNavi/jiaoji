@@ -43,6 +43,7 @@
     "./lib/visible-review": "./src/lib/visible-review.ts",
     "./poster": "./src/poster/index.ts",
     "./poster/prepare-image": "./src/poster/prepare-image.ts",
+    "./sky": "./src/sky/index.tsx",
     "./product/layout": "./src/product/layout.tsx",
     "./profile/profile-paper": "./src/profile/profile-paper.tsx"
   },

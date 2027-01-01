@@ -2,6 +2,7 @@
   "kind": "schedule",
   "title": "日程",
   "label": "日程",
+  "prop": "calendar",
   "icon": "M5 5h14v15H5zM5 10h14M9 3v4M15 3v4",
   "description": "按时间和会场安排环节，收藏后接收变更通知。",
   "version": 1,

@@ -45,6 +45,7 @@ const topLevel = new Set([
   "title",
   "label",
   "icon",
+  "prop",
   "description",
   "version",
   "order",
@@ -68,6 +69,13 @@ const topLevel = new Set([
   "automation",
   "external",
 ]);
+
+export function checkProp(prop, path) {
+  assert(
+    typeof prop === "string" && /^[a-zA-Z][a-zA-Z0-9_-]{0,39}$/.test(prop),
+    path + " 图标文件名有误",
+  );
+}
 
 export function inspectKey(value) {
   assert(
@@ -211,6 +219,7 @@ export function inspectBlock(block, kind) {
   assert(Number.isSafeInteger(block.order), kind + " 需要整数排序");
   for (const key of ["title", "label", "description"])
     text(block[key], kind + "." + key, key === "description" ? 100 : 30);
+  if (block.prop !== undefined) checkProp(block.prop, kind);
   text(block.icon, kind + ".icon", 1000);
   assert(
     /^[Mm][MmLlAaVvHhSsQqZzCcTtEe0-9.+,\s-]*$/.test(block.icon),

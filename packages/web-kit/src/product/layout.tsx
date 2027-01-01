@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import "./product.css";
 import "./cards.css";
 import "./polish.css";
+import "../sky/sky.css";
 
 const body = localFont({
   src: "../fonts/inter-latin.woff2",

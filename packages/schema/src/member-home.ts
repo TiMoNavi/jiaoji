@@ -2,7 +2,7 @@ import { z } from "zod";
 import { widgetIds } from "./generated/extensions/catalog";
 import { EventAccessFlags, PhaseLimits } from "./extension-contracts";
 import { IsoDateTime, Uuid } from "./common";
-import { EventInfo, EventCancellation, EventStatus } from "./event";
+import { EventArtwork, EventInfo, EventCancellation, EventStatus } from "./event";
 import { ActivityHome, ActivityHomeModule } from "./internal/activity-cards";
 import { EventPhase } from "./lens";
 import { NotificationSummary } from "./notify";
@@ -110,6 +110,7 @@ export const MemberHome = z.strictObject({
     location: true,
   }).extend({
     poster_id: Uuid.nullable(),
+    artwork: EventArtwork.optional(),
   }),
   main,
   profile,

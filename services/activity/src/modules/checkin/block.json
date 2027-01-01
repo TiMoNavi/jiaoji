@@ -2,6 +2,7 @@
   "kind": "checkin",
   "title": "签到",
   "label": "签到",
+  "prop": "ticket",
   "icon": "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 12.5l3 3l5.5-6",
   "description": "按整场或单独的日程记录到场。",
   "version": 1,

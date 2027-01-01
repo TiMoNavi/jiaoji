@@ -2,6 +2,7 @@
   "kind": "contest",
   "title": "比赛",
   "label": "投票",
+  "prop": "trophy",
   "icon": "M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1.5 4.5 3.5 4.5M17 6h3c0 3-1.5 4.5-3.5 4.5M12 14v4M8 20h8",
   "description": "选择参赛名单，由评委打分、观众投票或主办方记录成绩。",
   "version": 1,
