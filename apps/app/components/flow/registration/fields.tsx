@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { ContactKind } from "@jiaoji/schema";
-import { Cloud } from "@jiaoji/web-kit/components/flow/cloud";
+import { Cloud } from "@jiaoji/web-kit/sky";
 import { agreementFields } from "../registration-consent";
 import type { Registration } from "../use-registration";
 import { channels, chooseChannel, contactProblem, normalizeCode, type Invite } from "./steps";
@@ -18,7 +18,7 @@ function Question({ lead, title, hint, children }: Header) {
   return (
     <>
       <div className="tp-signup-cloud" aria-hidden>
-        <Cloud />
+        <Cloud pose="hi" className="sky-float" eager />
       </div>
       <p className="tp-signup-lead">{lead}</p>
       <h1 ref={heading} tabIndex={-1} className="tp-title">

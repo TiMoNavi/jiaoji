@@ -4,6 +4,7 @@
  * 一条帖子：作者、正文、图片、点赞评论，以及本人和主办方的操作（编辑、置顶、删除）。
  * 列表里正文太长会收起；点帖子打开详情（detail 模式不收起，评论直接展开）。
  */
+import { CloudState } from "@jiaoji/web-kit/sky";
 import type { EventPost } from "@jiaoji/schema";
 import { useState } from "react";
 import { errorText } from "@jiaoji/api-client";
@@ -266,9 +267,9 @@ export function PostCard(card: PostCardProps) {
       <PostImages {...card} />
       <PostFooter card={card} actions={actions} />
       {error && (
-        <p className="pz-error" role="alert">
+        <CloudState className="pz-error" compact role="alert">
           {error}
-        </p>
+        </CloudState>
       )}
 
       {commentsOpen && (

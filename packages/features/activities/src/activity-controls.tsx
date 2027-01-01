@@ -1,4 +1,6 @@
 import { useState, type ReactNode } from "react";
+import { ActivityIcon } from "./activity-icon";
+import { SkyImage } from "@jiaoji/web-kit/sky";
 import type { ActivityView } from "@jiaoji/schema";
 import { displayTime, stageOf, parseGaps, type Stage } from "./activity-state";
 import type { MemberContext } from "./activity-types";
@@ -29,15 +31,21 @@ export function Heading(props: HeadingProps) {
   const stage = stageOf(activity, ended);
   const time = timing(props, stage);
   return (
-    <header className="ac-intro">
-      <div className="ac-title">
-        <h2>{activity.title}</h2>
-        <span className="ac-badge" data-active={stage === "active"}>
-          {status ?? labels[stage]}
-        </span>
+    <header className="ac-intro sky-surface" data-active={stage === "active"}>
+      <div className="ac-caption">
+        <div className="ac-title">
+          <h2>{activity.title}</h2>
+          <span className="ac-badge" data-active={stage === "active"}>
+            {status ?? labels[stage]}
+          </span>
+        </div>
+        {time && <p className="ac-time">{time}</p>}
+        {summary && <p>{summary}</p>}
       </div>
-      {time && <p className="ac-time">{time}</p>}
-      {summary && <p>{summary}</p>}
+      <div className="ac-islet sky-float">
+        <SkyImage name={stage === "active" ? "isle-base" : "isle-dim"} />
+        <ActivityIcon activity={activity} />
+      </div>
     </header>
   );
 }

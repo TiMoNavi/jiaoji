@@ -95,50 +95,38 @@ dialog.ev-ice {
   overflow: hidden;
   padding: 14px clamp(18px, 5vw, 26px) 28px;
   border-radius: 24px;
-  background:
-    radial-gradient(ellipse at 104% 21%, #9978ff 0, transparent 53%),
-    linear-gradient(125deg, #4c2bdc, #5b3df5 57%, #492ec5);
-  color: white;
-  box-shadow: 0 10px 20px -10px #5b3df573;
+  color: var(--sky-ink);
+  box-shadow: var(--sky-shadow);
 }
-
-.ev-ice-card::before,
-.ev-ice-card::after {
-  content: "";
-  position: absolute;
-  pointer-events: none;
-  width: 135%;
-  height: 56%;
-  inset: 89% auto auto -20%;
-  transform: rotate(-5deg);
-  border-radius: 50%;
-  border: 1px solid #ffffff25;
-}
-
-.ev-ice-card::after {
-  top: 93%;
-}
-
 .ev-ice-topic span {
   padding: 4px 12px;
   border: 1px solid #ffffff52;
   border-radius: 100px;
   font-size: 14px;
-  font-weight: 600;
-  background: #321ba845;
+  background: var(--sky-lime);
+  font-weight: 800;
 }
 
 .ev-ice-faces {
   width: clamp(90px, 26vw, 116px);
+  position: relative;
+}
+.ev-ice-faces .sky-cloud {
+  width: 100%;
+}
+.ev-ice-faces .sky-prop {
+  position: absolute;
+  right: -5%;
+  bottom: 0;
+  width: 40%;
   height: auto;
 }
 
-.ev-ice-faces path:not([fill]),
 .ev-ice-actions svg path {
   stroke-linecap: round;
   stroke-linejoin: round;
-  stroke: #2e1a6f;
-  stroke-width: 3.5;
+  stroke: currentColor;
+  stroke-width: 1.75;
 }
 
 .ev-ice-card h3 {
@@ -182,12 +170,8 @@ dialog.ev-ice {
 
 .ev-ice-actions button:last-child {
   color: white;
-  background: #5b3df5;
-}
-
-.ev-ice-actions svg path {
-  stroke: currentColor;
-  stroke-width: 1.75;
+  background: var(--sky-action);
+  box-shadow: var(--sky-press);
 }
 
 .ev-ice .ev-ice-note {

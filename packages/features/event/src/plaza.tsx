@@ -4,6 +4,7 @@
  * 广场与相册只向本场开放，主办方可以发公告。
  * 关闭成员发帖时，仍保留评论、点赞和举报。
  */
+import { CloudState, PropIcon, blockProp } from "@jiaoji/web-kit/sky";
 import type { EventPost, PostKind, PostPage } from "@jiaoji/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorText } from "@jiaoji/api-client";
@@ -187,6 +188,7 @@ function Toolbar({ feed, canPost, organizer }: ToolbarProps & { organizer: boole
   const announce = filter === "announcement" && organizer;
   return (
     <div className="pz-toolbar">
+      <PropIcon name={blockProp("plaza")} className="pz-channel sky-float" />
       <div className="pz-bar">
         <div className="pz-filters" role="group" aria-label="筛选">
           {FILTERS.map((item) => (
@@ -203,7 +205,7 @@ function Toolbar({ feed, canPost, organizer }: ToolbarProps & { organizer: boole
         {canPost && feed.state === "ready" && (
           <button
             type="button"
-            className="ev-primary pz-new"
+            className="ev-primary pz-new sky-press"
             onClick={() => setEditor({ kind: announce ? "announcement" : "post" })}
           >
             {announce ? "发公告" : "发帖"}
@@ -228,24 +230,23 @@ function FeedStatus({ feed, canPost }: ToolbarProps) {
   return (
     <>
       {state === "loading" && (
-        <p className="pz-note" role="status">
+        <CloudState className="pz-note" role="status">
           正在打开广场…
-        </p>
+        </CloudState>
       )}
       {state === "error" && (
-        <p className="pz-note" role="alert">
+        <CloudState className="pz-note" role="alert">
           {error}{" "}
           <button type="button" className="pz-link" onClick={() => void load(filter)}>
             重试
           </button>
-        </p>
+        </CloudState>
       )}
       {state === "ready" && items.length === 0 && (
-        <div className="pz-empty">
-          <span className="pz-empty-art" aria-hidden="true" />
+        <CloudState className="pz-empty">
           <h3>{emptyTitle}</h3>
           <p>{!canPost && filter === "all" ? "主办方在广场发布的帖子会出现在这里。" : emptyText}</p>
-        </div>
+        </CloudState>
       )}
     </>
   );

@@ -1,3 +1,4 @@
+import { CloudState } from "@jiaoji/web-kit/sky";
 import { useId, useState } from "react";
 import { MessageCircleHeart, ChevronDown } from "lucide-react";
 import { choices, meeting, type Meeting, type Answer } from "./service";
@@ -73,14 +74,18 @@ export function MeetingFeedback(scope: Meeting) {
       {open && (
         <div className="mail-feedback">
           <p>自愿回答。对方看不到你的选择，主办方只能看汇总。</p>
-          {busy && <p role="status">正在核对你的反馈…</p>}
+          {busy && (
+            <CloudState compact role="status">
+              正在核对你的反馈…
+            </CloudState>
+          )}
           {error && (
-            <div role="alert">
+            <CloudState role="alert" compact pose="find">
               {error}
               <button type="button" className="mail-link" onClick={() => update()}>
                 重新读取反馈
               </button>
-            </div>
+            </CloudState>
           )}
           {value && <FeedbackForm value={value} save={update} />}
         </div>

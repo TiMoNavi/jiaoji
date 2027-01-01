@@ -1,3 +1,4 @@
+import { CloudState } from "@jiaoji/web-kit/sky";
 import type { EventPost, PostComment, PostComments } from "@jiaoji/schema";
 import { useEffect, useEffectEvent, useState } from "react";
 import { errorText } from "@jiaoji/api-client";
@@ -153,17 +154,25 @@ export function Comments(props: CommentProps) {
   const { items, error } = thread;
   return (
     <div className="pz-comments">
-      {items === null && !error && <p className="pz-note">正在打开评论…</p>}
-      {items?.length === 0 && <p className="pz-note">还没有评论，来说第一句。</p>}
+      {items === null && !error && (
+        <CloudState className="pz-note" compact>
+          正在打开评论…
+        </CloudState>
+      )}
+      {items?.length === 0 && (
+        <CloudState className="pz-note" compact>
+          还没有评论，来说第一句。
+        </CloudState>
+      )}
       <CommentList thread={thread} props={props} />
       {items && <Reply thread={thread} props={props} />}
       {error && (
-        <p className="pz-error" role="alert">
+        <CloudState className="pz-error" compact role="alert">
           {error}
           <button type="button" className="pz-link" onClick={thread.reload}>
             刷新评论
           </button>
-        </p>
+        </CloudState>
       )}
     </div>
   );

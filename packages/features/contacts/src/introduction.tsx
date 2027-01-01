@@ -1,3 +1,4 @@
+import { CloudState, PropIcon } from "@jiaoji/web-kit/sky";
 import { newRequestId } from "@jiaoji/web-kit/lib/utils";
 import { useRef, useState } from "react";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
@@ -22,12 +23,12 @@ type Incoming = { editor: string; id: string; message: string; source: Source; p
 
 function Result({ receipt }: { receipt: Receipt }) {
   return (
-    <div role="status">
+    <CloudState role="status" pose="cheer">
       <a className="mail-receipt" href={receipt.href}>
         {receipt.label}
         <ArrowUpRight size={16} />
       </a>
-    </div>
+    </CloudState>
   );
 }
 
@@ -108,14 +109,15 @@ function useSend(source: Source, peer: Peer, editor: string) {
 }
 
 function Checking({ peer }: { peer: Peer }) {
-  if (peer.state.status !== "error") return <p role="status">正在核对申请对象…</p>;
+  if (peer.state.status !== "error")
+    return <CloudState role="status">正在核对申请对象…</CloudState>;
   return (
-    <p role="alert">
+    <CloudState role="alert" pose="find">
       暂时无法核对本场申请和画像。
       <button className="mail-link" onClick={peer.retry}>
         重试
       </button>
-    </p>
+    </CloudState>
   );
 }
 function Owner(view: View) {
@@ -134,7 +136,7 @@ function Owner(view: View) {
       if (error instanceof EditorChanged) clear(true);
     },
   });
-  if (changed) return <p role="alert">登录账号已变化，请返回活动重新选择。</p>;
+  if (changed) return <CloudState role="alert">登录账号已变化，请返回活动重新选择。</CloudState>;
   return <VerifiedIntroduction {...view} peer={peer} />;
 }
 function VerifiedIntroduction({ source, eventTitle, editor, peer }: View & { peer: Peer }) {
@@ -176,17 +178,22 @@ function IntroductionAccess({ source }: { source: Source }) {
   const { session, reload } = useSession();
   if (session.state === "error")
     return (
-      <div role="alert">
+      <CloudState role="alert" pose="find">
         {session.message}
         <button className="mail-link" onClick={() => void reload()}>
           重试
         </button>
-      </div>
+      </CloudState>
     );
-  if (session.state !== "signed-in") return <p role="status">正在确认活动资格…</p>;
+  if (session.state !== "signed-in")
+    return <CloudState role="status">正在确认活动资格…</CloudState>;
   const event = activeEvents(session.events).find((event) => event.id === source.eventId);
   if (!event || eventPhase(event) === "ended" || session.account.id === source.targetId)
-    return <p role="alert">现在无法发出申请，请从活动重新选择。已加的好友仍可在收件箱查看。</p>;
+    return (
+      <CloudState role="alert">
+        现在无法发出申请，请从活动重新选择。已加的好友仍可在收件箱查看。
+      </CloudState>
+    );
   return (
     <Owner
       key={session.account.id}
@@ -203,7 +210,10 @@ export function Introduction(source: Source) {
       <a href="/inbox" className="mail-link">
         <ArrowLeft size={16} /> 返回收件箱
       </a>
-      <h1>好友申请</h1>
+      <h1 className="mail-apply-title">
+        <PropIcon name="hands" />
+        好友申请
+      </h1>
       <article className="mail-card mail-compose">
         <IntroductionAccess source={source} />
       </article>

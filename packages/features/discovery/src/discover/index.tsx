@@ -1,10 +1,11 @@
 "use client";
 
+import { Cloud, PropIcon } from "@jiaoji/web-kit/sky";
 import { useState } from "react";
 import { EventProfileScope } from "@jiaoji/web-kit/contacts";
-import { ChevronLeft, Menu, RefreshCw, Search, Sparkles } from "lucide-react";
+import { ChevronLeft, Menu, RefreshCw, Search } from "lucide-react";
 import { useDiscovery } from "./watch";
-import { Back, Status, goBack, teamBack } from "./entry";
+import { Back, Status, goBack, teamBack, skyFor } from "./entry";
 import { type Desk, type DeckProps, useDeck } from "./deck";
 import type { Ready } from "./load";
 import { currentKind, Filters } from "./filters";
@@ -21,6 +22,7 @@ import "./cards.css";
 import "./dialogs.css";
 import "./deck.css";
 import "./drawer.css";
+import "./atmosphere.css";
 
 function scene(page: Ready) {
   const { home, team } = page;
@@ -81,12 +83,18 @@ function Top({ desk }: { desk: Desk }) {
           onClick={() => planet()}
         >
           <Search size={22} />
+          <PropIcon name="search" />
         </button>
       ) : (
         <span />
       )}
     </header>
   );
+}
+
+function emptyMessage(ended: boolean, filtered: boolean) {
+  if (ended) return "暂时没有可以回看的内容";
+  return filtered ? "这个方向暂时没有合适的结果" : "暂时没有合适的推荐";
 }
 
 function Empty({ page, select }: DeckProps) {
@@ -98,14 +106,10 @@ function Empty({ page, select }: DeckProps) {
     route.checkedIn ||
     route.unteamed;
   const schedule = upcomingSession(page);
-  const text = home.ended
-    ? "暂时没有可以回看的内容"
-    : filtered
-      ? "这个方向暂时没有合适的结果"
-      : "暂时没有合适的推荐";
   return (
     <section className="jd-empty" role="status">
-      <h2>{text}</h2>
+      <Cloud pose="find" className="sky-float" />
+      <h2>{emptyMessage(home.ended, !!filtered)}</h2>
       {filtered && !home.ended && (
         <button
           className="jd-light"
@@ -188,7 +192,7 @@ function PastNeeds({ page, refresh }: DeckProps) {
 
 function Archive(props: DeckProps) {
   return (
-    <main className="jd">
+    <main className="jd" style={skyFor(props.page.home)}>
       <div className="jd-wrap">
         <nav className="jd-nav" aria-label="返回入口">
           <Back back={props.page.back} />
@@ -224,7 +228,7 @@ function Finish({ desk }: { desk: Desk }) {
       <RequestStatus mail={desk.mail} />
       {done ? (
         <div>
-          <Sparkles aria-hidden size={30} />
+          <Cloud pose="cheer" className="sky-float" />
           <h2>这一批看完了</h2>
         </div>
       ) : (
@@ -280,7 +284,7 @@ function DiscoveryView(props: DeckProps) {
   const desk = useDeck(props);
   const { page, drawer, requests, hand } = desk;
   return (
-    <main className="jd jd-live">
+    <main className="jd jd-live" style={skyFor(page.home)}>
       <div className="jd-space">
         <Top desk={desk} />
         <section

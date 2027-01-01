@@ -1,6 +1,7 @@
 "use client";
 
 /** 参与者认领名单上的自己：核验 → 看一眼带出的资料 → 本人确认。 */
+import { CloudState, PropIcon, skyStyle } from "@jiaoji/web-kit/sky";
 import {
   joinOptions,
   type PublicEvent,
@@ -187,6 +188,7 @@ function renderVerification(event: PublicEvent, form: ClaimForm) {
         void claimEntry(event, form);
       }}
     >
+      <PropIcon name="card" className="en-verify-icon sky-float" />
       <p>
         {form.admits
           ? "名单核验通过后，答完本场必答题即可直接入场。"
@@ -219,12 +221,12 @@ function claimStatus(event: PublicEvent, admitted: boolean) {
 function AwaitingReview({ event, form }: ClaimProps) {
   return (
     <>
-      <p>
+      <CloudState compact>
         申请已提交，等待主办方核对。
         {form.admits
           ? "通过后查看进度，如有必答题，请先补齐。"
           : "通过后请再打开这里确认资料，入场仍需另外报名。"}
-      </p>
+      </CloudState>
       <button
         type="button"
         className="ev-primary"
@@ -281,10 +283,10 @@ function ClaimSteps({ event, form }: { event: PublicEvent; form: ClaimForm }) {
   const status = claimStatus(event, result.admitted);
   if (saved || !prefill)
     return (
-      <p>
+      <CloudState pose={result.admitted || saved ? "cheer" : "card"}>
         {status}
         {saved && "资料草稿已保存，只补空白项，不会自动公开。"}
-      </p>
+      </CloudState>
     );
   return (
     <RosterPrefillForm
@@ -347,6 +349,7 @@ function ClaimDialog({ event, form }: ClaimProps) {
       ref={dialog}
       className={`ev-dialog en-dialog${form.needsForm || form.returning ? " en-admission" : ""}`}
       aria-labelledby="roster-title"
+      style={event.settings?.artwork && skyStyle(event.settings.artwork)}
       onCancel={(e) => {
         if (busy) e.preventDefault();
       }}

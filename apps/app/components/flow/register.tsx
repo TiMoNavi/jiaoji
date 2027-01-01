@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { IrisGradient } from "@jiaoji/web-kit/components/aui/iris-gradient";
+import { Cloud, SkyImage } from "@jiaoji/web-kit/sky";
 import { goLogin } from "@jiaoji/web-kit/lib/session";
 import { useRegistration, type Registration } from "./use-registration";
 import { RegistrationFields } from "./registration/fields";
@@ -13,7 +13,7 @@ function Status({ source, loadError, retry, retryTarget, leaving }: Registration
       <>
         <h1 className="tp-title">登录已经过期了</h1>
         <p className="tp-sub">请用原来的账号重新登录。</p>
-        <button type="button" className="tp-primary" onClick={() => goLogin(retryTarget)}>
+        <button type="button" className="tp-primary sky-press" onClick={() => goLogin(retryTarget)}>
           重新登录
         </button>
       </>
@@ -25,7 +25,7 @@ function Status({ source, loadError, retry, retryTarget, leaving }: Registration
         <p role="alert" className="tp-sub">
           {loadError}
         </p>
-        <button type="button" className="tp-primary" onClick={retry}>
+        <button type="button" className="tp-primary sky-press" onClick={retry}>
           重试
         </button>
       </>
@@ -83,7 +83,7 @@ function Actions({ ready, busy, label, error, recovery }: Registration) {
           {error}
         </p>
       )}
-      <button type="submit" className="tp-primary" disabled={!ready || busy}>
+      <button type="submit" className="tp-primary sky-press" disabled={!ready || busy}>
         {label}
       </button>
       {recovery && !busy && (
@@ -98,12 +98,10 @@ function Actions({ ready, busy, label, error, recovery }: Registration) {
 function Screen({ children }: { children: ReactNode }) {
   return (
     <main className="tp-onboard tp-signup">
-      <IrisGradient
-        className="tp-backdrop"
-        colors={["#ffffff", "#f1e8ff", "#b392ff", "#7fd4ff", "#d6f75c"]}
-        intensity={0.46}
-        speed={18}
-      />
+      <div className="tp-signup-scene" aria-hidden="true">
+        <SkyImage className="sky-float" name="extra-puff" />
+        <SkyImage className="sky-float" name="world-home" />
+      </div>
       {children}
     </main>
   );
@@ -126,6 +124,10 @@ export function Register() {
         </form>
       ) : (
         <section className="tp-step tp-register-note">
+          <Cloud
+            pose={leaving ? "cheer" : current.loadError ? "find" : "sleep"}
+            className="sky-float"
+          />
           <Status {...current} />
         </section>
       )}

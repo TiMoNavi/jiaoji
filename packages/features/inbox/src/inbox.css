@@ -225,17 +225,6 @@
   color: #383149;
   margin: 18px 0 20px;
 }
-.mail-empty {
-  padding: 76px 16px;
-  display: grid;
-  justify-items: center;
-  gap: 18px;
-  text-align: center;
-  color: #6a637a;
-}
-.mail-empty svg {
-  color: #8270e6;
-}
 .mail-page [role="alert"] {
   color: #973c35;
 }

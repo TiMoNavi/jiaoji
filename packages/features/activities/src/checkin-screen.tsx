@@ -1,7 +1,8 @@
 "use client";
 
 /** 公开大屏只显示二维码和人数。打开工作台后停止刷新二维码，再按授权加载名单。 */
-import type { ActivityView, OwnedEvent, PhaseSchedule } from "@jiaoji/schema";
+import { CloudState, PropIcon, blockProp } from "@jiaoji/web-kit/sky";
+import { artworkFor, type ActivityView, type OwnedEvent, type PhaseSchedule } from "@jiaoji/schema";
 import { useSearchParams } from "next/navigation";
 import { useState, useRef } from "react";
 import { useActivities } from "./activity-api";
@@ -17,7 +18,11 @@ type Screen = { eventId: string; activityId: string };
 
 export function CheckinScreen({ eventId, activityId }: Screen) {
   if (!validId(eventId) || !validId(activityId))
-    return <p role="alert">链接不完整，请从活动主页重新打开。</p>;
+    return (
+      <CloudState role="alert" pose="find">
+        链接不完整，请从活动主页重新打开。
+      </CloudState>
+    );
   return <ScreenContent key={eventId + activityId} eventId={eventId} activityId={activityId} />;
 }
 
@@ -65,16 +70,18 @@ function ScreenContent({ eventId, activityId }: Screen) {
       {!screen.projector.active && (
         <>
           {error ? (
-            <div role="alert">
+            <CloudState role="alert" pose="find">
               <p>{error}</p>
               <button type="button" className="ev-ghost" onClick={retry}>
                 重新加载
               </button>
-            </div>
+            </CloudState>
           ) : !list.items ? (
-            <p role="status">正在核对现场权限…</p>
+            <CloudState role="status">正在核对现场权限…</CloudState>
           ) : !list.onsite ? (
-            <p role="alert">需要本场工作人员权限，请联系主办方。</p>
+            <CloudState role="alert" pose="find">
+              需要本场工作人员权限，请联系主办方。
+            </CloudState>
           ) : (
             <ScreenMode screen={screen} />
           )}
@@ -89,10 +96,15 @@ function ScreenContent({ eventId, activityId }: Screen) {
 
 function ScreenMode({ screen }: { screen: State }) {
   const { activity, desk, setDesk, eventId, manager, list, details } = screen;
-  if (!activity || !deskFor(activity.kind)) return <p role="alert">未找到对应的签到或打卡板块。</p>;
-  if (manager && !details.value) return <p role="status">正在查看活动状态…</p>;
+  if (!activity || !deskFor(activity.kind))
+    return (
+      <CloudState role="alert" pose="find">
+        未找到对应的签到或打卡板块。
+      </CloudState>
+    );
+  if (manager && !details.value) return <CloudState role="status">正在查看活动状态…</CloudState>;
   if (details.value?.status === "draft")
-    return <p role="status">活动还未发布。请回到管理页完成发布。</p>;
+    return <CloudState role="status">活动还未发布。请回到管理页完成发布。</CloudState>;
   if (desk)
     return (
       <DeskPage
@@ -106,7 +118,8 @@ function ScreenMode({ screen }: { screen: State }) {
   return (
     <>
       {projection(screen) ?? (
-        <div>
+        <div className="ec-desk-entry">
+          <PropIcon name={blockProp(activity.kind)} className="sky-float" />
           <h1>{activity.title}</h1>
           <p>确认成员已完成的任务，或撤销误记的打卡。</p>
         </div>
@@ -124,6 +137,11 @@ function projection(screen: State) {
       eventId={eventId}
       code={code}
       title={details.value?.info.title}
+      art={
+        screen.manager && details.value
+          ? (details.value.settings?.artwork ?? artworkFor(details.value.template_id))
+          : undefined
+      }
       end={details.value?.info.ends_at}
       activity={activity}
       items={list.items ?? []}
@@ -160,7 +178,7 @@ function DeskPage({ eventId, activity, manager, refresh, close }: DeskProps) {
           </button>
         </p>
       ) : !plan ? (
-        <p role="status">正在核对场次…</p>
+        <CloudState role="status">正在核对场次…</CloudState>
       ) : (
         <StaffDesk
           eventId={eventId}
@@ -223,7 +241,11 @@ function ScreenActions({ screen }: { screen: State }) {
           仅投签到画面
         </button>
       )}
-      {projector.error && <p role="alert">{projector.error}</p>}
+      {projector.error && (
+        <CloudState role="alert" pose="find">
+          {projector.error}
+        </CloudState>
+      )}
       <small>工作台会显示成员姓名，请先停止投屏。</small>
       <button className="ev-ghost" type="button" onClick={() => setDesk(true)}>
         打开工作人员工作台
@@ -245,7 +267,7 @@ function Projector({ screen }: { screen: State }) {
     >
       {projector.active &&
         ((allowed ? projection(screen) : null) ?? (
-          <p role="status">签到投影已暂停，请联系现场工作人员。</p>
+          <CloudState role="status">签到投影已暂停，请联系现场工作人员。</CloudState>
         ))}
       <button type="button" className="ev-ghost" onClick={() => projector.dialog.current?.close()}>
         退出投影

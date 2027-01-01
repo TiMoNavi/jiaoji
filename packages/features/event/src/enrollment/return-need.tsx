@@ -1,3 +1,4 @@
+import { Cloud } from "@jiaoji/web-kit/sky";
 import { useEffect, useRef, useState } from "react";
 import { newRequestId } from "@jiaoji/web-kit/lib/utils";
 import { errorText } from "@jiaoji/api-client";
@@ -127,6 +128,7 @@ export function ReturnNeed(props: Props) {
   const { visibility, error } = state;
   return (
     <fieldset className="en-fields en-stack en-return" disabled={props.busy} ref={frame}>
+      <Cloud pose="cheer" className="sky-float" />
       <p className="en-eyebrow">已入场 · 仅限本场</p>
       {visibility && <Question state={state} />}
       {visibility === null && <p>本场已有需要或已结束，无需再填。</p>}

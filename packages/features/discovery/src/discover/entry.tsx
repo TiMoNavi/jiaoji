@@ -1,6 +1,7 @@
-import { ArrowLeft, ArrowRight, LockKeyhole, Users } from "lucide-react";
+import { Cloud, CloudState, skyStyle } from "@jiaoji/web-kit/sky";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { loginUrl } from "@jiaoji/api-client";
-import type { MemberHomeSlot } from "@jiaoji/schema";
+import { artworkFor, type MemberHomeSlot, type MemberHome } from "@jiaoji/schema";
 import { recruitmentProviders, recruitingRoute, sourceSlot, sourceId } from "./choices";
 import type { Page } from "./load";
 import { discoverLink, profileLink } from "./route";
@@ -8,6 +9,10 @@ import type { useDiscovery } from "./watch";
 
 export type Navigation = Omit<ReturnType<typeof useDiscovery>, "page">;
 type Other = Exclude<Page, { state: "ready" }>;
+
+export function skyFor(home: MemberHome) {
+  return skyStyle(home.poster.artwork ?? artworkFor(home.template_id));
+}
 
 export function goBack(path: string, slot?: MemberHomeSlot, activity?: string, target?: string) {
   if (!slot) return path;
@@ -40,9 +45,7 @@ function Locked({ page }: { page: Extract<Page, { state: "locked" }> }) {
   const hidden = page.home.entrances?.profile === false;
   return (
     <>
-      <span className="jd-badge">
-        <LockKeyhole aria-hidden size={26} />
-      </span>
+      <Cloud pose="card" className="sky-float" />
       <p>
         {page.home.poster.title} · {recruitingRoute(page.route) ? "从队伍找人" : "本场发现"}
       </p>
@@ -96,9 +99,7 @@ function Choose({ page }: { page: Extract<Page, { state: "choose" }> }) {
       : "暂无可以补充的队伍";
   return (
     <>
-      <span className="jd-badge">
-        <Users aria-hidden size={26} />
-      </span>
+      <Cloud pose="find" className="sky-float" />
       <h1>{title}</h1>
       {known && <p>原队伍或招募缺口已经变化。</p>}
       <Teams page={page} />
@@ -124,6 +125,7 @@ function Failure({ page, retry }: { page: Extract<Page, { state: "error" }>; ret
   const origin = providers.length === 1 ? providers[0] : undefined;
   return (
     <>
+      <Cloud pose="sleep" className="sky-float" />
       <h1>{login ? "请先登录" : "暂时无法查看推荐"}</h1>
       <p role="alert">{error}</p>
       {route && login ? (
@@ -157,9 +159,13 @@ function Failure({ page, retry }: { page: Extract<Page, { state: "error" }>; ret
 
 export function Status({ page, refresh }: { page: Other; refresh: () => void }) {
   return (
-    <main className="jd jd-status">
+    <main className="jd jd-status" style={"home" in page ? skyFor(page.home) : undefined}>
       <section className="jd-card">
-        {page.state === "loading" && <p role="status">正在核对活动和画像…</p>}
+        {page.state === "loading" && (
+          <CloudState role="status" pose="find">
+            正在核对活动和画像…
+          </CloudState>
+        )}
         {page.state === "locked" && <Locked page={page} />}
         {page.state === "choose" && <Choose page={page} />}
         {page.state === "error" && <Failure page={page} retry={refresh} />}

@@ -1,3 +1,4 @@
+import { CloudState } from "@jiaoji/web-kit/sky";
 import { useState } from "react";
 import type { ScheduleItem } from "@jiaoji/schema";
 import { useAct } from "../../teams/actions";
@@ -63,9 +64,9 @@ export function ScheduleBlock(props: BlockProps<Schedule>) {
       {alert}
       <FilesNotice list={state.files} />
       {!sorted.length && (
-        <p className="ac-empty">
+        <CloudState className="ac-empty">
           {onlyMine ? "还没有收藏，去全部日程点星标。" : "主办方还没有安排环节。"}
-        </p>
+        </CloudState>
       )}
       <ol className="ac-schedule">
         {sorted.map((item, index) => {

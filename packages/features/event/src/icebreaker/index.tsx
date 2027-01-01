@@ -1,5 +1,6 @@
 "use client";
 
+import { Cloud, PropIcon, blockProp } from "@jiaoji/web-kit/sky";
 import { useEffect, useId, useRef, useState } from "react";
 import { questions, type Question } from "./questions";
 import "./icebreaker.css";
@@ -12,18 +13,10 @@ const turns = [
 
 function Partners() {
   return (
-    <svg className="ev-ice-faces" viewBox="0 0 118 80" fill="none" aria-hidden="true">
-      <g transform="rotate(-11 39 36)">
-        <path fill="#D9F85F" d="M9 34a32 28 0 1 1 21 26l-15 5 2-12A28 28 0 0 1 9 34Z" />
-        <path d="M35 27v5m14-5v5m-17 9q10 13 20 0" />
-      </g>
-      <g transform="rotate(12 83 45)">
-        <path fill="#fff" d="M54 44a28 25 0 1 1 49 17l3 11-14-5A28 25 0 0 1 54 44Z" />
-        <path d="M71 42q3-6 6 0m10 0q3-6 6 0m-19 9q7 9 15 0" />
-      </g>
-      <path fill="#FFF" d="M85 0q1 10 10 11-9 1-10 11-2-10-10-11 8-1 10-11Z" />
-      <path fill="#D9F85F" d="M45 62q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9Z" />
-    </svg>
+    <div className="ev-ice-faces sky-float">
+      <Cloud pose="hi" />
+      <PropIcon name={blockProp("icebreaker")} />
+    </div>
   );
 }
 
@@ -32,7 +25,7 @@ function QuestionCard({ card, turn }: { card: Question; turn: number }) {
   const pause = question.indexOf("，") + 1;
   return (
     <div className="ev-ice-live" aria-live="polite" aria-atomic="true">
-      <div className="ev-ice-card" key={card.topic}>
+      <div className="ev-ice-card sky-surface" key={card.topic}>
         <div className="ev-ice-topic">
           <span>{turn === 2 ? "追问" : card.topic}</span>
           <Partners />
@@ -62,10 +55,18 @@ function Round() {
     <>
       <QuestionCard card={questions[index]} turn={turn} />
       <div className="ev-ice-actions">
-        <button type="button" onClick={followUp ? () => setTurn(0) : nextCard}>
+        <button
+          className="sky-press"
+          type="button"
+          onClick={followUp ? () => setTurn(0) : nextCard}
+        >
           {followUp ? "看原题" : "换一题"}
         </button>
-        <button type="button" onClick={followUp ? nextCard : () => setTurn(turn + 1)}>
+        <button
+          className="sky-press"
+          type="button"
+          onClick={followUp ? nextCard : () => setTurn(turn + 1)}
+        >
           {turns[turn].next}
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
             <path d="M3 10h14m-6-6 6 6-6 6" />

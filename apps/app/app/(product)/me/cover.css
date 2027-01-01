@@ -1,0 +1,15 @@
+.tp-page.ev.ap:has(> .mp) {
+  background: linear-gradient(#e6deff, transparent 420px), var(--sky-page);
+}
+
+.tp-page.ev.ap > .mp .mp-hero .mp-cover {
+  background:
+    url("/sky/pose-card.webp") no-repeat right 12% center / auto 92%,
+    url("/sky/extra-puff.webp") no-repeat left 14% top 20% / auto 38%,
+    radial-gradient(76% 180% at 96% 94%, #ffe1f3, transparent),
+    linear-gradient(122deg, #aa93ff, #e0d5ff);
+}
+
+.tp-page.ev.ap > .mp .mp-cover .mp-orb {
+  opacity: 0.18;
+}

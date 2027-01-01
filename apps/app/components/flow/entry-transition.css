@@ -1,7 +1,16 @@
-.entry-transition {
+.tp-full.entry-transition {
+  --sky-top: #b4baff;
+  --sky-middle: #ded5ff;
+  --sky-end: var(--sky-page);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
-  color: var(--ink);
+  align-content: safe center;
+  overflow-y: auto;
+  background:
+    radial-gradient(60% 55% at 75% 18%, #ffffffbd, transparent 70%),
+    linear-gradient(var(--sky-top), var(--sky-middle) 48%, var(--sky-end) 92%);
+  color: var(--sky-ink);
   padding: max(28px, env(safe-area-inset-top)) 24px max(36px, env(safe-area-inset-bottom));
   font-family: var(--sans);
 }
@@ -27,7 +36,7 @@
   margin: 12px auto 0;
   font-size: 16px;
   line-height: 1.7;
-  color: #514d65;
+  color: var(--sky-text);
 }
 .entry-message .entry-continue {
   display: inline-flex;
@@ -39,7 +48,8 @@
   min-height: 48px;
   border: 0;
   border-radius: 24px;
-  background: #5739df;
+  background: var(--sky-action);
+  box-shadow: var(--sky-press);
   color: white;
   font: 600 16px/1.5 var(--sans);
   text-decoration: none;
@@ -51,4 +61,52 @@
 .entry-message :is(a, button):focus-visible {
   outline: 3px solid #342174;
   outline-offset: 5px;
+}
+
+.entry-illustration {
+  width: min(100%, 36rem);
+  display: grid;
+  grid-template-columns: 1fr 4fr 1fr;
+  align-items: center;
+  padding: 12px 0;
+}
+.entry-illustration > :first-child {
+  align-self: start;
+  margin-top: 26%;
+  animation-delay: -2s;
+}
+.entry-illustration > :last-child {
+  animation-delay: -4s;
+}
+.entry-illustration > .sky-cloud {
+  width: 100%;
+}
+@media (min-width: 900px) {
+  .tp-full.entry-transition {
+    grid-template-columns: minmax(0, 58fr) minmax(0, 42fr);
+    padding-inline: 6vw;
+    gap: 4vw;
+    background:
+      radial-gradient(55% 72% at 18% 20%, #ffe7f4aa, transparent 70%),
+      linear-gradient(116deg, var(--sky-top), var(--sky-middle) 44%, var(--sky-page) 74%);
+  }
+  .entry-message {
+    text-align: left;
+    justify-self: start;
+  }
+  .entry-message h1 {
+    font-size: clamp(34px, 3.3vw, 46px);
+    font-weight: 900;
+  }
+  .entry-message p {
+    font-size: 18px;
+  }
+}
+@media (max-height: 580px) {
+  .entry-illustration {
+    max-width: 160px;
+  }
+  .entry-message {
+    padding: 0;
+  }
 }

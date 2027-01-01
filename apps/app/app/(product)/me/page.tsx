@@ -4,6 +4,7 @@ import "@jiaoji/feature-event/event.css";
 import "@jiaoji/feature-event/app.css";
 import "../me.css";
 import "../me-account.css";
+import "./cover.css";
 
 export const metadata: Metadata = { title: "个人主页 · 交集" };
 

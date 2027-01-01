@@ -1,3 +1,4 @@
+import { CloudState } from "@jiaoji/web-kit/sky";
 import { useRef, useState } from "react";
 import { activityAction } from "../activity-api";
 import { ApiFailure, errorText } from "@jiaoji/api-client";
@@ -33,15 +34,20 @@ export function useAct(eventId: string, activityId: string, onChange: () => Prom
       setBusy(false);
     }
   }
-  const alert = error ? (
-    <p className="ac-error" role="alert">
-      {error}
-    </p>
-  ) : notice ? (
-    <p className="ac-status" role="status">
+  return { act, busy, alert: actionFeedback(error, notice) };
+}
+
+function actionFeedback(error: string, notice: string) {
+  if (error)
+    return (
+      <CloudState compact className="ac-error" role="alert">
+        {error}
+      </CloudState>
+    );
+  return notice ? (
+    <CloudState compact pose="cheer" className="ac-status" role="status">
       {notice}
-    </p>
+    </CloudState>
   ) : null;
-  return { act, busy, alert };
 }
 export type Action = ReturnType<typeof useAct>["act"];

@@ -1,4 +1,6 @@
+import { CloudState } from "@jiaoji/web-kit/sky";
 import { blockDefinition, type ActivityPresetIssue, type ActivityView } from "@jiaoji/schema";
+import { ActivityIcon } from "../activity-icon";
 import { brief, statusOf } from "./model";
 import { toggleActivity, type PanelProps } from "./panel";
 
@@ -48,21 +50,18 @@ function ModuleRow(props: RowProps) {
   const selected = current?.id === activity.id;
   const issue = activity.open && issues?.find((item) => item.activity_id === activity.id);
   const title = caption(items, activity);
-  const custom = "icon" in activity.config && activity.config.icon;
-  const icon = custom || blockDefinition(activity.kind).icon;
   const action = selected ? "编辑中" : issue ? "去填" : "编辑";
   return (
     <li data-selected={selected || undefined}>
       <button
         type="button"
-        className="ec-module"
+        className="ec-module sky-press"
+        data-open={activity.open}
         aria-pressed={selected}
         disabled={busy}
         onClick={() => select(activity.id)}
       >
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-          <path d={icon} />
-        </svg>
+        <ActivityIcon activity={activity} />
         <span>
           <strong>{title}</strong>
           <small>{explanation(props, issue ? issue.message : undefined)}</small>
@@ -91,7 +90,9 @@ function Group({ list, members }: { list: ListProps; members: boolean }) {
           ))}
         </ul>
       ) : (
-        <p className="act-hint">还没给参加者添加板块。可以随时添加，不加也能办。</p>
+        <CloudState compact className="act-hint">
+          还没给参加者添加板块。可以随时添加，不加也能办。
+        </CloudState>
       )}
     </section>
   );

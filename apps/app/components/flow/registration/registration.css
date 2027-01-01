@@ -1,7 +1,7 @@
 .tp-onboard.tp-signup {
-  --ink: #17142e;
-  --soft: #5b5775;
-  --signup-text: #46425f;
+  --ink: var(--sky-ink);
+  --soft: var(--sky-text);
+  --signup-text: var(--sky-text);
   --signup-width: 464px;
   --signup-gutter: clamp(20px, 6.15vw, 32px);
   display: flex;
@@ -9,13 +9,11 @@
   color: var(--ink);
   line-height: 1.6;
   background:
-    radial-gradient(70% 45% at 0% 62%, #c4e0ffb3, transparent 72%),
-    radial-gradient(75% 45% at 78% 82%, #d6beffb3, transparent 74%),
-    radial-gradient(40% 24% at 100% 46%, #e2fa966b, transparent 75%), white;
+    radial-gradient(60% 38% at 91% 21%, #ffffffc4, transparent 76%),
+    linear-gradient(165deg, #bfbbff, #e5ddff 42%, var(--sky-page) 78%);
 }
-.tp-signup .tp-backdrop {
-  opacity: 0.45;
-  pointer-events: none;
+.tp-signup-scene {
+  display: none;
 }
 .tp-signup .tp-onboard-top {
   grid-template-columns: 62px minmax(0, 1fr) 62px;
@@ -45,7 +43,7 @@
   flex: 1;
   height: 5px;
   border-radius: 8px;
-  background: #dfdaf0;
+  background: #ffffffa6;
 }
 .tp-signup-progress [data-done="true"] {
   background: var(--violet);
@@ -79,7 +77,7 @@
   overflow-wrap: anywhere;
 }
 .tp-signup-cloud {
-  width: 76px;
+  width: clamp(108px, 19svh, 158px);
   margin-bottom: 10px;
 }
 .tp-signup-lead {
@@ -106,18 +104,20 @@
 .tp-signup-line {
   width: 100%;
   min-height: 52px;
-  padding: 8px 2px;
+  padding: 12px 16px;
   line-height: 1.4;
-  border: 0;
-  border-bottom: 2px solid var(--violet);
-  background: none;
-  font-size: clamp(20px, 5.9vw, 24px);
+  border: 2px solid #fff;
+  background: white;
+  color: var(--sky-ink);
+  box-shadow: var(--sky-shadow);
+  font-size: clamp(18px, 5.4vw, 22px);
   font-weight: 650;
-  border-radius: 0;
+  border-radius: 20px;
 }
 .tp-signup-line:focus-visible {
   outline: none;
-  box-shadow: 0 2px var(--violet);
+  border-color: var(--sky-violet);
+  box-shadow: 0 0 0 4px #5b3df521;
 }
 .tp-signup-line::placeholder {
   color: #67617c;
@@ -210,7 +210,8 @@
   font-weight: 700;
 }
 .tp-signup .tp-primary {
-  background: var(--violet);
+  background: var(--sky-action);
+  box-shadow: var(--sky-press);
   animation: none;
 }
 .tp-signup .tp-primary:disabled {
@@ -234,7 +235,7 @@
     padding-block: 16px 5dvh;
   }
   .tp-signup-cloud {
-    width: 94px;
+    width: 145px;
   }
   .tp-signup .tp-onboard-foot {
     padding-bottom: 7dvh;
@@ -271,13 +272,80 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tp-signup .tp-backdrop {
-    display: none;
-  }
   .tp-signup .tp-primary {
     transition: none;
   }
   .tp-signup .tp-primary:hover:not(:disabled) {
     transform: none;
+  }
+}
+
+.tp-signup-cloud .sky-cloud {
+  width: 100%;
+}
+.tp-signup .tp-step.tp-register-note {
+  padding-top: 20px;
+  justify-content: safe center;
+  text-align: center;
+}
+.tp-register-note .sky-cloud {
+  width: min(52vw, 220px);
+}
+.tp-signup .tp-step .sky-cloud {
+  flex: none;
+}
+.tp-signup .tp-register-agree,
+.tp-signup .tp-signup-note {
+  background: #ffffffc9;
+  padding: 12px 16px;
+  border-radius: 20px;
+}
+.tp-signup-note::before {
+  background: var(--sky-violet);
+}
+.tp-signup .tp-signup-count {
+  color: var(--sky-ink);
+}
+@media (min-width: 920px) {
+  .tp-onboard.tp-signup {
+    --signup-width: 490px;
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(460px, 46%);
+    background: var(--sky-page);
+  }
+  .tp-signup .tp-signup-scene {
+    position: relative;
+    display: grid;
+    grid-row: 1/-1;
+    align-content: center;
+    align-items: center;
+    justify-items: center;
+    overflow: hidden;
+    background:
+      radial-gradient(70% 60% at 78% 14%, #ffffffba, transparent 70%),
+      linear-gradient(#a9c6ff, #d3cfff 52%, #ffe6f3);
+  }
+  .tp-signup-scene > :first-child {
+    position: absolute;
+    top: 12%;
+    left: 32%;
+    width: 12%;
+    animation-delay: -3s;
+  }
+  .tp-signup-scene > :last-child {
+    width: 110%;
+    max-width: none;
+    margin-top: 12vh;
+  }
+  .tp-signup .tp-signup-progress i:not([data-done="true"]) {
+    background: #dedaef;
+  }
+  .tp-signup .tp-step {
+    min-width: 0;
+  }
+  .tp-signup .tp-onboard-body,
+  .tp-signup .tp-onboard-top {
+    grid-column: 2;
+    min-width: 0;
   }
 }

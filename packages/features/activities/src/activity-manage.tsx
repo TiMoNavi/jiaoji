@@ -1,5 +1,6 @@
 "use client";
 
+import { CloudState } from "@jiaoji/web-kit/sky";
 import { ACTIVITY_KINDS, ACTIVITY_LIMIT, blockDefinition } from "@jiaoji/schema";
 import type { ActivityView, CreateActivity, OwnedEvent, PhaseSchedule } from "@jiaoji/schema";
 import { Activity, useState } from "react";
@@ -83,16 +84,22 @@ function ManagerContent(props: Props) {
       tabIndex={-1}
     >
       {error && (
-        <div className="ec-note" role="alert">
+        <CloudState compact className="ec-note" role="alert">
           {error}{" "}
           <button type="button" className="ap-link" onClick={retry}>
             重新加载
           </button>
-        </div>
+        </CloudState>
       )}
-      {!error && !ready && <p role="status">正在核对本场板块…</p>}
+      {!error && !ready && (
+        <CloudState compact role="status" pose="find">
+          正在核对本场板块…
+        </CloudState>
+      )}
       {ready && !canManage && (
-        <p role="alert">只有主办方和管理员可以修改现场板块。请返回活动主页。</p>
+        <CloudState compact role="alert">
+          只有主办方和管理员可以修改现场板块。请返回活动主页。
+        </CloudState>
       )}
       {ready && canManage && (
         <Activity mode={error ? "hidden" : "visible"}>

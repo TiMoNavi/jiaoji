@@ -176,3 +176,12 @@
     transition: none;
   }
 }
+
+.event-control .ec-response .ec-response-cloud {
+  width: 46px;
+  flex: none;
+}
+.event-control .ec-response span {
+  flex: 1 1 7em;
+  overflow-wrap: anywhere;
+}

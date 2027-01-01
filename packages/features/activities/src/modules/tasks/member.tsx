@@ -1,4 +1,5 @@
 "use client";
+import { CloudState } from "@jiaoji/web-kit/sky";
 import { useState } from "react";
 import type { TaskItem } from "@jiaoji/schema";
 import { nextLinks } from "../../resource-links";
@@ -32,7 +33,7 @@ export function TasksBlock(props: BlockProps<Tasks>) {
         </a>
       )}
       {alert}
-      {!tasks.length && <p className="ac-empty">主办方还没安排打卡任务。</p>}
+      {!tasks.length && <CloudState className="ac-empty">主办方还没安排打卡任务。</CloudState>}
       <div className="ac-cards">
         {tasks.map((task) => (
           <TaskCard key={task.id} task={task} progress={progress} />

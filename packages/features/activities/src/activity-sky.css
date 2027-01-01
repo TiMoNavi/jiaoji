@@ -1,0 +1,199 @@
+/* 同一套标题用于所有类型的现场板块，沿用本场天空。 */
+.ac-member {
+  --ac-ink: var(--sky-ink);
+  --ac-muted: var(--sky-text);
+  --ac-accent: var(--sky-deep);
+  --ac-line: var(--sky-line);
+  --ac-paper: var(--sky-page);
+  --ac-radius: 22px;
+}
+.ac-member .ac-intro.sky-surface {
+  grid-template-columns: minmax(0, 1fr) 31%;
+  align-items: center;
+  padding: clamp(16px, 4cqw, 36px);
+  border-radius: var(--ac-radius);
+  background:
+    radial-gradient(ellipse at right top, #ffffffd6, transparent 42%),
+    linear-gradient(110deg, #ffffff9c, transparent 95%),
+    linear-gradient(
+      165deg,
+      var(--sky-top, #b9b4ff),
+      var(--sky-middle, #dcd4ff) 56%,
+      var(--sky-end, #ffe3f3)
+    );
+}
+.ac-caption {
+  display: grid;
+  gap: 8px;
+}
+.ac-caption .ac-title {
+  justify-content: flex-start;
+}
+.ac-member .ac-caption h2 {
+  flex: 0 1 auto;
+  font-size: clamp(24px, 5.5cqw, 42px);
+}
+.ac-member .ac-caption .ac-badge {
+  font-weight: 800;
+}
+.ac-member .ac-caption .ac-badge:not([data-active="true"]) {
+  background: #ffffffd9;
+}
+.ac-member .ac-caption p {
+  font-size: clamp(14px, 2.3cqw, 17px);
+  color: var(--sky-text);
+}
+.ac-member .ac-islet {
+  --ac-figure: 52%;
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
+  width: min(100%, 190px);
+  aspect-ratio: 1;
+  justify-self: center;
+}
+.ac-islet > .sky-image:first-child {
+  grid-area: 1 / 1;
+  align-self: end;
+  width: 100%;
+}
+.ac-islet :is(.ac-glyph, .sky-prop) {
+  align-self: start;
+  margin-top: 7%;
+  filter: drop-shadow(0 5px 3px #6145cf3d);
+}
+.ac-intro[data-active="false"] .ac-islet {
+  filter: grayscale(0.85);
+}
+.ac-member :is(.ac-card, .ac-session) {
+  border-color: var(--sky-line);
+  border-radius: var(--ac-radius);
+  box-shadow: 0 10px 24px -19px #4938ab85;
+}
+.ac-member .ac-card[data-mine="true"] {
+  border-color: #a794ff;
+  background: linear-gradient(125deg, var(--sky-page), #fff 65%);
+}
+.ac-member :is(.ac-form, .ac-score, .record-question) {
+  background: linear-gradient(130deg, var(--sky-wash), var(--sky-page));
+  border-radius: var(--ac-radius);
+}
+.ac-member
+  :is(.ac-badge, .ac-gaps li, .ac-tabs, .ac-primary, .ac-secondary, .ac-danger, .ac-tabs button) {
+  border-radius: 28px;
+}
+.ac-member .ac-primary,
+.ac-member .ac-tabs button[aria-pressed="true"] {
+  background: var(--sky-action);
+  box-shadow: var(--sky-press);
+  border: 0;
+}
+.ac-member .ac-secondary:not([aria-pressed="true"]) {
+  color: var(--sky-deep);
+  border-color: #dcd3ff;
+  background: var(--sky-page);
+}
+.ac-member .ac-session[data-status="now"] {
+  background: linear-gradient(120deg, #e5dbff, var(--sky-page));
+  box-shadow: inset 4px 0 var(--sky-violet);
+}
+.ac-member .ac-star {
+  border-radius: 50%;
+}
+.ac-member .ac-star[aria-pressed="true"] {
+  background: var(--sky-action);
+  box-shadow: var(--sky-press);
+}
+.ac-member .record-choices label {
+  padding-block: 13px;
+  background: white;
+  border-radius: 16px;
+}
+.ac-member .record-choices label:has(input:checked) {
+  background: var(--sky-wash);
+  box-shadow: inset 0 0 0 1px var(--sky-violet);
+  color: var(--sky-deep);
+}
+.ac-member .record-result {
+  background: var(--sky-page);
+  padding: 12px 16px;
+  border-radius: 16px;
+}
+.ac-member .record-result strong {
+  color: var(--sky-deep);
+}
+.ac-member .ac-empty.sky-state {
+  background: linear-gradient(155deg, var(--sky-page), #ffeff8);
+  border-radius: var(--ac-radius);
+  padding: clamp(16px, 4cqw, 32px);
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--sky-text);
+}
+.ac-member .ac-empty.sky-state .sky-cloud {
+  width: clamp(110px, 34cqw, 164px);
+}
+.ac-member .sky-state:is(.ac-error, .ac-status) {
+  justify-content: start;
+  color: #7d1930;
+}
+.ac-member .sky-state.ac-status {
+  color: #235831;
+}
+.ac-member .ac-error .sky-state-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.ac-member .sky-state.ac-error .ac-link {
+  padding-inline: 0;
+}
+@container (max-width: 420px) {
+  .ac-member .ac-intro.sky-surface {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .ac-member .ac-caption .ac-title {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    padding-right: 39%;
+    min-height: 95px;
+  }
+  .ac-member .ac-islet {
+    width: min(32%, 104px);
+    position: absolute;
+    right: 4%;
+    top: 12px;
+  }
+  .ac-member .ac-card {
+    padding: 14px;
+  }
+}
+@container (min-width: 620px) {
+  .ac-member .ac-cards {
+    gap: 20px;
+  }
+  .ac-member .ac-card {
+    padding: 22px;
+  }
+  .ac-member .record-choices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ac-member .record-choices legend {
+    grid-column: 1 / -1;
+  }
+  .ac-member .ac-criterion {
+    gap: 8px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ac-member :is(.ac-primary, .ac-secondary, .ac-star, .ac-tabs button) {
+    transition:
+      scale 0.22s cubic-bezier(0.2, 1.7, 0.45, 1),
+      filter 0.16s;
+  }
+  .ac-member :is(.ac-primary, .ac-secondary, .ac-star, .ac-tabs button):not(:disabled):active {
+    scale: 0.96;
+  }
+}

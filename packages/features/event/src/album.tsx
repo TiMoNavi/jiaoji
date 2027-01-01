@@ -1,5 +1,6 @@
 "use client";
 
+import { CloudState, PropIcon, blockProp } from "@jiaoji/web-kit/sky";
 import type { EventPhotos } from "@jiaoji/schema";
 import { useEffect, useState } from "react";
 import { errorText } from "@jiaoji/api-client";
@@ -92,29 +93,28 @@ function AlbumDay({
 
 function EmptyAlbum({ notice }: { notice: string }) {
   return (
-    <div className="pz-empty">
+    <CloudState className="pz-empty" pose="card">
       {notice && <p role="status">{notice}</p>}
-      <span className="pz-empty-art" data-album aria-hidden="true" />
       <h3>相册还是空的</h3>
       <p>广场帖子里的图片会自动出现在这里。</p>
-    </div>
+    </CloudState>
   );
 }
 
 function AlbumStatus({ error, refresh }: Pick<ReturnType<typeof useAlbum>, "error" | "refresh">) {
   if (error)
     return (
-      <p className="pz-note" role="alert">
+      <CloudState className="pz-note" role="alert">
         {error}{" "}
         <button className="pz-link" type="button" onClick={refresh}>
           重试
         </button>
-      </p>
+      </CloudState>
     );
   return (
-    <p className="pz-note" role="status">
+    <CloudState className="pz-note" role="status">
       正在打开相册…
-    </p>
+    </CloudState>
   );
 }
 
@@ -134,6 +134,7 @@ function AlbumContent(props: AlbumProps) {
     <div className="pz-album-page">
       {notice && <p role="status">{notice}</p>}
       <div className="pz-context">
+        <PropIcon name={blockProp("album")} />
         <span>共 {photos.length} 张 · 来自本场广场，仅本场可见</span>
         <button type="button" className="pz-link" onClick={refresh}>
           刷新相册

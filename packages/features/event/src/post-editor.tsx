@@ -6,6 +6,7 @@
  * - 新帖的正文会自动存成草稿（只存在这台设备的浏览器里），关掉再开还在，发出去就清掉。
  * - 主办方可以把新帖发成“公告”。编辑时可以改正文、加图、去图，发出去后帖子会显示“已编辑”。
  */
+import { Cloud, CloudState, PropIcon } from "@jiaoji/web-kit/sky";
 import { POST_BODY_MAX, POST_IMAGES_MAX } from "./plaza-api";
 import { usePostEditor, type EditorProps } from "./post-editor-state";
 
@@ -125,37 +126,53 @@ function Attachments({ editor }: EditorPanel) {
   );
 }
 
+function EditorGuidance({ editor }: EditorPanel) {
+  return (
+    <div className="pz-write">
+      <Cloud pose="write" className="sky-float" />
+      <p className="pz-guidance">
+        图文仅本场可见，请勿放入联系方式。
+        {!editor.editing &&
+          !editor.loading &&
+          !editor.draftUnavailable &&
+          "文字草稿保存在这台设备上。"}
+      </p>
+    </div>
+  );
+}
+
 function EditorBody({ editor, organizer }: EditorPanel & { organizer: boolean }) {
   const { editing, dragging, restored, failed, error } = editor;
   return (
     <div className="pz-editor-body" data-dragging={dragging || undefined}>
       {!editing && organizer && <PostType editor={editor} />}
-      <p className="pz-guidance">
-        图文仅本场可见，请勿放入联系方式。
-        {!editing && !editor.loading && !editor.draftUnavailable && "文字草稿保存在这台设备上。"}
-      </p>
+      <EditorGuidance editor={editor} />
       {editor.loading && (
-        <p className="pz-note" role="status">
+        <CloudState className="pz-note" compact role="status">
           正在检查草稿…
-        </p>
+        </CloudState>
       )}
       {editor.draftUnavailable && (
-        <p className="pz-note" role="status">
+        <CloudState className="pz-note" compact role="status">
           暂时无法保存草稿，关闭前请复制文字。
-        </p>
+        </CloudState>
       )}
-      {restored && <p className="pz-note">已恢复你上次没发出去的草稿。</p>}
+      {restored && (
+        <CloudState className="pz-note" compact>
+          已恢复你上次没发出去的草稿。
+        </CloudState>
+      )}
       <PostBody editor={editor} />
       <Attachments editor={editor} />
       {failed?.message && (
-        <p className="pz-error" role="alert">
+        <CloudState className="pz-error" compact role="alert">
           {failed.message}
-        </p>
+        </CloudState>
       )}
       {error && (
-        <p className="pz-error" role="alert">
+        <CloudState className="pz-error" compact role="alert">
           {error}
-        </p>
+        </CloudState>
       )}
       {dragging && <p className="pz-drop">松手就加到帖子里</p>}
     </div>
@@ -180,6 +197,7 @@ function UploadControls({ editor }: EditorPanel) {
         disabled={editor.locked || files.length >= POST_IMAGES_MAX}
         onClick={() => input.current?.click()}
       >
+        <PropIcon name="camera" />
         加图片 {files.length > 0 && `${files.length}/${POST_IMAGES_MAX}`}
       </button>
       <span className="pz-count" aria-live="polite">

@@ -1,8 +1,8 @@
 .jr-scene {
-  --jr-muted: #5b5775;
-  --jr-accent: #4a2fe0;
-  --jr-rule: #e8e4f5;
-  --jr-edge: #f6f5fb;
+  --jr-muted: var(--sky-text);
+  --jr-accent: var(--sky-deep);
+  --jr-rule: var(--sky-line);
+  --jr-edge: var(--sky-page);
   container: jr / inline-size;
   width: 100%;
   min-width: 0;
@@ -11,7 +11,7 @@
   overflow-wrap: anywhere;
 }
 .jr-scene[data-page="true"] {
-  --jr-edge: #f8f9ff;
+  --jr-edge: var(--sky-page);
   min-height: 100svh;
   display: grid;
   align-content: center;
@@ -40,9 +40,7 @@
   overflow: hidden;
   border-radius: 24px;
   background: white;
-  box-shadow:
-    0 14px 48px #35227312,
-    0 2px 10px #3022550c;
+  box-shadow: var(--sky-shadow);
 }
 .jr-frame[data-palette="mint"] {
   --jr-sky: #a7d9ff;
@@ -68,18 +66,36 @@
 .jr-hero {
   position: relative;
   align-items: center;
-  padding: 8px 12px 20px;
+  padding: 20px 12px;
   text-align: center;
   background:
-    radial-gradient(88% 68% at 100% 5%, var(--jr-rose), transparent),
-    radial-gradient(95% 66% at 12% 8%, var(--jr-sky), transparent),
-    radial-gradient(99% 55% at 0% 100%, var(--jr-base), transparent),
-    linear-gradient(145deg, #d8d2ff, #faf6ff 87%);
+    radial-gradient(80% 60% at 85% 8%, #ffffffb0, transparent 70%),
+    linear-gradient(
+      170deg,
+      var(--sky-top, var(--jr-sky)),
+      var(--sky-middle, var(--jr-rose)) 55%,
+      var(--sky-end, var(--jr-base))
+    );
 }
-.jr-hero svg {
-  display: block;
-  width: min(67%, 245px);
+.jr-celebrate {
+  position: relative;
+  margin: 0 auto 14px;
+  width: min(70%, 195px);
+}
+.jr-celebrate .sky-cloud {
+  width: 100%;
+}
+.jr-celebrate svg {
+  position: absolute;
+  width: 65%;
   height: auto;
+  right: -20%;
+  bottom: -4%;
+  pointer-events: none;
+}
+.jr-celebrate:has([data-unavailable]) svg {
+  width: 100%;
+  inset: 0;
 }
 .jr-scene .jr-title {
   font-size: clamp(29px, 9cqi, 36px);
@@ -131,8 +147,8 @@
   justify-content: center;
   border-radius: 32px;
   color: white;
-  background: linear-gradient(100deg, #5b3df5, #8138da 68%, #bc387e);
-  box-shadow: 0 7px 18px #5b3df524;
+  background: var(--sky-action);
+  box-shadow: var(--sky-press);
 }
 .jr-return span {
   font:
@@ -181,10 +197,9 @@
     display: block;
     padding-top: clamp(45px, 7cqi, 84px);
   }
-  .jr-hero svg {
-    margin-inline: auto;
-    width: 100%;
-    max-width: 400px;
+  .jr-celebrate {
+    width: min(72%, 300px);
+    margin-bottom: 26px;
   }
   .jr-scene .jr-title {
     font-size: clamp(37px, 5cqi, 50px);

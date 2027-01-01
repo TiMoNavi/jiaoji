@@ -1,4 +1,5 @@
 "use client";
+import { CloudState } from "@jiaoji/web-kit/sky";
 import { useState } from "react";
 import {
   contestScoring,
@@ -108,7 +109,7 @@ export function ContestBlock(props: BlockProps<Contest>) {
         </Management>
       )}
       {alert}
-      {published && !ceremony && <p className="act-hint">暂无名次。</p>}
+      {published && !ceremony && <CloudState className="ac-empty">暂无名次。</CloudState>}
       {!published && ready && <Entrants state={state} />}
     </>
   );
@@ -120,11 +121,11 @@ function Entrants({ state }: { state: State }) {
     <>
       <FilesNotice list={list} />
       {!data.entries.length && (
-        <p className="ac-empty">
+        <CloudState className="ac-empty">
           {contestSource(props.activity.config) === "members"
             ? "当前没有可查看的参赛者，请联系主办方。"
             : "还没有参赛项。"}
-        </p>
+        </CloudState>
       )}
       {!!data.entries.length && state.voting && !state.remaining && (
         <p className="ac-warning">票已用完。可先撤回已投的票，再投给其他参赛者。</p>
