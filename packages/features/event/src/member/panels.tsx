@@ -1,3 +1,4 @@
+import { CloudState, SkyButton } from "@jiaoji/web-kit/sky";
 import { ComponentPage } from "./entries";
 import { destination } from "./destination";
 import { RegistrationPanel } from "../enrollment/details";
@@ -63,9 +64,9 @@ function Content(props: PanelProps) {
   const { home, event, refresh, eventId, panel, renderActivities, back } = props;
   const target = destination(home, panel, props.search ?? "");
   if (target.status === "expired")
-    return <p role="status">这张海报已失效，请返回活动主页查看其他安排。</p>;
+    return <CloudState role="status">这张海报已失效，请返回活动主页查看其他安排。</CloudState>;
   if (target.status === "closed")
-    return <p role="status">这个板块暂未开放，请返回主页查看其他安排。</p>;
+    return <CloudState role="status">这个板块暂未开放，请返回主页查看其他安排。</CloudState>;
   if (target.status === "retry") return <RetryActivity refresh={refresh} />;
   if (target.status === "activity")
     return renderActivities(
@@ -101,7 +102,11 @@ function OtherContent(props: PanelProps) {
     case "registration":
       return <RegistrationPanel eventId={eventId} ended={home.ended} back={back} />;
     case "announcement":
-      return <p className="mh-copy">{home.announcement || "暂无公告"}</p>;
+      return home.announcement ? (
+        <p className="mh-copy">{home.announcement}</p>
+      ) : (
+        <CloudState>暂无公告</CloudState>
+      );
     case "live":
       return renderActivities(
         undefined,
@@ -122,7 +127,7 @@ export function Subpage(props: PanelProps) {
   return (
     <div className="mh-subpage">
       <header>
-        <button type="button" onClick={props.back}>
+        <button className="sky-press" type="button" onClick={props.back}>
           <Icon name="back" size={18} />
           活动主页
         </button>
@@ -139,8 +144,8 @@ export function Subpage(props: PanelProps) {
 
 function RetryActivity({ refresh }: Pick<PanelProps, "refresh">) {
   return (
-    <button type="button" onClick={refresh}>
-      暂时打不开，点此重试
-    </button>
+    <CloudState>
+      <SkyButton onClick={refresh}>暂时打不开，点此重试</SkyButton>
+    </CloudState>
   );
 }

@@ -1,5 +1,5 @@
 .mh-subpage {
-  max-width: 860px;
+  max-width: 1080px;
   margin: auto;
   padding: 8px 12px;
 }
@@ -7,7 +7,14 @@
   display: flex;
   gap: 16px;
   align-items: center;
-  padding-block: 12px;
+  padding: 14px;
+  margin-bottom: 14px;
+  border-radius: 26px;
+  background: linear-gradient(
+    115deg,
+    color-mix(in srgb, var(--sky-top) 60%, white),
+    var(--sky-end)
+  );
 }
 .mh-subpage > header button {
   min-height: 44px;
@@ -18,11 +25,12 @@
   border-radius: 22px;
   padding: 0 14px;
   background: #fff;
-  color: var(--violet);
+  color: var(--sky-deep);
   flex: none;
 }
-.mh-subpage h1 {
-  font-size: 22px;
+.mh-subpage > header h1 {
+  font-size: clamp(19px, 5vw, 24px);
+  line-height: 1.25;
   font-weight: 900;
 }
 .mh-subpage h1:focus {
@@ -77,14 +85,16 @@
   color: #983551;
 }
 .mh-feedback [role="alert"] button {
+  min-height: 44px;
+  color: var(--sky-deep);
   text-decoration: underline;
 }
 @media (min-width: 1024px) {
-  .mh-subpage h1 {
+  .mh-subpage > header h1 {
     font-size: 28px;
   }
   .mh-subpage > header {
-    padding-bottom: 24px;
+    padding: 22px 24px;
   }
 }
 
@@ -102,7 +112,7 @@
 }
 .mh-details .mh-announcement {
   padding: 12px 14px;
-  background: #f4f1ff;
+  background: var(--sky-wash);
   border-radius: 14px;
   color: var(--ink);
 }
@@ -117,7 +127,4 @@
 .mh-subpage .act-card h2 {
   font-size: 18px;
   font-weight: 800;
-}
-.mh-feedback button.ev-primary {
-  background: var(--violet);
 }

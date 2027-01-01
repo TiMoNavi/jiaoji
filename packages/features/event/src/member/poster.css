@@ -1,19 +1,56 @@
 .mh-poster {
-  position: relative;
-  overflow: hidden;
-  padding: 14px 16px 76px;
-  background:
-    radial-gradient(75% 52% at 100% 0%, rgba(255, 155, 210, 0.85), transparent 74%),
-    radial-gradient(75% 52% at 0% 0%, rgba(135, 195, 255, 0.85), transparent 74%),
-    radial-gradient(80% 50% at 62% 42%, rgba(184, 160, 255, 0.62), transparent 74%),
-    radial-gradient(70% 46% at 104% 88%, rgba(255, 208, 160, 0.66), transparent 72%),
-    radial-gradient(70% 46% at -4% 100%, rgba(176, 240, 212, 0.8), transparent 72%), #fff;
+  min-height: 438px;
+  padding: 16px 16px 189px;
 }
-.mh-deco {
+.mh-poster > .sky-edge {
+  height: 64px;
+}
+.mh-puff-top,
+.mh-puff-left,
+.mh-poster > .mh-landscape {
+  position: absolute;
+  pointer-events: none;
+}
+.mh-puff-top {
+  width: 64px;
+  right: 52%;
+  top: 30px;
+}
+.mh-puff-left {
+  width: 84px;
+  left: -24px;
+  bottom: 124px;
+  animation-delay: -3s;
+  animation-duration: 9s;
+}
+.mh-poster > .mh-landscape {
+  width: min(76%, 296px);
+  height: min(70vw, 272px);
+  right: -26px;
+  bottom: 12px;
+  mask-image: linear-gradient(135deg, transparent 25%, black 34%);
+}
+.mh-poster-bg,
+.mh-poster[data-upload="true"]::after {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  object-fit: cover;
+}
+.mh-poster[data-upload="true"]::after {
+  content: "";
+  pointer-events: none;
+  background: linear-gradient(
+    #fffffff2,
+    #ffffffc2 calc(100% - 180px),
+    transparent calc(100% - 60px)
+  );
+}
+.mh-poster[data-upload="true"] .sky-edge,
+.mh-poster-bar,
+.mh-poster-text {
+  z-index: 1;
 }
 .mh-poster-bar,
 .mh-poster-text {
@@ -24,17 +61,17 @@
   justify-content: space-between;
   align-items: center;
 }
-.mh-glass {
-  height: 44px;
+.mh-glass,
+.mh-when .mh-full {
+  min-height: 44px;
   border-radius: 22px;
-  background: rgba(255, 255, 255, 0.78);
+  background: #ffffffd9;
+  font-weight: 700;
 }
 .mh-switch {
-  padding: 0 14px;
-  font-weight: 700;
+  padding: 0 16px;
   display: flex;
   align-items: center;
-  gap: 6px;
 }
 .mh-bell {
   position: relative;
@@ -42,141 +79,125 @@
   display: grid;
   place-items: center;
 }
+.mh-bell .sky-prop {
+  width: 27px;
+  height: 27px;
+}
+.mh-bell .sky-prop[data-unavailable],
+.mh-bell .sky-prop:not([data-unavailable]) + svg {
+  display: none;
+}
 .mh-bell b {
   position: absolute;
-  top: 2px;
-  right: 0;
-  min-width: 18px;
-  height: 18px;
-  border-radius: 9px;
-  background: #d6246e;
-  color: #fff;
-  font-size: 11px;
-  line-height: 18px;
+  top: -3px;
+  right: -2px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 4px;
+  border-radius: 10px;
+  background: #c51a5f;
+  color: white;
+  font: 800 11px/19px sans-serif;
 }
 .mh-poster-text {
-  margin-top: 76px;
-}
-.mh-poster h1 {
-  line-height: 1.14;
-  font-weight: 900;
-}
-.mh-poster h1 span:last-child {
-  display: block;
-  width: fit-content;
-  background: linear-gradient(100deg, #5b3df5 0%, #a445e8 55%, #e0408c 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-.mh-sub {
-  margin-top: 6px;
-  font-size: 16px;
-  font-weight: 500;
-}
-.mh-when {
   margin-top: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  font-weight: 700;
-  line-height: 1.55;
+  font-weight: 600;
+  color: #37305f;
 }
-.mh-full {
-  flex: none;
-  height: 44px;
-  padding: 0 16px;
-  border-radius: 22px;
-  background: #fff;
-  color: var(--violet);
-  font-weight: 700;
+.mh-poster-text h1 {
+  font-size: clamp(30px, 10vw, 39px);
+  font-weight: 900;
+  line-height: 1.25;
+  color: var(--sky-ink);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
 }
-.mh-poster {
-  isolation: isolate;
+.mh-poster-text h1[data-long="true"] {
+  font-size: clamp(26px, 7.2vw, 32px);
 }
-.mh-poster-bg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  opacity: 0.33;
-}
-.mh-poster h1 {
-  font-size: min(var(--mh-size), 13vw);
-  overflow-wrap: anywhere;
-}
-.mh-poster h1 strong {
+.mh-sub,
+.mh-when > a {
   display: block;
-  font-weight: inherit;
-}
-.mh-poster h1 span:last-child {
-  max-width: 100%;
-}
-.mh-switch {
-  text-decoration: none;
-  color: inherit;
-}
-.mh-bell b {
-  padding: 0 4px;
+  max-width: calc(100% - min(42vw, 164px));
 }
 .mh-when > a {
-  text-decoration: none;
-  color: inherit;
+  width: fit-content;
+  min-height: 44px;
 }
 .mh-when > a:is(:hover, :focus-visible) {
   text-decoration: underline;
 }
 .mh-when .mh-full {
-  color: var(--violet);
+  margin-top: 10px;
+  padding: 0 16px;
+  font-size: 14px;
+  color: var(--sky-deep);
 }
 .mh-poster .ev-poster-dialog {
-  color: var(--ink);
+  color: var(--sky-ink);
+  font-size: 15px;
+  font-weight: 400;
 }
-@media (forced-colors: active) {
-  .mh-poster h1 span {
-    color: CanvasText;
+.mh-poster[data-upload="true"] :is(.mh-sub, .mh-when > a) {
+  max-width: 100%;
+}
+@media (min-width: 600px) {
+  .mh-poster[data-upload="true"]::after {
+    background: linear-gradient(98deg, #fffffff2, #ffffffc2 54%, transparent 82%);
+  }
+  .mh-poster {
+    min-height: 396px;
+    padding: 22px 26px 100px;
+  }
+  .mh-poster-text {
+    margin-top: 32px;
+    max-width: 50%;
+  }
+  .mh-sub,
+  .mh-when > a {
+    max-width: 100%;
+  }
+  .mh-poster > .mh-landscape {
+    width: 46%;
+    height: 290px;
+    right: 2%;
+    bottom: 36px;
+    mask-image: none;
+  }
+  .mh-puff-left {
+    bottom: 56px;
   }
 }
 @media (min-width: 720px) {
   .mh-poster {
     border-radius: 32px;
   }
-  .mh-deco {
-    width: min(540px, 100%);
-    inset: 0 0 0 auto;
-    object-fit: cover;
-  }
 }
-@media (min-width: 1024px) {
+@media (min-width: 960px) {
   .mh-poster {
-    padding: 22px 28px 74px;
+    min-height: 452px;
+    padding: 24px 32px 128px;
+  }
+  .mh-poster > .sky-edge {
+    height: 96px;
   }
   .mh-poster-text {
-    margin-top: 28px;
-  }
-  .mh-when {
-    justify-content: flex-start;
-    gap: 26px;
-  }
-  .mh-when > a {
-    display: flex;
-    gap: 24px;
-    align-items: center;
-  }
-  .mh-when br {
-    display: none;
-  }
-  .mh-poster h1 {
-    font-size: clamp(36px, 4vw, 62px);
-    max-width: 70%;
-  }
-  .mh-poster h1 strong,
-  .mh-poster h1 span:last-child {
-    display: inline;
-  }
-  .mh-sub {
     font-size: 18px;
+    margin-top: 38px;
+  }
+  .mh-poster-text h1 {
+    font-size: clamp(39px, 4.6vw, 60px);
+  }
+  .mh-poster-text h1[data-long="true"] {
+    font-size: clamp(34px, 3vw, 46px);
+  }
+  .mh-poster > .mh-landscape {
+    width: min(41%, 430px);
+    height: 346px;
+    right: 8%;
+    bottom: 72px;
+  }
+  .mh-puff-left {
+    bottom: 134px;
   }
 }

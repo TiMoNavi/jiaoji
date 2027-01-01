@@ -1,12 +1,8 @@
 /* 最近通知沿用 docs/design/mockups/event-home.html 的标题、时间和双行列表。 */
-.mh-card.mh-news {
-  padding-block: 6px 10px;
-}
-
 .mh-news {
   font-size: 14px;
   line-height: 1.5;
-  color: #615c7e;
+  color: var(--sky-soft);
 }
 
 .mh-news button {
@@ -17,7 +13,7 @@
   padding: 0;
   font: inherit;
   font-weight: 700;
-  color: var(--violet, #5b3df5);
+  color: var(--sky-deep);
   cursor: pointer;
 }
 
@@ -28,12 +24,12 @@
 }
 
 .mh-news button:disabled {
-  color: #615c7e;
+  color: var(--sky-soft);
   cursor: default;
 }
 
 .mh-news-head,
-.mh-news-error,
+.mh-news-error .sky-state-copy,
 .mh-news-pager {
   display: flex;
   justify-content: space-between;
@@ -45,12 +41,13 @@
 .mh-news-head h2 {
   margin: 0;
   font-weight: 900;
-  font-size: 17px;
-  color: #181530;
+  font-size: 19px;
+  color: var(--sky-ink);
 }
 
 .mh-news-head button {
   text-align: right;
+  font-size: 15px;
 }
 
 .mh-news-list {
@@ -59,39 +56,45 @@
   list-style: none;
 }
 
-.mh-news-list li,
-.mh-news-status,
-.mh-news-error,
+.mh-news-list li + li,
 .mh-news-pager {
-  border-top: 1px solid #eceaf5;
+  border-top: 1px solid var(--sky-line);
 }
 
 .mh-news .mh-news-item {
   width: 100%;
   padding: 10px 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 2px 12px;
-  align-items: baseline;
+  align-items: center;
   text-align: left;
-  color: #46425f;
+  color: var(--sky-soft);
   font-weight: 400;
   overflow-wrap: anywhere;
 }
 
+.mh-news-item .sky-prop {
+  grid-area: 1 / 1 / 3;
+  width: 46px;
+  height: 46px;
+}
 .mh-news-item b {
-  color: #181530;
+  color: var(--sky-ink);
   font-size: 15px;
+  grid-column: 2;
 }
 
 .mh-news-item time {
-  color: #615c7e;
+  grid-area: 1 / 3 / 3;
+  color: var(--sky-soft);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 
 .mh-news-item > span {
-  grid-column: 1 / -1;
+  grid-area: 2 / 2;
+  font-size: 13.5px;
 }
 
 .mh-news-unread {
@@ -112,11 +115,15 @@
 }
 
 .mh-news-center .mh-news-item {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
 }
 
 .mh-news-center time {
-  grid-row: 3;
+  grid-area: 3 / 2;
+}
+
+.mh-news-center .sky-prop {
+  grid-row-end: 4;
 }
 
 .mh-news-center .mh-news-note {
@@ -140,13 +147,7 @@
   overflow-wrap: anywhere;
 }
 
-.mh-news-status {
-  padding: 14px 0 8px;
-  margin: 0;
-}
-
 .mh-news-error {
-  padding-block: 6px;
   color: #a83046;
   overflow-wrap: anywhere;
 }
@@ -154,11 +155,28 @@
 .mh-news-note {
   margin: 0 0 10px;
   padding: 10px 12px;
-  background: #f5f3ff;
-  color: #332772;
+  background: var(--sky-page);
+  color: var(--sky-text);
   border-radius: 12px;
 }
 
+@media (max-width: 420px) {
+  .mh-news .mh-news-item {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 8px;
+  }
+  .mh-news-item .sky-prop {
+    width: 38px;
+    height: 38px;
+    grid-row-end: 4;
+  }
+  .mh-news-item time {
+    grid-area: 3 / 2;
+  }
+  .mh-news-center li {
+    column-gap: 6px;
+  }
+}
 @media (hover: hover) {
   .mh-news button:enabled:hover,
   .mh-news-item:enabled:hover b {

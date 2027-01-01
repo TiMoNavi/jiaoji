@@ -1,4 +1,5 @@
 import { blockDefinition, type ActivityHomeSession, type MemberHome } from "@jiaoji/schema";
+import { CloudState } from "@jiaoji/web-kit/sky";
 import { slotId } from "./entries";
 import type { HomeProps } from "./types";
 import { localTime } from "./time";
@@ -32,6 +33,14 @@ function Session({ item, zone, now }: { item: ActivityHomeSession; zone: string;
   );
 }
 
+function EmptySchedule({ text }: { text: string }) {
+  return (
+    <li>
+      <CloudState compact>{text}</CloudState>
+    </li>
+  );
+}
+
 function Timeline({ mode, zone }: { mode: Schedule; zone: string }) {
   switch (mode.mode) {
     case "current":
@@ -44,7 +53,11 @@ function Timeline({ mode, zone }: { mode: Schedule; zone: string }) {
     case "upcoming":
       return mode.upcoming.map((item) => <Session key={item.target_id} item={item} zone={zone} />);
     case "break":
-      return mode.next ? <Session item={mode.next} zone={zone} /> : <li>暂时没有后续环节</li>;
+      return mode.next ? (
+        <Session item={mode.next} zone={zone} />
+      ) : (
+        <EmptySchedule text="暂时没有后续环节" />
+      );
     case "recap":
     case "basic":
       if (mode.mode === "recap" && mode.previous)
@@ -57,10 +70,10 @@ function Timeline({ mode, zone }: { mode: Schedule; zone: string }) {
           </li>
         ))
       ) : (
-        <li>没有更多安排</li>
+        <EmptySchedule text="没有更多安排" />
       );
     default:
-      return <li className="mh-row-message">{mode.message}</li>;
+      return <EmptySchedule text={mode.message} />;
   }
 }
 
