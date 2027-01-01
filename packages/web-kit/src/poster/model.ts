@@ -1,4 +1,4 @@
-import { Handle, InviteCode, posterData } from "@jiaoji/schema";
+import { Handle, InviteCode, posterData, type EventArtwork } from "@jiaoji/schema";
 import { truncate } from "./text-layout";
 
 export type PosterArt = {
@@ -59,6 +59,7 @@ export interface PosterSource {
   lists: Readonly<Record<string, readonly string[]>>;
   links: Partial<Record<"invite" | "target", string | null>>;
   background?: string | null;
+  artwork?: EventArtwork;
   /** 仅用于核对同名更替等变化，永远不进入画布或二维码。 */
   revision?: string;
   credits?: readonly Credit[];

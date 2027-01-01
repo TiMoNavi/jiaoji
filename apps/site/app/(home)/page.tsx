@@ -1,3 +1,4 @@
+import { Welcome } from "@jiaoji/web-kit/product/welcome";
 import { MotionPreferenceProvider } from "@jiaoji/web-kit/components/motion-preference";
 import Hero from "@/components/sections/hero";
 import People from "@/components/sections/people";
@@ -9,6 +10,7 @@ import { Presentation } from "@/components/presentation";
 export default function Home() {
   return (
     <MotionPreferenceProvider>
+      <Welcome />
       <a href="#people" className="skip-link">
         跳到正文
       </a>

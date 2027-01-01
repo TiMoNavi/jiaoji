@@ -1,6 +1,6 @@
-import type { EventInfo, JoinPolicy } from "@jiaoji/schema";
+import type { EventArtwork, EventInfo, JoinPolicy } from "@jiaoji/schema";
 import { describeTime } from "../event/format";
-import { posterText, type PosterSource } from "./model";
+import { posterBackgroundPath, posterText, type PosterSource } from "./model";
 import { truncate, wrapText } from "./text-layout";
 
 export interface PosterProps {
@@ -9,17 +9,23 @@ export interface PosterProps {
   joinPolicy?: JoinPolicy;
   eventId?: string;
   posterId?: string;
+  artwork?: EventArtwork;
   preview?: string | null;
   code: string | null;
   url: string | null;
 }
 
-function backgroundImage({ preview, posterId, eventId, code }: PosterProps) {
+export function invitationBackground({
+  preview,
+  posterId,
+  eventId,
+  code,
+}: Pick<PosterProps, "preview" | "posterId" | "eventId" | "code">) {
   if (preview !== undefined) return preview;
   if (!posterId) return null;
-  return code
-    ? `/api/invites/${code}/poster/${posterId}`
-    : `/api/events/${eventId}/poster/${posterId}`;
+  return posterBackgroundPath(
+    code ? `/api/invites/${code}/poster/${posterId}` : `/api/events/${eventId}/poster/${posterId}`,
+  );
 }
 
 function printedTime(info: EventInfo) {
@@ -54,6 +60,7 @@ export function invitationSource(props: PosterProps): PosterSource {
     },
     lists: { keywords: info.keywords },
     links: { invite: url },
-    background: backgroundImage(props),
+    background: invitationBackground(props),
+    artwork: props.artwork,
   };
 }

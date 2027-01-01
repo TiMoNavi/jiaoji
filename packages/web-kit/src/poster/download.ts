@@ -1,15 +1,21 @@
 import { posterBackground } from "@jiaoji/api-client";
-import { POST_IMAGE_BYTES } from "@jiaoji/schema";
+import { EventArtwork, POST_IMAGE_BYTES } from "@jiaoji/schema";
 import { posterBackgroundPath, posterText } from "./model";
 
 const WIDTH = 1080;
 const HEIGHT = 1920;
 
+function islandAsset(path: string) {
+  const file = /^\/sky\/([^/]+)\.webp$/.exec(path);
+  return !!file && EventArtwork.shape.scene.safeParse(file[1]).success;
+}
+
 async function embed(image: SVGImageElement) {
   const href = image.getAttribute("href");
   // 署名头像已经过匿名核对，画布中只允许重绘后的像素，不再请求个人图片。
   if (href?.startsWith("data:image/png;base64,")) return;
-  if (!href || !posterBackgroundPath(href)) throw Error("图片来源已变化，请重新生成海报");
+  if (!href || (!posterBackgroundPath(href) && !islandAsset(href)))
+    throw Error("图片来源已变化，请重新生成海报");
   const blob = await posterBackground(href);
   if (!blob.size || blob.size > POST_IMAGE_BYTES || !/^image\/(?:jpeg|webp|png)$/i.test(blob.type))
     throw Error("背景图片无效，请换一张图片后重试");
@@ -19,6 +25,12 @@ async function embed(image: SVGImageElement) {
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(blob);
   });
+  if (islandAsset(href)) {
+    // SVG 解码即使内部图片失效也可能成功。先核对本地岛屿能正常解码。
+    const island = new Image();
+    island.src = data;
+    await island.decode();
+  }
   image.setAttribute("href", data);
 }
 

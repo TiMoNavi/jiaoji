@@ -1,0 +1,214 @@
+.tp-page.ev:has(.event-list) {
+  background: var(--sky-page);
+  scroll-padding-block: 12px var(--sky-dock);
+  scrollbar-width: thin;
+}
+.tp-page .ap-main:has(.event-list) {
+  padding: 0;
+  width: 100%;
+  max-width: 1520px;
+}
+.event-list {
+  color: var(--sky-ink);
+  font-size: 15px;
+  line-height: 1.55;
+  padding-bottom: var(--sky-dock);
+  overflow-wrap: anywhere;
+}
+.event-list :is(a, button):focus-visible {
+  outline: 3px solid var(--sky-violet);
+  outline-offset: 3px;
+}
+.event-world {
+  --sky-top: #a9c6ff;
+  --sky-middle: #d3cfff;
+  --sky-end: #ffe6f3;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 18px 0;
+  min-height: clamp(320px, 92cqi, 425px);
+}
+.world-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  line-height: 1.3;
+}
+.world-bar > span {
+  font-weight: 700;
+  color: var(--sky-text);
+  font-size: 14px;
+  min-width: 0;
+}
+.world-bar a {
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  flex: none;
+  border-radius: 99px;
+  background: #fffd;
+  color: var(--sky-deep);
+  font-size: 14px;
+  font-weight: 800;
+}
+.event-world .world-bar,
+.event-world h1 {
+  position: relative;
+  z-index: 1;
+}
+.event-list .event-world h1 {
+  margin: 2px 0 0;
+  line-height: 1.25;
+  font-size: clamp(27px, 8.46cqi, 38px);
+  color: var(--sky-ink);
+  font-weight: 900;
+}
+.event-world .world-view {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  width: min(119cqi, 559px);
+  max-width: none;
+  transform: translateX(-50%);
+}
+.event-content {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding-inline: 14px;
+}
+.event-list .event-code {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "ticket field go"
+    "hint hint hint";
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: -42px;
+  padding: 12px 14px;
+}
+.event-code .sky-prop {
+  grid-area: ticket;
+  width: 52px;
+}
+.event-code label {
+  font-weight: 800;
+}
+.event-code .ap-input {
+  grid-area: field;
+  background: var(--sky-wash);
+  color: var(--sky-ink);
+  border-radius: 99px;
+  min-height: 48px;
+  font-size: 16px;
+  font-weight: 700;
+  padding: 0 14px;
+  border-color: transparent;
+}
+.event-code .ap-input:focus {
+  border-color: var(--sky-violet);
+}
+.event-code .ap-input::placeholder {
+  font-weight: 500;
+  color: var(--sky-soft);
+  font-size: 14px;
+}
+.event-code .sky-button {
+  grid-area: go;
+  min-height: 48px;
+  padding: 0 20px;
+  font-size: 16px;
+}
+.event-hint {
+  grid-area: hint;
+  font-size: 13px;
+}
+.event-code small {
+  font-size: 13px;
+  color: var(--sky-soft);
+}
+.event-code small[data-warning="true"],
+.event-list .event-error {
+  color: #a2264e;
+}
+.event-list .event-dock .sky-prop {
+  width: 26px;
+  height: 26px;
+}
+.event-list .event-dock a:focus-visible {
+  outline-color: var(--sky-lime);
+}
+@container ui-as-main (max-width: 355px) {
+  .event-list .event-code {
+    gap: 6px;
+    padding-inline: 10px;
+  }
+  .event-code .sky-prop {
+    width: 38px;
+  }
+  .event-code .ap-input {
+    padding-inline: 10px;
+  }
+  .event-code .sky-button {
+    padding-inline: 16px;
+  }
+}
+@container ui-as-main (min-width: 540px) {
+  .event-world {
+    padding: 22px 32px;
+    min-height: 380px;
+  }
+  .event-list .event-world h1 {
+    font-size: clamp(35px, 4.8cqi, 52px);
+    margin-top: 14px;
+  }
+  .event-world .world-view {
+    left: auto;
+    right: -8%;
+    bottom: 5px;
+    transform: none;
+    width: min(74cqi, 800px);
+  }
+  .event-content {
+    padding-inline: 24px;
+    gap: 22px;
+  }
+  .event-list .event-code {
+    grid-template-areas:
+      "ticket field go"
+      "ticket hint hint";
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    width: min(100%, 562px);
+    margin-top: -58px;
+    gap: 8px 10px;
+    padding: 14px 18px;
+  }
+}
+@container ui-as-main (min-width: 810px) {
+  .event-world {
+    border-radius: 32px;
+    min-height: clamp(390px, 40cqi, 432px);
+    padding-inline: 40px;
+  }
+  .event-world .world-view {
+    right: -40px;
+    bottom: 0;
+    width: min(74cqi, 800px);
+  }
+}
+@media (min-width: 901px) {
+  .tp-page .ap-main:has(.event-list) {
+    padding: 0 16px 0 4px;
+  }
+  .event-list {
+    padding-bottom: 40px;
+  }
+  .event-list .event-dock {
+    display: none;
+  }
+}
