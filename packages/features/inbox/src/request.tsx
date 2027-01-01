@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Check, ArrowUpRight } from "lucide-react";
 import type { Mailbox } from "./mailbox";
+import { SMALL_DEFAULT_AVATAR } from "@jiaoji/web-kit/lib/me";
 import { Agreement, DisconnectDialog } from "@jiaoji/web-kit/contacts";
 import { profileSource, type Row } from "./rows";
 import { InvitationCard } from "./invitation-card";
@@ -79,7 +80,7 @@ function Avatar({ url }: { url?: string | null }) {
     <img
       className="mail-face"
       alt=""
-      src={failed || !url ? "/avatars/default-circle.png" : url}
+      src={failed || !url ? SMALL_DEFAULT_AVATAR : url}
       onError={() => setFailed(true)}
     />
   );

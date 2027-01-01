@@ -1,3 +1,4 @@
+import { SMALL_DEFAULT_AVATAR } from "@jiaoji/web-kit/lib/me";
 import { CloudState } from "@jiaoji/web-kit/sky";
 import type { EventPost, PostComment, PostComments } from "@jiaoji/schema";
 import { useEffect, useEffectEvent, useState } from "react";
@@ -89,13 +90,7 @@ function CommentList({ thread, props }: ThreadProps) {
     <ul>
       {items?.map((comment) => (
         <li key={comment.id}>
-          <img
-            className="pz-avatar"
-            src="/avatars/default-circle.png"
-            width={30}
-            height={30}
-            alt=""
-          />
+          <img className="pz-avatar" src={SMALL_DEFAULT_AVATAR} width={30} height={30} alt="" />
           <div>
             <p>
               <strong>{comment.author.display_name}</strong>

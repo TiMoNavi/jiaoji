@@ -4,6 +4,7 @@
  * 一条帖子：作者、正文、图片、点赞评论，以及本人和主办方的操作（编辑、置顶、删除）。
  * 列表里正文太长会收起；点帖子打开详情（detail 模式不收起，评论直接展开）。
  */
+import { SMALL_DEFAULT_AVATAR } from "@jiaoji/web-kit/lib/me";
 import { CloudState } from "@jiaoji/web-kit/sky";
 import type { EventPost } from "@jiaoji/schema";
 import { useState } from "react";
@@ -134,7 +135,7 @@ function PostHeader({ card, actions }: PostControls) {
   const { post } = card;
   return (
     <header>
-      <img className="pz-avatar" src="/avatars/default-circle.png" width={40} height={40} alt="" />
+      <img className="pz-avatar" src={SMALL_DEFAULT_AVATAR} width={40} height={40} alt="" />
       <div className="pz-who">
         <h3>
           {post.author.handle ? (
