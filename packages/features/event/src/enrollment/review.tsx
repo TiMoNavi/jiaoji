@@ -72,14 +72,12 @@ function Entries(props: ReadProps) {
   const { data, error, retry } = useEntries(props);
   if (error)
     return (
-      <>
-        <p role="alert" className="ev-error">
-          {error}
-        </p>
+      <CloudState compact role="alert">
+        <p className="ev-error">{error}</p>
         <button type="button" className="en-link" onClick={retry}>
           重新读取答卷
         </button>
-      </>
+      </CloudState>
     );
   return data ? (
     <ResponseContent data={data} individual={!!member} />
@@ -150,9 +148,9 @@ function ResponseVersions(props: Props) {
   const { latest, version, error, setVersion } = useVersions(props);
   if (error)
     return (
-      <p role="alert" className="ev-error">
-        {error} 请关闭后重试。
-      </p>
+      <CloudState compact role="alert">
+        <p className="ev-error">{error} 请关闭后重试。</p>
+      </CloudState>
     );
   if (latest === undefined)
     return (

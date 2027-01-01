@@ -11,6 +11,16 @@
   box-shadow: var(--sky-shadow);
   background: white;
 }
+.ce-cover > .ce-cover-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .ce-cover > svg {
   display: block;
   width: 100%;

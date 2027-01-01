@@ -40,6 +40,7 @@ export function Cover({ card, info, joinPolicy }: CoverProps) {
   };
   return (
     <div className="ce-cover">
+      <h3 className="ce-cover-label">{preview.title}</h3>
       <Poster
         id={"cover-" + id}
         info={preview}
