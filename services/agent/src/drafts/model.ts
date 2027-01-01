@@ -2,6 +2,9 @@ import { readFile } from "node:fs/promises";
 import { AppError } from "@jiaoji/server";
 import type { DraftOptions, DraftTask } from "./types";
 
+type ModelOptions = Pick<DraftOptions, "env" | "fetch" | "onUsage">;
+type ModelTask = Pick<DraftTask<unknown>, "kind" | "skill" | "tokens" | "fallback">;
+
 const model = "deepseek-flash";
 const endpoint = "https://api.deepseek.com/v1/chat/completions";
 
@@ -9,7 +12,7 @@ function count(value: unknown) {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : 0;
 }
 
-async function result(reply: Response, options: DraftOptions, task: DraftTask<unknown>) {
+async function result(reply: Response, options: ModelOptions, task: ModelTask) {
   if (!reply.ok) throw new Error("模型暂不可用");
   const body = (await reply.json()) as {
     choices?: { message?: { content?: unknown }; finish_reason?: string }[];
@@ -36,8 +39,8 @@ async function result(reply: Response, options: DraftOptions, task: DraftTask<un
 }
 
 export async function complete(
-  options: DraftOptions,
-  task: DraftTask<unknown>,
+  options: ModelOptions,
+  task: ModelTask,
   prompt: object,
   owner: AbortSignal,
 ) {

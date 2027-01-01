@@ -44,7 +44,7 @@ it("浏览只有模型文字也要记录，复看时不能因为没发人物卡�
   expect(sequence).toEqual(["check", "save", "check"]);
 });
 
-it("只给模型返回同一批人选的名字和获准原话，取得依据后不能再把原话写进选择题", async () => {
+it("只给模型返回同一批人选的名字、核对过的理由和获准原话，取得依据后不能再把原话写进选择题", async () => {
   const { ask, call, cache, choice } = await channel("match.find");
   const people = [
     {
@@ -60,9 +60,9 @@ it("只给模型返回同一批人选的名字和获准原话，取得依据后�
   const result = await ask();
   const body = JSON.parse(result.content[0]!.text);
   expect(body.conclusion.facts).toEqual([
-    { name: paper.name, quote: people[0]!.evidence, partial: false },
+    { name: paper.name, quote: people[0]!.evidence, why: "改写短句", partial: false },
   ]);
-  expect(JSON.stringify(body)).not.toMatch(/改写短句|小组|recommendation_id/);
+  expect(JSON.stringify(body)).not.toMatch(/小组|recommendation_id/);
   expect(JSON.stringify(body)).not.toContain(paper.id);
   expect(
     (await choice({ question: "另写一遍原话", options: [{ label: "甲" }, { label: "乙" }] }))

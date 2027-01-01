@@ -1,3 +1,4 @@
+import { createReviewer } from "./drafts/review";
 import { Uuid } from "@jiaoji/schema";
 import type { Db } from "@jiaoji/db";
 import { createClient } from "redis";
@@ -123,6 +124,7 @@ export async function createAgentRuntime(
   const redis = await connectRedis(config.REDIS_URL);
   const store = createAgentStore(db, matches);
   const callAgent = createLibreChat(config.LIBRECHAT_URL, config.LIBRECHAT_API_KEY);
+  const reviewer = createReviewer({ env });
   const ownAgents = assistantAgents(db, env, config.LIBRECHAT_URL);
   const agentOf = selectAgent(env, config.LIBRECHAT_ECHO_AGENT_ID, ownAgents);
   const gateway = createGateway(
@@ -135,7 +137,7 @@ export async function createAgentRuntime(
     profiles,
   );
   const register = conversationRoutes(
-    { redis, store, callAgent, agentOf },
+    { redis, store, callAgent, agentOf, reviewer },
     authenticateUser,
     assistants,
     matches,

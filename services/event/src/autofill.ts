@@ -3,182 +3,108 @@ import {
   EventAutofill,
   joinOptions,
   JoinPolicy,
-  type EventTemplateId,
+  type StartingTemplate,
 } from "@jiaoji/schema";
-import {
-  AppError,
-  confirmedStatement,
-  draftReference,
-  maskDraftContacts,
-  privateStatement,
-} from "@jiaoji/server";
-import { displayDate, statedTime, timeExpression, weekday } from "./draft-time";
+import { AppError, draftReference, maskDraftContacts, privateStatement } from "@jiaoji/server";
 
-const boundary = /[，,。；;！!\r\n]/u;
-const titleLabel = /^(?:活动名(?:称)?|名称)\s*(?:[：:]|是|为)\s*/u;
-const placeLabel = /^地点\s*(?:[：:]|在|是|为)\s*/u;
-const introductionLabel = /^(?:活动简介|简介|介绍)\s*[：:]\s*/u;
-const heading = /^(?:我)?(?:想|打算|计划|准备)?(?:在(.{1,80}?))?(?:办一场|办个|举办|组织|开展)/u;
+/**
+ * 听懂那句话由模型负责，规则写在 skills/jiaoji-event-intake。
+ * 这里只准备日历和选项，并核对格式和范围。不要在这里用句式识别时间、地点或人数。
+ */
+const DAY = 86_400_000;
+const BEIJING = 8 * 3_600_000;
+const week = "日一二三四五六";
+const isoDay = (time: number) => new Date(time + BEIJING).toISOString().slice(0, 10);
 
-/** 兼容老接口时，仅把独立的活动名称当作已核实的短文案。 */
-export function namesOnly(idea: string, title: string) {
-  return idea.trim().replace(titleLabel, "").trim() === title;
+const weekday = (time: number) => new Date(time + BEIJING).getUTCDay();
+
+/** 一周从周一算起。把“下周三”是哪天直接写在日历上，不让模型心算。 */
+function named(time: number, today = time) {
+  const monday = (at: number) => Math.floor((at + BEIJING) / DAY) - ((weekday(at) + 6) % 7);
+  const weeks = (monday(time) - monday(today)) / 7;
+  const near = ["本周", "下周", "下下周"][weeks];
+  return isoDay(time) + " " + (near ?? "周") + week[weekday(time)]!;
 }
 
-export function introduction(phrase: string) {
-  const lead = heading.exec(phrase);
-  return lead && !lead[1] && /^[\p{Script=Han}a-zA-Z]{2,28}$/u.test(phrase.slice(lead[0].length));
-}
-
-/** 单列的联系方式或不能安全送出的材料整段略去。核对填空时始终使用未删字的本人原话。 */
+/** 联系方式和私密材料不送给模型。其余的话原样保留，口语里的条件和否定都有用。 */
 export function modelIdea(idea: string) {
   if (privateStatement(idea))
     throw new AppError("upstream_failed", "请去掉私密材料后重试或直接自己填");
-  const clean = maskDraftContacts(idea)
-    .split(/([，,。；;！!\r\n])/u)
-    .map((part, index) => {
-      if (index % 2) return part;
-      const line = displayDate(part);
-      return draftReference(line) ? line : "";
-    })
-    .join("")
-    .trim()
-    .replace(/[，,](?=\s*(?:[^，,。；;！!\r\n:：]{1,10}[:：]|\d{4}年))/gu, "。");
-  if (clean.length < 2 || clean.length > 500 || !/[\p{L}\p{N}]/u.test(clean))
+  const clean = maskDraftContacts(idea).trim();
+  if (clean.length > 500 || clean.replace(/\[[^\]]*\]|[^\p{L}\p{N}]/gu, "").length < 2)
     throw new AppError("validation_failed", "请去掉联系方式，再说说想办的活动或直接填写");
   return clean;
 }
 
-function only<T>(values: T[]) {
-  return new Set(values).size === 1 ? values[0] : undefined;
-}
-
-function labelled(clauses: string[], label: RegExp) {
-  return clauses.filter((text) => label.test(text)).map((text) => text.replace(label, "").trim());
-}
-
-/** 简介中的逗号可能连接参加条件。保留整句，碰到后面还有表单字段就留给本人核对。 */
-function descriptionOf(source: string, clauses: string[]) {
-  const labels = clauses.filter((line) => introductionLabel.test(line));
-  if (labels.length !== 1) return;
-  const original = source.slice(source.indexOf(labels[0]!));
-  const sentence = original.match(/^[^。；;！？!?\r\n]+[。！？!?]?/u)?.[0];
-  if (!sentence) return;
-  const value = sentence.replace(introductionLabel, "").trim();
-  const rest = value
-    .split(/[，,]/u)
-    .slice(1)
-    .map((term) => term.trim());
-  if (
-    rest.some(
-      (part) =>
-        titleLabel.test(part) ||
-        placeLabel.test(part) ||
-        /[:：]/u.test(part) ||
-        timeExpression(part) ||
-        numberOfPeople([part]) ||
-        selectedPolicy([part]) ||
-        selectedTemplate([part]),
-    )
-  )
-    return;
-  return value;
-}
-
-function exactName(clauses: string[], proposed: string) {
-  const labelledTitles = labelled(clauses, titleLabel);
-  if (labelledTitles.length) return only(labelledTitles);
-  const quoted = clauses.flatMap((line) => {
-    const match = /^(?:“([^”]+)”|《([^》]+)》)$/u.exec(line.replace(heading, ""));
-    return match ? [match[1] ?? match[2]!] : [];
-  });
-  if (quoted.length) return only(quoted);
-  if (
-    !proposed ||
-    timeExpression(proposed) ||
-    placeLabel.test(proposed) ||
-    heading.test(proposed) ||
-    numberOfPeople([proposed]) ||
-    selectedTemplate([proposed]) ||
-    selectedPolicy([proposed])
-  )
-    return;
-  const candidates = clauses.filter((line) => line.endsWith(proposed));
-  const bare = candidates.some((line) => {
-    const before = line.slice(0, -proposed.length).replace(heading, "").trim();
-    return !before || weekday.test(before);
-  });
-  if (bare && !/[：:，,。；;！？!?]/u.test(proposed)) return proposed;
-}
-
-/** “在……办”也可表示时间，只有明确指定地点才采用。 */
-function exactLocation(clauses: string[]) {
-  if (clauses.some((line) => line.startsWith("地点") && !placeLabel.test(line))) return;
-  const place = only(labelled(clauses, placeLabel));
-  if (place && !timeExpression(place)) return place;
-}
-
-function numberOfPeople(clauses: string[], verified = clauses) {
-  const rows = clauses.filter((line) => /[0-9]\s*人|人数|名额/u.test(line));
-  const values = rows.map((line) => {
-    if (!verified.includes(line)) return;
-    const match =
-      /^(?:(人数(?:上限)?|名额)\s*[:：]?\s*|(?:最多|限)\s*)?([1-9]\d{0,3})\s*(人)?$/u.exec(line);
-    if (match && (match[1] || match[3])) return Number(match[2]);
-  });
-  return only(values);
-}
-
-function selectedTemplate(clauses: string[]) {
-  const ids: EventTemplateId[] = [];
-  for (const line of clauses) {
-    const value = line.replace(/^活动类型\s*[:：]\s*/u, "").replace(heading, "");
-    for (const { card, templates } of creationGroups()) {
-      if (value === card.label) ids.push(templates[0]!.id);
-      else for (const template of templates) if (value === template.name) ids.push(template.id);
-    }
-  }
-  return only(ids);
-}
-
-function selectedPolicy(clauses: string[]) {
-  return only(
-    JoinPolicy.options.filter((id) =>
-      clauses.some((line) => line.replace(/^谁能来\s*[:：]\s*/u, "") === joinOptions[id].label),
+export function intakePrompt(idea: string, now: Date) {
+  const today = now.getTime();
+  return {
+    idea,
+    today: named(today),
+    calendar: Array.from({ length: 35 }, (_, index) => named(today + index * DAY, today)),
+    types: creationGroups().flatMap(({ card, templates }) =>
+      templates.map((template: StartingTemplate) => ({
+        id: template.id,
+        label: templates.length > 1 ? card.label + " · " + template.name : card.label,
+        hint: card.hint,
+      })),
     ),
-  );
+    who: JoinPolicy.options.map((id) => ({ id, label: joinOptions[id].label })),
+  };
 }
 
-/** 文案建议与可回填值分开。模型只提示名称原文的位置，枚举逐项比对表单当前显示的选项。 */
-export function eventFill(raw: string, proposed: string): EventAutofill {
-  const idea = maskDraftContacts(raw);
-  const clauses = idea
-    .replace(/[，,；;]\s*(?=或)/gu, "、")
-    .split(boundary)
-    .map((line) => line.trim())
-    .filter(Boolean);
-  const certain = clauses.filter((line) => confirmedStatement(idea, line) && draftReference(line));
-  const result = statedTime(idea, clauses);
-  const title = exactName(clauses, proposed);
-  const location = exactLocation(clauses);
-  const description = descriptionOf(idea, clauses);
-  for (const [key, value] of Object.entries({ title, location, description })) {
-    if (
-      !value ||
-      !draftReference(value) ||
-      !confirmedStatement(idea, value) ||
-      /[或、/]/u.test(value)
-    )
-      continue;
+type Raw = Record<string, unknown>;
+const words = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+const clock = (value: unknown) =>
+  /^([01]\d|2[0-3]):[0-5]\d$/u.test(words(value)) ? words(value) : "";
+
+function calendarDay(value: unknown, now: Date) {
+  const day = words(value);
+  const time = Date.parse(day + "T00:00:00+08:00");
+  if (!/^\d{4}-\d\d-\d\d$/u.test(day) || Number.isNaN(time) || isoDay(time) !== day) return "";
+  // 过去的日期和两年以后的多半是算错了，留给本人填。
+  return day >= isoDay(now.getTime()) && time < now.getTime() + 730 * DAY ? day : "";
+}
+
+function schedule(raw: Raw, now: Date): Partial<EventAutofill> {
+  const day = calendarDay(raw.date, now);
+  if (!day) return {};
+  const from = clock(raw.from);
+  if (!from) return { day };
+  const at = (date: string, time: string) => date + "T" + time + ":00+08:00";
+  const starts_at = at(day, from);
+  const until = clock(raw.until);
+  const ends_at = until && at(calendarDay(raw.until_date, now) || day, until);
+  const valid = ends_at && Date.parse(ends_at) > Date.parse(starts_at);
+  return { day, starts_at, ...(valid ? { ends_at } : {}) };
+}
+
+/** 逐项核对。有一项不合格只丢掉那一项，其余照填。 */
+export function eventFill(reply: unknown, now: Date): EventAutofill {
+  const raw = (reply && typeof reply === "object" && !Array.isArray(reply) ? reply : {}) as Raw;
+  const time = schedule(raw, now);
+  const rough = Array.isArray(raw.rough) ? raw.rough : [];
+  const capacity = Number(raw.capacity);
+  const candidates: Raw = {
+    ...time,
+    title: words(raw.title),
+    location: words(raw.place),
+    description: words(raw.description),
+    capacity: capacity > 0 ? capacity : undefined,
+    template_id: words(raw.type) || undefined,
+    join_policy: words(raw.who) || undefined,
+  };
+  const result: Raw = {};
+  for (const [key, value] of Object.entries(candidates)) {
+    if (value === undefined || value === "") continue;
+    const text = key === "title" || key === "location" || key === "description";
+    if (text && !draftReference(String(value))) continue;
     const known = EventAutofill.safeParse({ [key]: value });
     if (known.success) Object.assign(result, known.data);
   }
-  const capacity = numberOfPeople(clauses, certain);
-  if (capacity && EventAutofill.shape.capacity.safeParse(capacity).success)
-    result.capacity = capacity;
-  const template = selectedTemplate(certain);
-  if (template) result.template_id = template;
-  const policy = selectedPolicy(certain);
-  if (policy) result.join_policy = policy;
-  return result;
+  const estimated = [
+    ...(rough.includes("time") && result.starts_at ? ["time"] : []),
+    ...(rough.includes("capacity") && result.capacity ? ["capacity"] : []),
+  ];
+  return EventAutofill.parse({ ...result, ...(estimated.length ? { rough: estimated } : {}) });
 }

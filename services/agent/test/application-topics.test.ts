@@ -41,11 +41,18 @@ function complete(message: string) {
   });
 }
 
+const approved = JSON.stringify({ ok: true });
+// 带着 message 的请求是核对，不带的是起草。
+function reply(message: string, init?: RequestInit) {
+  const input = JSON.parse(JSON.parse(String(init?.body)).messages[1].content);
+  return complete("message" in input ? approved : JSON.stringify({ message }));
+}
+
 function setup(topics?: ApplicationTopics, enabled = true) {
   const source = { revision, mine: [mine, shell], theirs: [theirs], topics };
   const read = vi.fn(async () => source);
   const authenticate = vi.fn(async () => self);
-  const send = vi.fn<typeof fetch>(async () => complete(JSON.stringify({ message: text })));
+  const send = vi.fn<typeof fetch>(async (_url, init) => reply(text, init));
   const redis = { eval: vi.fn(async () => 1) };
   const onUsage = vi.fn();
   const routes = draftRoutes({
@@ -112,7 +119,7 @@ it("没有匹配时，旧请求、伪造话题、过期话题、漏传版本都�
 it("只有明确选另一个人的需要才交给模型，重读依据时仍只凭原入口", async () => {
   const api = setup({ ...options, automatic: null, items: options.items.slice(1) });
   const message = "你想找人一起做手环外壳，我给导路手环打样过三版外壳，想跟你聊聊外壳。";
-  api.send.mockImplementation(async () => complete(JSON.stringify({ message })));
+  api.send.mockImplementation(async (_url, init) => reply(message, init));
   const result = await api.draft({ topic: "t_shell", revision });
   expect(result.status).toBe(200);
   expect(await result.json()).toEqual({ message, mine: shell, theirs, need: request });
@@ -123,7 +130,7 @@ it("只有明确选另一个人的需要才交给模型，重读依据时仍只�
     need: request,
     variant: 0,
   });
-  expect(api.read.mock.calls).toEqual(Array(3).fill([{ ...reference, user_id: self }]));
+  expect(api.read.mock.calls).toEqual(Array(5).fill([{ ...reference, user_id: self }]));
 });
 
 it("只打招呼时两边的需要均不交给模型，也不向界面冒充需要", async () => {
@@ -164,7 +171,7 @@ it.each([false, true])("两次选同一方的不同需要都只交付对应的�
     api.send.mockResolvedValueOnce(complete(JSON.stringify({ message })));
     const result = await api.draft({ topic: item.id, revision });
     expect(await result.json()).toEqual({ mine, theirs, need, message });
-    expect(api.prompt(index)).toEqual({ topic: item.need_by, mine, theirs, need, variant: 0 });
+    expect(api.prompt(index * 2)).toEqual({ topic: item.need_by, mine, theirs, need, variant: 0 });
   }
 });
 
@@ -186,26 +193,27 @@ it("两项自述其中一条不可用时，不会错把下一条的依据交给�
   expect(api.redis.eval).not.toHaveBeenCalled();
 });
 
-it.each(["{}", "格式不正确", JSON.stringify({ message: text + "我赚了九万。" })])(
-  "核对失败 %s，重写一次，重新核权限并独立计次，不携带之前的错误正文",
+it.each(["{}", "格式不正确", JSON.stringify({ message: " " })])(
+  "没按格式写出来 %s，重写一次，重新核权限并独立计次，不携带之前的错误正文",
   async (bad) => {
     const api = setup(options);
     api.send.mockResolvedValueOnce(complete(bad));
     const result = await api.draft();
     expect(result.status).toBe(200);
     expect(await result.json()).toEqual({ message: text, mine, theirs, need });
-    expect(api.prompt(1)).toEqual({ ...api.prompt(0), rewrite: true });
-    expect(api.send).toHaveBeenCalledTimes(2);
-    expect(api.onUsage).toHaveBeenCalledTimes(2);
-    expect(api.redis.eval).toHaveBeenCalledTimes(4);
-    expect(api.read).toHaveBeenCalledTimes(5);
+    expect(api.prompt(1)).toEqual(api.prompt(0));
+    expect(api.prompt(2)).toMatchObject({ message: text });
+    expect(api.send).toHaveBeenCalledTimes(3);
+    expect(api.onUsage).toHaveBeenCalledTimes(3);
+    expect(api.redis.eval).toHaveBeenCalledTimes(6);
+    expect(api.read).toHaveBeenCalledTimes(7);
   },
 );
 
 it("连续两次不合格就留给本人，不回传失败正文或自动第三次", async () => {
   const api = setup(options);
   api.send.mockImplementation(async () =>
-    complete(JSON.stringify({ message: "我已拿到十项大奖" })),
+    complete(JSON.stringify({ message: "", note: "我已拿到十项大奖" })),
   );
   const result = await api.draft();
   const raw = await result.text();

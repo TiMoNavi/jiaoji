@@ -49,7 +49,7 @@ it.each([
     const { ask, room } = await boundWorkshop(db);
     const { body, id } = await ask(module, tool, input);
     // 找人工具在样例里返回空名单，显示真实结果，不照搬模型的调用回执。
-    const reply = module === "people" ? "这次没有找到合适的人选" : "已调用";
+    const reply = module === "people" ? "这场还没看到正好合适的人" : "已调用";
     expect(body).toContain(reply);
     expect(body).toContain('"ok":true');
     const owner = { userId: room.user, conversationId: id, turn: 1, eventId: room.active };
@@ -171,7 +171,7 @@ it.each(["event_id", "eventId", "owner"])("工具参数中的 %s 不能另选活
   const { room, ask } = await boundWorkshop(db);
   const value = key === "owner" ? { eventId: room.other } : room.other;
   const result = await ask("people", "match.find", { query: "帮我找搭档", [key]: value });
-  expect(result.body).toContain("这次没能核对本场人选");
+  expect(result.body).toContain("刚才没查成");
   expect(result.body).toContain('"ok":false');
   expect(result.body).not.toContain("已调用");
   expect(room.gateway).toHaveLength(0);

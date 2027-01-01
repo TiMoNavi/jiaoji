@@ -58,6 +58,12 @@ function removeContacts(text: string) {
     .replace(channel, " ");
 }
 
+/** 话里有没有真正的号码、账号或网址。只是提到“微信”“联系方式”不算，助手要能解释怎么加好友。 */
+export function hasContactValue(text: string) {
+  const normal = normalize(text);
+  return removeContacts(normal) !== normal;
+}
+
 /** 先检查原始字符串。序列化后换行和制表会变成转义字符，隔开号码和渠道。 */
 export function hasDraftContact(text: string) {
   const normal = normalize(text);

@@ -41,7 +41,7 @@ export function referencePassage(data: ChartFacts, text: string) {
 }
 
 export function expandPassage(data: ChartFacts, passage: Passage) {
-  if (!Array.isArray(passage) || !passage.length || passage.length > 160) return;
+  if (!Array.isArray(passage) || !passage.length || passage.length > 600) return;
   let text = "";
   for (const part of passage) {
     if (typeof part === "string") text += part;
@@ -51,7 +51,7 @@ export function expandPassage(data: ChartFacts, passage: Passage) {
       if (typeof value !== "string" && typeof value !== "number") return;
       text += value;
     }
-    if (text.length > 160) return;
+    if (text.length > 1000) return;
   }
   return text;
 }

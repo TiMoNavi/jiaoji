@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import type { SkillEvidence } from "@jiaoji/schema";
 import {
   chartEvidence,
@@ -11,7 +11,8 @@ import {
 import { toolSummary } from "../src/answers/tools";
 import { isEventFactQuestion } from "../src/event-question";
 import { requestedChart } from "../src/chart-turn";
-import { card, chart, first, workshop } from "./chart-harness";
+import type { Reviewer } from "../src/answers/reviewer";
+import { card, chart, first, pass, workshop } from "./chart-harness";
 
 const viewer = { id: randomUUID(), name: "你", self: true };
 const peer = { id: randomUUID(), name: "乔木", self: false };
@@ -42,53 +43,81 @@ const event = chartEvidence({
   ],
 });
 
+const flag =
+  (wrong: string, reply: string): Reviewer =>
+  async () => ({ ok: false, wrong, reply });
+
 it.each([
   [event, "这场写过手绘的有2人。"],
-  [event, "手绘有2人提到，灯光是1人。"],
-  [pair, "手绘是你做过的，灯光是TA做过的。"],
-  [pair, "你做过手绘。TA负责灯光，可以聊聊分工。"],
+  [event, "画画的人不缺，手绘有2人写了，灯光只有1人，想找得趁早。"],
+  [pair, "你会画，TA 管灯光，凑一起能做个晚上才看得见的小展。"],
   [pair, "你做过手绘，TA写过「我负责灯光」。"],
-] as const)("合乎数据的自然回答按原文还原，无须预定句式 %#", (data, raw) => {
-  const result = chartReply(data, raw);
+] as const)("核对通过的回答一字不改，回放也还原成同一句 %#", async (data, raw) => {
+  const result = await chartReply(pass, data, raw);
   expect(result.text).toBe(raw);
-  expect(result.passage).toBeDefined();
-  expect(JSON.stringify(result.passage)).not.toMatch(/手绘|灯光|我负责|我做过/u);
-  expect(restoreReply(data, result.passage!)).toBe(raw);
+  expect(JSON.stringify(result.passage)).not.toMatch(/手绘|我负责|我做过/u);
+  expect(restoreReply(data, result.passage)).toBe(raw);
 });
 
-it("找人用同一人的名字和原文，原话在名字前后都可用", () => {
+it("只有指出错在哪几个字才改，挑不出原文里的错就是在改文风，保留原话", async () => {
   const data = peopleEvidence([{ ...peer, evidence: "我做过手绘", tags: [], tagline: "" }]);
-  for (const raw of ["乔木做过手绘，值得先聊聊。", "先找乔木吧，TA写过「我做过手绘」。"]) {
-    expect(checkedAnswer(data, raw)).toBe(raw);
-  }
-  expect(checkedAnswer(data, "新叶做过手绘，值得先聊聊。")).not.toContain("新叶");
+  const raw = "先找乔木，TA 独立办过画展。";
+  const reply = "先找乔木，TA 做过手绘，你可以请 TA 看看草图。";
+  expect(await checkedAnswer(flag("独立办过画展", reply), data, raw)).toBe(reply);
+  for (const wrong of ["", "这句话不够正式"])
+    expect(await checkedAnswer(flag(wrong, reply), data, raw)).toBe(raw);
 });
 
 it.each([
-  "你做过灯光，TA做过手绘。",
-  "你做过手绘，TA独立完成灯光设计。",
-  "你做过手绘，TA负责灯光并获得了冠军。",
-  "你写过「我负责灯光」，TA写过「我做过手绘」。",
-  "你和TA都做过灯光。",
-])("原文和人数看着相似也不能调换归属或增加成果 %s", (wrong) => {
-  const result = chartReply(pair, wrong);
-  expect(result.text).not.toBe(wrong);
-  expect(result.text).not.toMatch(/冠军|独立完成|TA做过手绘|你做过灯光/u);
-  expect(restoreReply(pair, result.passage!)).toBe(result.text);
+  ["改动过的引文", "TA 写过「我一个人负责了所有灯光」。"],
+  ["对不上的人数", "这场有 9 人写了手绘。"],
+  ["联系方式", "直接加 TA 电话 13800000000。"],
+  ["内部编号", "先看 " + randomUUID() + "。"],
+])("程序能确定的错不听核对助手放行 %s", async (_name, raw) => {
+  for (const data of [event, pair]) {
+    if (data === pair && raw.includes("9 人")) continue;
+    const review = vi.fn(pass);
+    const answer = await checkedAnswer(review, data, raw);
+    expect(review.mock.calls[0]?.[0].problem).toBeTruthy();
+    expect(answer).not.toBe(raw);
+    expect(answer).not.toMatch(/9 人|1380|一个人负责/u);
+  }
 });
 
-it("只有数字出错时程序按数据纠正数字，技能未出现时不拿别的项来答", () => {
-  const result = chartReply(event, "手绘是1人，灯光有2人。", "全场有几个人写了手绘和灯光？");
-  expect(result.text).toBe("全场有2人写了手绘。全场有1人写了灯光。");
-  expect(restoreReply(event, result.passage!)).toBe(result.text);
-  for (const raw of ["手绘有-2人写了。", "手绘有二三人写了。", "灯光有1条依据。"]) {
-    expect(checkedAnswer(event, raw)).not.toBe(raw);
+it("没配核对、核对出错或改完仍不对时，给一句完整的话，不发没核对过的内容", async () => {
+  const raw = "乔木独立办过画展。";
+  const person = { ...peer, evidence: "我做过手绘", tags: [], tagline: "" };
+  const broken: Reviewer = async () => {
+    throw new Error("上游中断");
+  };
+  for (const reviewer of [undefined, broken, flag("独立", "加我微信 wx:demo-33 细聊")]) {
+    expect(await checkedAnswer(reviewer, peopleEvidence([person]), raw)).toBe(
+      "可以先认识一下乔木。TA 自己写的是「我做过手绘」。",
+    );
+    expect(
+      await checkedAnswer(reviewer, peopleEvidence([{ ...person, reason: "TA 画过展板。" }]), raw),
+    ).toBe("可以先认识一下乔木。TA 画过展板。");
   }
-  for (const question of ["这场有多少人会录音？", "全场录音有几人？", "全场有多少人提到录音？"]) {
-    const reply = checkedAnswer(event, "全场有2人写了手绘。", question);
-    expect(reply).not.toMatch(/手绘|灯光|2人/u);
-    expect(reply).toContain("无法判断");
-  }
+  expect(await checkedAnswer(undefined, event, "随便说说", "有几个人写了灯光？")).toBe(
+    "这场有 1 人写了灯光。",
+  );
+  expect(await checkedAnswer(undefined, pair, "随便说说")).toBe(
+    "你自己写的是「我做过手绘」。TA 自己写的是「我负责灯光」。",
+  );
+});
+
+it("核对助手拿到问题、全部依据和推荐理由，没有账号和成员编号", async () => {
+  const review = vi.fn(pass);
+  const person = { ...peer, evidence: "我做过手绘", reason: "TA 画过展板。", note: "还在学。" };
+  const data = peopleEvidence([{ ...person, tags: [], tagline: "", fit: "partial" }]);
+  await checkedAnswer(review, data, "乔木可以聊。", "找会画画的");
+  expect(review).toHaveBeenCalledWith(
+    expect.objectContaining({ question: "找会画画的", text: "乔木可以聊。" }),
+  );
+  expect(data.facts).toEqual([
+    { name: "乔木", quote: "我做过手绘", why: "TA 画过展板。", note: "还在学。", partial: true },
+  ]);
+  expect(JSON.stringify(review.mock.calls)).not.toContain(peer.id);
 });
 
 it("用户点明一位后可用代词追问，换一批简卡后不沿用旧目标", async () => {
@@ -130,11 +159,11 @@ it.each([
   ["这场有人会木工吗？", "新叶做过木工。"],
   ["谁懂木工？", "新叶懂木工。"],
   ["有没有做过木工的成员？", "新叶做过木工。"],
-])("缺少本轮核对不能把回答送给页面或写入历史 %s", async (question, answer) => {
-  const room = workshop();
+])("没查过资料又没核对过，不能把回答送给页面或写入历史 %s", async (question, answer) => {
+  const room = workshop({});
   const result = await room.submit(question, { answer });
   expect(result.answer).not.toBe(answer);
-  expect(result.answer).toMatch(/重新|稍后/u);
+  expect(result.answer).toMatch(/再/u);
   expect(JSON.stringify(room.events)).not.toContain(answer);
   expect(room.history.some((row) => row.content === answer)).toBe(false);
   if (question.includes("多少人")) {
@@ -169,31 +198,11 @@ it("保留正常日程、报名人数与纯澄清，活动名称来自已有能�
 });
 
 it("不能用澄清提问带出没有依据的人名", async () => {
-  const room = workshop();
+  const room = workshop({ reviewer: flag("擅长离线存储的陆寻", "陆寻可能合适，问问 TA？") });
   const answer = "你希望和擅长离线存储的陆寻聊聊吗？";
   const result = await room.submit("帮我推荐擅长离线存储的伙伴", { answer });
-  expect(result.answer).toMatch(/什么问题/u);
+  expect(result.answer).toMatch(/说具体一点/u);
   expect(JSON.stringify(room.events)).not.toContain("陆寻");
-});
-
-it("同一条自述不能通过改单位、改描述或加引号变成实际经历", () => {
-  const data = chartEvidence({
-    kind: "person",
-    people: [peer],
-    rows: [{ skill: "手绘", count: 1, evidence: [record(peer.id, "我会手绘", "statement")] }],
-  });
-  for (const raw of [
-    "TA的手绘有1条实际经验。",
-    "TA的手绘有1条经验。",
-    "TA的手绘有1条经历。",
-    "TA的实作经历是「我会手绘」。",
-    "TA的手绘有1条实践经历。",
-  ]) {
-    const result = chartReply(data, raw);
-    expect(result.text).not.toMatch(/经验|经历|实作/u);
-    expect(restoreReply(data, result.passage!)).toBe(result.text);
-    expect(restoreReply(data, [raw])).toBeUndefined();
-  }
 });
 
 it.each([
@@ -201,7 +210,7 @@ it.each([
   ["说说第一位的经历。", "新叶做过木工。", "match.ask_about"],
   ["比较第一位和第二位的经历。", "新叶做过木工。", "match.compare"],
 ] as const)("有权查看的本轮查询可回答 %s，工具失败时不照抄人名", async (question, answer, tool) => {
-  const room = workshop();
+  const room = workshop({});
   for (const ok of [true, false]) {
     const result = await room.submit(question, {
       answer,
@@ -216,10 +225,10 @@ it.each([
   }
 });
 
-it("开放式询问分布保留正确原文，比较两个候选不触发本人与他人的对照图", () => {
+it("开放式询问分布保留正确原文，比较两个候选不触发本人与他人的对照图", async () => {
   const raw = "手绘有2人提到，灯光是1人。";
   for (const question of ["全场能力分布怎么样？", "全场的能力分布是什么样的？"]) {
-    expect(checkedAnswer(event, raw, question)).toBe(raw);
+    expect(await checkedAnswer(pass, event, raw, question)).toBe(raw);
   }
   for (const question of ["比较第一位和第二位的经历", "第一位和第二位哪个比较合适？"]) {
     expect(requestedChart(question)).toBeUndefined();
@@ -227,7 +236,7 @@ it("开放式询问分布保留正确原文，比较两个候选不触发本人�
 });
 
 it("仅能问活动的入口也要等本轮查询成功，浏览空名单不授权找人结论", async () => {
-  const room = workshop();
+  const room = workshop({});
   const before =
     (tool: string, ok = true) =>
     () =>
@@ -249,4 +258,27 @@ it("仅能问活动的入口也要等本轮查询成功，浏览空名单不授�
     before: before("match.browse"),
   });
   expect(browse.answer).not.toContain("新叶");
+});
+
+it("紧张、闲聊和接着聊前面推荐的人都能正常回答，核对时带上最近那批简卡", async () => {
+  const review = vi.fn(pass);
+  const room = workshop({ reviewer: review });
+  const calm = "正常。找个也在东张西望的，看谁会心一笑，就去搭句话。";
+  expect((await room.submit("一个人来有点紧张，怎么开口？", { answer: calm })).answer).toBe(calm);
+  const quoted = { ...first, evidence: "我做过收音", tagline: "", tags: [] };
+  await room.submit("找会收音的人", { answer: "木桥可以聊。", before: card(room, [quoted]) });
+  const answer = "先夸一句 TA 做过的收音，再问怎么躲开风声。";
+  expect((await room.submit("那我怎么跟 TA 开口？", { answer })).answer).toBe(answer);
+  const last = review.mock.calls.at(-1)![0];
+  expect(last.data?.facts).toEqual([expect.objectContaining({ name: "木桥" })]);
+  expect(last.note).not.toContain("申请窗");
+  await room.submit("就找 TA 聊", {
+    answer: "木桥的申请窗开好了，改完点“发送申请”，推荐你先提做过的木工。",
+    before: () =>
+      room.append({
+        type: "tool.finished",
+        data: { tool: "match.introduce", call_id: randomUUID(), ok: true, summary: "已打开" },
+      }),
+  });
+  expect(review.mock.calls.at(-1)![0].note).toContain("申请窗这一轮已经打开，申请还没有发出");
 });

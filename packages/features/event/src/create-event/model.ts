@@ -29,6 +29,8 @@ export type Form = {
   joinChosen: boolean;
   idea: string;
   assisted: boolean;
+  /** AI 按大概的说法填的项，提醒本人看一眼 */
+  rough?: ("time" | "capacity")[];
   title: string;
   mode: "blank" | "fixed" | "pending" | "manual";
   date: string;
@@ -108,7 +110,7 @@ export function pickTemplate(template: StartingTemplate, previous?: Form) {
 /** 只用服务端核对过的 fill，不把旧建议里的范例和默认时间填进活动。 */
 export function applyFill(form: Form, fill: EventAutofill): Form {
   const choice = fill.template_id ? pickTemplate(eventTemplate(fill.template_id), form) : undefined;
-  const next = { ...form, ...choice, assisted: true };
+  const next = { ...form, ...choice, assisted: true, rough: fill.rough };
   if (fill.join_policy && !chosenJoin(form)) {
     next.join = fill.join_policy;
     next.joinChosen = true;
@@ -118,7 +120,9 @@ export function applyFill(form: Form, fill: EventAutofill): Form {
   if (fill.description) next.description = fill.description;
   if (fill.location) next.location = fill.location;
   if (fill.capacity) next.capacity = String(fill.capacity);
-  if (fill.starts_at || fill.ends_at) {
+  if (fill.day && !fill.starts_at) {
+    Object.assign(next, { mode: "fixed", date: fill.day, through: "", from: "", until: "" });
+  } else if (fill.starts_at || fill.ends_at) {
     const start = toInputTime(fill.starts_at ?? null);
     const end = toInputTime(fill.ends_at ?? null);
     next.mode = "fixed";

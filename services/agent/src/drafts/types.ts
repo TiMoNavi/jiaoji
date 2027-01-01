@@ -1,7 +1,7 @@
 import type { InternalApi, MATCH_INTERNAL, PROFILE_INTERNAL } from "@jiaoji/schema";
 import type { Authenticate } from "../conversations";
 
-export type Kind = "application" | "stories";
+export type Kind = "application" | "stories" | "reply";
 export type DraftUsage = { kind: Kind; model: string; prompt: number; completion: number };
 export interface DraftOptions {
   authenticate: Authenticate;
@@ -27,5 +27,7 @@ export interface DraftTask<Result> {
   prepare: (source: unknown) => {
     prompt: object;
     check: (output: unknown) => Result;
+    /** 写完后请另一个助手核对意思。返回交给它的材料，没写出可用的内容时返回 undefined。 */
+    review?: (output: unknown) => { skill: string; prompt: object; problem?: string } | undefined;
   };
 }

@@ -63,7 +63,7 @@ function turn(text: string, purpose: "people" | "activity" = "people") {
   };
 }
 
-it("普通回复对话流与落库同样短，上一批简卡先复核原卡再给出工具序号和编号", async () => {
+it("对话流与落库是同一句完整的话，不截断，上一批简卡先复核原卡再给出工具序号和编号", async () => {
   const { runtime, store, content, answer } = channel();
   const request = turn("我和新叶怎么互补？");
   await runTurn(runtime, request);
@@ -71,8 +71,8 @@ it("普通回复对话流与落库同样短，上一批简卡先复核原卡再�
   expect(content[0]).toContain(person.id);
   expect(content[0]).toContain('"named":true');
   expect(content[0]).not.toContain(person.name);
-  expect(answer()).toBe(head);
-  expect(store.finish).toHaveBeenCalledWith(expect.objectContaining({ content: head }));
+  expect(answer()).toBe(head + extra);
+  expect(store.finish).toHaveBeenCalledWith(expect.objectContaining({ content: head + extra }));
 });
 
 it("未发布者可以问详细安排，不读取已有简卡", async () => {

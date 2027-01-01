@@ -6,7 +6,7 @@ import { conversationRoutes } from "../src/conversations";
 import type { TurnRuntime } from "../src/turn";
 import { chartKey } from "../src/answers/chart-review";
 import { chartEvidence, chartReply } from "../src/answers";
-import { sampleChart } from "./chart-harness";
+import { pass, sampleChart } from "./chart-harness";
 
 const person = { id: randomUUID(), name: "虚构的工坊向导" };
 const messageId = randomUUID();
@@ -106,14 +106,14 @@ async function chartRoom() {
   return { ...room, ref };
 }
 
-function savedConclusion() {
+async function savedConclusion() {
   const room = fixture();
   const { assistant, eventId, id, redis, skillChart, userId } = room;
   assistant.tools.push("ui.show_skills");
   const chart = { kind: "event" as const, event_id: eventId, conversation_id: id };
   const sample = sampleChart(chart, userId);
   const key = chartKey(sample);
-  const { passage, text } = chartReply(chartEvidence(sample), "全场有1人写了收音。");
+  const { passage, text } = await chartReply(pass, chartEvidence(sample), "全场有1人写了收音。");
   const records = [
     { type: "ui.directive", data: { tool: "ui.show_skills", directive_id: key, args: chart } },
     {
@@ -132,7 +132,7 @@ function savedConclusion() {
 }
 
 it("全场图从正文中途回放也重新核对，不能把服务端的选择记录、原话或名字发给浏览器", async () => {
-  const { get, text, skillChart, sample, assistant } = savedConclusion();
+  const { get, text, skillChart, sample, assistant } = await savedConclusion();
   const valid = await (await get("stream", "1")).text();
   expect(valid).toContain(text);
   expect(valid).not.toMatch(/chartReply|passage|我做过收音|木桥/u);
@@ -152,7 +152,7 @@ it("全场图从正文中途回放也重新核对，不能把服务端的选择�
 });
 
 it("回放核对原话期间关闭看图能力也不能发出结论", async () => {
-  const { get, skillChart, sample, assistant } = savedConclusion();
+  const { get, skillChart, sample, assistant } = await savedConclusion();
   skillChart.mockImplementationOnce(async () => {
     assistant.tools = ["match.find"];
     return sample;

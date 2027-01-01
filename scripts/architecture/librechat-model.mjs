@@ -16,14 +16,16 @@ const model = agent + "drafts/model.ts";
 const matcher = "services/match/src/llm.ts";
 const photo = "services/material/src/parser.ts";
 const creation = server + "index.ts";
+const json = "packages/server/src/json-draft.ts";
 const remote = agent + "librechat.ts";
 
-// 放行的是四种已经核过请求结构的单次调用，新增起草复用公共引擎。
+// 放行的是五种已经核过请求结构的单次调用，新增起草复用公共引擎。
 const sites = new Map([
   [model, ["complete", "complete"]],
   [matcher, ["requestBody", "createDeepseekClient"]],
   [photo, ["imageRequest", "createDeepseekPhotoDescriber"]],
   [creation, ["body", "complete"]],
+  [json, ["jsonRequest", "draftJson"]],
 ]);
 
 const endpoint =
@@ -184,6 +186,7 @@ function sendsCheckedBody(file, options) {
   if (file === creation) return name(body) === "body";
   if (!body || !ts.isCallExpression(body)) return false;
   if (file === photo) return name(body.expression) === "imageRequest";
+  if (file === json) return name(body.expression) === "jsonRequest";
   return (
     file === model &&
     name(body.expression) === "JSON.stringify" &&

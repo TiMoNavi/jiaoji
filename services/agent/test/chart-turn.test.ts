@@ -4,7 +4,7 @@ import { requestedChart } from "../src/chart-turn";
 import { card, chart, workshop, first, other, question, claimed } from "./chart-harness";
 
 it("每次新提问都提供新的调用指令，上一轮的回复和同一类型的旧图都不算交付", async () => {
-  const room = workshop();
+  const room = workshop({});
   await room.submit("下个环节几点？", { answer: "下午三点。" });
   await room.submit("想找懂录音的人", { answer: "看看这两位。", before: card(room) });
   for (const [kind, text, answer] of [
@@ -32,7 +32,7 @@ it("每次新提问都提供新的调用指令，上一轮的回复和同一类�
   }
   const failed = await room.submit("再来一张全员能力图", { answer: claimed });
   expect(failed.messages.some((entry) => entry.content === claimed)).toBe(false);
-  expect(failed.answer).toContain("重新提问");
+  expect(failed.answer).toContain("再说一次");
   expect(failed.deltas).toHaveLength(1);
   expect(failed.answer).not.toContain("放进对话");
   expect(room.send).toHaveBeenCalledTimes(6);
@@ -41,7 +41,7 @@ it("每次新提问都提供新的调用指令，上一轮的回复和同一类�
 it.each(["说得详细一点，展示全场的能力图", "大家都会什么？给我一张图表"])(
   "非图表事件、工具开始或结束均不能证明本轮出图，细说时不提前泄漏成功提示 %s",
   async (text) => {
-    const room = workshop();
+    const room = workshop({});
     const call_id = randomUUID();
     const before = async () => {
       await room.append({
@@ -54,7 +54,7 @@ it.each(["说得详细一点，展示全场的能力图", "大家都会什么？
       });
     };
     const result = await room.submit(text, { answer: claimed, before });
-    expect(result.answer).toContain("没有成功");
+    expect(result.answer).toContain("没放出来");
     expect(result.answer).not.toContain("查看原话");
     expect(result.deltas).toHaveLength(1);
     expect(room.send).toHaveBeenCalledTimes(1);
@@ -62,7 +62,7 @@ it.each(["说得详细一点，展示全场的能力图", "大家都会什么？
 );
 
 it("全场图和全场技能人数提问在委派前锁定范围，不接受个人图或对照图", async () => {
-  const room = workshop();
+  const room = workshop({});
   const text = "全场有多少人提到离线存储和用户访谈？给我看全场图";
   for (const question of [
     text,
@@ -85,14 +85,14 @@ it("全场图和全场技能人数提问在委派前锁定范围，不接受个�
     });
     expect(room.grants.at(-1)?.expectedChart).toEqual({ kind: "event" });
     if (kind === "event") {
-      expect(result.answer).toContain("无法判断");
+      expect(result.answer).toContain("说不准");
       expect(result.answer).not.toContain("收音");
-    } else expect(result.answer).toContain("重新提问");
+    } else expect(result.answer).toContain("再说一次");
   }
 });
 
 it("只核对本活动、本会话、本次请求的视图和人选", async () => {
-  const room = workshop();
+  const room = workshop({});
   await room.submit("帮我找人", { answer: "看看这两位。", before: card(room) });
   for (const before of [
     chart(room, "person"),
@@ -100,17 +100,17 @@ it("只核对本活动、本会话、本次请求的视图和人选", async () =
     chart(room, "event", { conversation_id: randomUUID() }),
   ]) {
     const result = await room.submit(question, { answer: claimed, before });
-    expect(result.answer).toContain("重新提问");
+    expect(result.answer).toContain("再说一次");
   }
   const wrong = await room.submit("看第一位的能力图", {
     answer: "个人能力图已生成。",
     before: chart(room, "person", { person_id: other.id }),
   });
-  expect(wrong.answer).toContain("重新提问");
+  expect(wrong.answer).toContain("再说一次");
 });
 
 it("上轮对照图不能充当本轮全场图，换图不多请求一次模型", async () => {
-  const room = workshop();
+  const room = workshop({});
   await room.submit("找懂木工的朋友", { answer: "看看这两位。", before: card(room) });
   const pair = await room.submit("把我和第一位放在一张图里对照一下", {
     answer: "你和他的能力图已展示。",
@@ -119,23 +119,23 @@ it("上轮对照图不能充当本轮全场图，换图不多请求一次模型"
   expect(pair.answer).toMatch(/木工.*收音/u);
   const result = await room.submit("全场的人都会什么？给我看看图表", { answer: claimed });
   expect(result.messages.at(-2)?.content).toContain('{"kind":"event"}');
-  expect(result.answer).toContain("重新提问");
+  expect(result.answer).toContain("再说一次");
   expect(room.send).toHaveBeenCalledTimes(3);
 });
 
 it("工具下发图表后权限收回，不能告诉用户图表可用", async () => {
-  const room = workshop();
+  const room = workshop({});
   const result = await room.submit(question, {
     answer: claimed,
     before: chart(room, "event"),
     withdraw: true,
   });
-  expect(result.answer).toContain("暂时不能查看");
+  expect(result.answer).toContain("还看不了");
   expect(result.answer).not.toContain("放进对话");
 });
 
 it("按名字选人，用户解读原图时不要求重画", async () => {
-  const room = workshop();
+  const room = workshop({});
   await room.submit("推荐两位会摄影的人", { answer: "看看这两位。", before: card(room) });
   const result = await room.submit("给木桥画一张技能图", {
     before: chart(room, "person"),
@@ -149,7 +149,7 @@ it("按名字选人，用户解读原图时不要求重画", async () => {
 });
 
 it("技能分布按明确人选出图，仅明确全场时才锁定全场类型", async () => {
-  const room = workshop();
+  const room = workshop({});
   await room.submit("找做摄影的朋友", { answer: "看看这两位。", before: card(room) });
   const text = "给我看木桥的技能分布图";
   const answer = "木桥的能力分布图已展示。";
@@ -158,21 +158,21 @@ it("技能分布按明确人选出图，仅明确全场时才锁定全场类型"
   expect(result.messages.at(-2)?.content).toContain("kind=person，position=1");
   expect(room.grants.at(-1)?.expectedChart).toEqual({ kind: "person", person_id: first.id });
   const mismatch = await room.submit(text, { before: chart(room, "person"), answer: claimed });
-  expect(mismatch.answer).toContain("重新提问");
+  expect(mismatch.answer).toContain("再说一次");
   const event = await room.submit("看过木桥了，再看全场技能分布", {
     before: chart(room, "event"),
     answer: claimed,
   });
-  expect(event.answer).toMatch(/收音.*1人/u);
+  expect(event.answer).toMatch(/1 人写了收音/u);
   expect(room.grants.at(-1)?.expectedChart).toEqual({ kind: "event" });
   expect(requestedChart("看一下技能分布")).toBe("unspecified");
 });
 
 it("没有开放权限就不能确认出图，真实的拒绝、澄清和对原图的提问照常保留", async () => {
-  const room = workshop();
+  const room = workshop({});
   for (const policy of [{ purpose: "activity" as const }, { disabled: true }]) {
     const result = await room.submit(question, { answer: claimed, ...policy });
-    expect(result.answer).toContain("发布画像");
+    expect(result.answer).toContain("画像发布");
     expect(result.messages.at(-2)?.content).toContain("没有人物图表权限");
     const answer = "本场暂未开放能力图表。";
     expect((await room.submit(question, { answer, ...policy })).answer).toBe(answer);
@@ -199,7 +199,7 @@ it.each([
   ["给我找做图表设计的同行", "你想找哪类人？"],
   ["请给我看看日程图表，路演几点？", "路演在下午两点开始。"],
 ])("找人、职业和日程里的图表不触发能力图核验，保留原问题和回答 %s", async (text, answer) => {
-  const room = workshop();
+  const room = workshop({});
   const result = await room.submit(text, { answer });
   expect(result.answer).toBe(answer);
   expect(requestedChart(text)).toBeUndefined();
@@ -208,7 +208,7 @@ it.each([
 });
 
 it("越界序号或同名人选在工具委派前先问清楚，给出序号后可正常出图", async () => {
-  const room = workshop();
+  const room = workshop({});
   const namesakes = [first, { ...other, name: first.name }];
   await room.submit("找两位朋友", { answer: "看看这两位。", before: card(room, namesakes) });
   for (const text of [
@@ -236,15 +236,15 @@ it("越界序号或同名人选在工具委派前先问清楚，给出序号后�
 });
 
 it("出图声明后附带问题仍要核对指令与权限", async () => {
-  const room = workshop();
+  const room = workshop({});
   const answer = "这是你要的全场能力图，点开可看原话，还需要继续吗？";
-  expect((await room.submit(question, { answer })).answer).toContain("重新提问");
+  expect((await room.submit(question, { answer })).answer).toContain("再说一次");
   const restricted = await room.submit(question, { answer, purpose: "activity" });
-  expect(restricted.answer).toContain("暂时不能查看");
+  expect(restricted.answer).toContain("还看不了");
 });
 
 it("单字同名和全角序号也按最近一批简卡确认", async () => {
-  const room = workshop();
+  const room = workshop({});
   const namesakes = [first, other].map((person) => ({ ...person, name: "舟" }));
   await room.submit("找懂徒步的人", { answer: "看看这两位。", before: card(room, namesakes) });
   for (const text of ["看看舟的能力图", "给我看第３位的图"]) {

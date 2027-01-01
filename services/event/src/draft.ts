@@ -1,78 +1,61 @@
-/** 老接口保留文案。建场填表只用核对过的原话，回顾只读服务端已经核实的事实。 */
+/** AI 填表和活动回顾。都是一次出结果的小任务，提示词在 skills 里，结果由本人核对后才生效。 */
+import { readFile } from "node:fs/promises";
+import { defaultEventKind, EventSuggestion, eventTemplate } from "@jiaoji/schema";
+import { AppError, draftJson, type CreationOptions } from "@jiaoji/server";
+import { eventFill, intakePrompt, modelIdea } from "./autofill";
 import { draftRecap, type RecapDrafter } from "./recap";
-import { eventFill, introduction, modelIdea, namesOnly } from "./autofill";
-import { defaultEventKind, EventSuggestion, type CreationDraft } from "@jiaoji/schema";
-import {
-  AppError,
-  createCreationDrafter,
-  draftReference,
-  maskDraftContacts,
-  type CreationOptions,
-} from "@jiaoji/server";
 
 export type EventDrafter = ((idea: string, signal?: AbortSignal) => Promise<EventSuggestion>) & {
   recap?: RecapDrafter;
 };
+type DrafterOptions = Omit<CreationOptions, "fetch"> & {
+  request?: typeof fetch;
+  clock?: () => Date;
+};
 
-/** 模型擅自增加事实时，只能退回本人明确说要举办的活动，不拼接或重写其他材料。 */
-function ownIntroduction(idea: string) {
-  const source = idea.trim();
-  const clause = source.split(/[，,。；;！!\r\n]/u)[0]!.trim();
-  // 只能省掉末尾单列的联系方式，不截断否定、条件、时间或归属。
-  const tail = maskDraftContacts(source.slice(clause.length)).replace(/[\s，,。；;！!：:]/gu, "");
-  if (
-    (tail && !/^(?:联系我|电话|手机|邮箱|微信|咨询)?\[(?:手机号|邮箱|微信号)\]$/u.test(tail)) ||
-    !introduction(clause) ||
-    !draftReference(clause) ||
-    /(?:个人|隐私|私密|仅供|不要|不公开|面向|适合|受众|姓名|地址|口令|密码|证件|联系方式|分工|负责)/u.test(
-      clause,
-    )
-  )
-    throw new AppError("upstream_failed", "AI 没能核对活动简介，可以重试或直接自己填");
-  return clause;
+async function instruction(skill: string) {
+  const text = await readFile(
+    new URL(`../../../skills/${skill}/SKILL.md`, import.meta.url),
+    "utf8",
+  );
+  return text.replace(/^---[\s\S]*?\n---\n/u, "").trim();
 }
 
-function suggestion(draft: CreationDraft, idea: string) {
-  const values = new Map(draft.fields.map(({ key, value }) => [key, value]));
-  const field = (key: string) => values.get(key) ?? "";
-  const fill = eventFill(idea, field("title"));
-  const keywords = field("keywords")
-    .split(/[、,，\s]+/u)
-    .map((word) => word.trim().slice(0, 10))
-    .filter(Boolean)
-    .slice(0, 4);
-  return EventSuggestion.parse({
-    fill,
-    title: field("title"),
-    subtitle: field("subtitle"),
-    description:
-      field("description") ||
-      fill.description ||
-      (fill.title && (Object.keys(fill).length > 1 || namesOnly(idea, fill.title)) && fill.title) ||
-      ownIntroduction(idea),
-    audience: field("audience"),
-    keywords,
-    kind: EventSuggestion.shape.kind.catch(defaultEventKind).parse(field("kind")),
-  });
-}
-
-export function createModelDrafter(
-  options: Omit<CreationOptions, "fetch"> & { request?: typeof fetch },
-) {
-  const draft = createCreationDrafter({ ...options, fetch: options.request });
-  const write = async (idea: string, signal?: AbortSignal) =>
-    suggestion(
-      await draft(
-        { id: "event", idea: modelIdea(idea) },
-        {},
-        { requireText: ["description"], signal },
-      ),
-      idea,
-    );
+export function createModelDrafter({ request, clock, ...model }: DrafterOptions) {
+  const options = { ...model, fetch: request };
+  async function write(idea: string, signal?: AbortSignal) {
+    const now = clock?.() ?? new Date();
+    const input = intakePrompt(modelIdea(idea), now);
+    const system = await instruction("jiaoji-event-intake");
+    const fill = eventFill(await draftJson(options, { id: "event", system, input }, signal), now);
+    if (!Object.keys(fill).length)
+      throw new AppError("upstream_failed", "这句话里没听出要填什么，可以说具体一点或直接自己填");
+    // 老接口还要完整的文案字段，只带上已经填好的，不另外编。
+    return EventSuggestion.parse({
+      fill,
+      title: fill.title ?? "",
+      subtitle: "",
+      description: fill.description ?? "",
+      audience: "",
+      keywords: [],
+      kind: fill.template_id ? eventTemplate(fill.template_id).kind : defaultEventKind,
+    });
+  }
   const recap: RecapDrafter = (facts, checks) =>
-    draftRecap(facts, (verifiedFacts) =>
-      draft({ id: "event_recap", idea: "活动回顾" }, {}, { ...checks, verifiedFacts }),
-    );
+    draftRecap(facts, async (input) => {
+      const system = await instruction("jiaoji-recap-writer");
+      const release = await checks?.beforeAttempt?.();
+      try {
+        return await draftJson(
+          options,
+          { id: "event_recap", system, input, thinking: true, tokens: 3000 },
+          checks?.signal,
+        );
+      } finally {
+        await release?.();
+        await checks?.afterAttempt?.();
+      }
+    });
   return Object.assign(write, { recap });
 }
 
