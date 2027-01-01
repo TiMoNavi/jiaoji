@@ -5,7 +5,7 @@ import { ArrowLeft, ArrowUp, History, UsersRound } from "lucide-react";
 import { findBlock, type PlanetPeople } from "@jiaoji/schema";
 import { SearchGlobe } from "@jiaoji/feature-event/people-orb";
 import { PersonDetailDialog } from "@jiaoji/feature-discovery/people-cards";
-import { Cloud } from "@jiaoji/web-kit/components/flow/cloud";
+import { Cloud } from "@jiaoji/web-kit/sky";
 import {
   activeDirection,
   canFindForTeam,
@@ -170,7 +170,7 @@ function Greeting({ previous, leaving, retry, onAsk, roster, home }: PlanetProps
   return (
     <>
       <div className="tp-msg find-hello" data-from="ai">
-        <Cloud className="tp-avatar" />
+        <Cloud pose="find" className="tp-avatar sky-float" />
         <div className="tp-msg-body">
           <p className="tp-say tp-say-plain">
             {openingLine(!!previous, !!home?.assistants?.activity)}

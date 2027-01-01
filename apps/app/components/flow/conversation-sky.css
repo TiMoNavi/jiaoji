@@ -1,0 +1,257 @@
+/* 只为建场与活动助手启用，访谈共用的 Thread 保持原样。 */
+.tp-chat[data-sky-pose] {
+  color: var(--sky-ink);
+}
+
+.tp-chat[data-sky-pose] :is(.tp-col, .tp-dock) {
+  max-width: 920px;
+}
+
+.tp-chat[data-sky-pose] .tp-chat-top .tp-ghost {
+  background: #ffffffb8;
+  color: var(--sky-deep);
+  font-weight: 650;
+}
+
+.tp-chat[data-sky-pose] .tp-chat-top .tp-ghost:enabled:hover,
+.tp-chat[data-sky-pose] .tp-chat-top a.tp-ghost:hover {
+  background: white;
+}
+
+.tp-chat[data-sky-pose] .tp-chat-top .tp-ghost:disabled {
+  color: var(--sky-soft);
+}
+
+.tp-chat[data-sky-pose] .tp-msg[data-from="ai"] {
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.tp-chat[data-sky-pose] .tp-avatar {
+  width: 44px;
+  margin: 2px 0 0;
+}
+
+.tp-chat[data-sky-pose] .tp-msg[data-from="ai"] .tp-say {
+  width: fit-content;
+  max-width: 100%;
+  padding: 10px 16px;
+  background: white;
+  border-radius: 6px 22px 22px;
+  box-shadow: var(--sky-shadow);
+}
+
+.tp-chat[data-sky-pose] .tp-msg[data-from="me"] .tp-msg-body {
+  background: #e4ddff;
+  overflow-wrap: anywhere;
+}
+
+.tp-chat[data-sky-pose] .tp-suggest:empty {
+  display: none;
+}
+
+.tp-chat[data-sky-pose] .tp-composer {
+  animation: none;
+  background: var(--sky-line);
+  box-shadow: var(--sky-shadow);
+}
+
+.tp-chat[data-sky-pose] .tp-composer:focus-within {
+  background: var(--sky-violet);
+}
+
+.tp-chat[data-sky-pose] .ui-ccc__send:enabled {
+  background: var(--sky-action);
+  color: white;
+}
+
+.tp-chat[data-sky-pose="write"] {
+  container: host-thread / size;
+  background:
+    radial-gradient(ellipse at 78% 0%, #fff7fb, transparent 52%),
+    linear-gradient(#e7dfff, var(--sky-page) 54%, #f9f8ff);
+}
+
+.tp-chat[data-sky-pose="write"]:has(.host-intro) {
+  background:
+    radial-gradient(75% 65% at 84% 14%, #ffffffb0, transparent 70%),
+    linear-gradient(#c2b3ff, #e3d9ff 45%, var(--sky-page) 78%);
+}
+
+.tp-chat[data-sky-pose="write"] .tp-chat-top {
+  flex: none;
+  flex-wrap: wrap;
+  padding: 10px 18px;
+  gap: 6px;
+}
+
+.tp-chat[data-sky-pose="write"] .tp-chat-top h1 {
+  display: block;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.tp-chat[data-sky-pose="write"] .tp-host-top {
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+
+.tp-chat[data-sky-pose="write"] .tp-scroll:has(.host-intro) {
+  container: host-start / size;
+}
+
+.tp-col:has(.host-intro) {
+  min-height: 100%;
+  justify-content: safe center;
+  padding-block: 10px;
+}
+
+.tp-msg[data-from="block"]:has(.host-intro) {
+  width: 100%;
+  margin: 0;
+}
+
+.host-intro {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  gap: clamp(8px, 4cqh, 24px);
+  text-align: center;
+}
+
+.host-illustration {
+  position: relative;
+  width: min(100%, 420px);
+}
+
+.host-illustration .sky-cloud {
+  width: min(55cqw, 47cqh, 264px);
+  margin-inline: auto;
+  filter: drop-shadow(0 18px 14px #5137c329);
+}
+
+.host-puff {
+  position: absolute;
+  width: 16%;
+  opacity: 0.8;
+}
+
+.host-puff:first-child {
+  top: 6%;
+  left: 2%;
+  animation-delay: -2s;
+}
+
+.host-puff:last-child {
+  bottom: 6%;
+  right: 0;
+  animation-delay: -4s;
+}
+
+.host-intro .tp-say {
+  color: var(--sky-text);
+  max-width: 24em;
+  font-size: clamp(15px, 2.4cqw, 17px);
+  line-height: 1.65;
+  text-wrap: balance;
+}
+
+.host-intro strong {
+  display: block;
+  color: var(--sky-ink);
+  font-size: clamp(20px, 5cqw, 28px);
+  font-weight: 850;
+  line-height: 1.4;
+  margin-bottom: 10px;
+}
+
+.tp-stream.host-ideas {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  padding-bottom: 6px;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.host-ideas .tp-phrase[data-size] {
+  margin: 0;
+  padding: 8px 12px;
+  min-height: 42px;
+  border-radius: 18px;
+  background: white;
+  color: var(--sky-deep);
+  font-size: 14px;
+  font-weight: 550;
+  white-space: normal;
+  text-wrap: balance;
+  scale: none;
+}
+
+.host-ideas .tp-phrase:is(:hover, :focus-visible) {
+  background: var(--sky-wash);
+}
+
+@container host-start (min-width: 640px) {
+  .host-intro {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    text-align: left;
+    padding-inline: 2cqw;
+  }
+  .host-illustration .sky-cloud {
+    width: min(32cqw, 60cqh, 288px);
+  }
+  .host-puff:first-child {
+    top: -12%;
+  }
+}
+
+@container host-start (max-height: 220px) {
+  .host-intro {
+    display: block;
+  }
+  .host-intro .tp-say {
+    margin-inline: auto;
+  }
+  .host-illustration {
+    display: none;
+  }
+}
+
+@container host-thread (min-width: 620px) {
+  .tp-stream.host-ideas {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container host-thread ((max-height: 695px) and (max-width: 619px)) or (max-height: 460px) {
+  .tp-stream.host-ideas {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    padding: 4px;
+  }
+  .host-ideas .tp-phrase {
+    max-width: 100%;
+    scroll-snap-align: start;
+  }
+}
+
+@container host-thread (max-width: 410px) {
+  .tp-chat[data-sky-pose="write"] .tp-chat-top:has(.tp-host-top > :nth-child(2)) h1 {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tp-chat[data-sky-pose] .tp-composer::after,
+  .tp-chat[data-sky-pose] :is(.tp-ghost, .tp-phrase, .tp-scroll) {
+    transition: none;
+    scroll-behavior: auto;
+  }
+  .tp-chat[data-sky-pose] .tp-attach .tp-files li {
+    transform: none !important;
+    opacity: 1 !important;
+  }
+}

@@ -8,9 +8,10 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { TextReveal } from "@jiaoji/web-kit/components/aui/text-reveal";
 import { Cloud } from "@jiaoji/web-kit/components/flow/cloud";
+import { Cloud as SkyCloud } from "@jiaoji/web-kit/sky";
 import { Composer, FileThumb, type Attachment } from "@jiaoji/web-kit/components/flow/composer";
 
 export type Item = { id: number; from: "me" | "ai" | "block" | "wide"; node: ReactNode };
@@ -74,6 +75,7 @@ export function Mine({ text, files }: { text: string; files: Attachment[] }) {
 
 type ThreadProps = {
   title: string;
+  skyPose?: "write" | "find";
   top?: ReactNode;
   items: Item[];
   /** 输入框上面飘过的开场白；不传就不显示 */
@@ -125,11 +127,11 @@ function useChatScroll(instant: boolean, followLatest: boolean) {
 
 type ChatScroll = ReturnType<typeof useChatScroll>;
 
-function messageRow(item: Item, instant: boolean) {
+function messageRow(item: Item, instant: boolean, avatar: ReactNode) {
   const row = { className: "tp-msg", "data-from": item.from };
   const body = (
     <>
-      {item.from === "ai" && <Cloud className="tp-avatar" />}
+      {item.from === "ai" && avatar}
       <div className="tp-msg-body">{item.node}</div>
     </>
   );
@@ -159,8 +161,13 @@ function messageRow(item: Item, instant: boolean) {
   );
 }
 
-function messageList(items: Item[], { scroller, column }: ChatScroll, instant: boolean) {
-  const rows = items.map((item) => messageRow(item, instant));
+function messageList(
+  items: Item[],
+  { scroller, column }: ChatScroll,
+  instant: boolean,
+  avatar: ReactNode,
+) {
+  const rows = items.map((item) => messageRow(item, instant, avatar));
   return (
     <div ref={scroller} className="tp-scroll">
       <div ref={column} className="tp-col" aria-live="polite">
@@ -173,16 +180,22 @@ function messageList(items: Item[], { scroller, column }: ChatScroll, instant: b
 type ComposerOptions = Omit<ThreadProps, "title" | "top" | "items">;
 
 function composerDock(
-  { phrases, extra, placeholder, busy, onSend }: ComposerOptions,
+  { skyPose, phrases, extra, placeholder, busy, onSend }: ComposerOptions,
   { dock, draft, setDraft, fill }: ChatScroll,
 ) {
   return (
     <div ref={dock} className="tp-dock">
       <div className="tp-suggest">
         {extra}
-        {phrases && !busy && (
-          <Phrases key={phrases[0]} options={phrases} draft={draft} onPick={fill} />
-        )}
+        {phrases &&
+          !busy &&
+          (skyPose === "write" ? (
+            <div className="tp-stream host-ideas">
+              {phraseButtons(phrases, 0, draft, fill, true)}
+            </div>
+          ) : (
+            <Phrases key={phrases[0]} options={phrases} draft={draft} onPick={fill} />
+          ))}
       </div>
       <Composer
         value={draft}
@@ -200,6 +213,7 @@ function composerDock(
 
 export function Thread({
   title,
+  skyPose,
   top,
   items,
   phrases,
@@ -208,24 +222,37 @@ export function Thread({
   busy,
   onSend,
   readOnly,
-  instant = false,
+  instant: immediate = false,
   followLatest = true,
 }: ThreadProps) {
+  const reduced = useReducedMotion();
+  const instant = immediate || (!!skyPose && reduced === true);
   const scroll = useChatScroll(instant, followLatest);
+  const avatar = skyPose ? (
+    <SkyCloud pose={skyPose} className="tp-avatar" />
+  ) : (
+    <Cloud className="tp-avatar" />
+  );
   return (
-    <section className="tp-chat" aria-label={title}>
+    <section className="tp-chat" aria-label={title} data-sky-pose={skyPose}>
       <header className="tp-chat-top">
         <h1>{title}</h1>
         {top}
       </header>
-      {messageList(items, scroll, instant)}
-      {!readOnly && composerDock({ phrases, extra, placeholder, busy, onSend }, scroll)}
+      {messageList(items, scroll, instant, avatar)}
+      {!readOnly && composerDock({ skyPose, phrases, extra, placeholder, busy, onSend }, scroll)}
     </section>
   );
 }
 
-function phraseButtons(row: string[], r: number, draft: string, onPick: (text: string) => void) {
-  return [0, 1, 2, 3].map((copy) =>
+function phraseButtons(
+  row: string[],
+  r: number,
+  draft: string,
+  onPick: (text: string) => void,
+  single = false,
+) {
+  return (single ? [0] : [0, 1, 2, 3]).map((copy) =>
     row.map((text, i) => (
       <button
         key={`${copy}-${text}`}

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAgentThread } from "@/lib/agent";
 import { goLogin, useSession } from "@jiaoji/web-kit/lib/session";
+import { Cloud, SkyImage } from "@jiaoji/web-kit/sky";
 import { MODULE_PATH } from "@jiaoji/web-kit/lib/threads";
 import { EventCanvas, type CanvasTarget } from "@jiaoji/feature-event/event-canvas";
 import "@jiaoji/feature-event/event.css";
@@ -11,6 +12,7 @@ import "@jiaoji/feature-event/app.css";
 import { AgentView, agentItems } from "./agent-view";
 import { Shell } from "@jiaoji/web-kit/components/flow/shell";
 import { Thread, type Item } from "./thread";
+import "./conversation-sky.css";
 
 const IDEAS = [
   "周末在杭州办一场智能硬件黑客松，大概一百人",
@@ -86,11 +88,34 @@ function hostActions({ router, thread, first, target, retry }: Host) {
   );
 }
 
-function hostItems({ thread, target }: Host): Item[] {
+function hostPrompt({ first, target }: Host) {
+  if (target?.eventId) {
+    return (
+      <p className="tp-say tp-say-plain">正在编辑已有活动。可以继续补充信息，也可以手动修改。</p>
+    );
+  }
+  const prompt = (
+    <p className="tp-say tp-say-plain">
+      <strong>说说想办什么活动，AI 会帮你起草。</strong>
+      时间、地点和名额由你提供。也可以直接填表，先选活动类型和谁能来。
+    </p>
+  );
+  if (!first) return prompt;
+  return (
+    <div className="host-intro">
+      <div className="host-illustration">
+        <SkyImage name="extra-puff" className="host-puff sky-float" />
+        <Cloud pose="write" className="sky-float" />
+        <SkyImage name="extra-puff" className="host-puff sky-float" />
+      </div>
+      {prompt}
+    </div>
+  );
+}
+
+function hostItems(current: Host): Item[] {
+  const { thread, target } = current;
   const items = agentItems(thread.entries, "都不是？自己写一个");
-  const prompt = target?.eventId
-    ? "正在编辑已有活动。可以继续补充信息，也可以手动修改。"
-    : "说说想办什么活动，AI 会帮你起草。时间、地点和名额由你提供。也可以直接填表，先选活动类型和谁能来。";
   const note = target?.pending
     ? "请在活动预览里核对这次修改，确认或放弃后再手动编辑。"
     : target?.published
@@ -99,7 +124,7 @@ function hostItems({ thread, target }: Host): Item[] {
         ? "打开活动预览查看海报。创建者可在管理页发布，现场板块可以稍后再配。"
         : "";
   return [
-    { id: -1, from: "block", node: <p className="tp-say tp-say-plain">{prompt}</p> },
+    { id: -1, from: "block", node: hostPrompt(current) },
     ...items,
     ...(note
       ? [{ id: -2, from: "block" as const, node: <p className="tp-resources-empty">{note}</p> }]
@@ -124,6 +149,7 @@ function HostSession({ account }: { account: string | null }) {
       <Shell current="events" panelTitle="活动预览" panel={panel}>
         <Thread
           title="和 AI 一起办活动"
+          skyPose="write"
           top={hostActions(current)}
           items={hostItems(current)}
           placeholder="比如：周末在杭州办一场智能硬件黑客松"
