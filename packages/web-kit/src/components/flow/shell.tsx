@@ -327,7 +327,8 @@ export function Face({ name, handle, size }: FaceProps) {
   return (
     <img
       className="tp-photo"
-      src={SMALL_DEFAULT_AVATAR}
+      srcSet={SMALL_DEFAULT_AVATAR}
+      src="/avatars/default-circle.png"
       alt={`${name || "用户"}的默认头像`}
       style={style}
     />
