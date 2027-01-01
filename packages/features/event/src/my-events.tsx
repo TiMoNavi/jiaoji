@@ -116,7 +116,13 @@ function EventsIntro({ name, headline }: IntroProps) {
           </>
         )}
       </h1>
-      <SkyImage name="world-home" eager className="sky-float world-view" />
+      <SkyImage
+        name="world-home"
+        width={1600}
+        height={820}
+        eager
+        className="sky-float world-view"
+      />
       <SkyEdge />
     </header>
   );

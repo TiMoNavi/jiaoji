@@ -61,18 +61,18 @@
 }
 .event-list .event-world h1 {
   margin: 2px 0 0;
+  min-height: 2.5em;
   line-height: 1.25;
   font-size: clamp(27px, 8.46cqi, 38px);
   color: var(--sky-ink);
   font-weight: 900;
 }
 .event-world .world-view {
-  position: absolute;
-  left: 50%;
-  bottom: 10px;
+  align-self: center;
+  margin-top: 8px;
   width: min(119cqi, 559px);
+  height: auto;
   max-width: none;
-  transform: translateX(-50%);
 }
 .event-content {
   position: relative;
@@ -143,6 +143,11 @@
 .event-list .event-dock a:focus-visible {
   outline-color: var(--sky-lime);
 }
+@container ui-as-main (width < 540px) {
+  .tp-page.ev:has(.event-list) {
+    padding-inline: 0;
+  }
+}
 @container ui-as-main (max-width: 355px) {
   .event-list .event-code {
     gap: 6px;
@@ -168,10 +173,10 @@
     margin-top: 14px;
   }
   .event-world .world-view {
-    left: auto;
+    position: absolute;
     right: -8%;
     bottom: 5px;
-    transform: none;
+    margin-top: 0;
     width: min(74cqi, 800px);
   }
   .event-content {
