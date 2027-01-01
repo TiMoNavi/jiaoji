@@ -6,7 +6,15 @@
 - **我的画像**。活动里最主要的板块。可先交资料，再快填、聊几轮、交照片，或全程手填。发布时选择卡片里的经历短句，说明书保留原文。下一场能直接沿用。本人选择公开后，可分享链接和同版的 1080 像素宽长图。
 - **活动助手和推荐**。本场开了活动问答，没发布画像也能问日程。发布后，在同时开放问答和找人的活动里，可以在同一段对话里问日程、找人、看能力图，点开核对原话。全场图还需本场名单查看权。也能从“找人”刷卡，按阶段找队友、找人帮忙或认识作品作者。点卡片看同场说明书，私密需要不写进理由。
 
-## 停点 3B · 2027-01-01 修订
+## 停点 V · 2027-01-02 页面美化
+
+[手机和电脑改前改后](https://github.com/TiMoNavi/jiaoji/blob/8b50347fa8acce15209d19451774b95d3a75f5b2/README.md) · [手机录屏](https://github.com/TiMoNavi/jiaoji/blob/8b50347fa8acce15209d19451774b95d3a75f5b2/review/visual/arrival.mp4) · [六种海报与首屏大小](docs/visual/README.md) · [五段真实对话](docs/visual/assistant.md)
+
+现在从活动列表、邀请、报名走到活动主页，都能认出同一场活动。比赛、论坛、讲座、课程、休闲局和其他活动各有自己的小岛。电脑把当前步骤和主要操作并排放，手机保留下方导航。主办方可以在发布前先看到海报样子。自传背景仍优先，已发布的旧海报不自动换图。
+
+首次介绍可以跳过。活动助手等候时会告诉你它在做什么。个人说明书、分享长图、参加资格和找人权限沿用原规则。产品方已通过停点 3B，取消原阶段 4。当前停在 V，见[批复](docs/reviews/stop-3b-pass.md)与[进度](docs/progress.md)。
+
+## 停点 3B · 2027-01-01 修订（已通过）
 
 [从录屏开始](https://github.com/TiMoNavi/jiaoji/blob/4080c29787140977a6158e3d7e863c2e2ef2cbef/review/phase-3b/revision/publish-casual-390.mp4) · [完整图册](https://github.com/TiMoNavi/jiaoji/blob/4080c29787140977a6158e3d7e863c2e2ef2cbef/review/phase-3b/revision/README.md) · [本次评审](docs/phase-3b/revision.md) · [检查和用量](docs/phase-3b/revision-checks.md) · [分工表](docs/phase-3b/revision-team.md)
 

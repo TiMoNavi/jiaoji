@@ -1,10 +1,17 @@
-# 项目全局与交接（2027-01-01）
+# 项目全局与交接（2027-01-02）
 
 从这里查看交集的产品目标、当前进度和待确认事项。
 
 从 2026-12-25 起由朋友的 Codex 推进。任务见 [KICKOFF.md](../KICKOFF.md)，分支和停点按 [AGENTS.md](../AGENTS.md) 执行。停点 3、3B 分开确认。
 
 ## 当前交接
+
+2027-01-01，产品方在 [#57](https://github.com/TiMoNavi/jiaoji/pull/57#issuecomment-8283250052) 明确“停点 3B 通过”，取消原阶段 4。按[批复](reviews/stop-3b-pass.md)从 `codex/phase-3b` 开出 `codex/visual`，先合入 `origin/main` 和 `origin/claude/ai-voice`。2027-01-02 送审停点 V。仅等待这次确认，没有合并任何合并请求或部署。
+
+- [手机和电脑对照](https://github.com/TiMoNavi/jiaoji/blob/8b50347fa8acce15209d19451774b95d3a75f5b2/README.md)、[首次打开到组队](https://github.com/TiMoNavi/jiaoji/blob/8b50347fa8acce15209d19451774b95d3a75f5b2/review/visual/arrival.mp4)和[验收说明](visual/README.md)收在一起。沿用样稿的 38 张 WebP，场景及颜色放在类型说明里，图标随步骤和板块走。个人说明书、分享长图、活动流程与权限保持原样。
+- 两次约 190 秒的找人都慢在选好人之后。写理由和核对共用时限。使用真实 LibreChat 和虚构资料，三次首卡分别为 9.848、10.342 和 10.748 秒。见[五段原文](visual/assistant.md)、[分工](visual/team.md)和[决定 D132–D134](design/10-decisions.md)。
+
+### 停点 3B · 已通过
 
 2026-12-30，产品方在 [#57](https://github.com/TiMoNavi/jiaoji/pull/57#issuecomment-8224707208) 收下 7 个服务、可安排步骤、板块说明、海报和扩展手册。三个选择均按 A，要求重做发布和管理。2027-01-01 按[批复](reviews/stop-3b.md)重新送审，停在停点 3B。没有合并 #57，也没有开始阶段 4。
 
@@ -14,11 +21,11 @@
 
 ### 上轮通过的内容及前置条件
 
-产品方于 2026-12-29 在 [#56](https://github.com/TiMoNavi/jiaoji/pull/56#issuecomment-8187957029) 明确“停点 3 通过”，同日[补充服务合并要求](https://github.com/TiMoNavi/jiaoji/pull/56#issuecomment-8188431824)。按要求先合并服务，再完成阶段 3B。当前分支为 `codex/phase-3b`，到停点 3B 等确认。原话和最新状态见[进度](progress.md)。只有收到产品方明确的“停点 3B 通过”才能进入阶段 4。
+产品方于 2026-12-29 在 [#56](https://github.com/TiMoNavi/jiaoji/pull/56#issuecomment-8187957029) 明确“停点 3 通过”，同日[补充服务合并要求](https://github.com/TiMoNavi/jiaoji/pull/56#issuecomment-8188431824)。按要求先合并服务，再完成阶段 3B。原话和最新状态见[进度](progress.md)。
 
 - [2026-12-30 交付存档](phase-3b/README.md)包括[后台与海报图册](phase-3b/gallery.md)、[五场虚构活动](phase-3b/verification.md)、[三次独立试加](phase-3b/trials.md)、[起草和助手](phase-3b/ai.md)、[启动与报名对照](phase-3b/services.md)及[逐表升级](phase-3b/upgrade.md)。
 - 今后加内容从[开发手册](extending/README.md)开始，先确定已有引擎能否表达。带外部代码的版本由平台和本场主办方分别同意。试件只保存了补丁和验证记录。
-- 上线前仍要用真实 LibreChat 分别验证访谈、找人和问活动。第四轮找人最长约 190 秒，留给阶段 4 排查。此次未部署。
+- 停点 V 已在本机真实 LibreChat 验证找人与问活动，画像访谈未在本轮重测。
 
 ### 阶段 3 历史记录
 
@@ -88,9 +95,9 @@
 
 ## 6. 接下来做什么
 
-停点 3 看[第四轮评审](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-4/README.md)的两段手机录屏，再对照解锁前后的完整画像、八份申请和十二次助手回答。该轮已通过。当前评审见[停点 3B](phase-3b/README.md)。
+停点 3 看[第四轮评审](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-4/README.md)的两段手机录屏，再对照解锁前后的完整画像、八份申请和十二次助手回答。该轮已通过。停点 3B 也已通过。现在看[停点 V](visual/README.md)，等产品方确认。
 
-阶段 4 单列真实设备、外部平台、故障恢复、备份、压测和真人试用。现场板块的并发写入会排队，300 人同时签到等指标须实测。域名、部署、真实登录和发消息另经批准。转让创建者、未注册嘉宾展示、自建助手等以[后续规划](product/plan.md)为准。
+原阶段 4 已取消。真机、报警、备份、上线与回退步骤等到产品方决定正式上线时再安排。现场板块的并发写入会排队，300 人同时签到等指标须实测。域名、部署、真实登录和发消息另经批准。转让创建者、未注册嘉宾展示、自建助手等以[后续规划](product/plan.md)为准。
 
 ## 7. 接手前要知道
 
