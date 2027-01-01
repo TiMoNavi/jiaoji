@@ -50,6 +50,8 @@
 
 本地只跑一次 `pnpm check`，扩展检查通过 33/34 后停下。修复了读取模板丢失步骤图标的问题，保留原断言。单独重跑该用例通过，相关模板和排期检查 49/49 通过，两个包的类型检查与四个改动文件的格式、代码规范均通过。没有再次运行本地整仓检查。修复见 [`ad6ef76a`](https://github.com/TiMoNavi/jiaoji/commit/ad6ef76aa9e5739bdc69daea0d509bc9931fc863)，图片和页面使用的索引不变。全套检查结果以合并请求里的 GitHub 记录为准。
 
+[第一次自动检查](https://github.com/TiMoNavi/jiaoji/actions/runs/53166327801)的 34 项扩展检查全部通过，随后一项检查仍按旧的超时参数寻找调用。已让该用例对准现有调用，仍要求拒绝被替换的请求正文。继续核对还发现活动定义超过 400 行，现已单列场景声明，保留原导出。两个修正分别见 [`c580c4cf`](https://github.com/TiMoNavi/jiaoji/commit/c580c4cfd7dea1e3f9d3fff4888f99d7be8a148b) 和 [`45f7857b`](https://github.com/TiMoNavi/jiaoji/commit/45f7857b58832e6815b9230ebbf7e5b4252dff9f)。原失败用例、静态架构检查、改动文件的排版和规范、场景导出与类型检查已在本地通过。
+
 ## 范围和未验证项
 
 - 对照基线是合入主线和 AI 说话改动后的 [`27119fca`](https://github.com/TiMoNavi/jiaoji/tree/27119fcab608bb86c2f61cbe190fac420610aa1f)，实拍改动见 [`1c3149a4`](https://github.com/TiMoNavi/jiaoji/tree/1c3149a4697f0457da9c4c7fb92b3b7f59cf6fab)。后续修正按受影响页面复拍。两种建场表单入口共用一页，图册只列一次。截图覆盖主要页面和典型状态，不枚举所有弹窗和权限组合。

@@ -21,6 +21,11 @@
 | 模板读取与排期 | 主代理仅改 `packages/schema/src` 的阶段和模板声明、`services/event/src/phases/manage.ts` 的保存边界。新会话只读核对 | 整仓检查发现扩展模板的步骤图标在读取后丢失 | 模板读取保留完整说明，排期比较、保存不混入图标。原扩展断言和相关排期检查通过 |
 | 自动检查修正 | 主代理仅改 `scripts/architecture/librechat-guard.test.mjs` 里的旧调用样例。新会话只读核对 | [#58 首次检查](https://github.com/TiMoNavi/jiaoji/actions/runs/53166327801) 的原样例仍查旧超时参数 | 真实调用换用共用时限后，原规则仍拦住被替换的请求正文。其余检查跑完再一起推送 |
 | 活动定义长度 | 主代理仅改 `packages/schema/src/event.ts`、`event-artwork.ts` 和本包变更记录，新会话只读核对 | 上一项恢复后，静态检查发现活动定义有 406 行 | 场景定义独立成文件，原导出和约束不变，静态检查无超限 |
+| 设置与只读美术 | 主代理仅改 `packages/schema` 的活动与内部声明、变更记录，`services/event/src/service/presentation.ts`、`apps/api/src/home/index.ts` 和说明 | 首次自动检查的广场和邀请用例 | 先提交。新活动在库内保留发布时场景，读出时放活动顶层 `artwork`，不混进原设置，广场权限和邀请可见内容仍按原约定 |
+| N 页面读取 | 仅活动邀请、报名、认领、海报、管理、参加者头图和主办方签到展示相关文件 | 上述只读字段 | 页面读活动顶层美术，旧活动、自传图、预览及下载保持一致 |
+| O 阶段与入口 | 仅 `packages/features/event/src/member` 的 `guide.tsx`、`tools.tsx` 及阶段专用样式，不改头图 | 上述约定 | 一个阶段有一座可点的小岛，无多阶段滚动条。多个阶段和更多入口保留状态与计数 |
+| P 推荐卡默认图 | 仅推荐卡及其默认插画的加载方式，`packages/features/discovery`、`packages/blocks/src/person-cards`、`packages/blocks/src/avatar-art.tsx` | 上述约定 | 原地址保持，浏览器优先选小图，不改个人画像和分享长图 |
+| 分别核对 | 新会话只读核对接口、三个页面任务，主代理走查受影响的用例和浏览器 | 前三项并行，合回后核对 | 不改失败断言，不增加样式测试，核对广场发帖和传图、单阶段、完整邀请和卡片 |
 
 2027-01-02，`codex/visual` 先合入主线 `8f751177`、说话调整 `ab17b282`。已在浏览器切过样稿六页、两端、六类和七组“现在”。[75 组双端对照](https://github.com/TiMoNavi/jiaoji/blob/8b50347fa8acce15209d19451774b95d3a75f5b2/README.md)、[六张海报与录屏](visual/README.md)已放在 `codex/review-visual`。320 宽页面无横向溢出，390 宽样例首屏图片最多 372,315 字节。29 个新会话的[分工](visual/team.md)和[五段真实对话](visual/assistant.md)已核对。找人首卡 9.848–10.748 秒，费用估算 0.305328 元。本地 `pnpm check` 只跑一次，扩展 33/34 时停下。`ad6ef76a` 修复读取模板丢失图标，原用例 1/1、相关 `vitest` 49/49、两包 `typecheck` 和四文件格式与规范通过。全套结果见合并请求的自动检查。等停点 V 确认，未部署。
 
