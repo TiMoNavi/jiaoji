@@ -1,7 +1,7 @@
 import type { EventSummary } from "@jiaoji/schema";
 import { useRef, useState, useEffect } from "react";
 import { Cloud, Island, skyStyle } from "@jiaoji/web-kit/sky";
-import { invitationBackground } from "@jiaoji/web-kit/poster";
+import { invitationBackground, posterPreview } from "@jiaoji/web-kit/poster";
 import "./event-rail.css";
 import { eventPhase, type Phase } from "@jiaoji/web-kit/lib/session";
 import { Poster } from "./poster";
@@ -91,7 +91,7 @@ function EventArtwork({ item, info, origin }: PosterItem) {
     posterId: info ? info.posterId : item.poster_id,
     eventId: item.id,
   };
-  const image = invitationBackground(options);
+  const image = posterPreview(invitationBackground(options), "card");
   if (image) return <UploadedImage src={image} />;
   if (item.artwork) return <Island art={item.artwork} />;
   if (!info) return <Cloud pose="sleep" />;

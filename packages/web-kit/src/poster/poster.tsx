@@ -3,7 +3,13 @@
  * 视觉来源：docs/design/mockups/event-page.html。
  */
 import { invitationSource, type PosterProps } from "./invitation";
-import { descriptionFor, posterModel, type PosterSource, type PosterModel } from "./model";
+import {
+  descriptionFor,
+  posterModel,
+  posterPreview,
+  type PosterSource,
+  type PosterModel,
+} from "./model";
 import { People } from "./people";
 import { IslandBackdrop } from "./island";
 import type { Portraits } from "./portraits";
@@ -254,7 +260,7 @@ export function PosterGraphic({ id, source, variant, portraits }: GraphicProps) 
           art={info.description.art}
           titleTop={titleTop}
           infoTop={infoTop}
-          background={background}
+          background={source.host === "event" ? posterPreview(background, "screen") : background}
           organizer={info.organizer_name}
         />
       )}
