@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Uuid, IsoDateTime } from "./common";
 import { PhaseLimits } from "./extension-contracts";
 import { EventPhase } from "./lens";
-import { PhaseGuide, EventTemplateId } from "./phase-guide";
+import { PhaseGuide, EventTemplateId, PhaseProp } from "./phase-guide";
 
 const timeZone = z
   .string()
@@ -19,6 +19,7 @@ const timeZone = z
   }, "请选择有效的活动时区");
 const revision = z.int().nonnegative();
 const configured = EventPhase.extend({
+  prop: PhaseProp.optional(),
   label: z.string().trim().min(1).max(20),
   goal: z.string().trim().min(1).max(60),
   guide: PhaseGuide,

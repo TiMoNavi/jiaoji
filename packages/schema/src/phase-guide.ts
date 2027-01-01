@@ -4,6 +4,7 @@ import { Uuid } from "./common";
 import { templateIds, widgetIds } from "./generated/extensions/catalog";
 import { PhaseLimits } from "./extension-contracts";
 
+export const PhaseProp = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,39}$/);
 export const EventTemplateId = z.enum(templateIds);
 export type EventTemplateId = z.infer<typeof EventTemplateId>;
 

@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import {
   eventTemplate,
+  EventPhase,
   phaseAttributes,
   type SavePhaseSchedule,
   type SwitchEventPhase,
@@ -40,14 +41,16 @@ function configured(
   if (row.kind !== kind) throw new AppError("validation_failed", "请选择与活动类型一致的模板");
   const version = (previous?.version ?? 0) + 1;
   const fresh = proposed(row, version, input.template_id);
-  const source = isDeepStrictEqual(fresh.phases, input.phases) ? "default" : "organizer";
+  // 整套模板可以直接拿来排期。图标只由模板提供，不能影响默认步骤的判定或进入活动档案。
+  const phases = input.phases.map((phase) => EventPhase.parse(phase));
+  const source = isDeepStrictEqual(fresh.phases, phases) ? "default" : "organizer";
   return {
     ...(previous ?? fresh),
     version,
     template_id: input.template_id,
     phase_source: source,
     time_zone: input.time_zone,
-    phases: input.phases,
+    phases,
   };
 }
 
