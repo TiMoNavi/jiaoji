@@ -36,6 +36,14 @@ async function readPoster(c: Context) {
   return { bytes, contentType };
 }
 
+function previewSize(c: Context) {
+  const values = c.req.queries("preview");
+  if (!values) return;
+  const [size] = values;
+  if (values.length === 1 && (size === "card" || size === "screen")) return size;
+  throw new AppError("validation_failed", "请使用列表或头图预览");
+}
+
 export function createShareModule(
   authenticate: (request: Request) => Promise<string | null>,
   /** 写接口只接受来自本站页面的请求 */
@@ -48,7 +56,7 @@ export function createShareModule(
   const event = (c: Context) => uuidParam(c, "id", "活动不存在");
 
   async function poster(c: Context, source: Parameters<typeof service.poster>[1]) {
-    const image = await service.poster(uuidParam(c, "posterId"), source);
+    const image = await service.poster(uuidParam(c, "posterId"), source, previewSize(c));
     return c.body(Buffer.from(image.bytes), 200, {
       "Content-Type": image.contentType,
       "X-Content-Type-Options": "nosniff",
