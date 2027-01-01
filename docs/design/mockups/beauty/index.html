@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>交集页面美化样稿</title>
+<meta name="claude:search" content="交集活动产品的页面美化样稿。可以切换六个页面、手机和电脑两种排版、六种活动类型，并和改之前的页面对比。画面是立体小云和漂浮小岛，紫色和青柠色。">
+<!-- 美化样稿：六个页面，手机和电脑两种排版，可切换活动类型，可和现在的页面对比。活动、人物和数字均为虚构，不连接任何服务。
+     只改样子和排版，不改已经确认的流程、栏目和文案。图片在 art/，由 source/ 里的程序建模渲染，都是本项目自己的素材。 -->
+<style>
+*,::before,::after{box-sizing:border-box;min-width:0;margin:0;padding:0}[hidden]{display:none!important}
+:root{color-scheme:light;--ink:#1b1440;--text:#4b4570;--soft:#6a648a;--v:#5b3df5;--vd:#4427d6;--lime:#d9f85f;--page:#f5f3ff;--line:#e7e2f7;--wash:#efebff;
+--shadow:0 1px 0 #fff inset,0 18px 38px -22px #4a2fb06b}
+body{background:#d9d3f2;color:var(--ink);font:15px/1.55 "PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Noto Sans SC",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit;border:0;background:none}button{cursor:pointer;text-align:inherit}ul,ol{list-style:none}img{display:block;max-width:100%}h1,h2,h3{line-height:1.25;text-wrap:balance}
+:focus-visible{outline:3px solid var(--v);outline-offset:2px}
+/* 样稿外框 */
+.bar{position:sticky;top:0;z-index:30;display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;justify-content:center;padding:12px 16px;background:#1b1440;color:#fff}
+.seg{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}.seg button{white-space:nowrap;min-height:38px;padding:0 14px;border-radius:19px;color:#cfc8f2;font-weight:600;font-size:14px}.seg button[aria-pressed=true]{background:#fff;color:var(--ink)}.seg.t button[aria-pressed=true]{background:var(--lime)}
+.room{display:flex;justify-content:center;padding:28px 16px 60px}
+.dev{container:dev/inline-size;position:relative;background:var(--page);overflow:hidden;box-shadow:0 40px 90px -30px #2a187f80}
+.dev.m{width:390px;height:844px;border-radius:44px}.dev.d{width:1280px;height:820px;border-radius:22px;flex:none}
+.scr{height:100%;overflow-y:auto;scrollbar-width:none;position:relative}
+.old{width:100%;height:100%;object-fit:cover;object-position:top}
+@media(max-width:520px){.bar{position:fixed;inset:auto 0 0;top:auto;padding:8px 10px calc(8px + env(safe-area-inset-bottom));gap:4px;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start}.bar .dv{display:none}.bar .seg{flex:none;overflow:visible}.room{padding:0}.dev.m{width:100%;height:calc(100dvh - 56px);border-radius:0;box-shadow:none}}
+
+/* 天空：每种活动一套颜色，来自类型说明 */
+.sky{--a:#b7a4ff;--b:#dcd0ff;--c:#ffe3f3;position:relative;background:radial-gradient(70% 60% at 82% 18%,#ffffffb0,transparent 70%),linear-gradient(180deg,var(--a),var(--b) 52%,var(--c))}
+[data-k=casual]{--a:#ffb27a;--b:#ffd6a3;--c:#fff0d2}[data-k=contest]{--a:#a996ff;--b:#d3c6ff;--c:#ffe0f1}[data-k=talk]{--a:#74dcc2;--b:#b9f0dd;--c:#eafbd9}[data-k=forum]{--a:#8fb0ff;--b:#c3d6ff;--c:#eee9ff}[data-k=course]{--a:#ffd257;--b:#ffe596;--c:#f6fbd0}[data-k=other]{--a:#f2a3dc;--b:#fac9ea;--c:#fff0e4}
+.edge{position:absolute;left:0;right:0;bottom:-1px;width:100%;height:74px;color:var(--page)}
+.float{animation:fl 7s ease-in-out infinite}.float.b{animation-duration:9s;animation-delay:-3s}@keyframes fl{50%{transform:translateY(-9px)}}
+@media(prefers-reduced-motion:reduce){.float{animation:none}*{transition:none!important}}
+.pf{position:absolute;pointer-events:none;opacity:.95}
+
+/* 通用 */
+.pill{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;border-radius:22px;background:#ffffffd9;font-weight:700}
+.now{display:inline-block;padding:3px 11px;border-radius:12px;background:var(--lime);font-weight:800;font-size:13px;color:var(--ink)}
+.go{display:inline-flex;align-items:center;justify-content:center;min-height:54px;padding:0 26px;border-radius:27px;background:linear-gradient(180deg,#7a5cff,#5233ec);color:#fff;font-weight:800;font-size:17px;box-shadow:0 2px 0 #a996ff inset,0 14px 24px -12px #5233ecb3;transition:transform .15s}.go:active{transform:translateY(2px)}.go:hover{filter:brightness(1.07)}
+.go.l{background:linear-gradient(180deg,#e6ff7d,#cbee3f);color:var(--ink);box-shadow:0 2px 0 #f7ffd0 inset,0 14px 24px -12px #7fa300a0}.go.w{width:100%}
+.card{background:#fff;border-radius:26px;box-shadow:var(--shadow);padding:18px}
+.hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.hd h2{font-size:19px;font-weight:900}.hd button{color:var(--vd);font-weight:700;min-height:40px;padding-left:12px}
+.rows li{display:flex;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}.rows li:first-child{border:0}.rows b{display:block}.rows small{display:block;color:var(--soft);font-size:13.5px}.rows time{color:var(--soft);font-size:13.5px;margin-left:auto;flex:none}.rows img{width:46px;height:46px;object-fit:contain;flex:none}
+/* 手机底栏 / 电脑侧栏 */
+.app{min-height:100%;display:flex;flex-direction:column}.main{flex:1}
+.tabs{position:sticky;bottom:0;z-index:9;display:flex;padding:8px 14px 16px;background:linear-gradient(#f5f3ff00,var(--page) 46%)}
+.tabs ul{flex:1;display:flex;background:#1b1440;border-radius:30px;padding:6px;box-shadow:0 16px 30px -14px #1b1440a6}.tabs li{flex:1}.tabs button{width:100%;min-height:52px;border-radius:25px;color:#bdb5e6;font-size:12px;font-weight:700;display:grid;justify-items:center;align-content:center;gap:2px}.tabs button svg{width:23px;height:23px}.tabs [aria-current]{background:#3b2f78;color:#fff}.tabs [aria-current] svg{color:var(--lime)}.tabs .brand,.tabs .me{display:none}
+.ic{fill:currentColor;fill-opacity:.22;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+
+/* 1 活动主页 */
+.hero{padding:16px 16px 0;height:452px;overflow:hidden}.hero .top{display:flex;justify-content:space-between;position:relative;z-index:3}.hero .txt{position:relative;z-index:2;margin-top:14px}.hero h1{font-size:39px;font-weight:900;letter-spacing:-.01em}.hero p{font-weight:600;color:#37305f}
+.hero .art{position:absolute;right:-26px;bottom:14px;width:296px}
+.ps{margin-top:10px;color:var(--vd);font-size:14px}
+.bell{position:relative;width:44px;height:44px;border-radius:22px;background:#ffffffd9;display:grid;place-items:center}.bell img{width:27px}.bell i{position:absolute;right:-2px;top:-3px;min-width:19px;height:19px;border-radius:10px;background:#d6246e;color:#fff;font:800 11px/19px sans-serif;text-align:center}
+.wrap{padding:0 14px 12px;display:grid;gap:14px;position:relative;z-index:3}
+.quest{margin-top:-46px;padding:0 0 18px}.quest>div{padding:0 18px}
+.isles{display:flex;overflow-x:auto;scrollbar-width:none;padding:24px 8px 4px;scroll-snap-type:x proximity}
+.isles li{flex:0 0 92px;position:relative;text-align:center;font-weight:700;font-size:13.5px;color:var(--soft);scroll-snap-align:center}
+.isles li+li::before{content:"";position:absolute;left:-17px;top:53px;width:32px;border-top:4px dotted #cdc2f5}.isles li.past+li::before{border-color:var(--v)}
+.isles .i{position:relative;height:82px;display:grid;place-items:end center}.isles .i img:first-child{width:78px}.isles .i img+img{position:absolute;bottom:31px;height:40px;width:44px;object-fit:contain}
+.isles .here{flex-basis:118px;color:var(--ink);font-weight:900;font-size:15px}.isles .here .i img:first-child{width:112px}.isles .here .i img+img{height:54px;width:58px;bottom:42px}.isles .soon .i img+img{filter:grayscale(1) opacity(.5)}
+.isles .ck{position:absolute;right:12px;top:42px;width:20px;height:20px;border-radius:50%;background:var(--v);color:#fff;display:grid;place-items:center;border:2px solid #fff}
+.quest h2{font-size:23px;font-weight:900;margin:10px 0 8px}.qt{display:flex;justify-content:space-between;align-items:center;color:var(--text);font-weight:600;font-size:14px}
+.todo li{display:flex;gap:9px;align-items:center;padding:4px 0;color:var(--text)}.todo li::before{content:"";width:20px;height:20px;border-radius:50%;border:2px solid #c9c1ea;flex:none}.todo .ok::before{background:var(--v) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4'%3E%3Cpath d='M6 12.5l4 4l8-9'/%3E%3C/svg%3E") center/16px no-repeat;border-color:var(--v)}.todo .cur{color:var(--ink);font-weight:800}.todo .cur::before{border:6px solid var(--v);background:var(--lime)}.quest .go{margin-top:12px}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:12px}.duo button{position:relative;height:206px;border-radius:26px;padding:16px;overflow:hidden;display:flex;flex-direction:column;box-shadow:var(--shadow)}.duo b{font-size:20px;font-weight:900}.duo small{font-size:13.5px;font-weight:600;max-width:12em}
+.duo .p{background:linear-gradient(165deg,#ffe2f0,#e3d7ff)}.duo .f{background:linear-gradient(165deg,#7d62ff,#4b2ce0);color:#fff}.duo img{position:absolute;right:-14px;bottom:-10px;width:136px}.duo span{margin-top:auto;position:relative;z-index:2;align-self:flex-start;padding:7px 14px;border-radius:18px;background:#fff;color:var(--ink);font-weight:800;font-size:14px;box-shadow:0 6px 14px -8px #2a187f90}.duo .f span{background:var(--lime)}
+.tools{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 4px;padding:18px 8px 16px}.tools button{display:grid;justify-items:center;gap:1px;font-weight:800;font-size:14.5px;text-align:center}.tools img{width:54px;height:54px;object-fit:contain;transition:transform .2s}.tools button:hover img{transform:translateY(-4px) scale(1.06)}.tools small{font-size:12.5px;color:var(--soft);font-weight:600}.tools .on small{color:var(--vd);font-weight:800}.tools .off img{filter:grayscale(.85) opacity(.55)}
+
+/* 2 我的活动 */
+.ev{height:418px;overflow:hidden;padding:24px 20px 0}.ev h1{font-size:33px;font-weight:900;position:relative;z-index:2}.ev .art{position:absolute;left:50%;bottom:22px;width:560px;max-width:none;transform:translateX(-50%)}
+.code{margin-top:-40px;display:flex;gap:10px;align-items:center;padding:14px 14px 14px 10px}.code img{width:52px;flex:none}.code input{flex:1;min-height:48px;border-radius:24px;background:var(--wash);padding:0 18px;font-weight:700;letter-spacing:.06em;width:100%}.code input::placeholder{color:#6f6993;letter-spacing:0;font-weight:500}.code .go{min-height:48px;padding:0 20px;font-size:16px}
+.evs{display:grid;gap:14px}.evc{border-radius:28px;overflow:hidden;background:#fff;box-shadow:var(--shadow);display:block;width:100%}.evc .sky{height:182px;overflow:hidden;padding:14px 16px}.evc .sky img.a{position:absolute;right:-10px;bottom:-34px;width:232px}.evc .sky .d{position:relative;z-index:2;display:block;font-size:34px;line-height:1;font-weight:900;margin-top:12px}.evc .sky .d small{display:block;font-size:14px;font-weight:700;margin-top:6px}.evc .in{padding:14px 18px 16px;display:flex;align-items:center;gap:10px}.evc .in b{font-size:19px;font-weight:900;display:block}.evc .in small{color:var(--soft);font-size:14px}.evc .in>span:last-child{margin-left:auto;color:var(--vd);font-weight:800;flex:none}
+.tag{position:relative;z-index:2;display:inline-block;padding:4px 12px;border-radius:13px;background:#fff;font-weight:800;font-size:13px}.tag.g{background:var(--lime)}
+.host{position:relative;overflow:hidden;display:flex;align-items:center;gap:14px;width:100%;border-radius:28px;background:linear-gradient(120deg,#6d50ff,#4b2ce0);color:#fff;padding:10px 20px 10px 8px}.host img{width:112px}.host b{font-size:20px;font-weight:900;display:block}.host small{font-size:14px;font-weight:500}
+
+/* 3 办一场活动 */
+.mk{padding:0 16px 20px}.mkh{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 8px;font-weight:700}.mkh h2{font-size:18px;font-weight:900}.mkh button{min-height:44px;min-width:64px;color:var(--text)}.mkh button:last-child{text-align:right}
+.dots{display:flex;gap:6px;padding:0 16px 14px}.dots i{flex:1;height:6px;border-radius:3px;background:#dfd8f8}.dots i.on{background:var(--v)}
+.ai{position:relative;border-radius:26px;background:linear-gradient(120deg,#e9e1ff,#ffe6f3);padding:16px 16px 16px 112px;margin-bottom:22px}.ai img{position:absolute;left:-2px;bottom:2px;width:118px}.ai label{font-weight:800}.ai div{display:flex;gap:6px;margin-top:8px;background:#fff;border-radius:25px;padding:4px}.ai input{flex:1;padding-left:14px;min-height:42px;width:100%}.ai .go{min-height:42px;padding:0 14px;font-size:14px;white-space:nowrap}
+.q{font-size:22px;font-weight:900;margin:0 0 12px}.kinds{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:24px}.kinds button{display:flex;flex-direction:column;align-items:flex-start;position:relative;height:186px;border-radius:26px;overflow:hidden;padding:13px 15px;border:3px solid #fff;box-shadow:var(--shadow);transition:transform .2s}.kinds button:hover{transform:translateY(-3px)}.kinds b{font-size:19px;font-weight:900;display:block;position:relative;z-index:2}.kinds small{font-size:13px;font-weight:600;color:#37305f;position:relative;z-index:2}.kinds img{position:absolute;right:-14px;bottom:-22px;width:150px}.kinds [aria-pressed=true]{border-color:var(--v);box-shadow:0 0 0 3px #5b3df540}.kinds [aria-pressed=true]::after{content:"";position:absolute;right:10px;top:10px;width:26px;height:26px;border-radius:50%;background:var(--v) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5'%3E%3Cpath d='M6 12.5l4 4l8-9'/%3E%3C/svg%3E") center/18px no-repeat;z-index:3}
+.who{display:grid;gap:10px}.who button{display:flex;gap:12px;align-items:center;background:#fff;border:3px solid #fff;border-radius:22px;padding:9px 16px 9px 12px;box-shadow:var(--shadow)}.who img{width:52px;height:52px;object-fit:contain}.who b{display:block;font-size:17px}.who small{color:var(--soft);font-size:14px}.who [aria-pressed=true]{border-color:var(--v)}
+.foot{position:sticky;bottom:0;z-index:9;padding:12px 16px 20px;background:linear-gradient(#f5f3ff00,var(--page) 34%)}
+
+/* 4 主办方 */
+.dk{height:344px;padding:12px 18px 0;overflow:hidden}.dk .mkh{padding:0;position:relative;z-index:3}.dk h1{font-size:40px;font-weight:900;margin:8px 0 2px}.dk .txt{position:relative;z-index:2}.dk .txt p{font-weight:700;color:#37305f}.dk .art{position:absolute;right:-50px;bottom:-4px;width:286px}.dk .go{margin-top:16px}
+.arr{margin-top:-34px;display:flex;align-items:center;gap:18px}.ring{--p:55;width:104px;height:104px;border-radius:50%;flex:none;display:grid;place-items:center;background:radial-gradient(closest-side,#fff 76%,transparent 77%),conic-gradient(var(--v) calc(var(--p)*1%),#e6dfff 0)}.ring b{font-size:30px;font-weight:900;line-height:1;text-align:center}.ring b small{display:block;font-size:12.5px;font-weight:700;color:var(--soft);margin-top:3px}.arr h3{font-size:18px;font-weight:900}.arr p{color:var(--text)}.arr button{color:var(--vd);font-weight:800;min-height:40px}
+.four{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.four button{background:#fff;border-radius:22px;box-shadow:var(--shadow);padding:12px 4px 10px;font-weight:800;font-size:14px;display:grid;justify-items:center;gap:4px}.four img{width:52px;height:52px;object-fit:contain}
+.fill{color:var(--vd);font-weight:800;margin-left:auto;min-height:44px;padding-left:12px;flex:none}
+
+/* 5 空状态 6 欢迎 */
+.void{min-height:640px;padding:22px 24px 90px;display:flex;flex-direction:column;align-items:center;text-align:center;overflow:hidden}.void>h1{font-size:20px;font-weight:900;align-self:flex-start}.void .art{width:238px;margin:88px 0 20px}.void h2{font-size:25px;font-weight:900}.void p{color:#37305f;margin:6px 0 22px;max-width:17em}
+.wel{min-height:100%;display:flex;flex-direction:column}.wel .sky{flex:0 0 486px;overflow:hidden;transition:background .4s}.wel .sky .art{position:absolute;left:50%;bottom:26px;width:400px;max-width:none;margin-left:-200px}.wel .say{padding:10px 28px 30px;flex:1;display:flex;flex-direction:column}.wel h1{font-size:33px;font-weight:900}.wel p{font-size:17px;color:var(--text);margin-top:10px}.wel .nx{margin-top:auto;display:flex;align-items:center;justify-content:space-between;padding-top:24px}.wel .st{display:flex;gap:7px}.wel .st i{width:22px;height:7px;border-radius:4px;background:#dfd8f8}.wel .st .on{width:44px;background:var(--v)}
+
+/* —— 电脑 —— */
+@container dev (min-width:900px){
+.app{flex-direction:row-reverse;min-height:820px}.main{width:0;padding:16px 16px 40px 0}
+.tabs{align-self:flex-start;top:0;bottom:auto;width:216px;height:820px;padding:16px;background:none;flex:none}.tabs ul{flex-direction:column;border-radius:28px;padding:14px 12px;gap:6px}.tabs li{flex:none}.tabs button{display:flex;align-items:center;justify-content:flex-start;gap:12px;font-size:15.5px;padding:0 16px;min-height:50px;border-radius:18px}.tabs .brand{display:flex;align-items:center;gap:8px;color:#fff;font-weight:900;font-size:21px;padding:2px 8px 14px}.tabs .brand img{width:50px}.tabs .me{display:flex;align-items:center;gap:10px;margin-top:auto;color:#fff;font-weight:700;padding:8px}.tabs .me img{width:40px;border-radius:50%;background:#e9e1ff}
+.sky.hero,.sky.ev,.sky.dk{border-radius:32px}.edge{height:96px}
+.hero{height:452px;padding:24px 32px}.hero h1{font-size:60px}.hero .txt{margin-top:38px}.hero p{font-size:18px}.hero .art{width:430px;height:346px;object-fit:contain;object-position:bottom;right:84px;bottom:72px}
+.home{padding:0 24px;grid-template-columns:repeat(12,1fr);gap:18px}.home>.quest{grid-column:1/-1;margin-top:-96px;display:grid;grid-template-columns:1fr 340px;padding:20px 24px;align-items:center;column-gap:24px}.home .isles{justify-content:space-between;padding:0;overflow:visible}.home .isles li{flex:1}.home .isles li+li::before{left:-24px;width:48px;top:74px}.isles .i{height:112px}.isles .i img:first-child{width:112px}.isles .i img+img{height:58px;width:62px;bottom:42px}.isles .here .i img:first-child{width:146px}.isles .here .i img+img{height:72px;width:76px;bottom:52px}.isles .ck{top:64px;right:18px}
+.home>.quest>div{padding:0 0 0 24px;border-left:1px solid var(--line)}.home>.duo{grid-column:1/8;gap:18px}.home>.duo button{height:236px;padding:22px}.duo b{font-size:24px}.duo small{font-size:15px}.duo img{width:190px;right:-6px}.home>.tools{grid-column:8/-1;align-content:center}.home>.nw{grid-column:1/8}.home>.ag{grid-column:8/-1}
+.ev{height:432px;padding:44px 40px}.ev h1{font-size:50px;width:8em}.ev .art{width:800px;left:auto;right:-40px;bottom:0;transform:none}.evw{padding:0 24px;gap:22px}.code{margin-top:-62px;width:540px;padding:16px 18px}.evs{grid-template-columns:repeat(3,1fr);gap:18px}.evc .sky{height:216px}.evc .sky img.a{width:256px}.host{padding:12px 32px 12px 20px}.host img{width:136px}.host b{font-size:24px}.host span:last-child{margin-left:auto}
+.mk{padding:0 32px 20px}.mkh{padding:4px 32px 8px}.dots{padding:0 32px 18px}.mk.g{display:grid;grid-template-columns:1fr 330px;gap:4px 28px}.ai{grid-column:1/-1;padding:20px 24px 20px 150px}.ai img{width:140px}.ai input{font-size:17px}.ai .go{padding:0 24px;font-size:16px}.kinds{grid-template-columns:repeat(3,1fr);gap:16px}.kinds button{height:212px;padding:16px 18px}.kinds b{font-size:21px}.kinds small{font-size:14.5px}.kinds img{width:204px;right:-14px;bottom:-30px}.foot{display:flex;justify-content:flex-end;padding:8px 32px 20px}.foot .go{width:330px}
+.dk{height:360px;padding:18px 32px}.dk h1{font-size:60px;margin-top:22px}.dk .txt p{font-size:18px}.dk .art{width:352px;height:300px;object-fit:contain;object-position:bottom;right:130px;bottom:24px}.dk .go.w{width:280px}.dkw{padding:0 24px;grid-template-columns:repeat(12,1fr);gap:18px}.arr{margin-top:-46px;grid-column:1/6;padding:22px 26px}.ring{width:124px;height:124px}.ring b{font-size:36px}.four{grid-column:6/-1;margin-top:-46px;gap:14px}.four button{align-content:center;font-size:16px}.four img{width:70px;height:70px}.dkw .more{grid-column:1/-1}
+.void{min-height:764px;border-radius:32px}.void .art{width:330px;margin:70px 0 24px}.void h2{font-size:34px}.void p{font-size:18px}
+.wel{flex-direction:row;height:820px}.wel .sky{flex:0 0 60%}.wel .sky .art{width:700px;margin-left:-350px;bottom:60px}.wel .sky .edge{display:none}.wel .say{padding:0 64px 64px;justify-content:center}.wel h1{font-size:46px}.wel p{font-size:20px}.wel .nx{margin-top:44px}
+}
+</style>
+</head>
+<body>
+<nav class="bar" aria-label="样稿切换">
+  <div class="seg" id="pages"></div>
+  <div class="seg t" id="kindsw"></div>
+  <div class="seg t dv" id="devs"><button data-d="m">手机</button><button data-d="d">电脑</button></div>
+  <div class="seg t" id="cmp"><button data-o="0">改后</button><button data-o="1">现在</button></div>
+</nav>
+<div class="room"><div class="dev" id="dev"><div class="scr" id="scr"></div></div></div>
+<script>
+const A=n=>`art/${n}.webp`, img=(n,c="",x="")=>`<img src="${A(n)}" alt="" class="${c}" ${x}>`;
+const AV="art/me.webp";
+const KINDS={casual:["休闲局","桌游、徒步、聚餐"],contest:["比赛","黑客松、球赛"],talk:["分享讲座","讲座、读书会"],forum:["会议论坛","行业会、学术会"],course:["课程培训","工作坊、班级活动"],other:["其他活动","上面都不像"]};
+// 每场活动自己排步骤、自己选物件；页面不认识具体类型
+const EV={
+ contest:{t:"智能硬件黑客松",s:"把想法做成拿在手里的东西",w:"3 月 20–21 日，周六、周日",p:"杭州 · 未来科技城",now:2,left:"距交作品 3 小时",q:"做出能演示的原型",go:"提交作品",todo:["组好队伍","做出能演示的原型","13:00 前提交作品"],ph:[["报名","form"],["组队","team"],["开发","rocket"],["路演","mic"],["回顾","camera"]]},
+ casual:{t:"周六桌游局",s:"新手也能玩，现场教",w:"1 月 9 日，周六 14:00",p:"涟漪书房",now:1,left:"15:30 换桌",q:"先和同桌开一局",go:"看我在哪桌",todo:["签到","找到你的桌子","玩完给这局打个分"],ph:[["签到","ticket"],["开局","dice"],["换桌","hands"],["合影","camera"]]},
+ talk:{t:"城市声音分享会",s:"用耳朵重新认识一座城",w:"1 月 16 日，周六 19:00",p:"星湾文化中心",now:1,left:"还有 25 分钟提问",q:"听完，写下你的问题",go:"去提问",todo:["签到入座","听分享","给讲者提一个问题"],ph:[["签到","ticket"],["分享","mic"],["提问","chat"],["资料","book"]]},
+ forum:{t:"开源社区年会",s:"两个会场，一天聊透",w:"1 月 23 日，周六 09:00",p:"国际会议中心",now:2,left:"下一场 14:00",q:"选好下午要听的场次",go:"看两个会场",todo:["听完上午主论坛","选下午的分会场","会后留下来交流"],ph:[["签到","ticket"],["主论坛","mic"],["分会场","map"],["交流","hands"],["评选","vote"]]},
+ course:{t:"插画入门工作坊",s:"三小时画完第一张",w:"1 月 30 日，周六 13:30",p:"纸飞机教室",now:1,left:"练习到 15:00",q:"完成今天的第一张练习",go:"交练习",todo:["领材料","跟着画一遍","交上你的练习"],ph:[["领材料","gift"],["上课","pencil"],["练习","form"],["展示","card"]]},
+ other:{t:"邻里跳蚤市集",s:"旧物换个新主人",w:"2 月 6 日，周六 10:00",p:"河畔广场",now:0,left:"10:00 开市",q:"先看看有哪些摊位",go:"看摊位地图",todo:["领市集地图","逛一圈","投给最喜欢的摊位"],ph:[["逛摊","map"],["投票","vote"],["抽奖","gift"]]}};
+const TOOLS=[["日程","calendar","看安排"],["签到","ticket","已签到"],["组队","team","我的队伍"],["作品","cube","13:00 截止","on"],["投票","vote","14:00 开放","off"],["打卡","flagGoal","4 / 6"],["抽奖","gift","17:00 开奖","off"],["广场","chat","看动态"]];
+const I={add:"M5 4h14v16H5zM12 8.5v7M8.5 12h7",home:"M4 11l8-7l8 7v9h-5v-6H9v6H4z",find:"M10.5 17a6.5 6.5 0 1 0 0-13a6.5 6.5 0 0 0 0 13zM15.5 15.5L20 20",msg:"M4 5h16v11H11l-5 4v-4H4z",me:"M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8zM4.5 20c.6-4 3.5-6 7.5-6s6.9 2 7.5 6z",ppl:"M9 11a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7zM3 20c.4-4 2.8-6 6-6s5.6 2 6 6zM16.5 11a3 3 0 1 0 0-6M18 14c2 .8 2.8 3 3 6",live:"M12 14a2 2 0 1 0 0-4a2 2 0 0 0 0 4zM7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9",set:"M5 7h14M5 12h14M5 17h14M9 5v4M15 10v4M8 15v4",cal:"M5 6h14v14H5zM5 10h14M9 3v4M15 3v4"};
+const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${I[n]}"/></svg>`;
+const edge=`<svg class="edge" viewBox="0 0 390 74" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor" d="M0 74V44c14-16 40-18 54-4c12-18 44-20 58-2c14-14 38-12 48 4c16-24 56-24 70 0c12-12 34-12 46 2c14-20 46-20 58 0c14-14 40-12 56 6v24z"/></svg>`;
+const tabs=(items,cur)=>`<nav class="tabs" aria-label="主导航"><ul><li class="brand">${img("pose-hi")}交集</li>${items.map(([n,i,p],x)=>`<li><button ${x===cur?'aria-current="page"':""} ${p?`data-go="${p}"`:""}>${ic(i)}${n}</button></li>`).join("")}<li class="me"><img src="${AV}" alt="">余星河</li></ul></nav>`;
+const NAV=[["主页","home","home"],["找人","find"],["消息","msg","inbox"],["我的","me"]], APP=[["活动","cal","events"],["办活动","add","create"],["消息","msg","inbox"],["我的","me"]], HOST=[["首页","home"],["报名的人","ppl"],["现场","live"],["设置","set"]];
+const clouds=`${img("extra-puff","pf float b",'style="width:84px;left:-24px;top:262px"')}${img("extra-puff","pf float",'style="width:64px;right:52%;top:30px"')}`;
+let S={page:"home",k:"contest",d:innerWidth<=520?"m":"d",o:0,w:0,who:0,pick:"casual"};
+const P={
+ home(){const e=EV[S.k];return `<div class="app"><div class="main"><header class="sky hero" data-k="${S.k}">${clouds}<div class="top"><button class="pill" data-go="events">切换活动</button><button class="bell" aria-label="通知，2 条未读">${img("props-bell")}<i>2</i></button></div><div class="txt"><h1>${e.t}</h1><p>${e.s}</p><p>${e.w}<br>${e.p}</p><button class="pill ps">完整海报</button></div>${img("scene-"+S.k,"art float")}${edge}</header>
+ <div class="wrap home"><section class="card quest"><ol class="isles">${e.ph.map(([n,p],i)=>`<li class="${i<e.now?"past":i===e.now?"here":"soon"}"><span class="i">${img(i>e.now?"isle-dim":"isle-base")}${img("props-"+p)}</span>${n}${i<e.now?'<span class="ck"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="5"><path d="M5 12.5l5 5l9-11"/></svg></span>':""}</li>`).join("")}</ol><div><p class="qt"><span class="now">本阶段主线</span>${e.left}</p><h2>${e.q}</h2><ol class="todo">${e.todo.map((t,i)=>`<li class="${["ok","cur",""][i]}">${t}</li>`).join("")}</ol><button class="go w">${e.go}</button></div></section>
+ <section class="duo"><button class="p"><b>我的画像</b><small>已发布，可以分享</small>${img("pose-card")}<span>查看</span></button><button class="f"><b>帮我找人</b><small>说说你现在需要谁</small>${img("pose-find")}<span>聊聊看</span></button></section>
+ <nav class="card tools" aria-label="活动功能">${TOOLS.map(([n,p,s,c=""])=>`<button class="${c}">${img("props-"+p)}${n}<small>${s}</small></button>`).join("")}</nav>
+ <section class="card nw"><div class="hd"><h2>通知</h2><button>全部</button></div><ul class="rows"><li>${img("props-hourglass")}<span><b>作品 13:00 截止提交</b><small>截止前可以反复修改</small></span><time>09:30</time></li><li>${img("props-mic")}<span><b>导师在 C 区答疑</b><small>电路、结构、嵌入式各一位</small></span><time>09:10</time></li></ul></section>
+ <section class="card ag"><div class="hd"><h2>正在进行</h2><button>全部</button></div><ul class="rows"><li><span class="now">现在</span><span><b>动手开发，导师驻场</b><small>到 13:00，开发区</small></span></li><li><span class="tag" style="background:var(--wash)">14:00</span><span><b>公开路演与点评</b><small>主会场</small></span></li></ul></section></div></div>${tabs(NAV,0)}</div>`},
+ events(){const c=(k,st,g,d,wk,n,go,to)=>`<button class="evc" data-go="${to}" data-kind="${k}"><span class="sky" data-k="${k}" style="display:block"><span class="tag ${g}">${st}</span><span class="d">${d}<small>${wk}</small></span>${img("scene-"+k,"a")}</span><span class="in"><span><b>${EV[k].t}</b><small>${n}</small></span><span>${go}</span></span></button>`;
+ return `<div class="app"><div class="main"><header class="sky ev" style="--a:#a9c6ff;--b:#d3cfff;--c:#ffe6f3"><h1>下一场活动，<br>已经在等你。</h1>${img("world-home","art float")}${edge}</header><div class="wrap evw"><div class="card code">${img("props-ticket")}<input aria-label="邀请码" placeholder="有邀请码？填在这里"><button class="go">查看</button></div>
+ <div class="evs">${c("contest","进行中","g","20","3 月，周六","64 人，你是参加者","进入","home")}${c("casual","待审核","","9","1 月，周六","18 人，等主办方通过","看进度","home")}${c("talk","即将开始","","16","1 月，周六","42 人，你是主办方","管理","desk")}</div>
+ <button class="host" data-go="create">${img("pose-write")}<span><b>办一场活动</b><small>说一句话，AI 帮你填好</small></span><span class="now">开始</span></button></div></div>${tabs(APP,0)}</div>`},
+ create(){return `<div class="app"><div class="main"><header class="mkh"><button data-go="events">取消</button><h2>办一场活动</h2><button>历史对话</button></header><div class="dots"><i class="on"></i><i></i><i></i></div><div class="mk g"><div class="ai">${img("pose-write")}<label for="say">说一句，我来填</label><div><input id="say" placeholder="周六下午桌游局，20 人"><button class="go l">AI 帮我填</button></div></div>
+ <section><h2 class="q">办什么活动？</h2><div class="kinds">${Object.entries(KINDS).map(([k,[n,s]])=>`<button class="sky" data-k="${k}" data-pick="${k}" aria-pressed="${S.pick===k}"><b>${n}</b><small>${s}</small>${img("scene-"+k)}</button>`).join("")}</div></section>
+ <section><h2 class="q">谁能来？</h2><div class="who">${[["谁都能来","报名就算成功","flagGoal"],["我来审核","你通过后才能参加","form"],["只限名单","名单上的人核对后报名","card"]].map(([n,s,p],i)=>`<button data-who="${i}" aria-pressed="${S.who===i}">${img("props-"+p)}<span><b>${n}</b><small>${s}</small></span></button>`).join("")}</div></section></div><div class="foot"><button class="go w">下一步</button></div></div>${S.d==="d"?tabs(APP,1):""}</div>`},
+ desk(){const e=EV[S.k];return `<div class="app"><div class="main"><header class="sky dk" data-k="${S.k}">${img("extra-puff","pf float b",'style="width:70px;right:30%;top:58px"')}<div class="mkh"><button data-go="events">我的活动</button><h2>${e.t}</h2><button data-go="home">看活动页</button></div><div class="txt"><span class="now">正在进行</span><h1>签到</h1><p>6 人到了，还差 5 人</p><button class="go">打开签到码</button></div>${img("scene-"+S.k,"art float")}${edge}</header>
+ <div class="wrap dkw"><section class="card arr"><div class="ring"><b>6<small>共 11 人</small></b></div><div><h3>大家正在路上</h3><p>还有 5 人没到</p><button>提醒没到的人</button></div></section>
+ <nav class="four" aria-label="常用">${[["签到码","ticket"],["发通知","bell"],["补签","team"],["现场板块","cube"]].map(([n,p])=>`<button>${img("props-"+p)}${n}</button>`).join("")}</nav>
+ <section class="card more"><div class="hd"><h2>现场还可以补充</h2></div><ul class="rows"><li>${img("props-calendar")}<span><b>日程</b><small>加上一个环节，参加者才看得到</small></span><button class="fill">去填</button></li><li>${img("props-trophy")}<span><b>比赛</b><small>先从成员里指定评委</small></span><button class="fill">去填</button></li></ul></section></div></div>${tabs(HOST,0)}</div>`},
+ inbox(){return `<div class="app"><div class="main"><section class="sky void" style="--a:#b9b4ff;--b:#dcd4ff;--c:#f5f3ff"><h1>消息</h1>${img("extra-puff","pf float b",'style="width:96px;left:8%;top:120px"')}${img("extra-puff","pf float",'style="width:66px;right:10%;top:210px"')}${img("pose-sleep","art float")}<h2>现在很安静</h2><p>有人想认识你，或者活动有变化，都会在这里告诉你。</p><button class="go" data-go="home">去看看活动</button></section></div>${tabs(NAV,2)}</div>`},
+ welcome(){const W=[["world-home","#a9c6ff,#d3cfff,#ffe6f3","一场活动，<br>从报名到回顾","报名、签到、组队、投票都在一个地方，现在该做什么一眼就知道。"],["pose-card","#ffb9d8,#ffd9ea,#f5f3ff","聊几句，<br>生成你的说明书","AI 边聊边帮你写，别人一眼看懂你是谁、能做什么。"],["pose-find","#a996ff,#d3c6ff,#f5f3ff","说说你在找谁，<br>AI 从本场帮你找","它会告诉你为什么是这个人，认不认识由你们决定。"]],[a,c,h,p]=W[S.w],[x,y,z]=c.split(",");
+ return `<div class="wel"><div class="sky" style="--a:${x};--b:${y};--c:${z}">${clouds}${S.w?`<img src="${A(a)}" alt="" class="art float" style="width:${S.d==="d"?480:300}px;margin-left:${S.d==="d"?-240:-150}px;bottom:${S.d==="d"?140:92}px">`:img(a,"art float",S.d==="m"?'style="width:520px;margin-left:-260px;bottom:80px"':"")}${edge}</div><div class="say"><h1>${h}</h1><p>${p}</p><div class="nx"><span class="st">${W.map((_,i)=>`<i class="${i===S.w?"on":""}"></i>`).join("")}</span><button class="go" data-next>${S.w<2?"下一步":"开始"}</button></div></div></div>`},
+};
+const PAGES={home:"活动主页",events:"我的活动",create:"办一场活动",desk:"主办方首页",inbox:"消息空着时",welcome:"第一次打开"};
+const $=q=>document.querySelector(q);
+function draw(keep){ const top=keep?$("#scr").scrollTop:0; $("#dev").className="dev "+S.d; const has=S.page!=="inbox"&&S.page!=="welcome"&&!(S.page==="create"&&S.d==="d"); if(!has)S.o=0;
+ $("#scr").innerHTML=S.o?`<img class="old" style="height:auto" alt="现在的${PAGES[S.page]}" src="art/old-${S.page}-${S.d}.webp">`:P[S.page](); $("#scr").scrollTop=top;
+ const on=(el,v)=>el.setAttribute("aria-pressed",v); document.querySelectorAll("#pages button").forEach(b=>on(b,b.dataset.go===S.page)); document.querySelectorAll("#devs button").forEach(b=>on(b,b.dataset.d===S.d)); document.querySelectorAll("#cmp button").forEach(b=>{on(b,+b.dataset.o===S.o);}); $("#cmp").hidden=!has; $("#kindsw").hidden=!["home","desk"].includes(S.page)||!!S.o; document.querySelectorAll("#kindsw button").forEach(b=>on(b,b.dataset.kind===S.k));
+ const h=$(".isles .here"); if(h&&S.d==="m")h.parentElement.scrollLeft=h.offsetLeft-130;
+ history.replaceState(null,"","#"+[S.page,S.d,S.k].join("-")); }
+$("#pages").innerHTML=Object.entries(PAGES).map(([k,n])=>`<button data-go="${k}">${n}</button>`).join(""); $("#kindsw").innerHTML=Object.entries(KINDS).map(([k,[n]])=>`<button data-kind="${k}">${n}</button>`).join("");
+addEventListener("click",e=>{const b=e.target.closest("button"); if(!b)return; const d=b.dataset; let keep=false;
+ if(d.kind)S.k=d.kind; if(d.go){S.page=d.go;S.w=0;} if(d.d)S.d=d.d; if(d.o)S.o=+d.o; if(d.pick){S.pick=d.pick;keep=true;} if(d.who){S.who=+d.who;keep=true;} if("next" in d){if(S.w<2)S.w++;else S.page="events";}
+ if(Object.keys(d).length)draw(keep);});
+const m=location.hash.slice(1).split("-"); if(PAGES[m[0]]){S.page=m[0]; if(m[1]&&innerWidth>520)S.d=m[1]; if(KINDS[m[2]])S.k=m[2];} draw();
+</script>
+</body>
+</html>
