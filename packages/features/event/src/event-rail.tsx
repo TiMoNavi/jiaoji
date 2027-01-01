@@ -1,5 +1,8 @@
 import type { EventSummary } from "@jiaoji/schema";
 import { useRef, useState, useEffect } from "react";
+import { Cloud, Island, skyStyle } from "@jiaoji/web-kit/sky";
+import { invitationBackground } from "@jiaoji/web-kit/poster";
+import "./event-rail.css";
 import { eventPhase, type Phase } from "@jiaoji/web-kit/lib/session";
 import { Poster } from "./poster";
 import { waiting } from "./invitation-state";
@@ -30,95 +33,131 @@ type PosterItem = {
   item: EventSummary;
   info: PosterInfo | null | undefined;
   origin: string;
-  index: number;
 };
 
-function PosterFallback({ item }: { item: EventSummary }) {
+const calendar = new Intl.DateTimeFormat("zh-CN", {
+  timeZone: "Asia/Shanghai",
+  day: "numeric",
+  month: "numeric",
+  weekday: "short",
+});
+
+function EventDate({ item }: { item: EventSummary }) {
+  if (item.time_pending || !item.starts_at)
+    return <span className="event-date">{item.untimed ? "不设时间" : "时间待定"}</span>;
+  const date = calendar.formatToParts(new Date(item.starts_at));
+  const part = (key: string) => date.find((token) => token.type === key)?.value;
   return (
-    <span
-      style={{
-        display: "grid",
-        placeItems: "center",
-        height: "100%",
-        padding: "1rem",
-        overflowWrap: "anywhere",
-      }}
-    >
-      {item.title || "未命名活动"}
+    <time className="event-date" dateTime={item.starts_at}>
+      <strong>{part("day")}</strong>
+      {part("month")} 月，{part("weekday")}
+    </time>
+  );
+}
+
+// 自传图可能较大，进入视野后再请求。外层的日期和入口始终可用。
+function UploadedImage({ src }: { src: string }) {
+  const ref = useRef<HTMLImageElement>(null);
+  const [visible, reveal] = useState(false);
+  const [failed, fail] = useState("");
+  useEffect(() => {
+    if (visible || !ref.current) return;
+    if (!window.IntersectionObserver) {
+      reveal(true);
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) reveal(true);
+    });
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [visible]);
+  return (
+    <img
+      ref={ref}
+      alt=""
+      className="event-upload"
+      src={visible && failed !== src ? src : undefined}
+      onError={() => fail(src)}
+      decoding="async"
+    />
+  );
+}
+
+function EventArtwork({ item, info, origin }: PosterItem) {
+  if (item.status === "cancelled") return <Cloud pose="sleep" />;
+  const options = {
+    code: item.code,
+    posterId: info ? info.posterId : item.poster_id,
+    eventId: item.id,
+  };
+  const image = invitationBackground(options);
+  if (image) return <UploadedImage src={image} />;
+  if (item.artwork) return <Island art={item.artwork} />;
+  if (!info) return <Cloud pose="sleep" />;
+  return (
+    <span className="event-legacy">
+      <Poster
+        {...options}
+        id={`mv-${item.id}`}
+        info={info}
+        joinPolicy={info.joinPolicy}
+        url={item.code && origin ? `${origin}/e/${item.code}` : null}
+      />
     </span>
   );
 }
 
-function PosterArt({
-  item,
-  info,
-  origin,
-  tag,
-  organizer,
-}: PosterItem & { tag: ReturnType<typeof statusOf>; organizer: boolean }) {
+function PosterArt(props: PosterItem & { tag: ReturnType<typeof statusOf> }) {
+  const { item, tag } = props;
   return (
-    <span className="mv-poster-art">
-      {item.status === "cancelled" ? (
-        <PosterFallback item={item} />
-      ) : info ? (
-        <Poster
-          id={`mv-${item.id}`}
-          info={info}
-          joinPolicy={info.joinPolicy}
-          eventId={item.id}
-          posterId={info.posterId}
-          code={item.code}
-          url={item.code && origin ? `${origin}/e/${item.code}` : null}
-        />
-      ) : info === null ? (
-        <PosterFallback item={item} />
-      ) : (
-        <span className="mv-poster-skel" aria-hidden="true" />
-      )}
-      <span className="mv-poster-tags">
-        <span className="mv-chip" data-state={tag.state}>
-          {tag.state === "live" && <i aria-hidden="true" />}
-          {tag.text}
-        </span>
-        <span className="mv-chip mv-chip-soft">{organizer ? "我主办" : "我参加"}</span>
+    <span className="event-card-art sky-surface" style={item.artwork && skyStyle(item.artwork)}>
+      <EventArtwork {...props} />
+      <span className="event-tag" data-state={tag.state}>
+        {tag.text}
       </span>
+      <EventDate item={item} />
     </span>
   );
 }
 
-/** 一场活动就是一张海报（和活动主页上的同一张）；状态贴在海报上，点开进活动 */
+function CardDetails({ item, action }: { item: EventSummary; action: string }) {
+  const note =
+    item.status === "cancelled"
+      ? "活动已取消"
+      : item.status === "published"
+        ? `${item.member_count} 人已报名`
+        : "还没发布";
+  return (
+    <span className="event-card-info">
+      <span>
+        <b>{item.title || "未命名活动"}</b>
+        <small>
+          {note} · {item.role === "organizer" ? "我主办" : "我参加"}
+        </small>
+      </span>
+      <strong>{action}</strong>
+    </span>
+  );
+}
+
 function PosterCard(props: PosterItem) {
-  const { item, index } = props;
+  const { item } = props;
   const phase = eventPhase(item);
   const tag = statusOf(item, phase);
-  const organizer = item.role === "organizer";
-  const cancelled = item.status === "cancelled";
   const href = hrefOf(item);
   const action = href ? posterAction(item, phase) : "暂无链接";
   return (
-    <li id={"event-" + item.id} style={{ "--i": index } as React.CSSProperties}>
+    <li id={"event-" + item.id}>
       <a
-        className="mv-poster"
+        className="event-card sky-press"
         href={href}
-        data-phase={tag.state}
         aria-label={`${item.title || "未命名活动"}，${tag.text}，${action}`}
       >
-        <PosterArt {...props} tag={tag} organizer={organizer} />
-        <span className="mv-poster-meta">
-          <small>
-            {cancelled
-              ? "活动已取消"
-              : item.status === "published"
-                ? `${item.member_count} 人已报名`
-                : "还没发布"}
-          </small>
-          <b>
-            {action}
-            {href && <span aria-hidden="true">→</span>}
-          </b>
-        </span>
+        <PosterArt {...props} tag={tag} />
+        <CardDetails item={item} action={action} />
       </a>
-      {(cancelled || waiting(item.state)) && (
+      {(item.status === "cancelled" || waiting(item.state)) && (
         <ParticipationNews
           eventId={item.id}
           eventHref={item.state === "active" && item.code ? "/e/" + item.code : undefined}
@@ -128,150 +167,41 @@ function PosterCard(props: PosterItem) {
   );
 }
 
-function useRail(children: React.ReactNode) {
-  const track = useRef<HTMLUListElement>(null);
-  const [edge, setEdge] = useState({ start: true, end: true });
-  const frame = useRef(0);
-
-  const measure = () => {
-    const element = track.current;
-    if (!element) return;
-    setEdge((current) => {
-      const next = {
-        start: element.scrollLeft < 8,
-        end: element.scrollLeft + element.clientWidth >= element.scrollWidth - 8,
-      };
-      return current.start === next.start && current.end === next.end ? current : next;
-    });
-  };
-  const onScroll = () => {
-    cancelAnimationFrame(frame.current);
-    frame.current = requestAnimationFrame(measure);
-  };
-  useEffect(() => {
-    measure();
-    const element = track.current;
-    if (!element || typeof ResizeObserver === "undefined") return;
-    const watch = new ResizeObserver(measure);
-    watch.observe(element);
-    return () => {
-      watch.disconnect();
-      cancelAnimationFrame(frame.current);
-    };
-  }, [children]);
-  return { track, edge, onScroll };
-}
-
-function moveByCard(track: React.RefObject<HTMLUListElement | null>, direction: 1 | -1) {
-  const element = track.current;
-  if (!element) return;
-  const cards = Array.from(element.children) as HTMLElement[];
-  const pitch =
-    cards.length > 1 ? cards[1]!.offsetLeft - cards[0]!.offsetLeft : element.clientWidth;
-  element.scrollBy({ left: direction * pitch, behavior: "smooth" });
-}
-
-/** 一行横向平移的海报：触屏直接划，平板上鼠标用两边的箭头；电脑宽度不用滑，全部展开（见 app.css 末尾） */
-function Rail({ label, children }: { label: string; children: React.ReactNode }) {
-  const { track, edge, onScroll } = useRail(children);
-  // 箭头一次走一张
-  const move = (direction: 1 | -1) => moveByCard(track, direction);
-  return (
-    <div
-      className="mv-rail-wrap"
-      data-start={edge.start || undefined}
-      data-end={edge.end || undefined}
-    >
-      <ul ref={track} className="mv-rail" aria-label={label} onScroll={onScroll}>
-        {children}
-      </ul>
-      <button
-        type="button"
-        className="mv-arrow mv-arrow-prev"
-        aria-label="前一张"
-        onClick={() => move(-1)}
-        disabled={edge.start}
-      >
-        ←
-      </button>
-      <button
-        type="button"
-        className="mv-arrow mv-arrow-next"
-        aria-label="后一张"
-        onClick={() => move(1)}
-        disabled={edge.end}
-      >
-        →
-      </button>
-    </div>
-  );
-}
-
-/** 最左边那张空白的海报：加号，点了去新建 */
-function AddCard({
-  href,
-  label,
-  note,
-  index,
-}: {
-  href: string;
-  label: string;
-  note: string;
-  index: number;
-}) {
-  return (
-    <li style={{ "--i": index } as React.CSSProperties}>
-      <a className="mv-poster mv-add" href={href}>
-        <span className="mv-poster-art">
-          <span className="mv-add-plus" aria-hidden="true">
-            +
-          </span>
-          <span className="mv-add-label">{label}</span>
-        </span>
-        <span className="mv-poster-meta">
-          <small>{note}</small>
-        </span>
-      </a>
-    </li>
-  );
-}
-
-export function Group({
-  title,
-  hint,
-  items,
-  infos,
-  origin,
-  add,
-}: {
+type GroupProps = {
   title: string;
   hint?: string;
   items: EventSummary[];
   infos: PosterMap;
   origin: string;
   add?: { href: string; label: string; note: string };
-}) {
+};
+
+export function Group({ title, hint, items, infos, origin, add }: GroupProps) {
   if (!items.length && !add) return null;
   return (
-    <section className="mv-group">
+    <section className="event-group">
       <h2>
         {title}
         <em>{items.length}</em>
       </h2>
-      {hint && <p className="mv-hint">{hint}</p>}
-      <Rail label={title}>
-        {/* 加号放在最左边：海报多了也不用一直往右滑才找得到它 */}
-        {add && <AddCard {...add} index={0} />}
-        {items.map((item, i) => (
-          <PosterCard
-            key={item.id}
-            item={item}
-            info={infos[item.id]}
-            origin={origin}
-            index={i + 1}
-          />
-        ))}
-      </Rail>
+      {hint && <p>{hint}</p>}
+      {items.length > 0 && (
+        <ul className="event-grid" aria-label={title}>
+          {items.map((item) => (
+            <PosterCard key={item.id} item={item} info={infos[item.id]} origin={origin} />
+          ))}
+        </ul>
+      )}
+      {add && (
+        <a className="event-host sky-press" href={add.href}>
+          <Cloud pose="write" />
+          <span>
+            <b>{add.label}</b>
+            <small>{add.note}</small>
+          </span>
+          <span aria-hidden="true">→</span>
+        </a>
+      )}
     </section>
   );
 }

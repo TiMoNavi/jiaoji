@@ -8,6 +8,7 @@ import {
   widgetIds,
   type OwnedEvent,
 } from "@jiaoji/schema";
+import { CloudState } from "@jiaoji/web-kit/sky";
 import { EventHome } from "../event-home";
 import { canApply, invitationStatus, joinLabel } from "../invitation-state";
 import { useResource } from "../manage/resources";
@@ -68,7 +69,7 @@ function PreviewActions({ event, ended }: { event: PublicEvent; ended: boolean }
 
 export function ReadOnlyInvitation({ event, url }: { event: PublicEvent; url: string }) {
   if (event.status === "cancelled")
-    return <p className="ce-invitation-status">“{event.info.title}”已取消。</p>;
+    return <CloudState className="ce-invitation-status">“{event.info.title}”已取消。</CloudState>;
   const ended = !!event.info.ends_at && Date.parse(event.info.ends_at) <= Date.now();
   return (
     <div className="ce-invitation-page" tabIndex={0} role="region" aria-label="邀请页内容">
@@ -94,18 +95,18 @@ function InvitationContent({ code, id }: Source) {
   const { data, error, loading, load } = useResource(read);
   if (loading)
     return (
-      <p className="ce-invitation-status" role="status">
+      <CloudState pose="hi" className="ce-invitation-status" role="status">
         正在读取邀请…
-      </p>
+      </CloudState>
     );
   if (error || !data)
     return (
-      <div className="ce-invitation-status" role="alert">
+      <CloudState className="ce-invitation-status" role="alert">
         <p>{error || "暂时读不到邀请。"}</p>
         <button className="ap-link" type="button" onClick={load}>
           重新读取
         </button>
-      </div>
+      </CloudState>
     );
   return <ReadOnlyInvitation event={data} url={window.location.origin + "/e/" + code} />;
 }
@@ -206,6 +207,7 @@ export function invitationContentKey(event: OwnedEvent, now: number) {
     status,
     info,
     settings.poster_id,
+    settings.artwork,
     publicWidgets.map((kind) => widgetByInstance(entries, kind)?.open ?? false),
     event.announcement_public ? event.announcement : "",
     event.join_policy,

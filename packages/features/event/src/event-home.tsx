@@ -2,6 +2,8 @@
  * 活动主页模版：固定版式，只填数据。手机上先是海报，电脑上左海报右详情。
  * 视觉来源：docs/design/mockups/event-page.html。没填的栏目整块不显示。
  */
+import { PropIcon, skyStyle } from "@jiaoji/web-kit/sky";
+import "./event-invite.css";
 import { joinOptions, type PublicEvent } from "@jiaoji/schema";
 import { capacityHint, waiting } from "./invitation-state";
 import { CancelledEvent } from "./event-cancelled";
@@ -17,19 +19,10 @@ import { invitationPoster, Poster } from "./poster";
 import { PosterDialog } from "./poster-dialog";
 
 const HIGHLIGHT_STYLES = [
-  {
-    color: "#efebff",
-    icon: "M12 3l2.4 5.6L20 9.3l-4.3 3.9 1.2 5.8L12 16l-4.9 3 1.2-5.8L4 9.3l5.6-.7z",
-  },
-  {
-    color: "#ffe9f3",
-    icon: "M9 11.5a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20c.6-4 3.2-6 6.5-6s5.9 2 6.5 6M16 5a3.5 3.5 0 010 6.6M17.5 14.5c2.3.7 3.7 2.6 4 5.5",
-  },
-  { color: "#e6f3ff", icon: "M4 5h16v11H11l-5 4v-4H4zM8.5 10.5h7" },
-  {
-    color: "#fff2e0",
-    icon: "M7 4h10v5a5 5 0 01-10 0zM7 6H4c0 3 1.5 4.5 3.5 4.5M17 6h3c0 3-1.5 4.5-3.5 4.5M12 14v4M8 20h8",
-  },
+  { color: "#efebff", icon: "rocket" },
+  { color: "#ffe9f3", icon: "team" },
+  { color: "#e6f3ff", icon: "chat" },
+  { color: "#fff2e0", icon: "trophy" },
 ];
 
 type EventHomeProps = {
@@ -54,14 +47,15 @@ function eventTime({ info, registration }: PublicEvent, ended: boolean) {
   return describeTime(info.starts_at, info.ends_at);
 }
 
-function Facts({ event, ended }: Pick<EventHomeProps, "event" | "ended">) {
+function invitationFacts({ event, ended }: Pick<EventHomeProps, "event" | "ended">) {
   const { info, join_policy } = event;
   const time = eventTime(event, ended);
   const option = joinOptions[join_policy];
-  const facts = [
-    { label: "时间", value: time.date, note: time.hours },
-    { label: "地点", value: info.location, note: "" },
+  return [
+    { icon: "calendar", label: "时间", value: time.date, note: time.hours },
+    { icon: "map", label: "地点", value: info.location, note: "" },
     {
+      icon: "ticket",
       label: "谁能来",
       value: option.label,
       note:
@@ -70,19 +64,27 @@ function Facts({ event, ended }: Pick<EventHomeProps, "event" | "ended">) {
     ...(join_policy !== "roster" && info.capacity
       ? [
           {
+            icon: "team",
             label: "名额",
             value: info.capacity + " 人",
             note: !ended && event.registration === "open" ? capacityHint(event) : "",
           },
         ]
       : []),
-    ...(info.fee ? [{ label: "费用", value: info.fee, note: "" }] : []),
+    ...(info.fee ? [{ icon: "form", label: "费用", value: info.fee, note: "" }] : []),
   ];
+}
+
+function Facts(props: Pick<EventHomeProps, "event" | "ended">) {
+  const facts = invitationFacts(props);
   return (
     <dl className="ev-facts">
       {facts.map((fact) => (
         <div key={fact.label}>
-          <dt>{fact.label}</dt>
+          <dt>
+            <PropIcon name={fact.icon} />
+            {fact.label}
+          </dt>
           <dd>
             {fact.value}
             {fact.note && <small>{fact.note}</small>}
@@ -137,9 +139,7 @@ function Highlights({ info }: EventDetails) {
           const style = HIGHLIGHT_STYLES[index % HIGHLIGHT_STYLES.length]!;
           return (
             <li key={index} style={{ background: style.color }}>
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d={style.icon} />
-              </svg>
+              <PropIcon name={style.icon} />
               <b>{item.title}</b>
               {item.text && <span>{item.text}</span>}
             </li>
@@ -208,7 +208,7 @@ function eventPanels({ event, activityPanel }: EventHomeProps, inside: boolean) 
 function EventActions({ event, ended, url }: EventHomeProps) {
   return (
     <div className="ev-actions">
-      <PosterDialog title={event.info.title} className="ev-ghost">
+      <PosterDialog title={event.info.title} className="ev-ghost sky-press">
         <Poster id="share" {...invitationPoster(event, url)} />
       </PosterDialog>
       {!ended && <RosterClaim event={event} />}
@@ -244,7 +244,10 @@ function PublishedEvent(props: EventHomeProps) {
     !!viewer?.event_id && (viewer.state === "active" || (manager && viewer.state === null));
   const audience = !inside ? "public" : manager ? "organizer" : "members";
   return (
-    <Page className="ev ev-frame">
+    <Page
+      className="ev ev-frame"
+      style={event.settings.artwork && skyStyle(event.settings.artwork)}
+    >
       <PeopleProvider
         key={[code, viewer?.event_id, viewer?.state, audience, event.people_visibility].join(":")}
         code={code}

@@ -6,7 +6,8 @@ import { useEffect, useMemo, useState } from "react";
 import { eventPhase, landingFor, useSession } from "@jiaoji/web-kit/lib/session";
 import { useInvitationCode } from "@jiaoji/web-kit/components/flow/shell";
 import { LoginPrompt } from "./shell";
-import { TextReveal } from "@jiaoji/web-kit/components/effects/text-reveal";
+import { CloudState, PropIcon, SkyButton, SkyEdge, SkyImage, SkyNav } from "@jiaoji/web-kit/sky";
+import "./my-events.css";
 import { Group } from "./event-rail";
 import { itemForPoster, readPoster, type PosterMap, type PosterInfo } from "./list-data";
 
@@ -97,50 +98,26 @@ function useMyEvents() {
 }
 type EventListState = ReturnType<typeof useMyEvents>;
 type IntroProps = { name: string; headline: [string, string] | null };
-function Headline({ headline }: Pick<IntroProps, "headline">) {
-  return (
-    <h1 aria-label={headline ? headline.join("") : "我的活动"}>
-      {headline && (
-        <span key={headline.join()} aria-hidden="true">
-          <TextReveal
-            text={headline[0]}
-            by="char"
-            as="span"
-            className="mv-line"
-            stagger={55}
-            duration={900}
-          />
-          <span className="mv-ink">
-            <TextReveal
-              text={headline[1]}
-              by="char"
-              as="span"
-              className="mv-line mv-line-ink"
-              delay={260}
-              stagger={62}
-              duration={1000}
-            />
-          </span>
-        </span>
-      )}
-    </h1>
-  );
-}
-
 function EventsIntro({ name, headline }: IntroProps) {
   return (
-    <header className="mv-hero">
-      <div className="mv-hero-text">
-        <span className="mv-kicker">
-          <b aria-hidden="true">✦</b>
-          {name ? `${name} 的活动` : "我的活动"}
-        </span>
-        <Headline headline={headline} />
+    <header className="event-world sky-surface">
+      <div className="world-bar">
+        <span>{name ? `${name} 的活动` : "我的活动"}</span>
+        <a className="sky-press" href="/organizer/new">
+          办一场活动 <span aria-hidden="true">→</span>
+        </a>
       </div>
-      <a className="mv-new" href="/organizer/new">
-        办一场活动
-        <span aria-hidden="true">→</span>
-      </a>
+      <h1 aria-label={headline ? headline.join("") : "我的活动"}>
+        {headline && (
+          <>
+            {headline[0]}
+            <br />
+            {headline[1]}
+          </>
+        )}
+      </h1>
+      <SkyImage name="world-home" eager className="sky-float world-view" />
+      <SkyEdge />
     </header>
   );
 }
@@ -148,27 +125,51 @@ function EventsIntro({ name, headline }: IntroProps) {
 function InvitationForm() {
   const { code, change, message, open, valid } = useInvitationCode();
   return (
-    <form id="mv-join" className="mv-join" onSubmit={open}>
-      <div className="mv-join-text">
-        <b>有邀请码？</b>
-        <small role="status">
+    <form id="mv-join" className="event-code sky-card" onSubmit={open}>
+      <PropIcon name="ticket" eager />
+      <Input
+        id="invitation-code"
+        aria-label="邀请码"
+        aria-describedby="invitation-hint"
+        placeholder="例如 GGZGNV"
+        value={code}
+        aria-invalid={!!message}
+        autoCapitalize="characters"
+        onChange={(event) => change(event.target.value)}
+      />
+      <SkyButton type="submit" disabled={!valid}>
+        查看
+      </SkyButton>
+      <div className="event-hint">
+        <label htmlFor="invitation-code">有邀请码？</label>
+        <small id="invitation-hint" role="status" data-warning={!!message}>
           {message || "先查看活动，再确认报名或核验名单。入场不用先做画像。"}
         </small>
       </div>
-      <div className="mv-join-row">
-        <Input
-          aria-label="邀请码"
-          placeholder="例如 GGZGNV"
-          value={code}
-          aria-invalid={!!message}
-          autoCapitalize="characters"
-          onChange={(event) => change(event.target.value)}
-        />
-        <button type="submit" className="mv-go" disabled={!valid}>
-          查看
-        </button>
-      </div>
     </form>
+  );
+}
+
+function EventNav() {
+  return (
+    <SkyNav className="event-dock" aria-label="主导航">
+      <a href="/events" aria-current="page">
+        <PropIcon name="calendar" />
+        全部活动
+      </a>
+      <a href="/organizer/new">
+        <PropIcon name="pencil" />
+        办一场活动
+      </a>
+      <a href="/inbox">
+        <PropIcon name="chat" />
+        收件箱
+      </a>
+      <a href="/chat">
+        <PropIcon name="card" />
+        我的画像
+      </a>
+    </SkyNav>
   );
 }
 
@@ -203,46 +204,44 @@ function EventGroups({ data, groups, infos, origin }: EventListState) {
   );
 }
 
-// 数据到了再定标题，免得逐字入场播两遍。
+// 有当前活动、只剩往期和还没参加过的问候各不相同。
 function headlineFor({ data, groups }: EventListState): IntroProps["headline"] {
   if (!data) return null;
   if (groups.current.length) return ["下一场活动，", "已经在等你。"];
   return groups.all.length ? ["这一段，", "都已经收好了。"] : ["还没有活动，", "先来一场吧。"];
 }
 
-/**
- * 活动系统的首页（侧栏“全部活动”）：邀请码在最上面，下面是我所有活动的海报。
- * 视觉照首页：浅薰衣草底、两行大字（紫色那行加青柠下划线）、斜放的卡片；标题逐字入场，海报依次升起，都尊重“减少动态效果”。
- * 活动都结束了的人登录后会落在这里（见 lib/session.ts 的 landingFor）。
- */
 export function MyEventList() {
   const events = useMyEvents();
   const { signedOut, data, error, session } = events;
   if (signedOut) return <LoginPrompt returnTo={landingFor("/events" + window.location.hash)} />;
   const name = session.state === "signed-in" ? session.account.display_name : "";
   return (
-    <div className="mv">
+    <div className="event-list sky-motion">
       <EventsIntro name={name} headline={headlineFor(events)} />
-      <InvitationForm />
-      {error && (
-        <p role="alert" className="ev-error">
-          {error}{" "}
-          <button
-            disabled={events.retrying}
-            type="button"
-            className="ev-ghost"
-            onClick={() => void events.retry()}
-          >
-            {events.retrying ? "正在重试…" : "重试"}
-          </button>
-        </p>
-      )}
-      {!data && !error && (
-        <p role="status" className="ap-loading">
-          正在加载…
-        </p>
-      )}
-      <EventGroups {...events} />
+      <div className="event-content">
+        <InvitationForm />
+        {error && (
+          <CloudState compact role="alert" className="event-error sky-card">
+            {error}{" "}
+            <button
+              disabled={events.retrying}
+              type="button"
+              className="ev-ghost"
+              onClick={() => void events.retry()}
+            >
+              {events.retrying ? "正在重试…" : "重试"}
+            </button>
+          </CloudState>
+        )}
+        {!data && !error && (
+          <CloudState pose="hi" role="status">
+            正在加载…
+          </CloudState>
+        )}
+        <EventGroups {...events} />
+      </div>
+      <EventNav />
     </div>
   );
 }

@@ -45,6 +45,7 @@
     "./poster/prepare-image": "./src/poster/prepare-image.ts",
     "./sky": "./src/sky/index.tsx",
     "./product/layout": "./src/product/layout.tsx",
+    "./product/welcome": "./src/product/welcome.tsx",
     "./profile/profile-paper": "./src/profile/profile-paper.tsx"
   },
   "scripts": {

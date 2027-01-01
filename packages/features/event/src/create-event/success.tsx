@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { joinOptions, waitlistEnabled, type OwnedEvent } from "@jiaoji/schema";
+import { Cloud, CloudState, PropIcon } from "@jiaoji/web-kit/sky";
 import { CopyButton } from "@jiaoji/web-kit/event/copy-button";
 import {
   Poster,
@@ -41,15 +42,15 @@ type InvitationProps = { event: OwnedEvent; url: string };
 function DownloadStatus({ error, started }: ReturnType<typeof useInvitationDownload>) {
   if (error)
     return (
-      <p role="alert" className="ce-download">
+      <CloudState compact role="alert" className="ce-download">
         {error} 请点“保存海报”重试。
-      </p>
+      </CloudState>
     );
   if (!started) return null;
   return (
-    <p role="status" className="ce-download">
+    <CloudState compact pose="cheer" role="status" className="ce-download">
       已请求下载。也可以打开“二维码海报”，长按图片保存。
-    </p>
+    </CloudState>
   );
 }
 
@@ -85,31 +86,43 @@ function InviteActions({ event, url }: InvitationProps) {
   );
 }
 
-export function Success({ event }: { event: OwnedEvent }) {
+function PublishedHeading({ summary }: { summary: string }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
     heading.current?.focus({ preventScroll: true });
   }, []);
+  return (
+    <section className="ce-done">
+      <Cloud pose="cheer" eager className="sky-float" />
+      <div>
+        <h1 ref={heading} tabIndex={-1}>
+          发布好了
+        </h1>
+        <p>{summary}</p>
+      </div>
+    </section>
+  );
+}
+
+export function Success({ event }: { event: OwnedEvent }) {
   const url = window.location.origin + "/e/" + event.code;
   const { message, summary } = invitationText(event, url, useEventTime(event));
   return (
-    <div className="host-surface ce-flow">
+    <div className="host-surface ce-flow ce-issued sky-motion">
       <header className="ce-head">
         <a href="/events">我的活动</a>
         <span />
         <a href={"/organizer/" + event.id}>进后台</a>
       </header>
       <div className="ce-body">
-        <section className="ce-done">
-          <h1 ref={heading} tabIndex={-1}>
-            发布好了
-          </h1>
-          <p>{summary}</p>
-        </section>
+        <PublishedHeading summary={summary} />
         <div className="ce-sections ce-invite">
           <InviteActions event={event} url={url} />
           <section className="ce-message">
-            <h2>发到微信群的话，已经写好</h2>
+            <h2>
+              <PropIcon name="chat" />
+              发到微信群的话，已经写好
+            </h2>
             <p>{message}</p>
           </section>
         </div>

@@ -5,6 +5,7 @@
 import { invitationSource, type PosterProps } from "./invitation";
 import { descriptionFor, posterModel, type PosterSource, type PosterModel } from "./model";
 import { People } from "./people";
+import { IslandBackdrop } from "./island";
 import type { Portraits } from "./portraits";
 export type { PosterProps } from "./invitation";
 import qrcode from "qrcode-generator";
@@ -46,8 +47,8 @@ function layoutTags(keywords: string[]) {
   return { placed, height: placed.length ? (row + 1) * 28 - 6 : 0 };
 }
 
-function layoutPoster(info: PosterModel) {
-  const title = fitTitle(info.title || "活动名称", INNER, 54);
+function layoutPoster(info: PosterModel, island: boolean) {
+  const title = fitTitle(info.title || "活动名称", INNER, island ? 46 : 54);
   const titleLine = title.size * 1.15;
   const subtitle = info.subtitle ? truncate(info.subtitle, 16, INNER) : "";
   const tags = layoutTags(info.keywords);
@@ -220,12 +221,21 @@ export function Poster(props: PosterProps) {
   return <PosterGraphic id={props.id} source={invitationSource(props)} />;
 }
 
+function PosterIntro({ intro, introTop }: PosterLayout) {
+  return intro.map((line, index) => (
+    <text key={index} x={SIDE} y={introTop + index * 22 + 15} fontSize="12.6" fill="#46425f">
+      {line}
+    </text>
+  ));
+}
+
 type GraphicProps = { id: string; source: PosterSource; variant?: string; portraits?: Portraits };
 export function PosterGraphic({ id, source, variant, portraits }: GraphicProps) {
   const info = posterModel(source, descriptionFor(source.host, variant));
   const { background, url } = info;
-  const layout = layoutPoster(info);
-  const { titleTop, infoTop, intro, introTop, stubTop } = layout;
+  const artwork = background ? undefined : source.artwork;
+  const layout = layoutPoster(info, !!artwork);
+  const { titleTop, infoTop, stubTop } = layout;
   const qr = url ? qrPath(url) : null;
   return (
     <svg
@@ -236,22 +246,22 @@ export function PosterGraphic({ id, source, variant, portraits }: GraphicProps) 
       role="img"
       aria-label={`${info.title || "活动"}的海报`}
     >
-      <PosterBackdrop
-        id={id}
-        art={info.description.art}
-        titleTop={titleTop}
-        infoTop={infoTop}
-        background={background}
-        organizer={info.organizer_name}
-      />
+      {artwork ? (
+        <IslandBackdrop id={id} art={artwork} titleTop={titleTop} />
+      ) : (
+        <PosterBackdrop
+          id={id}
+          art={info.description.art}
+          titleTop={titleTop}
+          infoTop={infoTop}
+          background={background}
+          organizer={info.organizer_name}
+        />
+      )}
       <Header id={id} info={info} />
       <Title id={id} layout={layout} />
       <KeywordTags {...layout} />
-      {intro.map((line, index) => (
-        <text key={index} x={SIDE} y={introTop + index * 22 + 15} fontSize="12.6" fill="#46425f">
-          {line}
-        </text>
-      ))}
+      <PosterIntro {...layout} />
       <Details id={id} info={info} infoTop={infoTop} portraits={portraits} />
       <Ticket stubTop={stubTop} info={info} qr={qr} />
     </svg>

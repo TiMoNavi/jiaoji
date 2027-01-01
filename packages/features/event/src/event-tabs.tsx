@@ -4,6 +4,7 @@
 import { widgetEntries, type PublicEvent, type WidgetKind } from "@jiaoji/schema";
 import type { KeyboardEvent, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
+import { CloudState, blockProp, PropIcon } from "@jiaoji/web-kit/sky";
 import { usePeople } from "./people-orb";
 import { ComponentPage, moduleFor } from "./member/entries";
 
@@ -19,20 +20,25 @@ type EventTabsProps = {
   eventId?: string;
   organizer: boolean;
 };
-type Section = { id: EventTab; label: string; locked?: string };
+type Section = { id: EventTab; label: string; locked?: string; icon?: string };
 
 export function invitationSections(settings: EventTabsProps["settings"], inside: boolean) {
   const sections: Section[] = [
-    { id: "people", label: "成员" },
-    { id: "about", label: "活动" },
+    { id: "people", label: "成员", icon: "team" },
+    { id: "about", label: "活动", icon: "ticket" },
   ];
-  if (inside) sections.unshift({ id: "live", label: "现场" });
+  if (inside) sections.unshift({ id: "live", label: "现场", icon: "flagGoal" });
   const first: Section[] = [];
   for (const item of widgetEntries(settings)) {
     const tab = moduleFor(item.kind)?.invitation;
     if (!tab || !item.open) continue;
     const group = tab.position === "first" ? first : sections;
-    group.push({ id: item.kind, label: item.title, locked: tab.locked });
+    group.push({
+      id: item.kind,
+      label: item.title,
+      locked: tab.locked,
+      icon: blockProp(item.kind),
+    });
   }
   return [...first, ...sections];
 }
@@ -89,7 +95,7 @@ function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
 function TabBar({ tab, bar, choose, peopleCount, sections }: ReturnType<typeof useEventTabs>) {
   return (
     <div ref={bar} className="ev-tabs" role="tablist" aria-label="活动内容" onKeyDown={onKeyDown}>
-      {sections.map(({ id, label }) => (
+      {sections.map(({ id, label, icon }) => (
         <button
           key={id}
           type="button"
@@ -100,6 +106,7 @@ function TabBar({ tab, bar, choose, peopleCount, sections }: ReturnType<typeof u
           className="ev-tab"
           onClick={() => choose(id)}
         >
+          {icon && <PropIcon name={icon} />}
           {label}
           {id === "people" && peopleCount > 0 && <em>{peopleCount}</em>}
         </button>
@@ -170,10 +177,9 @@ function SectionBody({
       />
     );
   return (
-    <div className="ev-locked">
-      <b aria-hidden="true">🔒</b>
+    <CloudState className="ev-locked">
       <h2>报名入场后才能看{label}</h2>
       <p>{locked}</p>
-    </div>
+    </CloudState>
   );
 }

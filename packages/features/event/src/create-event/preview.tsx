@@ -1,5 +1,13 @@
-import { useLayoutEffect, useRef, useState, type ComponentType } from "react";
-import { creationCard, joinOptions, type CreationCard, type EventInfo } from "@jiaoji/schema";
+import { useId, useLayoutEffect, useRef, useState, type ComponentType } from "react";
+import { Poster } from "../poster";
+import {
+  artworkFor,
+  creationCard,
+  joinOptions,
+  type CreationCard,
+  type EventInfo,
+  type JoinPolicy,
+} from "@jiaoji/schema";
 import { TimeFields } from "./time";
 import { JoinOptions } from "./template-picker";
 import { Capacity, Description, Entry, Place, Questions, Roster, Title, Variants } from "./fields";
@@ -17,37 +25,30 @@ import {
 } from "./model";
 import { parseInvitees } from "./roster";
 
-export function Cover({ card, info }: { card: CreationCard; info: EventInfo }) {
-  const [start, end] = card.colors;
+type CoverProps = { card: CreationCard; info: EventInfo; joinPolicy: JoinPolicy };
+
+// 第三屏使用发布后的绘制器。报名链接只有本人发布后才能生成。
+export function Cover({ card, info, joinPolicy }: CoverProps) {
+  const id = useId().replace(/[^a-z0-9_-]/gi, "");
+  const missingTime = !timeText(info);
+  const preview = {
+    ...info,
+    title: info.title || "还没起名字",
+    location: info.location || "地点没填",
+    starts_at: missingTime ? null : info.starts_at,
+    ends_at: missingTime ? null : info.ends_at,
+  };
   return (
-    <div
-      className="ce-cover"
-      style={{ backgroundImage: "linear-gradient(160deg," + start + "," + end + ")" }}
-    >
-      <svg viewBox="0 0 350 260" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
-        <circle cx="262" cy="86" r="62" fill="#fff" opacity=".2" />
-        <circle cx="262" cy="86" r="42" fill="#fff" opacity=".9" />
-        <path d="M262 44a42 42 0 0 1 0 84c18-24 18-60 0-84z" fill={end} opacity=".28" />
-        <ellipse
-          cx="262"
-          cy="86"
-          rx="76"
-          ry="19"
-          fill="none"
-          stroke="#fff"
-          strokeWidth="3"
-          transform="rotate(-18 262 86)"
-        />
-        <circle cx="191" cy="112" r="9" fill="#d9f85f" />
-        <circle cx="96" cy="52" r="20" fill="#fff" opacity=".28" />
-        <path d="M0 190c70-46 120 20 190-14s110-30 160-6v90H0z" fill={end} opacity=".5" />
-      </svg>
-      <h3>{info.title || "还没起名字"}</h3>
-      <p>
-        {timeText(info) || "时间没填"}
-        <br />
-        {info.location || "地点没填"}
-      </p>
+    <div className="ce-cover">
+      <Poster
+        id={"cover-" + id}
+        info={preview}
+        artwork={card.artwork ?? artworkFor()}
+        joinPolicy={joinPolicy}
+        code={null}
+        url={null}
+      />
+      {missingTime && <span className="ce-problem">时间没填</span>}
     </div>
   );
 }
@@ -109,7 +110,7 @@ export function Preview({ form, open }: { form: Form; open: (field: Field) => vo
   const problems = missing(form).map((gap) => gap.field);
   return (
     <div className="ce-sections ce-preview">
-      <Cover card={creationCard(template)} info={eventInfo(form)} />
+      <Cover card={creationCard(template)} info={eventInfo(form)} joinPolicy={form.join!} />
       <div className="ce-summary">
         {previewRows(form).map(([field, label, value]) => (
           <button

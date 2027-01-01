@@ -1,3 +1,5 @@
+import { CloudState } from "@jiaoji/web-kit/sky";
+import { Welcome } from "@jiaoji/web-kit/product/welcome";
 import { fetchInvite } from "@jiaoji/api-client";
 /** 公开的活动主页：/e/{邀请码}。服务端渲染，分享链接和二维码都指向这里。 */
 import type { PublicEvent } from "@jiaoji/schema";
@@ -38,19 +40,10 @@ export default function EventRoute({ params }: { params: Promise<{ code: string 
 
 function EventLoading() {
   return (
-    <main className="ev ev-loading" aria-label="正在加载活动" aria-busy="true">
-      <div className="ev-loading-poster" />
-      <section className="ev-loading-content">
-        <div className="ev-loading-line ev-loading-short" />
-        <div className="ev-loading-line ev-loading-title" />
-        <div className="ev-loading-facts">
-          <div />
-          <div />
-        </div>
-        <div className="ev-loading-line" />
-        <div className="ev-loading-line" />
-        <p role="status">正在加载活动信息…</p>
-      </section>
+    <main className="ev ev-empty invite-message" aria-label="正在加载活动" aria-busy="true">
+      <CloudState pose="hi" role="status">
+        正在加载活动信息…
+      </CloudState>
     </main>
   );
 }
@@ -85,17 +78,24 @@ async function EventContent({ params }: { params: Promise<{ code: string }> }) {
       </WorkspacePage>
     );
   }
-  return <EventHome event={event} url={url} ended={ended} />;
+  return (
+    <>
+      {!viewer?.state && !ended && <Welcome />}
+      <EventHome event={event} url={url} ended={ended} />
+    </>
+  );
 }
 
 function Message({ title, text }: { title: string; text?: string }) {
   return (
-    <main className="ev ev-empty">
-      <h1 className="ev-empty-title">{title}</h1>
-      {text && <p>{text}</p>}
-      <a className="ev-ghost" href="/events">
-        去我的活动
-      </a>
+    <main className="ev ev-empty invite-message">
+      <CloudState role="alert">
+        <h1 className="ev-empty-title">{title}</h1>
+        {text && <p>{text}</p>}
+        <a className="sky-button" href="/events">
+          去我的活动
+        </a>
+      </CloudState>
     </main>
   );
 }
