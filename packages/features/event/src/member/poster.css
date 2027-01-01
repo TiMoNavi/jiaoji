@@ -165,6 +165,7 @@
     mask-image: none;
   }
   .mh-puff-left {
+    left: 150px;
     bottom: 56px;
   }
 }
@@ -198,6 +199,7 @@
     bottom: 72px;
   }
   .mh-puff-left {
-    bottom: 134px;
+    left: 24%;
+    bottom: 106px;
   }
 }

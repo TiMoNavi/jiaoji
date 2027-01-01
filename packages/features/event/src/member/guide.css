@@ -11,7 +11,7 @@
   overscroll-behavior-x: contain;
   scroll-snap-type: x proximity;
   scrollbar-width: thin;
-  scrollbar-color: #ccc3ef transparent;
+  scrollbar-color: var(--sky-violet) var(--sky-wash);
   padding: 10px 8px 5px;
 }
 .mh-phases li {
@@ -195,15 +195,10 @@
   margin-top: 18px;
   width: 100%;
 }
-@media (pointer: coarse) {
-  .mh-phases {
-    scrollbar-width: none;
-  }
-}
 @media (min-width: 960px) {
   .mh-card.mh-guide {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) clamp(286px, 26.6vw, 340px);
+    grid-template-columns: minmax(0, 1fr) clamp(286px, 100% - 594px, 340px);
     gap: 24px;
     padding: 20px 24px;
     align-items: center;
@@ -213,33 +208,40 @@
     border-left: 1px solid var(--sky-line);
   }
   .mh-phases {
-    --mh-deck: 124px;
-    --mh-thread: 86px;
+    container-type: inline-size;
+    /* 给当前岛多留一截，其余平分。每格至少能排四个汉字，再窄就横滑。 */
+    --mh-extra: 26px;
+    --mh-min-slot: 64px;
+    --mh-slot: max(var(--mh-min-slot), (100cqi - var(--mh-extra)) / max(1, var(--mh-count)));
+    --mh-deck: min(124px, var(--mh-slot) + 18px);
+    --mh-thread: calc(var(--mh-deck) - min(38px, var(--mh-slot) / 3));
     padding: 2px 0 6px;
   }
   .mh-phases li {
-    flex-basis: 108px;
+    flex-basis: var(--mh-min-slot);
+    --mh-width: min(112px, var(--mh-slot) - 8px);
   }
   .mh-phases .mh-here {
-    flex-basis: 146px;
+    flex-basis: calc(var(--mh-min-slot) + var(--mh-extra));
+    --mh-width: min(146px, var(--mh-slot) + var(--mh-extra) - 8px);
   }
-  .mh-isle {
-    width: min(100%, 112px);
+  .mh-phases button {
+    padding-inline: 4px;
+  }
+  .mh-phases .mh-isle {
+    width: var(--mh-width);
   }
   .mh-isle .sky-prop {
-    width: 62px;
-    height: 58px;
-    bottom: 42px;
-  }
-  .mh-here .mh-isle {
-    width: 146px;
+    width: 55%;
+    height: calc(var(--mh-width) * 0.52);
+    bottom: calc(var(--mh-width) * 0.37);
   }
   .mh-here .sky-prop {
-    width: 76px;
-    height: 72px;
-    bottom: 52px;
+    width: 52%;
+    height: calc(var(--mh-width) * 0.49);
+    bottom: calc(var(--mh-width) * 0.36);
   }
   .mh-isle .mh-dot {
-    right: 8px;
+    right: 4%;
   }
 }

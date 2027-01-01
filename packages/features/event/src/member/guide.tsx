@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect } from "react";
+import { useRef, useState, useEffect, type CSSProperties } from "react";
 import type { MemberHome } from "@jiaoji/schema";
 import { phaseProp, PropIcon, SkyButton, SkyImage } from "@jiaoji/web-kit/sky";
 import type { HomeProps } from "./types";
@@ -48,9 +48,10 @@ function Phases({ home }: { home: MemberHome }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const current = home.phases.findIndex((item) => item.id === home.current_phase);
   const strip = usePhaseStrip(current, home.phases.length);
+  const style = { "--mh-count": home.phases.length } as CSSProperties;
   return (
     <>
-      <ol className="mh-phases" ref={strip} aria-label="活动阶段">
+      <ol className="mh-phases" ref={strip} style={style} aria-label="活动阶段">
         {home.phases.map((phase, index) => {
           const state = index === current ? "mh-here" : index < current ? "mh-past" : "mh-soon";
           return (
