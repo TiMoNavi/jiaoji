@@ -190,8 +190,8 @@ test("失败分支不能转用另一套会话，单次输入必须沿用已核�
   );
   changed(
     matcher,
-    "requestOptions(options, body, req.supplementSignal)",
-    "requestOptions(options, other, req.supplementSignal)",
+    "requestOptions(options, body, deadline)",
+    "requestOptions(options, other, deadline)",
   );
 });
 
