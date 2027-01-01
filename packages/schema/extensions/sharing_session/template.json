@@ -9,7 +9,8 @@
     "example": "城市声音分享会",
     "order": 30,
     "mark": "screen",
-    "colors": ["#0f9d8a", "#2457c9"]
+    "colors": ["#0f9d8a", "#2457c9"],
+    "artwork": { "scene": "scene-talk", "colors": ["#74dcc2", "#b9f0dd", "#eafbd9"] }
   },
   "name": "分享讲座",
   "hint": "现场可以扫码签到。听众在广场发问题，讲者和听众都能回复。",
@@ -40,6 +41,7 @@
       "id": "pre",
       "label": "报名",
       "goal": "了解大家对主题的兴趣",
+      "prop": "form",
       "period": "before",
       "layout": "welcome",
       "guide": {
@@ -70,6 +72,7 @@
       "id": "checkin",
       "label": "签到",
       "goal": "认识身边关心相同话题的听众",
+      "prop": "ticket",
       "period": "live",
       "layout": "welcome",
       "guide": {
@@ -100,6 +103,7 @@
       "id": "share",
       "label": "分享",
       "goal": "找到有相关实践经验的人",
+      "prop": "mic",
       "period": "live",
       "layout": "workshop",
       "guide": {
@@ -130,6 +134,7 @@
       "id": "questions",
       "label": "提问",
       "goal": "请教具体问题，交流不同做法",
+      "prop": "chat",
       "period": "live",
       "layout": "workshop",
       "guide": {
@@ -160,6 +165,7 @@
       "id": "after",
       "label": "回顾",
       "goal": "会后继续交流和互相学习",
+      "prop": "book",
       "period": "after",
       "layout": "review",
       "guide": {

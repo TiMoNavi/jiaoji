@@ -10,6 +10,7 @@
     "order": 20,
     "mark": "cup",
     "colors": ["#5b3df5", "#1f9bd1"],
+    "artwork": { "scene": "scene-contest", "colors": ["#a996ff", "#d3c6ff", "#ffe0f1"] },
     "competition": true
   },
   "name": "黑客松",
@@ -74,6 +75,7 @@
       "id": "signup",
       "label": "报名",
       "goal": "认识参赛者",
+      "prop": "form",
       "period": "before",
       "layout": "welcome",
       "guide": {
@@ -104,6 +106,7 @@
       "id": "team",
       "label": "组队",
       "goal": "找到角色互补的队友",
+      "prop": "team",
       "period": "live",
       "layout": "recruiting",
       "guide": {
@@ -134,6 +137,7 @@
       "id": "build",
       "label": "开发",
       "goal": "技术求助与交流",
+      "prop": "rocket",
       "period": "live",
       "layout": "workshop",
       "guide": {
@@ -164,6 +168,7 @@
       "id": "demo",
       "label": "路演",
       "goal": "看项目、找合作",
+      "prop": "mic",
       "period": "live",
       "layout": "showcase",
       "guide": {
@@ -194,6 +199,7 @@
       "id": "after",
       "label": "回顾",
       "goal": "长期合作",
+      "prop": "book",
       "period": "after",
       "layout": "review",
       "guide": {
@@ -235,6 +241,7 @@
         "id": "signup",
         "label": "报名",
         "goal": "认识对比赛感兴趣的伙伴",
+        "prop": "form",
         "period": "before",
         "layout": "welcome",
         "guide": {
@@ -253,6 +260,7 @@
         "id": "checkin",
         "label": "签到",
         "goal": "认识身边的参赛者",
+        "prop": "ticket",
         "period": "live",
         "layout": "welcome",
         "guide": {
@@ -271,6 +279,7 @@
         "id": "competing",
         "label": "比赛进行",
         "goal": "找有相关经验的人交流",
+        "prop": "rocket",
         "period": "live",
         "layout": "workshop",
         "guide": {
@@ -289,6 +298,7 @@
         "id": "judging",
         "label": "评选",
         "goal": "和其他参赛者交流比赛心得",
+        "prop": "vote",
         "period": "live",
         "layout": "showcase",
         "guide": {
@@ -307,6 +317,7 @@
         "id": "awards",
         "label": "颁奖",
         "goal": "认识想进一步交流的参赛者",
+        "prop": "trophy",
         "period": "live",
         "layout": "showcase",
         "guide": {
@@ -325,6 +336,7 @@
         "id": "after",
         "label": "回顾",
         "goal": "与这次认识的人保持联系",
+        "prop": "book",
         "period": "after",
         "layout": "review",
         "guide": {

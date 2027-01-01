@@ -9,7 +9,8 @@
     "example": "陶艺入门工作坊",
     "order": 50,
     "mark": "cap",
-    "colors": ["#e8a317", "#e2553d"]
+    "colors": ["#e8a317", "#e2553d"],
+    "artwork": { "scene": "scene-course", "colors": ["#ffd257", "#ffe596", "#f6fbd0"] }
   },
   "name": "学院活动",
   "hint": "核对班级名单和入场凭证，再安排报到和课后反馈。",
@@ -44,6 +45,7 @@
       "id": "pre",
       "label": "报名",
       "goal": "认识同学",
+      "prop": "form",
       "period": "before",
       "layout": "welcome",
       "guide": {
@@ -74,6 +76,7 @@
       "id": "checkin",
       "label": "报到",
       "goal": "找到同组同学",
+      "prop": "ticket",
       "period": "live",
       "layout": "welcome",
       "guide": {
@@ -104,6 +107,7 @@
       "id": "during",
       "label": "体验",
       "goal": "交流作品与方法",
+      "prop": "pencil",
       "period": "live",
       "layout": "workshop",
       "guide": {
@@ -134,6 +138,7 @@
       "id": "wrap",
       "label": "收尾",
       "goal": "分享学习心得",
+      "prop": "flagGoal",
       "period": "live",
       "layout": "showcase",
       "guide": {
@@ -164,6 +169,7 @@
       "id": "after",
       "label": "回顾",
       "goal": "继续交流",
+      "prop": "book",
       "period": "after",
       "layout": "review",
       "guide": {

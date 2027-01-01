@@ -3,6 +3,7 @@
   "title": "问卷",
   "label": "问卷",
   "description": "收集大家的想法。答卷仅本人可见，主办方可查作答人数。",
+  "prop": "form",
   "icon": "M5 4h14v17H5zM9 3h6v3H9zM8 10h8M8 14h8M8 18h4",
   "order": 130,
   "version": 1,

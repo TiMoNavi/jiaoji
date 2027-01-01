@@ -1,7 +1,14 @@
 import { isDeepStrictEqual } from "node:util";
 import { checkInitialDraft, verifyEnrollment } from "./enrollment";
 import type { EventRuntime } from "./runtime";
-import { eventTemplate, outboxMessage, posterKey, type PublishPreview } from "@jiaoji/schema";
+import {
+  artworkFor,
+  eventTemplate,
+  outboxMessage,
+  posterKey,
+  type PublishPreview,
+} from "@jiaoji/schema";
+import { templateOf } from "../setup/reservation";
 import { checkSetup } from "../setup/service";
 import { lockedRow, requireEditable, requireManager } from "./access";
 import { checkComplete, checkTimes } from "./validation";
@@ -16,6 +23,16 @@ import { present } from "./presentation";
 import { AppError } from "@jiaoji/server";
 import type { EventRow, Transaction } from "./types";
 import { outbox } from "@jiaoji/db";
+
+function publishedSettings(row: EventRow) {
+  // 旧草稿还没有公开过，不能按旧版已发布公告推断为公开。
+  const restrict = row.announcement && row.settings.announcement_public === undefined;
+  return {
+    ...row.settings,
+    ...(restrict ? { announcement_public: false } : {}),
+    artwork: artworkFor(templateOf(row)),
+  };
+}
 
 /** 删草稿时顺手把海报图清掉 */
 async function dropPoster(runtime: EventRuntime, eventId: string, id?: string) {
@@ -71,15 +88,13 @@ export async function publish(
     checkTimes(current.info);
     checkComplete(current.info);
     if (current.joinPolicy === "roster") await verifyEnrollment(runtime, tx, current, true);
-    // 旧草稿从未公开过。首次发布时明确范围，避免按旧版已发布公告推断为公开。
-    const restrict = current.announcement && current.settings.announcement_public === undefined;
     const [row] = await tx
       .update(events)
       .set({
         status: "published",
         inviteCode: await freeCode(tx),
         updatedAt: clock(),
-        settings: restrict ? { ...current.settings, announcement_public: false } : undefined,
+        settings: publishedSettings(current),
       })
       .where(eq(events.id, eventId))
       .returning();

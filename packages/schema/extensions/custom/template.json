@@ -9,7 +9,8 @@
     "example": "周六见一面",
     "order": 60,
     "mark": "plus",
-    "colors": ["#3d3a57", "#8a63f0"]
+    "colors": ["#3d3a57", "#8a63f0"],
+    "artwork": { "scene": "scene-other", "colors": ["#f2a3dc", "#fac9ea", "#fff0e4"] }
   },
   "name": "自定义活动",
   "hint": "按活动需要开启板块。只用活动资料和公告也能办一场。",
@@ -36,6 +37,7 @@
       "id": "pre",
       "label": "报名",
       "goal": "提前认识想见的人",
+      "prop": "form",
       "period": "before",
       "layout": "welcome",
       "guide": {
@@ -66,6 +68,7 @@
       "id": "checkin",
       "label": "集合",
       "goal": "找到同行的人",
+      "prop": "map",
       "period": "live",
       "layout": "welcome",
       "guide": {
@@ -96,6 +99,7 @@
       "id": "during",
       "label": "同行",
       "goal": "当面交流",
+      "prop": "hands",
       "period": "live",
       "layout": "workshop",
       "guide": {
@@ -126,6 +130,7 @@
       "id": "wrap",
       "label": "分享",
       "goal": "交流途中见闻",
+      "prop": "mic",
       "period": "live",
       "layout": "showcase",
       "guide": {
@@ -160,6 +165,7 @@
       "id": "after",
       "label": "回顾",
       "goal": "保持联系",
+      "prop": "camera",
       "period": "after",
       "layout": "review",
       "guide": {

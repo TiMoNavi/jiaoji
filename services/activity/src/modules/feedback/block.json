@@ -2,6 +2,7 @@
   "kind": "feedback",
   "title": "活动反馈",
   "label": "活动反馈",
+  "prop": "pencil",
   "icon": "M5 5h14v11h-7l-5 4v-4H5zM8 10l3 2 5-4",
   "description": "回顾体验，为下次活动留下建议。",
   "version": 1,

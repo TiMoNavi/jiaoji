@@ -3,6 +3,7 @@
   "title": "接龙",
   "label": "接龙",
   "description": "登记同行、报名体验或领取任务。每人占一个名额，撤回就会空出。",
+  "prop": "rocket",
   "icon": "M8 5h10a3 3 0 0 1 0 6H6a3 3 0 0 0 0 6h10M13 14l3 3-3 3M4 5h1",
   "order": 150,
   "version": 1,

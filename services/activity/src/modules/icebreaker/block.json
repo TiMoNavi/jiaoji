@@ -2,6 +2,7 @@
   "kind": "icebreaker",
   "title": "破冰",
   "label": "破冰",
+  "prop": "dice",
   "icon": "M12 3l2 6 7 3-7 3-2 6-2-6-7-3 7-3z",
   "description": "和身边的人轮流回答问题，认识彼此。",
   "version": 1,

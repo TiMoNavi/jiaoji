@@ -10,6 +10,7 @@
     "order": 40,
     "mark": "columns",
     "colors": ["#24357a", "#7a4ff0"],
+    "artwork": { "scene": "scene-forum", "colors": ["#8fb0ff", "#c3d6ff", "#eee9ff"] },
     "variant": "行业"
   },
   "name": "企业论坛",
@@ -45,6 +46,7 @@
       "id": "pre",
       "label": "报名",
       "goal": "认识关注相同议题的人",
+      "prop": "ticket",
       "period": "before",
       "layout": "welcome",
       "guide": {
@@ -75,6 +77,7 @@
       "id": "talk",
       "label": "演讲",
       "goal": "找到关心同一问题的人",
+      "prop": "mic",
       "period": "live",
       "layout": "workshop",
       "guide": {
@@ -105,6 +108,7 @@
       "id": "panel",
       "label": "圆桌",
       "goal": "交换观点",
+      "prop": "chat",
       "period": "live",
       "layout": "workshop",
       "guide": {
@@ -135,6 +139,7 @@
       "id": "expo",
       "label": "展区",
       "goal": "业务合作与招聘",
+      "prop": "map",
       "period": "live",
       "layout": "showcase",
       "guide": {
@@ -165,6 +170,7 @@
       "id": "after",
       "label": "回顾",
       "goal": "跟进聊过的合作",
+      "prop": "book",
       "period": "after",
       "layout": "review",
       "guide": {

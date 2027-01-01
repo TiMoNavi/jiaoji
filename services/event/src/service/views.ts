@@ -2,6 +2,7 @@ import { rosterEvent, checkOwner } from "./enrollment";
 import type { EventRuntime } from "./runtime";
 import type { EventRow } from "./types";
 import {
+  artworkFor,
   EventContext,
   InviteCode,
   PublicEventSettings,
@@ -23,6 +24,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { publishedByCode } from "./invitation";
 import { AppError } from "@jiaoji/server";
 import { memberCan, registrationState } from "@jiaoji/policy";
+import { templateOf } from "../setup/reservation";
 import { gateOf, publication } from "./presentation";
 import { notFound } from "./access";
 import { announcementState } from "./announcement";
@@ -50,6 +52,8 @@ function eventSummary(
   return {
     id: event.id,
     status: event.status as EventStatus,
+    artwork: event.status === "draft" ? artworkFor(templateOf(event)) : event.settings.artwork,
+    poster_id: event.status === "cancelled" ? undefined : event.settings.poster_id,
     // 待审批的人本来就是凭码进来的，保留链接让他能回到活动主页
     code: event.inviteCode,
     title: event.info.title,

@@ -1,0 +1,266 @@
+/* 美术见 docs/design/mockups/beauty。公共样式只作用于主动使用这套界面的元素。 */
+:root {
+  --sky-ink: #1b1440;
+  --sky-text: #4b4570;
+  --sky-soft: #6a648a;
+  --sky-violet: #5b3df5;
+  --sky-deep: #4427d6;
+  --sky-lime: #d9f85f;
+  --sky-page: #f5f3ff;
+  --sky-line: #e7e2f7;
+  --sky-wash: #efebff;
+  --sky-shadow: 0 1px 0 #fff inset, 0 18px 38px -22px #4a2fb06b;
+  --sky-action: linear-gradient(180deg, #7153fa, #4f32e9);
+  --sky-press: 0 2px 0 #a996ff inset, 0 14px 24px -12px #5233ecb3;
+  --sky-rail: 216px;
+  --sky-dock: calc(94px + env(safe-area-inset-bottom, 0px));
+}
+.sky-image {
+  display: block;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  max-width: 100%;
+}
+.sky-image[data-unavailable] {
+  visibility: hidden;
+}
+.sky-prop {
+  width: 48px;
+  height: 48px;
+  flex: none;
+}
+.sky-cloud {
+  width: 112px;
+  aspect-ratio: 1.18;
+}
+.sky-scene {
+  width: 100%;
+  aspect-ratio: 1.3;
+  object-position: center bottom;
+}
+.sky-surface {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(70% 60% at 82% 18%, #ffffffb0, transparent 70%),
+    linear-gradient(
+      180deg,
+      var(--sky-top, #b7a4ff),
+      var(--sky-middle, #dcd0ff) 52%,
+      var(--sky-end, #ffe3f3)
+    );
+  color: var(--sky-ink);
+}
+.sky-edge {
+  position: absolute;
+  inset: auto 0 -1px;
+  width: 100%;
+  height: clamp(64px, 9vw, 96px);
+  pointer-events: none;
+  color: var(--sky-page);
+}
+.sky-card {
+  min-width: 0;
+  padding: clamp(16px, 2.6vw, 24px);
+  border-radius: 26px;
+  background: white;
+  box-shadow: var(--sky-shadow);
+  color: var(--sky-ink);
+}
+.sky-button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  min-height: 50px;
+  padding: 10px 24px;
+  border-radius: 99px;
+  background: var(--sky-action);
+  color: white;
+  font: inherit;
+  line-height: 1.4;
+  font-weight: 800;
+  text-align: center;
+  text-decoration: none;
+  box-shadow: var(--sky-press);
+  cursor: pointer;
+}
+.sky-button.sky-bright {
+  color: var(--sky-ink);
+  background: linear-gradient(#e6ff7d, #cbee3f);
+  box-shadow:
+    0 2px 0 #f7ffd0 inset,
+    0 14px 24px -12px #7fa300a0;
+}
+.sky-button:disabled {
+  opacity: 0.58;
+  cursor: default;
+}
+.sky-button:enabled:hover {
+  filter: brightness(1.05);
+}
+.sky-button:focus-visible,
+.sky-nav > :focus-visible {
+  outline: 3px solid var(--sky-violet);
+  outline-offset: 3px;
+}
+.sky-nav > :focus-visible {
+  outline-color: var(--sky-lime);
+}
+.sky-state {
+  min-width: 0;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(20px, 5vw, 56px) 16px;
+  gap: 14px;
+  color: var(--sky-text);
+  line-height: 1.6;
+}
+.sky-state .sky-cloud {
+  width: clamp(116px, 36vw, 215px);
+}
+.sky-state-copy {
+  min-width: 0;
+  max-width: 33em;
+  overflow-wrap: anywhere;
+}
+.sky-state[data-compact] {
+  flex-direction: row;
+  text-align: left;
+  gap: 12px;
+  padding: 12px;
+}
+.sky-state[data-compact] .sky-cloud {
+  width: 62px;
+  flex: none;
+}
+.sky-nav {
+  position: fixed;
+  inset: auto 14px max(12px, env(safe-area-inset-bottom, 0px));
+  z-index: 9;
+  display: flex;
+  box-sizing: border-box;
+  max-width: 610px;
+  margin: 0 auto;
+  padding: 6px;
+  background: var(--sky-ink);
+  box-shadow: 0 16px 30px -14px #1b1440a6;
+  color: white;
+  border-radius: 32px;
+}
+.sky-nav > :is(a, button) {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 52px;
+  box-sizing: border-box;
+  background: none;
+  color: #cbc5eb;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.25;
+  border-radius: 26px;
+  border: 0;
+  padding: 0;
+  text-decoration: none;
+  cursor: pointer;
+}
+.sky-nav > :is(a, button) > svg {
+  width: 23px;
+  height: 23px;
+  flex: none;
+}
+.sky-nav > :is(a, button)[aria-current="page"] {
+  color: white;
+  background: #3b2f78;
+}
+.sky-nav > [aria-current="page"] > svg {
+  color: var(--sky-lime);
+}
+.sky-nav .sky-brand {
+  display: none;
+}
+@media (hover: hover) {
+  .sky-nav > :is(a, button):hover {
+    color: white;
+    background: #362a68;
+  }
+}
+@media (min-width: 960px) {
+  .sky-nav {
+    inset: 16px auto 16px 16px;
+    width: calc(var(--sky-rail) - 32px);
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    padding: 16px 12px;
+    margin: 0;
+    flex-direction: column;
+    gap: 6px;
+    border-radius: 28px;
+  }
+  .sky-nav > :is(a, button) {
+    flex: none;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 0 16px;
+    font-size: 15px;
+    min-height: 50px;
+    border-radius: 18px;
+  }
+  .sky-nav .sky-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: white;
+    font-size: 21px;
+    font-weight: 900;
+    padding: 2px 8px 14px;
+  }
+  .sky-brand .sky-cloud {
+    width: 48px;
+  }
+}
+@keyframes sky-drift {
+  50% {
+    translate: 0 -8px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sky-float {
+    animation: sky-drift 7s ease-in-out infinite;
+  }
+  .sky-button,
+  .sky-nav > :is(a, button),
+  .sky-press {
+    transition:
+      scale 0.24s cubic-bezier(0.2, 1.7, 0.45, 1),
+      filter 0.16s,
+      background-color 0.2s;
+  }
+  :is(.sky-button, .sky-nav > :is(a, button), .sky-press):not(:disabled):active {
+    scale: 0.96;
+    transition-duration: 0.08s;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.sky-surface, .sky-float, .sky-nav, .sky-press, .sky-button, .sky-state, .sky-motion),
+  :is(.sky-surface, .sky-nav, .sky-state, .sky-motion) * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -10,6 +10,7 @@
     "order": 40,
     "mark": "columns",
     "colors": ["#24357a", "#7a4ff0"],
+    "artwork": { "scene": "scene-forum", "colors": ["#8fb0ff", "#c3d6ff", "#eee9ff"] },
     "variant": "学术"
   },
   "name": "学术会议",
@@ -47,6 +48,7 @@
       "id": "pre",
       "label": "报名",
       "goal": "找到同方向的人",
+      "prop": "form",
       "period": "before",
       "layout": "welcome",
       "guide": {
@@ -77,6 +79,7 @@
       "id": "checkin",
       "label": "签到",
       "goal": "认识参加同一场报告的人",
+      "prop": "ticket",
       "period": "live",
       "layout": "welcome",
       "guide": {
@@ -107,6 +110,7 @@
       "id": "session",
       "label": "听会",
       "goal": "围绕报告交流",
+      "prop": "mic",
       "period": "live",
       "layout": "workshop",
       "guide": {
@@ -137,6 +141,7 @@
       "id": "break",
       "label": "交流",
       "goal": "短时间认识合作者",
+      "prop": "hands",
       "period": "live",
       "layout": "welcome",
       "guide": {
@@ -167,6 +172,7 @@
       "id": "after",
       "label": "回顾",
       "goal": "深入交流",
+      "prop": "book",
       "period": "after",
       "layout": "review",
       "guide": {

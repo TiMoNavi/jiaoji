@@ -20,6 +20,7 @@ import type {
   EventEdit,
   EventInfo,
   EventProfile,
+  EventArtwork,
   EventSettingsEdit,
   EventTemplateId,
 } from "@jiaoji/schema";
@@ -67,6 +68,7 @@ export const events = eventSchema.table(
       .$type<
         EventSettingsEdit & {
           poster_id?: string;
+          artwork?: EventArtwork;
           admissions_closed?: boolean;
           announcement_public?: boolean;
           announcement_edit_revision?: number;

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ActivityKind } from "./activity";
 import { EventKind, LensKind } from "./common";
-import { JoinPolicy, PeopleVisibility, PostingRule } from "./event";
+import { EventArtwork, JoinPolicy, PeopleVisibility, PostingRule } from "./event";
 import { CompetitionEntry, PhaseLayout, PhaseLimits, PhasePeriod } from "./extension-contracts";
 import { EventTemplateId, PhaseGuide } from "./phase-guide";
 import { templateData, templateIds } from "./generated/extensions/catalog";
@@ -9,6 +9,10 @@ import { templateData, templateIds } from "./generated/extensions/catalog";
 const line = z.string().trim().min(1);
 const key = line.regex(/^[a-z][a-z0-9_-]{0,30}$/);
 const step = z.strictObject({
+  prop: z
+    .string()
+    .regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,39}$/)
+    .optional(),
   id: key,
   label: line.max(20),
   goal: line.max(60),
@@ -32,6 +36,7 @@ const setup = z.strictObject({
 });
 const color = z.string().regex(/^#[0-9a-f]{6}$/i);
 const creation = z.strictObject({
+  artwork: EventArtwork.optional(),
   group: key,
   label: line.max(16),
   hint: line.max(40),
@@ -83,6 +88,19 @@ const shape = z.strictObject({
 });
 export type StartingTemplate = z.infer<typeof shape>;
 const entries = z.record(EventTemplateId, shape).parse(templateData);
+// 步骤原样用于排期、与默认值比对及保存。美术信息只留在显示用的索引里。
+const stepArt = new Map<string, string>();
+for (const template of Object.values(entries)) {
+  for (const phase of [...template.phases, ...(template.competitionPlan?.phases ?? [])]) {
+    if (!phase.prop) continue;
+    stepArt.set(`${template.id}/${phase.id}`, phase.prop);
+    delete phase.prop;
+  }
+}
+export function templateStepProp(id: EventTemplateId, phaseId: string) {
+  return stepArt.get(`${id}/${phaseId}`);
+}
+
 export const startingTemplates = templateIds.map((id) => entries[id]);
 const standard = startingTemplates.filter((entry) => entry.default);
 if (standard.length !== 1) throw new Error("请选择唯一的默认活动类型");
@@ -92,6 +110,14 @@ export const defaultEventKind: EventKind = standard[0]!.kind;
 export function eventTemplate(id: EventTemplateId) {
   if (!Object.hasOwn(entries, id)) throw new Error("找不到活动的起始配置");
   return entries[id];
+}
+
+/** 新活动没有单独的美术说明时，沿用默认模板。已发布活动直接读自己的快照。 */
+export function artworkFor(id?: EventTemplateId | null): EventArtwork {
+  const own = id && Object.hasOwn(entries, id) ? entries[id].creation?.artwork : undefined;
+  const artwork = own ?? entries[defaultTemplateId].creation?.artwork;
+  if (!artwork) throw new Error("请为默认活动类型配置场景和颜色");
+  return artwork;
 }
 
 /** 早期或未提供分组的扩展仍可独立选择。每组排序靠前的模板是默认项。 */

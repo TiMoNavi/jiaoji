@@ -9,7 +9,8 @@
     "example": "周六河边桌游局",
     "order": 10,
     "mark": "circles",
-    "colors": ["#ff8a5c", "#d9348a"]
+    "colors": ["#ff8a5c", "#d9348a"],
+    "artwork": { "scene": "scene-casual", "colors": ["#ffb27a", "#ffd6a3", "#fff0d2"] }
   },
   "name": "休闲局",
   "hint": "可以直接办。到场后扫码签到，和新朋友玩双人问答。",
@@ -40,6 +41,7 @@
       "id": "checkin",
       "label": "报名",
       "goal": "先认识一两个人",
+      "prop": "ticket",
       "period": "before",
       "layout": "welcome",
       "guide": {
@@ -70,6 +72,7 @@
       "id": "icebreak",
       "label": "破冰",
       "goal": "找到共同话题",
+      "prop": "dice",
       "period": "live",
       "layout": "welcome",
       "guide": {
@@ -113,6 +116,7 @@
       "id": "group",
       "label": "玩",
       "goal": "和合得来的人一组",
+      "prop": "team",
       "period": "live",
       "layout": "workshop",
       "guide": {
@@ -143,6 +147,7 @@
       "id": "free",
       "label": "收尾",
       "goal": "聊得来",
+      "prop": "gift",
       "period": "live",
       "layout": "welcome",
       "guide": {
@@ -173,6 +178,7 @@
       "id": "after",
       "label": "回顾",
       "goal": "保持联系",
+      "prop": "camera",
       "period": "after",
       "layout": "review",
       "guide": {
