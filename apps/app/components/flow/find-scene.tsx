@@ -139,7 +139,7 @@ const welcome = (activity: boolean): Item => ({
 });
 
 export const searching: Item = {
-  id: -3,
+  id: -4,
   from: "block",
   node: (
     <CloudState compact pose="find" role="status">
