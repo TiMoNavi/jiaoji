@@ -5,7 +5,7 @@ import { vector } from "@electric-sql/pglite/vector";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CONTACT_ROLE, loginStatements, roleStatements } from "../src/roles";
+import { CONTACT_ROLE, loginStatements, roleStatements, SERVICE_ROLES } from "../src/roles";
 import { migrationUnits } from "../src/migrations";
 
 const [history, ...services] = migrationUnits().map((unit) => unit.migrationsFolder);
@@ -80,11 +80,33 @@ async function migrateLegacyDatabase(pg: PGlite) {
 async function checkGrantsAfterRoleScriptRerun(pg: PGlite) {
   for (const statement of roleStatements) await pg.exec(statement);
   await pg.exec("GRANT jiaoji_onboarding TO jiaoji_identity");
+  // 旧版名单角色还不能投递事件。
+  await pg.exec("REVOKE INSERT ON shared.outbox FROM jiaoji_roster");
+  await pg.exec("REVOKE USAGE, SELECT ON ALL SEQUENCES IN SCHEMA shared FROM jiaoji_roster");
   for (const statement of roleStatements) await pg.exec(statement);
   const privileges = await pg.query(
     "SELECT has_schema_privilege('jiaoji_identity','onboarding','USAGE') AS single,has_schema_privilege('jiaoji_identity_host','onboarding','USAGE') AS grouped",
   );
   expect(privileges.rows).toEqual([{ single: false, grouped: true }]);
+}
+
+async function checkRosterPublisher(pg: PGlite) {
+  await pg.exec("SET ROLE jiaoji_roster");
+  const eventId = "00000000-0000-4000-8000-000000000004";
+  await pg.query(
+    "INSERT INTO shared.outbox (topic, key, payload) VALUES ('event.roster.changed', $1, $2)",
+    [eventId, { event_id: eventId }],
+  );
+  const privileges = await pg.query(
+    "SELECT has_table_privilege('shared.outbox', 'SELECT, UPDATE, DELETE') AS allowed",
+  );
+  expect(privileges.rows).toEqual([{ allowed: false }]);
+  for (const { schema } of SERVICE_ROLES) {
+    const access = await pg.query("SELECT has_schema_privilege($1::name, 'USAGE') AS allowed", [
+      schema,
+    ]);
+    expect(access.rows, schema).toEqual([{ allowed: schema === "roster" }]);
+  }
 }
 
 describe("分 schema 迁移", () => {
@@ -101,6 +123,7 @@ describe("分 schema 迁移", () => {
     await pg.exec(`INSERT INTO shared.outbox (topic, key, payload) VALUES ('x', 'y', '{}')`);
 
     await checkGrantsAfterRoleScriptRerun(pg);
+    await checkRosterPublisher(pg);
     await pg.exec(`SET ROLE ${CONTACT_ROLE}`);
     await pg.query("SELECT * FROM contact.contact_channels");
     await checkCodes(pg);

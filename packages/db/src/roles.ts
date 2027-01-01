@@ -32,7 +32,7 @@ export const CONTACT_TABLES = [
 export const SERVICE_ROLES = [
   { role: "jiaoji_file", schema: "file", emits: false },
   { role: "jiaoji_onboarding", schema: "onboarding", emits: false },
-  { role: "jiaoji_roster", schema: "roster", emits: false },
+  { role: "jiaoji_roster", schema: "roster", emits: true },
   { role: "jiaoji_notify", schema: "notify", emits: false },
   { role: "jiaoji_match", schema: "match", emits: false },
   { role: SIGNUP_ROLE, schema: "signup", emits: true },
