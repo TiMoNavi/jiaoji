@@ -1,10 +1,14 @@
 .mh-card.mh-guide {
   padding: 0 0 18px;
 }
-.mh-phases {
+.mh-phases,
+.mh-single {
   --mh-deck: 96px;
-  --mh-thread: 68px;
   min-width: 0;
+  padding: 10px 8px 5px;
+}
+.mh-phases {
+  --mh-thread: 68px;
   display: flex;
   overflow-x: auto;
   isolation: isolate;
@@ -12,13 +16,15 @@
   scroll-snap-type: x proximity;
   scrollbar-width: thin;
   scrollbar-color: var(--sky-violet) var(--sky-wash);
-  padding: 10px 8px 5px;
 }
 .mh-phases li {
   position: relative;
   flex: 1 0 92px;
   min-width: 0;
   scroll-snap-align: center;
+}
+.mh-phases li,
+.mh-single {
   font-size: 13.5px;
   font-weight: 700;
   color: var(--sky-soft);
@@ -38,11 +44,14 @@
 }
 .mh-phases .mh-here {
   flex-basis: 118px;
+}
+.mh-phases .mh-here,
+.mh-single.mh-here {
   font-size: 15px;
   color: var(--sky-ink);
   font-weight: 900;
 }
-.mh-phases button {
+:is(.mh-phases, .mh-single) button {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -53,7 +62,7 @@
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
-.mh-phases button:focus-visible {
+:is(.mh-phases, .mh-single) button:focus-visible {
   outline-offset: -3px;
 }
 .mh-isle {
@@ -166,7 +175,7 @@
   font-weight: 800;
 }
 .mh-steps button:is(:hover, :focus-visible),
-.mh-phases button:is(:hover, :focus-visible) {
+:is(.mh-phases, .mh-single) button:is(:hover, :focus-visible) {
   color: var(--sky-deep);
 }
 .mh-guide .mh-action {
@@ -225,10 +234,18 @@
     flex-basis: calc(var(--mh-min-slot) + var(--mh-extra));
     --mh-width: min(146px, var(--mh-slot) + var(--mh-extra) - 8px);
   }
-  .mh-phases button {
+  .mh-single {
+    --mh-deck: 124px;
+    --mh-width: 112px;
+    padding: 2px 0 6px;
+  }
+  .mh-single.mh-here {
+    --mh-width: 146px;
+  }
+  :is(.mh-phases, .mh-single) button {
     padding-inline: 4px;
   }
-  .mh-phases .mh-isle {
+  :is(.mh-phases, .mh-single) .mh-isle {
     width: var(--mh-width);
   }
   .mh-isle .sky-prop {
