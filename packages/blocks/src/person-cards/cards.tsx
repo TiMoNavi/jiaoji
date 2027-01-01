@@ -4,6 +4,7 @@ import { useId } from "react";
 import type { MatchPersonCard } from "@jiaoji/schema";
 import { About, Cloud, CloudFallback, Cover, Experience, Lists, Stats } from "../amber/sections";
 import { ProfilePortrait } from "../amber/sections/photo";
+import { SMALL_DEFAULT_PORTRAIT } from "../avatar-art";
 import type { AmberCloud } from "../amber/types";
 import { contents, front, labels, sentence, whole } from "./content";
 import { useWholeRows } from "./whole-rows";
@@ -11,6 +12,7 @@ import { useWholeRows } from "./whole-rows";
 type Sheet = {
   name: string;
   avatar?: string;
+  smallDefaultPortrait?: boolean;
   card?: MatchPersonCard;
   reason?: string;
   reasonTitle?: string;
@@ -37,10 +39,18 @@ function Highlights({ id, content }: { id: string; content: ReturnType<typeof co
 }
 
 // 卡片、回顾列表和完整说明书可能同屏。每张只给自己的栏目和 SVG 使用独立锚点。
-export function PersonSheet({ name, avatar, card, reason, reasonTitle }: Sheet) {
+export function PersonSheet({
+  name,
+  avatar,
+  smallDefaultPortrait,
+  card,
+  reason,
+  reasonTitle,
+}: Sheet) {
   const id = useId();
   const person = whole(name, 40) || "本场成员";
   const data = front(person, avatar, card);
+  if (smallDefaultPortrait) data.avatarUrls = { rect: SMALL_DEFAULT_PORTRAIT };
   const why = sentence(reason, 50);
   const content = card && contents(id, person, card);
   return (

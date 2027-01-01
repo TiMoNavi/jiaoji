@@ -12,6 +12,7 @@ export const DEFAULT_AVATAR_URLS: DefaultAvatarUrls = {
   rect: "/avatars/default-rect.png",
   contact: "/avatars/default-square.png",
 };
+export const SMALL_DEFAULT_PORTRAIT = "/_next/image?url=%2Favatars%2Fdefault-rect.png&w=256&q=75";
 
 export type AvatarShape = "square" | "circle" | "rect";
 
@@ -26,10 +27,13 @@ export function DefaultAvatar({
   /** 换成别的图（联系面板的插画就是这样用的） */
   src?: string;
 }) {
+  const small = shape === "rect" && src === SMALL_DEFAULT_PORTRAIT;
   return (
     <span className={`default-avatar ${className ?? ""}`.trim()} data-shape={shape}>
       <img
-        src={src ?? DEFAULT_AVATAR_URLS[shape]}
+        srcSet={small ? src : undefined}
+        src={small ? DEFAULT_AVATAR_URLS.rect : (src ?? DEFAULT_AVATAR_URLS[shape])}
+        onError={small ? (event) => event.currentTarget.removeAttribute("srcset") : undefined}
         alt=""
         loading={shape === "rect" ? "eager" : "lazy"}
         decoding="async"
