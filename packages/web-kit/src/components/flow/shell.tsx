@@ -197,7 +197,7 @@ function SidebarDetails({
             } as React.CSSProperties
           }
         >
-          <Face name={name} handle={account?.handle ?? null} defaultAvatar={SMALL_DEFAULT_AVATAR} />
+          <Face name={name} handle={account?.handle ?? null} />
         </span>
         <span>
           <b>{name}</b>
@@ -296,10 +296,10 @@ function Workspace(props: WorkspaceProps) {
   );
 }
 
-type FaceProps = { name: string; handle: string | null; size?: number; defaultAvatar?: string };
+type FaceProps = { name: string; handle: string | null; size?: number };
 
 /** 头像优先使用个人主页上传的照片，按圆形头像裁切。 */
-export function Face({ name, handle, size, defaultAvatar }: FaceProps) {
+export function Face({ name, handle, size }: FaceProps) {
   const [failed, setFailed] = useState(false);
   const [version, setVersion] = useState("");
   useEffect(() => {
@@ -327,7 +327,7 @@ export function Face({ name, handle, size, defaultAvatar }: FaceProps) {
   return (
     <img
       className="tp-photo"
-      src={defaultAvatar ?? "/avatars/default-circle.png"}
+      src={SMALL_DEFAULT_AVATAR}
       alt={`${name || "用户"}的默认头像`}
       style={style}
     />
