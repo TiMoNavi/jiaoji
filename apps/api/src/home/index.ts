@@ -93,7 +93,7 @@ function posterOf(event: HomeData["event"]) {
     ends_at,
     location,
     poster_id: event.settings.poster_id ?? null,
-    artwork: event.settings.artwork,
+    artwork: event.artwork,
   };
 }
 

@@ -18,9 +18,12 @@ import { templateOf } from "../setup/reservation";
 
 export function publication(row: EventRow) {
   const status = row.status as EventStatus;
-  if (status !== "cancelled" || !row.cancelledAt) return { status };
+  // 发布时保存的场景只用于展示，不放进主办方能改的板块设置。
+  const artwork = row.settings.artwork;
+  const published = artwork ? { status, artwork } : { status };
+  if (status !== "cancelled" || !row.cancelledAt) return published;
   return {
-    status,
+    ...published,
     cancellation: { at: row.cancelledAt.toISOString(), reason: row.cancellationReason ?? "" },
   };
 }

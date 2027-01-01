@@ -3,6 +3,7 @@ import { z } from "zod";
 import { EventAccessFlags } from "../extension-contracts";
 import { IsoDateTime, Uuid } from "../common";
 import {
+  EventArtwork,
   EventInfo,
   EventCancellation,
   EventSettings,
@@ -56,6 +57,7 @@ export type RosterEvent = z.infer<typeof RosterEvent>;
 
 /** 只供本人首页拼装。不传面向人群、邀请码、名单和镜头。 */
 export const HomeEvent = z.strictObject({
+  artwork: EventArtwork.optional(),
   status: EventStatus.optional(),
   cancellation: EventCancellation.optional(),
   id: Uuid,

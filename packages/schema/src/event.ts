@@ -51,7 +51,6 @@ export type PostingRule = z.infer<typeof PostingRule>;
 
 export { EventArtwork };
 export const EventSettings = z.object({
-  artwork: EventArtwork.optional(),
   /** 只由海报上传接口生成，普通 settings 编辑不能指定图片 */
   poster_id: Uuid.optional(),
   entrances: EventEntrances.optional(),
@@ -66,7 +65,7 @@ export const DEFAULT_EVENT_SETTINGS: EventSettings = {
 };
 
 /** 主办方开始改入口时看到的开关、来源和顺序。海报可独立更新。 */
-export const EntranceBaseline = EventSettings.omit({ poster_id: true, artwork: true });
+export const EntranceBaseline = EventSettings.omit({ poster_id: true });
 export type EntranceBaseline = z.infer<typeof EntranceBaseline>;
 
 /** 修改板块设置时只写要改的项 */
@@ -82,10 +81,9 @@ export type EventSettingsEdit = z.infer<typeof EventSettingsEdit>;
 
 /** 把库里存的（可能缺项的）设置补成完整的，新增板块不用改旧数据 */
 export function resolveEventSettings(
-  stored: (EventSettingsEdit & { poster_id?: string; artwork?: EventArtwork }) | null | undefined,
+  stored: (EventSettingsEdit & { poster_id?: string }) | null | undefined,
 ): EventSettings {
   return {
-    ...(stored?.artwork ? { artwork: stored.artwork } : {}),
     ...(stored?.poster_id ? { poster_id: stored.poster_id } : {}),
     ...(stored?.entrances ? { entrances: stored.entrances } : {}),
     plaza: { ...DEFAULT_EVENT_SETTINGS.plaza, ...stored?.plaza },
@@ -208,6 +206,7 @@ export type EventCreate = z.infer<typeof EventCreate>;
 
 /** 主办方看到的活动 */
 export const OwnedEvent = z.object({
+  artwork: EventArtwork.optional(),
   /** 仅对话预览返回，尚未应用到公开活动 */
   pending: z.object({ id: Uuid, edit: EventEdit }).optional(),
   id: Uuid,
@@ -238,7 +237,6 @@ export type OwnedEvent = z.infer<typeof OwnedEvent>;
 
 /** 邀请链接不给出未开放入口的题目、实例编号和管理排序。 */
 export const PublicEventSettings = EventSettings.pick({
-  artwork: true,
   poster_id: true,
   plaza: true,
   album: true,
@@ -246,6 +244,7 @@ export const PublicEventSettings = EventSettings.pick({
 
 /** 凭邀请码能看到的活动。viewer 是当前访问者与这场活动的关系，未登录为 null */
 export const PublicEvent = z.object({
+  artwork: EventArtwork.optional(),
   status: EventStatus.optional(),
   cancellation: EventCancellation.optional(),
   code: InviteCode,
