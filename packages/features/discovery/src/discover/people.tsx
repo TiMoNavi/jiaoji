@@ -9,6 +9,9 @@ import { fallback, usePortrait } from "./portrait";
 import { useGesture } from "./gesture";
 import type { Gesture } from "./deck-state";
 
+// 只缩放内置卡通图。活动照片必须仍由原地址逐次检查访问许可。
+const defaultPortrait = "/_next/image?url=%2Favatars%2Fdefault-rect.png&w=256&q=75";
+
 type Source = { person: DiscoveryPerson; event: string; returning?: boolean };
 export type Viewer = ReturnType<typeof useViewer>;
 
@@ -43,7 +46,7 @@ export function PreviewCard({ view }: { view: Viewer }) {
     <PersonSheet
       name={info.name}
       card={info.fields}
-      avatar={portrait.src === fallback ? undefined : portrait.src}
+      avatar={portrait.src === fallback ? defaultPortrait : portrait.src}
       reason={info.reason}
       reasonTitle={cardTitle(person.kind)}
     />

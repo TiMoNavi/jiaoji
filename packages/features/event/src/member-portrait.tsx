@@ -1,5 +1,6 @@
 import { visitorFallback, visitorPhoto } from "@jiaoji/api-client";
 import { Uuid, type ProfileData } from "@jiaoji/schema";
+import { SMALL_DEFAULT_AVATAR } from "@jiaoji/web-kit/lib/me";
 
 type CardProfile = Pick<ProfileData, "owner" | "meta">;
 
@@ -50,6 +51,7 @@ export function MemberPortrait({ size, className, handle, page }: MemberPortrait
       key={src}
       alt=""
       className={className}
+      srcSet={src === visitorFallback ? SMALL_DEFAULT_AVATAR : undefined}
       src={src}
       width={size}
       height={size}

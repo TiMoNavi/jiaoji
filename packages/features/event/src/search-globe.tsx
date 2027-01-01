@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import { visitorFallback, visitorPhoto } from "@jiaoji/api-client";
 import type { PlanetPerson } from "@jiaoji/schema";
+import { SMALL_DEFAULT_AVATAR } from "@jiaoji/web-kit/lib/me";
 import { ProfileStatusMark } from "@jiaoji/web-kit/event/profile-status";
 import { MemberPortrait, restorePortrait } from "./member-portrait";
 import { dragOrb, useOrbAnimation, type OrbMember } from "./orb-animation";
@@ -64,6 +65,7 @@ function Portrait({ person, eventId }: { person: OrbMember; eventId?: string }) 
   return (
     <img
       key={src}
+      srcSet={src === visitorFallback ? SMALL_DEFAULT_AVATAR : undefined}
       src={src}
       alt=""
       width={30}
