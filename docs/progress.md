@@ -1,7 +1,7 @@
 # 交集进度
 
 - 阶段 V · 页面美化（`codex/visual`）
-- 状态：进行中
+- 状态：等待确认
 - 最新答复原话（2027-01-01 22:31，北京时间，[#57 产品方留言](https://github.com/TiMoNavi/jiaoji/pull/57#issuecomment-8283250052)）：“停点 3B 通过。原定的阶段 4（全面体检）取消，不做。接下来单独开分支 `codex/visual`，只做页面美化，手机和电脑都要好看。做完停在“停点 V”。”
 
 ## 2027-01-01 · [停点 V](reviews/stop-3b-pass.md) 分工
@@ -27,7 +27,7 @@
 | P 推荐卡默认图 | 仅推荐卡及其默认插画的加载方式，`packages/features/discovery`、`packages/blocks/src/person-cards`、`packages/blocks/src/avatar-art.tsx` | 上述约定 | 原地址保持，浏览器优先选小图，不改个人画像和分享长图 |
 | 分别核对 | 新会话只读核对接口、三个页面任务，主代理走查受影响的用例和浏览器 | 前三项并行，合回后核对 | 不改失败断言，不增加样式测试，核对广场发帖和传图、单阶段、完整邀请和卡片 |
 
-2027-01-02，`codex/visual` 先合入主线 `8f751177`、说话调整 `ab17b282`。已在浏览器切过样稿六页、两端、六类和七组“现在”。[75 组双端对照](https://github.com/TiMoNavi/jiaoji/blob/8b50347fa8acce15209d19451774b95d3a75f5b2/README.md)、[六张海报与录屏](visual/README.md)已放在 `codex/review-visual`。320 宽页面无横向溢出，390 宽样例首屏图片最多 372,315 字节。29 个新会话的[分工](visual/team.md)和[五段真实对话](visual/assistant.md)已核对。找人首卡 9.848–10.748 秒，费用估算 0.305328 元。本地 `pnpm check` 只跑一次，扩展 33/34 时停下。`ad6ef76a` 修复读取模板丢失图标，原用例 1/1、相关 `vitest` 49/49、两包 `typecheck` 和四文件格式与规范通过。全套结果见合并请求的自动检查。等停点 V 确认，未部署。
+2027-01-02，`codex/visual` 先合入主线 `8f751177`、说话调整 `ab17b282`。已在浏览器切过样稿六页、两端、六类和七组“现在”。[75 组双端对照](https://github.com/TiMoNavi/jiaoji/blob/5a3f3d5bf2d3b1f28c48a2437b7db9a7b40b7165/README.md)、[六张海报与录屏](visual/README.md)已放在 `codex/review-visual`。320 宽页面无横向溢出，390 宽样例首屏图片通常最多 372,315 字节，模拟头像缩略图失败时最多 373,871 字节。38 个新会话的[分工](visual/team.md)和[五段真实对话](visual/assistant.md)已核对。找人首卡 9.848–10.748 秒，费用估算 0.305328 元。本地 `pnpm check` 只跑一次，扩展 33/34 时停下。`ad6ef76a` 修复读取模板丢失图标，原用例 1/1、相关 `vitest` 49/49、两包 `typecheck` 和四文件格式与规范通过。[首轮自动检查](https://github.com/TiMoNavi/jiaoji/actions/runs/53166327801)还发现旧检查样例、活动定义长度、场景与设置混在一起及入口和卡片兼容问题。修正后，原有相关用例 44/44、活动包类型与架构检查通过，三个宽度分别复拍 18 个画面。全套结果见 [#58](https://github.com/TiMoNavi/jiaoji/pull/58/checks)。等停点 V 确认，未部署。
 
 ## 停点 3B · 2027-01-01 已通过
 

@@ -8,7 +8,7 @@
 
 ## 停点 V · 2027-01-02 页面美化
 
-[手机和电脑改前改后](https://github.com/TiMoNavi/jiaoji/blob/8b50347fa8acce15209d19451774b95d3a75f5b2/README.md) · [手机录屏](https://github.com/TiMoNavi/jiaoji/blob/8b50347fa8acce15209d19451774b95d3a75f5b2/review/visual/arrival.mp4) · [六种海报与首屏大小](docs/visual/README.md) · [五段真实对话](docs/visual/assistant.md)
+[手机和电脑改前改后](https://github.com/TiMoNavi/jiaoji/blob/5a3f3d5bf2d3b1f28c48a2437b7db9a7b40b7165/README.md) · [手机录屏](https://github.com/TiMoNavi/jiaoji/blob/5a3f3d5bf2d3b1f28c48a2437b7db9a7b40b7165/review/visual/arrival.mp4) · [六种海报与首屏大小](docs/visual/README.md) · [五段真实对话](docs/visual/assistant.md)
 
 现在从活动列表、邀请、报名走到活动主页，都能认出同一场活动。比赛、论坛、讲座、课程、休闲局和其他活动各有自己的小岛。电脑把当前步骤和主要操作并排放，手机保留下方导航。主办方可以在发布前先看到海报样子。自传背景仍优先，已发布的旧海报不自动换图。
 
