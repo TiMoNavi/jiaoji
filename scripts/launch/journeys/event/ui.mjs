@@ -86,6 +86,10 @@ export async function enterBoard(c, page, kind) {
     if (!(await slot.isVisible())) await page.locator(".mh-slot[aria-haspopup=dialog]").click();
     await slot.click();
   }
+  return openedBoard(c, page, kind);
+}
+
+export async function openedBoard(c, page, kind) {
   await page.waitForURL((url) => url.hash === "#" + kind);
   const route = new URL(page.url());
   assert.equal(route.pathname, c.state.hack.home, "入口跳转到了其他活动");
@@ -127,26 +131,38 @@ export async function confirm(target, expected) {
   await Promise.all([answer, target.click()]);
 }
 
-export async function phase(c, id, name) {
+export async function phase(c, key, name) {
   const page = await dashboard(c, "timeline");
   const timeline = page.locator("#event-timeline");
+  const path = eventPath(c) + "/phases";
+  const plan = await c.read("host", path);
+  assert.equal(plan.event_id, c.state.hack.id);
+  assert(!plan.ended, "活动已结束，不能再切换步骤");
+  const matches = plan.phases.filter((step) => step.label === name);
+  assert.equal(matches.length, 1, "请核对本场活动步骤“" + name + "”");
+  const { id } = matches[0];
+  if (key === "checkin") assert.equal(plan.current_phase, id);
+  else assert.equal(id, c.state.hack.phaseIds[key], "步骤编号已经变化");
   await page.locator(".console-step-tools summary").filter({ hasText: "手动切换" }).click();
   const control = field(page, "指定活动步骤");
   const option = control.locator('option[value="' + id + '"]');
-  assert((await option.textContent()).startsWith(name), "请核对比赛模板的步骤");
-  if (!(await option.isDisabled())) {
+  const current = plan.current_phase === id;
+  assert.equal(await option.textContent(), name + (current ? "（现在）" : ""));
+  assert.equal(await option.isDisabled(), current);
+  if (!current) {
+    const index = plan.phases.indexOf(matches[0]);
+    assert.equal(plan.phases[index - 1]?.id, plan.current_phase, "请核对上一步，不能跳步或回退");
     await control.selectOption(id);
-    const dialog = page.getByRole("dialog").filter({ hasText: name });
+    const dialog = page.getByRole("dialog", { name: "进入“" + name + "”？" });
     await click(dialog, "确认切换");
     await dialog.waitFor({ state: "hidden" });
   }
-  const current = timeline.locator('[aria-current="step"] b').filter({ hasText: name });
-  await shot(c, "host", "01-phase-" + id, "主办方确认当前步骤为“" + name + "”", current);
-  if (id === "checkin") return;
-  const role = id === "judging" ? "judge" : "maker";
-  const member = await home(c, role);
-  const stage = member.locator('.mh-guide [aria-current="step"]').filter({ hasText: name });
-  await shot(c, role, "06-phase-" + id, c.names[role] + "看到活动已进入“" + name + "”", stage);
+  const selected = timeline.locator('[aria-current="step"] b').filter({ hasText: name });
+  await shot(c, "host", "01-phase-" + key, "主办方确认当前步骤为“" + name + "”", selected);
+  const saved = await c.read("host", path);
+  assert.equal(saved.current_phase, id);
+  if (key !== "checkin") assert.equal(saved.manual_phase, id);
+  return saved;
 }
 
 export async function notice(c, kind, text, current) {
