@@ -108,6 +108,36 @@ it("海报要求唯一、有效且开放的对应实例，不能转到同类入�
   });
 });
 
+it("未入队成员有查看权限时可扫团队作品海报，不能借此进入受限的其他板块", () => {
+  const team = slot("组队", "blocked");
+  const id = randomUUID();
+  const board = {
+    ...slot("作品", "blocked"),
+    kind: "board",
+    instance_id: id,
+    activity: {
+      kind: "board",
+      activity_id: id,
+      title: "项目看板",
+      status: "blocked",
+      by_team: true,
+      submitted: false,
+      actions: ["view"],
+    },
+  } satisfies MemberHomeSlot;
+  const page = home(team, board);
+  const query = "?poster=1&target=" + randomUUID() + "&activity=";
+  expect(destination(page, "board", query + id)).toEqual({
+    status: "activity",
+    kind: "board",
+    id,
+    exit: false,
+  });
+  expect(destination(page, "team", query + team.instance_id)).toEqual({ status: "expired" });
+  board.activity.actions = [];
+  expect(destination(page, "board", query + id)).toEqual({ status: "expired" });
+});
+
 it("二级清单可打开旧玩法，关闭立即失效，新增组件只显示当前实例", () => {
   const page = home();
   page.secondary = ["icebreaker"];
