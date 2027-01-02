@@ -99,6 +99,7 @@ async function exchange(req, res, { codes, tokens, clientId, issuer, jwt }) {
 }
 
 export function createMockOidcHandler({ issuer, clientId, redirectUri }) {
+  if (process.env.NODE_ENV === "production") throw new Error("假登录服务不能用于生产环境");
   const { jwk, jwt } = signer();
   const tokens = new Map();
   const context = { issuer, clientId, redirectUri, jwt, codes: new Map(), tokens };
