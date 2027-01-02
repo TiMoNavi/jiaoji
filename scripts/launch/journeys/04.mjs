@@ -148,7 +148,16 @@ export async function withdrawShare(c) {
   if (journal(c).withdrawn) return;
   assert(journal(c).guestConfirmed && journal(c).exported, "请先保存长图并在访客端核对链接");
   await closePublicPage(c);
-  const page = await openAnonymous(c);
+  const guest = await c.page(visitor);
+  const path = "/api/profiles/" + journal(c).sharePath.slice(3) + "/page";
+  const [response, page] = await Promise.all([
+    guest.waitForResponse(
+      (r) => r.url() === new URL(path, c.origin).href && r.request().method() === "GET",
+    ),
+    openAnonymous(c),
+  ]);
+  assert.equal(response.status(), 404, "撤回后应明确返回页面不可见");
+  assert.equal((await response.json()).error?.code, "not_found");
   const missing = page.getByText("暂时没有可查看的画像", { exact: true });
   await missing.waitFor();
   assert.equal(await page.locator(".profile-document").count(), 0);

@@ -27,10 +27,13 @@ async function sourceStep(c, page) {
   if (await stage(page, "review").isVisible()) await button(studio(page), "核对资料").click();
   await source.getByLabel("上传访谈文件").waitFor({ state: "attached" });
   const file = resume(c.names.maker);
-  const prior = (await firstStep(c)).materials.find(
-    (row) => row.title === file.name && row.status === "ready",
+  const { materials } = await firstStep(c);
+  const saved = journal(c).resumeId;
+  assert(
+    materials.every((row) => row.id === saved),
+    "请使用本轮独立账号，不能混入旧资料",
   );
-  if (!prior) await source.getByLabel("上传访谈文件").setInputFiles(file);
+  if (!saved) await source.getByLabel("上传访谈文件").setInputFiles(file);
   const entry = source.locator("label.iv-choice").filter({ hasText: file.name });
   await entry.or(source.getByRole("alert")).first().waitFor({ timeout: 140000 });
   if (!(await entry.isVisible())) {
@@ -43,6 +46,10 @@ async function sourceStep(c, page) {
     );
     throw new Error("本次简历没有完成解析，先检查网页里的上传提示");
   }
+  const [chosen, ...others] = (await firstStep(c)).materials;
+  assert(chosen?.id && !others.length && chosen.title === file.name && chosen.status === "ready");
+  assert(!saved || saved === chosen.id);
+  await mark(c, "resumeId", chosen.id);
   await entry.getByRole("checkbox").check();
   const submit = button(source, "确认 1 份资料，让小云访谈");
   await shot(c, maker, "03-resume", "林禾上传虚构简历，只勾选这一份供访谈使用。", submit);
@@ -63,6 +70,7 @@ async function openInterview(c, page) {
       saved.materials.some(
         (m) =>
           m.id === saved.material_ids[0] &&
+          m.id === journal(c).resumeId &&
           m.status === "ready" &&
           m.title === resume(c.names.maker).name,
       ),
@@ -157,6 +165,7 @@ async function uploadPicture(c, sheet) {
     (row) => row.kind === "photo" && row.status === "ready" && row.title === basename(path),
   );
   if (prior) {
+    assert(journal(c).calls["03-upload"], "不能选用其他演练留下的同名照片");
     await sheet.getByRole("combobox", { name: /可用照片/ }).selectOption(prior.id);
   } else {
     await reserve(c, "03-upload");
