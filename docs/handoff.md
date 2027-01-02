@@ -6,7 +6,14 @@
 
 ## 当前交接
 
-2027-01-01，产品方在 [#57](https://github.com/TiMoNavi/jiaoji/pull/57#issuecomment-8283250052) 明确“停点 3B 通过”，取消原阶段 4。按[批复](reviews/stop-3b-pass.md)从 `codex/phase-3b` 开出 `codex/visual`，先合入 `origin/main` 和 `origin/claude/ai-voice`。2027-01-02 送审停点 V。仅等待这次确认，没有合并任何合并请求或部署。
+2027-01-02，按 [#58 最新批复](https://github.com/TiMoNavi/jiaoji/pull/58#issuecomment-8295071433) 从 `codex/visual` 开出 `codex/launch` 并合入 `origin/main`。交付范围见[停点 5 清单](reviews/stop-v.md)。只做四页样式对照，实际网页走查仍保留现有样式。正在用的方案和个人说明书不随选样更换，未部署。
+
+- [八条网页走查怎样跑](../scripts/launch/README.md)说明了用真实服务和本机模拟登录的边界。付费环节仅由负责人取得当轮确认后执行。
+- [本机演练结果](launch/rehearsal.md)涵盖两个版本的启动和退回、自动备份、恢复到空环境、故障提醒和单次 300 人签到。另见[操作步骤](launch/operations.md)、[预算和真机清单](launch/preparation.md)及[决定记录](design/10-decisions.md)。
+
+### 停点 V · 产品方要求继续修订
+
+2027-01-01，产品方在 [#57](https://github.com/TiMoNavi/jiaoji/pull/57#issuecomment-8283250052) 明确“停点 3B 通过”，取消原阶段 4。按[批复](reviews/stop-3b-pass.md)从 `codex/phase-3b` 开出 `codex/visual`，先合入 `origin/main` 和 `origin/claude/ai-voice`。2027-01-02 送审停点 V，产品方未通过，要求重新选样并先做上线演练。
 
 - [手机和电脑对照](https://github.com/TiMoNavi/jiaoji/blob/5a3f3d5bf2d3b1f28c48a2437b7db9a7b40b7165/README.md)、[首次打开到组队](https://github.com/TiMoNavi/jiaoji/blob/5a3f3d5bf2d3b1f28c48a2437b7db9a7b40b7165/review/visual/arrival.mp4)和[验收说明](visual/README.md)收在一起。沿用样稿的 38 张 WebP，场景及颜色放在类型说明里，图标随步骤和板块走。个人说明书、分享长图、活动流程与权限保持原样。
 - 两次约 190 秒的找人都慢在选好人之后。写理由和核对共用时限。使用真实 LibreChat 和虚构资料，三次首卡分别为 9.848、10.342 和 10.748 秒。见[五段原文](visual/assistant.md)、[分工](visual/team.md)和[决定 D132–D134](design/10-decisions.md)。
