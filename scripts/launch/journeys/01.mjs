@@ -99,7 +99,7 @@ async function finish(c) {
   const recap = page.locator('a[href="#event-recap"]');
   await shot(c, "host", "01-ended", "主办方已结束比赛，页面出现发回顾入口", recap);
   const member = await home(c, "maker");
-  const stage = member.locator('.mh-phases [aria-current="step"]').filter({ hasText: "回顾" });
+  const stage = member.locator('.mh-guide [aria-current="step"]').filter({ hasText: "回顾" });
   await shot(c, "maker", "02-ended", "参加者回到主页，活动进入回顾", stage);
   assert((await c.read("maker", eventPath(c) + "/home")).ended);
 }
