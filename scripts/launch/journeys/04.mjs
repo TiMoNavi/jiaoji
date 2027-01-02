@@ -134,7 +134,7 @@ export async function exportProfile(c) {
   const page = await updateSharing(c, true);
   await button(page, "保存长图").waitFor();
   const open = page.locator(".mp-handle").filter({ hasText: "公开主页" });
-  await shot(c, owner, "04-opened", "陈屿重新打开主页，确认访客链接已经开放。", open);
+  await shot(c, owner, "04-home", "陈屿重新打开主页，确认访客链接已经开放。", open);
   if (!journal(c).sharePath) await copyLink(c, page);
   await downloadImage(c, page);
 }
