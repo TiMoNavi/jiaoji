@@ -35,6 +35,7 @@ html[data-sample="home"] {
     font-weight: 500;
     color: var(--paint-body);
     max-width: none;
+    text-wrap: balance;
   }
   & .mh-features small:last-of-type {
     margin-bottom: 108px;
