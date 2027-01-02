@@ -133,6 +133,7 @@ async function checkIn(c) {
   await screen.bringToFront();
   const count = screen.locator(".act-count b").filter({ hasText: /^1$/ });
   await shot(c, "host", "01-attended", "签到大屏的到场人数从零变为一人", count);
+  await (await c.page("maker")).bringToFront();
   await page.getByRole("link", { name: "进入活动主页" }).click();
   await page.locator(".mh-more").waitFor();
 }

@@ -74,7 +74,15 @@ async function recover(c) {
 export async function create(c) {
   const page = await c.login("host", "/organizer/new/form");
   if (c.state.requestedHack) await recover(c);
-  if (c.state.hack) return;
+  if (c.state.hack) {
+    // 完成页只能看到一次。恢复时从真实后台确认同一场已经发布，图注须说清来源。
+    const host = await dashboard(c, "invite");
+    const link = host
+      .locator("#event-invite")
+      .getByText(new URL(c.state.hack.home, c.origin).href, { exact: true });
+    await shot(c, "host", "01-published", "中断后重开已发布活动的后台，核对报名地址", link);
+    return;
+  }
   await preview(c, page);
   c.state.requestedHack = true;
   await c.save();
