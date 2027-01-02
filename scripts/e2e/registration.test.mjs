@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { createMockOidcHandler } from "./mock-oidc.mjs";
+import { Server } from "node:http";
+import { createMockOidcHandler, startMockOidc } from "./mock-oidc.mjs";
 import { answerAccess, reenter } from "./registration-roles.mjs";
 import { registrationClaims, phoneLogin, emailLogin } from "./registration-identities.mjs";
 import { send } from "./registration-client.mjs";
@@ -166,6 +167,20 @@ function query(loginHint, verifier) {
     ...(loginHint ? { login_hint: loginHint } : {}),
   });
 }
+
+test("正式环境拒绝启动本机假登录，不监听端口", async (t) => {
+  const original = process.env.NODE_ENV;
+  t.after(() => {
+    if (original === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = original;
+  });
+  process.env.NODE_ENV = "production";
+  const listen = t.mock.method(Server.prototype, "listen", () => assert.fail("不应监听端口"));
+  const reason = /假登录服务不能用于生产环境/;
+  assert.throws(() => createMockOidcHandler(mockSettings), reason);
+  await assert.rejects(async () => startMockOidc({ ...mockSettings, port: 0 }), reason);
+  assert.equal(listen.mock.callCount(), 0);
+});
 
 test("假登录保留发现地址、原有手动登录选择和回调参数", async () => {
   const handler = createMockOidcHandler(mockSettings);

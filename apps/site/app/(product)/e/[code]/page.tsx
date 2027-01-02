@@ -1,5 +1,4 @@
 import { CloudState } from "@jiaoji/web-kit/sky";
-import { Welcome } from "@jiaoji/web-kit/product/welcome";
 import { fetchInvite } from "@jiaoji/api-client";
 /** 公开的活动主页：/e/{邀请码}。服务端渲染，分享链接和二维码都指向这里。 */
 import type { PublicEvent } from "@jiaoji/schema";
@@ -78,12 +77,7 @@ async function EventContent({ params }: { params: Promise<{ code: string }> }) {
       </WorkspacePage>
     );
   }
-  return (
-    <>
-      {!viewer?.state && !ended && <Welcome />}
-      <EventHome event={event} url={url} ended={ended} />
-    </>
-  );
+  return <EventHome event={event} url={url} ended={ended} />;
 }
 
 function Message({ title, text }: { title: string; text?: string }) {
