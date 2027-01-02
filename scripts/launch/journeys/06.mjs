@@ -72,7 +72,7 @@ async function submit(c) {
     "maker",
     "06-board",
     "项目看板出现慢行指南针的作品，团队成员为林禾和陈屿",
-    card.locator("h3"),
+    card.getByRole("heading", { name: projectName, exact: true }),
   );
 }
 
@@ -151,7 +151,7 @@ async function scan(c) {
     "visitor",
     "06-scan",
     "周望扫描项目海报，直接看到转角路标的介绍、进展、招募需求和附件",
-    card.locator("h3"),
+    card.getByRole("heading", { name: projectName, exact: true }),
   );
   await click(page.locator(".mh-subpage"), "活动主页");
   await page.locator(".mh-more").waitFor();
