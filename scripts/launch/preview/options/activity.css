@@ -274,19 +274,19 @@ html[data-sample]:is([data-sample="team"], [data-sample="contest"]) {
   & .ac-member .ac-card > button.ac-secondary[aria-pressed] {
     margin-top: 5px;
   }
-}
 
-@media (max-width: 599px) {
-  html[data-sample="contest"] {
-    & .ac-member .ac-card {
-      row-gap: 7px;
-    }
-    & .ac-stack {
-      gap: 16px;
-    }
-    & .ac-card .ac-score {
-      gap: 8px;
-      margin-top: 7px;
+  @media (max-width: 599px) {
+    &[data-sample="contest"] {
+      & .ac-member .ac-card {
+        row-gap: 7px;
+      }
+      & .ac-stack {
+        gap: 16px;
+      }
+      & .ac-card .ac-score {
+        gap: 8px;
+        margin-top: 7px;
+      }
     }
   }
 }
