@@ -11,7 +11,7 @@ const view = (input: ProfileDataInput, kind: ViewerKind) =>
   filterProfile(
     ProfileData.parse(input),
     { kind, eventId: SAMPLE_EVENT_ID },
-    { ownerAgeBand: "adult", sharedEvent: true },
+    { sharedEvent: true },
   );
 const html = (input: ProfileDataInput, kind: ViewerKind, template?: "manual" | "card") =>
   renderToStaticMarkup(<ProfilePage profile={view(input, kind)} template={template} />);
@@ -72,7 +72,9 @@ describe("渲染输出", () => {
     for (const id of tocLinks) expect(out).toContain(`id="${id}"`);
     expect(tocLinks.length).toBeGreaterThan(8);
   });
+});
 
+describe("简卡、草稿、模板回退和联系渠道", () => {
   it("card：内容很少时不出现空模块，也不重复内容", () => {
     const out = html(thinProfile, "anyone", "card");
     expect(out).toContain("林芝（示例）");

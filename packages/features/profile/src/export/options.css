@@ -1,0 +1,42 @@
+.image-options {
+  display: grid;
+  gap: 8px;
+}
+.draft-share {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.image-options [role="group"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(64px, auto));
+  gap: 4px;
+  align-items: center;
+  color: #29233f;
+  font-size: 14px;
+  font-weight: 600;
+}
+.image-options [role="group"] button {
+  border: 1px solid #e8e4f3;
+  border-radius: 22px;
+  background: #fff;
+  color: #61566d;
+  min-height: 40px;
+  font: inherit;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+.image-options [role="group"] button[aria-pressed="true"] {
+  background: #f2efff;
+  color: #5428bf;
+  border-color: #8a69e8;
+}
+.image-options [role="group"] button:disabled {
+  cursor: wait;
+}
+.image-privacy p {
+  margin: 2px 0;
+  color: #5e5769;
+  font-size: 13px;
+  line-height: 1.55;
+}

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' blob: data:; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>交集 · 五场活动试走</title>
+  <link rel="stylesheet" href="layout.css">
+  <link rel="stylesheet" href="studio.css">
+  <link rel="stylesheet" href="venue.css">
+  <link rel="stylesheet" href="../../../packages/blocks/src/amber/amber.css">
+  <link rel="stylesheet" href="manual.css">
+  <script src="parts.js" defer></script>
+  <script src="people.js" defer></script>
+  <script src="manual-snapshot.js" defer></script>
+  <script src="print.js" defer></script>
+  <script src="paper.js" defer></script>
+  <script src="builder.js" defer></script>
+  <script src="sharing.js" defer></script>
+  <script src="itinerary.js" defer></script>
+  <script src="posters.js" defer></script>
+  <script src="venue.js" defer></script>
+  <script src="venue-actions.js" defer></script>
+  <script src="activities.js" defer></script>
+  <script src="recommend.js" defer></script>
+  <script src="studio.js" defer></script>
+  <script src="pairs.js" defer></script>
+  <script src="hackathon.js" defer></script>
+  <script src="campus.js" defer></script>
+  <script src="gatherings.js" defer></script>
+  <script src="review.js" defer></script>
+  <script src="sample.js" defer></script>
+  <script src="walk.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#workspace">跳到当前操作</a>
+  <header>
+    <a href="#home" class="wordmark">交集 <span> / 线框试走</span></a>
+    <span>虚构示例 · 本机演示</span>
+    <a href="#review" class="review-link">修改对照</a>
+    <button type="button" id="guide">试走说明</button>
+  </header>
+  <main id="workspace" tabindex="-1">
+    <p>请在浏览器中打开本文件，并将同目录的样式和脚本保存在一起。</p>
+    <noscript>需要允许 JavaScript 才能操作这些离线示例。</noscript>
+  </main>
+  <dialog id="help" aria-labelledby="help-title">
+    <h2 id="help-title">怎么试走</h2>
+    <p>挑一场活动，每一页只扮演标出的那个人。主按钮会交给下一位，也可以用步骤列表跳到任何画面。</p>
+    <p>试试改一个选择、返回、切换身份或展开“试试其他情况”。直接跳转使用示例初值。重走会清空本场输入及这位示例成员的画像。林禾在黑客松和会议之间共用本人画像。</p>
+    <p>所有名单、对话、结果和数字都是虚构样例。不会请求模型、登录、上传、发消息或写入项目。请勿填写真实信息。画像示例可以保存为 PNG，分享链接仅模拟访客视角。刷新后重置。</p>
+    <p>在活动主页点阶段名试走五个时段，页面下方可继续原场景。电脑可同时对照角色和步骤。手机可用上方选单切换。键盘可用 Tab 移动，按 Esc 关闭说明。</p>
+    <button type="button" class="primary" id="dismiss">明白，继续试走</button>
+  </dialog>
+  <footer>结构与文案评审 · 2026-12-27 · 无真实数据和网络调用</footer>
+</body>
+</html>

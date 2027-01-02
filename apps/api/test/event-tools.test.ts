@@ -31,7 +31,7 @@ describe("对话里起草活动的工具", () => {
   /** 一场新对话：主办方说了这些话 */
   async function chat(said: string[], module = "event") {
     const userId = randomUUID();
-    await db.insert(users).values({ id: userId, displayName: "主办方", ageBand: "adult" });
+    await db.insert(users).values({ id: userId, displayName: "主办方" });
     const conversationId = randomUUID();
     await db.insert(conversations).values({ id: conversationId, userId, module });
     for (const [index, content] of said.entries()) {

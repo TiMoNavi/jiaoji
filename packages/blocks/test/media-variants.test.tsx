@@ -80,13 +80,13 @@ describe("照片情况：同一个积木按照片多 / 少 / 无自动换版式"
       ]),
     );
     const html = renderToStaticMarkup(<ProfilePage profile={about} />);
-    expect(html).toContain('data-placeholder="avatar"');
+    expect(html).not.toContain('data-placeholder="avatar"');
     expect(html).toContain('data-shape="rect"');
     expect(html).toContain('src="/avatars/default-rect.png"');
     const withAvatar = ProfileData.parse(structuredClone(about));
     withAvatar.owner.avatar = { src: "/mock-media/sample/cover.jpg", alt: "头像" };
     const out = renderToStaticMarkup(<ProfilePage profile={withAvatar} />);
-    expect(out).not.toContain('data-placeholder="avatar"');
+    expect(out).not.toContain('data-shape="rect"');
     expect(out).toContain("/mock-media/sample/cover.jpg");
   });
 

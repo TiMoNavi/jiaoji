@@ -36,6 +36,82 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "properties": {
+      "event": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "starts_at": {
+                "type": "string"
+              },
+              "ends_at": {
+                "type": "string"
+              },
+              "audience": {
+                "type": "string"
+              },
+              "match_goals": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "template_id": {
+                "type": "string",
+                "enum": [
+                  "hackathon",
+                  "academic",
+                  "casual",
+                  "forum",
+                  "custom",
+                  "academy"
+                ]
+              },
+              "current_phase": {
+                "type": "string"
+              },
+              "phase_label": {
+                "type": "string"
+              },
+              "phase_goal": {
+                "type": "string"
+              },
+              "phase_gap": {
+                "type": "boolean"
+              },
+              "phase_version": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "title",
+              "description",
+              "audience",
+              "match_goals"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "empty_reason": {
+        "type": "string"
+      },
+      "matchable_profile_count": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
       "status": {
         "type": "string",
         "enum": [
@@ -64,6 +140,11 @@
         "items": {
           "type": "object",
           "properties": {
+            "recommendation_id": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
             "id": {
               "type": "string",
               "format": "uuid",
@@ -72,10 +153,6 @@
             "name": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 40
-            },
-            "handle": {
-              "type": "string",
               "maxLength": 40
             },
             "tagline": {
@@ -101,7 +178,7 @@
             },
             "reason": {
               "type": "string",
-              "maxLength": 200
+              "maxLength": 300
             },
             "evidence": {
               "type": "string",

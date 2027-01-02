@@ -17,6 +17,28 @@
           "exclusiveMinimum": 0,
           "maximum": 5000
         },
+        "template_id": {
+          "type": "string",
+          "enum": [
+            "hackathon",
+            "academic",
+            "casual",
+            "forum",
+            "custom",
+            "academy"
+          ]
+        },
+        "phase_source": {
+          "type": "string",
+          "enum": [
+            "default",
+            "organizer"
+          ]
+        },
+        "time_zone": {
+          "type": "string",
+          "maxLength": 80
+        },
         "phases": {
           "minItems": 1,
           "maxItems": 12,
@@ -94,6 +116,221 @@
         "label": {
           "type": "string",
           "maxLength": 20
+        },
+        "guide": {
+          "type": "object",
+          "properties": {
+            "headline": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "steps": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 32
+                    },
+                    "target": {
+                      "type": "string",
+                      "enum": [
+                        "schedule",
+                        "checkin",
+                        "team",
+                        "board",
+                        "contest",
+                        "tasks",
+                        "lottery",
+                        "plaza",
+                        "profile",
+                        "recommend",
+                        "inbox",
+                        "connections",
+                        "album",
+                        "announcement",
+                        "feedback",
+                        "recap",
+                        "info",
+                        "registration",
+                        "materials",
+                        "members",
+                        "icebreaker"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "target"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 32
+                    },
+                    "target": {
+                      "type": "string",
+                      "enum": [
+                        "schedule",
+                        "checkin",
+                        "team",
+                        "board",
+                        "contest",
+                        "tasks",
+                        "lottery",
+                        "plaza",
+                        "profile",
+                        "recommend",
+                        "inbox",
+                        "connections",
+                        "album",
+                        "announcement",
+                        "feedback",
+                        "recap",
+                        "info",
+                        "registration",
+                        "materials",
+                        "members",
+                        "icebreaker"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "target"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 32
+                    },
+                    "target": {
+                      "type": "string",
+                      "enum": [
+                        "schedule",
+                        "checkin",
+                        "team",
+                        "board",
+                        "contest",
+                        "tasks",
+                        "lottery",
+                        "plaza",
+                        "profile",
+                        "recommend",
+                        "inbox",
+                        "connections",
+                        "album",
+                        "announcement",
+                        "feedback",
+                        "recap",
+                        "info",
+                        "registration",
+                        "materials",
+                        "members",
+                        "icebreaker"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "target"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "items": false,
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "button": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                },
+                "target": {
+                  "type": "string",
+                  "enum": [
+                    "schedule",
+                    "checkin",
+                    "team",
+                    "board",
+                    "contest",
+                    "tasks",
+                    "lottery",
+                    "plaza",
+                    "profile",
+                    "recommend",
+                    "inbox",
+                    "connections",
+                    "album",
+                    "announcement",
+                    "feedback",
+                    "recap",
+                    "info",
+                    "registration",
+                    "materials",
+                    "members",
+                    "icebreaker"
+                  ]
+                }
+              },
+              "required": [
+                "label",
+                "target"
+              ],
+              "additionalProperties": false
+            },
+            "focus": {
+              "maxItems": 8,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "schedule",
+                  "checkin",
+                  "team",
+                  "board",
+                  "contest",
+                  "tasks",
+                  "lottery",
+                  "plaza"
+                ]
+              }
+            },
+            "via": {
+              "type": "string",
+              "enum": [
+                "discover",
+                "talk",
+                "team"
+              ]
+            }
+          },
+          "required": [
+            "headline",
+            "steps",
+            "button",
+            "focus",
+            "via"
+          ],
+          "additionalProperties": false
         },
         "goal": {
           "type": "string",

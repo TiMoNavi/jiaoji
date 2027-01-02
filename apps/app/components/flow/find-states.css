@@ -1,0 +1,79 @@
+.tp-say.find-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 8px;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: min(100%, 440px);
+  margin: 0;
+  padding: 18px;
+  border: 1px solid rgb(255 255 255 / 85%);
+  border-radius: 7px 22px 22px;
+  background: rgb(255 255 255 / 84%);
+  box-shadow: 0 15px 42px -28px rgb(45 26 141 / 36%);
+  color: #4b4562;
+  font-size: 15px;
+  line-height: 1.65;
+  white-space: normal;
+}
+
+.find-notice > :is(strong, span) {
+  flex: 1 0 100%;
+  min-width: 0;
+  text-wrap: pretty;
+}
+
+.find-notice > strong {
+  color: #27203f;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.find-notice > .tp-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  height: auto;
+  margin-top: 4px;
+  padding: 6px 16px;
+  background: #eeeafa;
+  color: #493278;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.find-notice > .tp-ghost:hover {
+  background: #e4dbff;
+}
+
+.find-notice > .tp-ghost:not(.tp-ghost ~ .tp-ghost) {
+  background: #5935de;
+  color: white;
+}
+
+.find-notice > .tp-ghost:not(.tp-ghost ~ .tp-ghost):hover {
+  background: #4523ba;
+}
+
+.find-notice > .tp-ghost:focus-visible {
+  outline: 3px solid #4523ba;
+  outline-offset: 3px;
+}
+
+.tp-chat .tp-ghost.find-publish {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 12px;
+  padding: 8px 18px;
+  color: white;
+  background: #5b3df5;
+  border-radius: 24px;
+  text-decoration: none;
+  font-weight: 650;
+}

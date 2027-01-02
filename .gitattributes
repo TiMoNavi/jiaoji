@@ -1,1 +1,3 @@
 *.sh text eol=lf
+# 契约导出器写入 LF，测试逐字核对生成内容。
+packages/schema/generated/**/*.json text eol=lf

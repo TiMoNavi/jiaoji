@@ -1,0 +1,58 @@
+import type { EventContext } from "@jiaoji/schema";
+import { AppError } from "@jiaoji/server";
+import type { ServiceOptions } from "./types";
+import type { ProfileRuntime } from "./runtime";
+
+export interface InterviewEvent {
+  userId: string;
+  event: EventContext | null;
+  admissionId?: string;
+}
+
+function unavailable() {
+  return new AppError("unavailable", "暂时无法核对本场活动，请稍后重试");
+}
+
+/** 只信报名服务核实的当次入场。旧服务缺少核验结果时不能把普通身份当作凭据。 */
+export async function verifiedEvent(
+  signups: ServiceOptions["signups"],
+  userId: string,
+  eventId: string,
+) {
+  if (!signups?.standing) throw unavailable();
+  const request = { user_id: userId, event_id: eventId.toLowerCase(), verify_event: true as const };
+  const { standing } = await signups.standing(request).catch(() => {
+    throw unavailable();
+  });
+  const event = standing?.event;
+  if (!event?.admission_id || event.id.toLowerCase() !== request.event_id) return null;
+  return { id: request.event_id, ended: event.ended, admission_id: event.admission_id };
+}
+
+export async function selectedEvent(
+  runtime: ProfileRuntime,
+  userId: string,
+  eventId: string,
+  explicit: boolean,
+): Promise<InterviewEvent> {
+  const { options } = runtime;
+  const general = { userId, event: null };
+  if (!options.eventContext && !explicit) return general;
+  const check = explicit || !!options.signups;
+  const entry = check ? await verifiedEvent(options.signups, userId, eventId) : null;
+  if (check && !entry) {
+    if (explicit) throw new AppError("forbidden", "入场后才能使用本场访谈，请回活动重新打开");
+    return general;
+  }
+  if (entry?.ended) return general;
+  if (!options.eventContext) throw unavailable();
+  const event = await options.eventContext(eventId).catch(() => {
+    throw unavailable();
+  });
+  if (!event || event.id.toLowerCase() !== eventId.toLowerCase()) {
+    if (explicit) throw new AppError("not_found", "活动不可用，请回活动重新打开");
+    return general;
+  }
+  if (event.ends_at && !(Date.parse(event.ends_at) > runtime.clock().getTime())) return general;
+  return { userId, event, admissionId: entry?.admission_id };
+}

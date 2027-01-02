@@ -1,0 +1,233 @@
+html:has(.mh),
+body:has(.mh) {
+  height: auto;
+  overflow: visible;
+  background: #f6f5fb;
+  scroll-padding-block: 16px calc(82px + env(safe-area-inset-bottom));
+}
+.mh {
+  color-scheme: light;
+  --ink: #17142e;
+  --text: #46425f;
+  --soft: #5b5775;
+  --violet: #5b3df5;
+  --violet-deep: #4a2fe0;
+  --lilac: #e6dfff;
+  --lime: #d9f85f;
+  --line: #dcd7ee;
+  color: var(--ink);
+  background: #f6f5fb;
+  font:
+    14px/1.5 "Noto Sans SC",
+    "Noto Sans CJK SC",
+    "PingFang SC",
+    "Microsoft YaHei",
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: anywhere;
+}
+.mh :focus-visible {
+  outline: 3px solid #3921ba;
+  outline-offset: 2px;
+}
+.mh-sr {
+  position: absolute;
+  clip-path: inset(50%);
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+}
+.mh-shell {
+  max-width: 700px;
+  margin-inline: auto;
+  padding-bottom: calc(80px + env(safe-area-inset-bottom));
+}
+.mh-card {
+  background: white;
+  border-radius: 24px;
+  padding: 16px;
+  min-width: 0;
+}
+.mh-wait {
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+.mh-wait .mh-card {
+  display: grid;
+  gap: 20px;
+  text-align: center;
+  max-width: 450px;
+  padding: 32px;
+}
+.mh-wait h1 {
+  font-size: 22px;
+}
+.mh-body,
+.mh-primary,
+.mh-aside {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.mh-body {
+  position: relative;
+  margin-top: -56px;
+  padding-inline: 12px;
+}
+.mh-tabs {
+  position: fixed;
+  bottom: 0;
+  inset-inline: 0;
+  margin: auto;
+  z-index: 3;
+  max-width: 700px;
+  background: white;
+  border-top: 1px solid #e6e3f2;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.mh-tabs :is(a, button) {
+  min-height: 60px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--soft);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.mh-tabs :is(a, button):is([aria-current], :hover, :focus-visible) {
+  color: var(--violet);
+}
+.mh-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.mh-heading h2 {
+  font-size: 17px;
+  font-weight: 900;
+}
+.mh-heading button,
+.mh-warning button {
+  min-height: 44px;
+  color: var(--violet);
+  font-weight: 700;
+}
+.mh-agenda {
+  padding: 6px 16px 10px;
+}
+.mh-row {
+  padding: 10px 0;
+  border-top: 1px solid #eceaf5;
+  color: var(--text);
+  font-size: 14px;
+  display: flex;
+  gap: 12px;
+}
+.mh-row time {
+  flex: none;
+  min-width: 56px;
+  max-width: 36%;
+  font-size: 13px;
+  text-align: center;
+  font-weight: 700;
+  background: #f1f0f6;
+  border-radius: 14px;
+  height: fit-content;
+  padding: 2px 6px;
+  color: var(--ink);
+}
+.mh-row time[data-now="true"] {
+  background: var(--lime);
+}
+.mh-row b {
+  font-size: 15px;
+  color: var(--ink);
+}
+.mh-row-message {
+  padding-block: 12px;
+  color: var(--soft);
+}
+.mh-more {
+  display: flex;
+  gap: 2px 18px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.mh-more button {
+  min-height: 44px;
+  font-weight: 600;
+  color: var(--soft);
+}
+.mh-more button:is(:hover, :focus-visible) {
+  color: var(--violet);
+  text-decoration: underline;
+}
+.mh-warning {
+  text-align: center;
+  background: #ffefda;
+  padding: 8px 12px;
+  border-radius: 18px;
+}
+@media (min-width: 720px) {
+  .mh-shell {
+    padding-top: 20px;
+  }
+  .mh-body {
+    padding-inline: 20px;
+  }
+  .mh-tabs {
+    border-radius: 24px 24px 0 0;
+  }
+}
+@media (min-width: 1024px) {
+  .mh-shell {
+    max-width: none;
+    width: min(1210px, calc(100% - 150px));
+    margin: 0 auto;
+    padding: 26px 0 54px 56px;
+  }
+  .mh-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr);
+    gap: 22px;
+    padding-inline: 24px;
+  }
+  .mh-primary,
+  .mh-aside {
+    gap: 18px;
+  }
+  .mh-tabs {
+    inset: 50% auto auto max(14px, calc(50% - 696px));
+    transform: translateY(-50%);
+    grid-template-columns: 78px;
+    padding: 10px 0;
+    border-radius: 26px;
+    border: 1px solid #eeebf9;
+  }
+  .mh-tabs :is(button, a) {
+    min-height: 80px;
+    font-size: 14px;
+    gap: 6px;
+  }
+  .mh-tabs [aria-current] {
+    background: #f3efff;
+    border-radius: 18px;
+    margin-inline: 6px;
+  }
+  .mh-row {
+    padding: 16px 0;
+  }
+  .mh-heading h2 {
+    font-size: 19px;
+  }
+  .mh-agenda.mh-card {
+    padding: 10px 22px;
+  }
+}

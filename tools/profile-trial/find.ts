@@ -10,7 +10,7 @@
  */
 import { Session, addContact, signUp, turn } from "./run";
 
-const { s } = await signUp("找人试跑者", 1995, process.env.FIND_INVITE);
+const { s } = await signUp("找人试跑者", process.env.FIND_INVITE);
 await addContact(s, "finder");
 const conversationId = crypto.randomUUID();
 const say = async (text: string) => {

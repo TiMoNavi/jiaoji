@@ -14,44 +14,32 @@
 import { randomUUID } from "node:crypto";
 import { serve } from "@hono/node-server";
 import { conversations, messages } from "@jiaoji/agent/db";
-import { createDb } from "@jiaoji/db";
-import type { Db } from "@jiaoji/db";
+import { createDb, type Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { createAgentRuntime } from "@jiaoji/agent";
 import { createAssistantModule, createAssistantService } from "@jiaoji/assistant";
-import { createApp } from "@jiaoji/server";
-import type { ApiModule } from "@jiaoji/server";
+import { createApp, type ApiModule } from "@jiaoji/server";
 import { createIdentityModule } from "@jiaoji/identity/auth";
 import { createDbMatchData } from "./support/local/match-data";
 import { createActivityApi, createActivityModule } from "./support/local/activity";
 import { createContactApi } from "@jiaoji/contact/public";
-import { createPublicationReader } from "@jiaoji/profile/public";
+import { createLocalMemberHome } from "./support/local/member-home";
 import { createOnboardingModule } from "@jiaoji/onboarding";
 import { createOnboarding } from "@jiaoji/onboarding/public";
 import { createRosterModule } from "@jiaoji/roster";
 import { createRosterApi } from "@jiaoji/roster/public";
 import { createRosterService } from "@jiaoji/roster/service";
-import { memoryRateLimiter } from "@jiaoji/service-kit";
+import { memoryRateLimiter, runLoop } from "@jiaoji/service-kit";
 import { createReports } from "../src/reports";
-import { createFileServiceApp } from "@jiaoji/file/main";
-import { FILE_INTERNAL } from "@jiaoji/schema";
-import { internalClient } from "@jiaoji/service-kit";
+import { REGISTRATION_VERSIONS } from "@jiaoji/schema";
 import { createMatchRuntime } from "@jiaoji/match/runtime";
 import { createContactModule } from "./support/local/contacts";
 import { createMeModule } from "./support/local/me";
-import { createProfileModule } from "./support/local/profile";
-import {
-  createMaterialAgentTools,
-  createMaterialModule,
-  createMaterialRuntime,
-} from "@jiaoji/material";
+import { createLocalMedia } from "./support/local/media";
+import { createMaterialRuntime } from "@jiaoji/material";
 import { createIdentityApi } from "@jiaoji/identity/account/public";
-import { createMaterialApi } from "@jiaoji/material/public";
-import { startMaterialWorker } from "../../worker/src/materials";
-import { AgeBand } from "@jiaoji/schema";
-import { users } from "@jiaoji/identity/db";
 import { createEventApi, createEventModule, localSignups } from "./support/local/events";
 import { createDrafterFromEnv } from "@jiaoji/event";
 import { createMemoryObjectStore, createObjectStoreFromEnv } from "@jiaoji/server";
@@ -89,7 +77,7 @@ const identity = createIdentityModule(
     secure: origin.startsWith("https://"),
     activateWechat: false,
     wechatTargets: { mp: "wechat", open: "wechat-web" },
-    versions: { terms: "local", privacy: "local", match: "local" },
+    versions: { ...REGISTRATION_VERSIONS, match: "local" },
     registerPage: "/register",
   },
   testLogin,
@@ -127,39 +115,23 @@ identity.onInvite((userId, code) => events.service.join(userId, code));
 // 个人主页：联系方式在库里是密文，本机联调用一把固定的开发密钥
 const contactKey =
   process.env.CONTACT_ENCRYPTION_KEY ?? "local-development-only-contact-key-0123456789";
-const me = createMeModule(db, identity.authenticate, origin, { contactKey });
-// 画像：事实、草稿、确认、发布和访谈工具；镜头跟着用户加入的第一场活动走
-// 内存数据库只有一条连接：镜头查活动是在事务里再查一次库，会自己等自己，所以内存模式不接活动镜头（用默认镜头）
-const profile = createProfileModule(
-  db,
-  identity.authenticate,
-  origin,
-  real
-    ? {
-        defaultEvent: async (userId) => (await events.service.currentEventId(userId)) ?? null,
-        eventContext: (eventId) => events.service.context(eventId),
-      }
-    : {},
-);
-
-// 材料（文件解析、外链）：配了 MATERIAL_PARSER_URL 才开；worker 在本进程里一起跑
-async function materialOwner(userId: string) {
-  const [row] = await db.select({ ageBand: users.ageBand }).from(users).where(eq(users.id, userId));
-  const ageBand = AgeBand.safeParse(row?.ageBand);
-  return { userId, ageBand: ageBand.success ? ageBand.data : undefined };
-}
+// 仅启用已配置的材料服务。运行时已带队列消费者，本机不用再启动一套。
 const materials =
   real && process.env.MATERIAL_PARSER_URL
     ? createMaterialRuntime(db, process.env, undefined, createIdentityApi(db))
     : undefined;
-const materialTools = materials
-  ? createMaterialAgentTools(
-      createMaterialApi(db, { service: materials.service, identity: createIdentityApi(db) }),
-    )
-  : [];
-if (materials) {
-  startMaterialWorker(process.env);
-}
+// 画像服务已在事务前核验所选活动和入场资格，单连接内存库也能用本场访谈。
+const { profile, profileApi, materialTools, materialRoutes, devStorage, files } = createLocalMedia(
+  db,
+  identity.authenticate,
+  origin,
+  {
+    materials,
+    defaultEvent: async (userId) => (await events.service.currentEventId(userId)) ?? null,
+    eventContext: (eventId) => events.service.context(eventId),
+  },
+);
+const me = createMeModule(db, identity.authenticate, origin, { contactKey, profiles: profileApi });
 
 /**
  * 模拟“办活动”对话，没有 LibreChat 也能看右栏预览：
@@ -259,86 +231,65 @@ const profileChat: ApiModule = (api) => {
 // 推荐：配了 DEEPSEEK_API_KEY 才开通；成员读库里已发布的画像，设了 MATCH_SEED_FILE 则改用虚构成员的 JSON
 const match = real
   ? await createMatchRuntime(process.env, identity.authenticate, {
-      ...(process.env.MATCH_SEED_FILE ? {} : { data: createDbMatchData(db) }),
+      ...(process.env.MATCH_SEED_FILE ? {} : { data: createDbMatchData(db, profileApi) }),
       resolveEvent: async (owner) => (await events.service.matchEventId(owner.userId)) ?? undefined,
       eventContext: (eventId) => events.service.context(eventId),
     })
   : undefined;
 const agentTools = [...events.tools, ...profile.tools, ...materialTools, ...(match?.tools ?? [])];
-const assistants = createAssistantService(db, { signups: localSignups(db), tools: agentTools });
+const signups = localSignups(db);
+const eventApi = createEventApi(db, events.service);
+const activities = createActivityApi(db, signups);
+const assistants = createAssistantService(db, {
+  signups,
+  tools: agentTools,
+  profiles: profileApi,
+  activities,
+});
 const agent = real
-  ? await createAgentRuntime(db, identity.authenticate, process.env, agentTools, assistants.api)
+  ? await createAgentRuntime(
+      db,
+      identity.authenticate,
+      process.env,
+      agentTools,
+      assistants.api,
+      undefined,
+      profileApi,
+    )
   : undefined;
 if (real && !agent) console.warn("没有配齐 REDIS_URL 和 LIBRECHAT_*，AI 对话不可用，只开活动接口");
 
-// 名单和统计：线上经内部接口调用的几个服务，这里在进程内直接接上
+// 名单、统计、成员主页和通知复用同一组读接口，本机在进程内调用。
 const identityApi = createIdentityApi(
   db,
   identity.authenticate,
   "local-development-only-identity-key",
 );
-const contactApi = createContactApi(db, contactKey);
+const eventReaders = { identity: identityApi, signups, events: eventApi };
+const contactApi = createContactApi(db, contactKey, eventReaders);
 const onboarding = createOnboarding(db);
-const publications = createPublicationReader(db);
 const roster = createRosterService(db, {
-  events: createEventApi(db),
-  signups: localSignups(db),
-  identity: identityApi,
+  ...eventReaders,
   onboarding: {
     onboarding: ({ user_id }) => onboarding.get(user_id),
     saveOnboarding: ({ user_id, data }) => onboarding.save(user_id, data, new Date()),
   },
   attempts: memoryRateLimiter({ limit: 10, windowMs: 3600_000 }),
 });
-const reports = createReports(identity.authenticate, origin, {
-  signups: localSignups(db),
-  identity: identityApi,
+const readers = {
+  ...eventReaders,
+  activities,
   contacts: contactApi,
-  profiles: {
-    publishedUserIds: async ({ ids }: { ids: string[] }) => ({
-      ids: [...(await publications.publishedUserIds(ids))],
-    }),
-  } as never,
-  activities: createActivityApi(db),
-  rosters: createRosterApi(db),
-});
-
-// 附件：没有对象存储和病毒扫描，字节放内存，上传下载地址指回本服务
-const stored = new Map<string, Buffer>();
-const storageUrl = (key: string) => `${origin}/api/dev/storage?key=${encodeURIComponent(key)}`;
-const devStorage: ApiModule = (api) => {
-  api.post("/dev/storage", async (c) => {
-    const { file } = await c.req.parseBody();
-    if (!(file instanceof File)) return c.body(null, 400);
-    stored.set(c.req.query("key")!, Buffer.from(await file.arrayBuffer()));
-    return c.body(null, 204);
-  });
-  api.get("/dev/storage", (c) => {
-    const bytes = stored.get(c.req.query("key") ?? "");
-    if (!bytes) return c.body(null, 404);
-    c.header("Content-Disposition", "attachment");
-    return c.body(new Uint8Array(bytes));
-  });
+  profiles: profileApi,
+  assistants: assistants.api,
 };
-const internalToken = "local-development-only-internal-token";
-const fileApp = createFileServiceApp({
-  db,
-  storage: {
-    signUpload: async (key) => ({ url: storageUrl(key), fields: {} }),
-    size: async (key) => stored.get(key)?.length ?? null,
-    read: async (key) => stored.get(key)!,
-    signDownload: async (key) => storageUrl(key),
-    delete: async (key) => void stored.delete(key),
-  },
-  scan: async () => {},
-  identityUrl: "http://identity.local",
-  token: internalToken,
+const reports = createReports(identity.authenticate, origin, {
+  ...readers,
+  rosters: createRosterApi(db, { events: eventApi, signups }),
 });
-const files = internalClient("file", FILE_INTERNAL, {
-  url: "http://file.local",
-  token: internalToken,
-  fetch: (async (input, init) => fileApp.request(String(input), init)) as typeof fetch,
-});
+const home = createLocalMemberHome(db, identity.authenticate, origin, readers);
+// 外接数据库的事件由独立投递进程处理，本机消费仅限临时内存库。
+if (!real) runLoop("本机站内通知", home.deliver);
 
 const { app } = createApp([
   devStorage,
@@ -346,20 +297,14 @@ const { app } = createApp([
   createActivityModule(db, identity.authenticate, origin, { files }).register,
   createRosterModule(roster, identity.authenticate, origin).register,
   reports.register,
+  home.register,
   testLoginPage,
   events.register,
   me.register,
   createOnboardingModule(db, identity.authenticate, origin).register,
   createContactModule(db, identity.authenticate, origin, contactKey),
   profile.register,
-  ...(materials
-    ? [
-        createMaterialModule(materials.service, async (request) => {
-          const userId = await identity.authenticate(request);
-          return userId ? materialOwner(userId) : null;
-        }),
-      ]
-    : []),
+  ...materialRoutes,
   ...(real
     ? []
     : [eventChat, profileChat, createScriptedAgent(db, identity.authenticate, profile.tools)]),

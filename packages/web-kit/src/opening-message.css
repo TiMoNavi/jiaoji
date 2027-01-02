@@ -1,0 +1,263 @@
+.jj-opening {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 11px;
+  min-width: 0;
+  color: #17142e;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.jj-opening .jj-opening-title,
+.jj-opening .jj-opening-actions,
+.jj-opening .jj-opening-ai {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.jj-opening .jj-opening-title,
+.jj-opening .jj-opening-actions {
+  justify-content: space-between;
+}
+.jj-opening .jj-opening-title h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.4;
+  font-weight: 750;
+  color: #17142e;
+}
+.jj-opening p,
+.jj-opening-ai,
+.jj-opening-basis {
+  font-size: 14px;
+  color: #565071;
+  margin: 0;
+}
+.jj-opening .jj-opening-cloud {
+  position: relative;
+  inset: auto;
+  width: 38px;
+  height: 32px;
+  flex: none;
+}
+.jj-opening .jj-opening-cloud svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.jj-opening .jj-opening-topics {
+  min-width: 0;
+  margin: -6px 0 0;
+  padding: 0;
+  border: 0;
+}
+.jj-opening-topics legend {
+  color: #565071;
+  font-size: 13px;
+  padding: 0;
+  margin-bottom: 6px;
+}
+.jj-opening-topics > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.jj-opening .jj-opening-topics button {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 20px;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #382e67;
+  background: #f1eefa;
+  cursor: pointer;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.jj-opening .jj-opening-topics button[aria-pressed="true"] {
+  font-weight: 700;
+  color: #4a2fd0;
+  background: #e4dcff;
+  box-shadow: inset 0 0 0 1.5px #5b3df5;
+}
+.jj-opening .jj-opening-basis {
+  padding: 2px 0;
+  font-size: 13px;
+}
+.jj-opening-basis summary {
+  cursor: pointer;
+  color: #5b42b8;
+}
+.jj-opening-basis p {
+  margin-top: 6px;
+}
+.jj-opening textarea {
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.5;
+  border-radius: 16px;
+  border: 1px solid #cfc5fb;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  min-width: 0;
+  width: 100%;
+  min-height: 106px;
+  color: #17142e;
+  background: #faf8ff;
+  resize: vertical;
+}
+.jj-opening p[role="alert"] {
+  color: #9a1937;
+}
+.jj-opening button.jj-opening-back,
+.jj-opening button.jj-opening-send,
+.jj-opening button.jj-opening-variant,
+.jj-friend-channels dd button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 4px 13px;
+  text-align: center;
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: 650;
+  border-radius: 22px;
+  border: none;
+  color: #5031cb;
+  background: #f1ecff;
+  cursor: pointer;
+}
+.jj-opening button.jj-opening-back {
+  width: 44px;
+  flex: none;
+  color: #57516e;
+  background: transparent;
+}
+.jj-opening button.jj-opening-send {
+  background: #5b3df5;
+  color: white;
+  flex: auto;
+  min-height: 50px;
+  border-radius: 25px;
+}
+.jj-opening button.jj-opening-variant {
+  background: white;
+  border: 1px solid #d9d2f5;
+  border-radius: 25px;
+  min-height: 50px;
+  color: #271f47;
+}
+.jj-opening button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.jj-opening :focus-visible,
+.jj-friend-channels :focus-visible {
+  outline: 3px solid #5b3df5;
+  outline-offset: 2px;
+}
+.jj-agreement {
+  display: block;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #5b5577;
+  margin: 0;
+  text-align: start;
+}
+.jj-friend-channels {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  max-height: 25dvh;
+  overflow: auto;
+  padding: 2px;
+}
+.jj-friend-channels > div {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #26223b;
+  overflow-wrap: anywhere;
+}
+.jj-friend-channels dt {
+  color: #605a76;
+  max-width: 6em;
+}
+.jj-friend-channels dd {
+  margin: 0;
+  user-select: text;
+}
+.jj-friend-channels dd button {
+  font-size: 14px;
+  padding-inline: 12px;
+}
+@media (max-width: 375px) {
+  .jj-opening button.jj-opening-variant,
+  .jj-opening button.jj-opening-send {
+    font-size: 14px;
+    padding-inline: 10px;
+  }
+  .jj-friend-channels dt {
+    max-width: 4em;
+  }
+}
+
+.jj-event-profile .paper-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  max-height: 48dvh;
+  overflow-y: auto;
+}
+.jj-event-profile .jj-profile-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.jj-event-profile button.jj-profile-close {
+  min-height: 44px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 24px;
+  font: inherit;
+  font-size: 15px;
+  color: #514b68;
+  background: #f3f2f8;
+  cursor: pointer;
+}
+.jj-received-note {
+  display: block;
+  min-width: 0;
+  white-space: pre-wrap;
+  max-height: 18dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  text-align: start;
+  font-size: 15px;
+  line-height: 1.5;
+  color: #37304d;
+  margin: 0;
+}
+.jj-received-note strong {
+  display: block;
+  font-size: 14px;
+  color: #663cc7;
+}
+.jj-event-profile .jj-profile-buttons:has(.jj-agreement) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+}

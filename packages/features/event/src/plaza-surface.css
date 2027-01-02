@@ -1,0 +1,244 @@
+/* 以实际内容区宽度分栏。窄屏的筛选放在帖子上方，宽屏靠左常驻。 */
+.pz {
+  min-width: 0;
+  container: plaza / inline-size;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pz-toolbar,
+.pz-feed,
+.pz-album-page {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+}
+
+.pz-feed:empty,
+.pz-feed .pz-list:empty {
+  display: none;
+}
+
+.pz-toolbar {
+  gap: 6px;
+}
+
+.pz-context {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ev-soft, #5b5775);
+}
+
+.pz-context > button,
+.pz-detail-bar button,
+.pz-my-reports > button {
+  flex: none;
+  min-height: 44px;
+}
+
+.pz-bar .pz-filters button {
+  min-height: 40px;
+  padding-inline: clamp(10px, 3.5vw, 18px);
+}
+
+.pz-bar .pz-new {
+  padding-inline: 18px;
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+.pz-feed .pz-post {
+  border-radius: 18px;
+  box-shadow: 0 0 0 1px #e6e3f3;
+  gap: 10px;
+}
+
+.pz-post .pz-menu summary,
+.pz-post .pz-act,
+.pz-post .jj-report-trigger,
+.pz-comments form .ev-primary {
+  min-height: 44px;
+}
+
+.pz-post .pz-menu summary {
+  width: 44px;
+}
+
+.pz-post .jj-report-trigger {
+  margin-inline-start: auto;
+}
+
+.pz-post .pz-comments input {
+  font-size: 16px;
+}
+
+.pz .pz-note,
+.pz .pz-error {
+  overflow-wrap: anywhere;
+  padding: 8px;
+}
+
+.pz-guidance {
+  color: #605b75;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.pz-post .pz-avatar {
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.pz-post .pz-who h3,
+.pz-comments li strong {
+  overflow-wrap: anywhere;
+}
+
+.pz .pz-attach button[aria-label="去掉这张图"] {
+  width: 34px;
+  height: 34px;
+  font-size: 20px;
+}
+
+.pz .pz-attach .pz-upload-retry {
+  inset: auto 0 0;
+  width: 100%;
+  height: 40px;
+  border-radius: 0;
+  font-size: 13px;
+  background: #41336d;
+}
+
+.pz .pz-editor .ev-seg button,
+.pz .pz-editor header button,
+.pz .pz-editor footer button {
+  min-height: 44px;
+}
+
+.pz .pz-editor textarea:focus-visible {
+  outline: 2px solid #cfc6ff;
+  outline-offset: 5px;
+  border-radius: 5px;
+}
+
+.pz-empty .pz-empty-art {
+  position: relative;
+  display: block;
+  width: 44px;
+  height: 34px;
+  background: var(--violet, #5b3df5);
+  border-radius: 13px 13px 13px 1px;
+  box-shadow: 8px 6px 0 -1px var(--lime, #d9f85f);
+  margin: 6px 10px 16px 0;
+}
+
+.pz-empty-art::before,
+.pz-empty-art::after {
+  content: "";
+  position: absolute;
+  top: 11px;
+  left: 10px;
+  width: 23px;
+  height: 3px;
+  border-radius: 30px;
+  background: #fff;
+}
+
+.pz-empty-art::after {
+  top: 19px;
+  width: 14px;
+}
+
+.pz-empty .pz-empty-art[data-album] {
+  border-radius: 7px;
+  transform: rotate(-6deg);
+}
+
+.pz-empty-art[data-album]::before {
+  width: 6px;
+  height: 6px;
+  top: 7px;
+  left: 28px;
+}
+
+.pz-empty-art[data-album]::after {
+  height: 14px;
+  width: 34px;
+  top: 15px;
+  left: 5px;
+  border-radius: 1px;
+  clip-path: polygon(0 100%, 35% 0, 55% 63%, 70% 33%, 100% 100%);
+}
+
+.pz-album-page {
+  gap: 22px;
+}
+
+.pz-day h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 12px;
+  font-size: 16px;
+  font-weight: 750;
+}
+
+.pz-day small {
+  color: var(--ev-soft, #5b5775);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.pz-day .pz-album {
+  grid-template-columns: repeat(auto-fill, minmax(min(29%, 152px), 1fr));
+  gap: 8px;
+}
+
+.pz-day .pz-album li {
+  min-width: 0;
+}
+
+@container plaza (min-width: 648px) {
+  .pz-toolbar {
+    position: sticky;
+    top: 20px;
+    grid-column: 1;
+    grid-row: 1;
+    width: 156px;
+    align-self: start;
+    gap: 18px;
+  }
+  .pz-feed {
+    grid-column: 1;
+    grid-row: 1;
+    margin-left: 180px;
+  }
+  .pz-toolbar .pz-bar,
+  .pz-toolbar .pz-filters {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .pz-toolbar .pz-filters {
+    padding: 6px;
+    border-radius: 18px;
+  }
+  .pz-toolbar .pz-filters button {
+    min-height: 44px;
+    text-align: left;
+    border-radius: 13px;
+  }
+  .pz-toolbar .pz-context {
+    flex-direction: column;
+    align-items: start;
+    gap: 5px;
+    padding-inline: 10px;
+  }
+  .pz-feed .pz-post {
+    padding: 20px 22px 12px;
+  }
+}

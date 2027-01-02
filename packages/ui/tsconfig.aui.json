@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // 整份迁入的六个第三方组件沿用 apps/web 原编译条件，src 仍使用原来的严格检查。
+    "noUncheckedIndexedAccess": false
+  },
+  "include": ["vendor/aui"]
+}

@@ -1,0 +1,186 @@
+/* Amber 内嵌版的纸面桌面为 820px 版心，手机和侧栏见 paper-mobile.css。顶栏和目录在纸面外。 */
+.profile-paper {
+  container: paper / inline-size;
+}
+.profile-document {
+  width: 100%;
+  overflow: clip;
+  overflow-anchor: none;
+}
+.profile-paper .amber-fit {
+  overflow: visible;
+}
+.profile-paper .amber-fit > .amber[data-mode="embedded"] {
+  --paper-left: 24px;
+  --paper-width: 820px;
+  --sheet-width: 868px;
+  --serif: Georgia, "Times New Roman", serif;
+  width: 100%;
+  overflow: visible;
+  zoom: 1;
+}
+.profile-paper .amber .layout {
+  margin-inline: auto;
+  width: var(--paper-shown, min(100%, var(--sheet-width)));
+  height: var(--paper-height, auto);
+  overflow: clip;
+}
+.profile-paper .amber-main {
+  width: var(--sheet-width);
+  overflow: clip;
+  /* 服务端先给出完整纸面，浏览器接管后改用 transform，避免小数字号舍入引起断行。 */
+  zoom: min(1, tan(atan2(100cqw, var(--sheet-width))));
+}
+.profile-document[data-fitted] .amber-main {
+  zoom: 1;
+  transform-origin: top left;
+  transform: scale(var(--paper-scale, 1));
+  touch-action: manipulation;
+}
+.profile-paper .amber-main a {
+  cursor: pointer;
+}
+.profile-paper .amber :is(section, #bio-intro, .current-work) {
+  scroll-margin-top: 16px;
+}
+.pp-body .profile-paper .amber :is(section, #bio-intro, .current-work) {
+  scroll-margin-top: 100px;
+}
+.profile-paper .amber .topbar {
+  position: sticky;
+  inset: auto auto auto 0;
+  width: min(100%, 868px);
+  height: auto;
+  margin-inline: auto;
+}
+.profile-paper .amber .topbar-inner {
+  min-height: 68px;
+  height: auto;
+  padding: 10px 18px;
+  gap: 12px;
+}
+.profile-paper .amber .signature {
+  margin-right: auto;
+}
+.profile-paper .amber .signature strong {
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+  font-size: 18px;
+  line-height: 1.38;
+  text-wrap: balance;
+}
+.profile-paper .amber .signature small {
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: var(--secondary);
+}
+.profile-paper .amber .paper-contents {
+  flex: none;
+}
+.profile-paper .amber .paper-contents summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 8px;
+  list-style: none;
+  padding: 8px 5px;
+  color: var(--accent-ink);
+  font-size: 15px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.profile-paper .amber .paper-contents summary::-webkit-details-marker {
+  display: none;
+}
+.profile-paper .amber .paper-contents summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.profile-paper .amber .paper-contents[open] summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+.profile-paper .amber .paper-contents nav {
+  position: absolute;
+  inset: 100% 0 auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr));
+  padding: 10px;
+  margin-top: 6px;
+  max-height: min(42dvh, 360px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: white;
+  border-radius: 16px;
+  box-shadow:
+    0 12px 40px #2a186026,
+    0 0 0 1px #4e348414;
+}
+.profile-paper .amber .paper-contents a {
+  padding: 10px;
+  color: var(--ink);
+}
+.profile-paper .amber .paper-contents .rail-subsection {
+  display: none;
+}
+.profile-paper .amber .paper-contents a:hover {
+  background: #eee9ff;
+  text-decoration: none;
+}
+@container paper (min-width: 1090px) {
+  .profile-document .amber[data-mode="embedded"]:has(.rail) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 868px;
+    grid-template-rows: auto 1fr;
+    padding-block: 20px;
+  }
+  .profile-document .amber:has(.rail) .layout {
+    display: contents;
+  }
+  .profile-document .amber:has(.rail) .amber-main {
+    grid-area: 1 / 2 / 3;
+    align-self: start;
+  }
+  .profile-document .amber:has(.rail) .paper-contents {
+    display: none;
+  }
+  .profile-document .amber .rail {
+    display: block;
+    align-self: start;
+    position: sticky;
+    top: 24px;
+    width: auto;
+    max-height: calc(100dvh - 48px);
+    scrollbar-width: thin;
+  }
+  .profile-paper .amber .rail nav {
+    padding: 24px 16px;
+  }
+  .profile-paper .amber .rail nav::before {
+    content: "目录";
+    font-size: 13px;
+    color: var(--secondary);
+    letter-spacing: 0.12em;
+    margin-bottom: 8px;
+  }
+  .profile-paper .amber .rail a {
+    border-left: 2px solid var(--line);
+    padding: 6px 10px;
+    font-size: 15px;
+    outline-offset: -2px;
+  }
+  .profile-paper .amber .rail .rail-subsection {
+    padding-left: 24px;
+    font-size: 14px;
+  }
+  .profile-paper .amber .rail a:is(:hover, [aria-current]) {
+    color: var(--purple);
+    border-color: var(--purple);
+    background: linear-gradient(90deg, #f4f0ff, transparent);
+    text-decoration: none;
+  }
+}

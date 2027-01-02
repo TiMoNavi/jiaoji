@@ -1,6 +1,6 @@
 import { canCite, usableFor } from "../../packages/policy/src/index";
 import { blockFieldRoles } from "../../packages/schema/src/index";
-import type { Fact, FactRole } from "../../packages/schema/src/index";
+import type { ProfileFact as Fact, FactRole } from "../../packages/schema/src/index";
 import type { Event, Person, Phase } from "./data";
 
 export type Claim = "forward" | "reverse" | "mutual" | "interest";
@@ -21,7 +21,6 @@ const asRole = (fact: Fact) => {
 const canRank = (person: Person, fact: Fact) =>
   usableFor("match_rank", fact, {
     matchConsent: person.matchConsent,
-    ownerAgeBand: "adult",
     eventId: person.eventId,
   });
 
@@ -34,9 +33,9 @@ export function canQuote(person: Person, fact: Fact, reader: Person) {
         eventId: reader.eventId,
         userId: reader.id,
       },
-      { ownerAgeBand: "adult", sharedEvent: true },
+      { sharedEvent: true },
       fact,
-      { matchConsent: person.matchConsent, ownerAgeBand: "adult", eventId: reader.eventId },
+      { matchConsent: person.matchConsent, eventId: reader.eventId },
     )
   );
 }
@@ -127,6 +126,41 @@ function features(id: string, left: Signal[], right: Signal[]): Candidate {
   return { id, base: 1.5 * lexical + 0.7 * vector + 1.6 * cross, fine, reasons };
 }
 
+function poolForIndex(candidates: Candidate[]) {
+  const coarse = candidates.toSorted((a, b) => b.base - a.base).slice(0, 14);
+  const shared = candidates
+    .filter((candidate) => candidate.reasons.some(({ claim }) => claim === "interest"))
+    .slice(0, 6);
+  const reverse = candidates
+    .filter((candidate) =>
+      candidate.reasons.some(({ claim }) => claim === "reverse" || claim === "mutual"),
+    )
+    .slice(0, 8);
+  return [...new Map([...coarse, ...shared, ...reverse].map((c) => [c.id, c])).values()];
+}
+
+function blindMatches(
+  event: Event,
+  cards: ReadonlyMap<string, Signal[]>,
+  viewer: Person,
+  phase: Phase,
+) {
+  if (!viewer.blindOptIn || !viewer.matchConsent) return [];
+  const concealed = (person: Person) =>
+    applicable(cards.get(person.id) ?? [], phase).filter(
+      ({ fact, role }) => role === "seek" && !fact.aiUse.includes("match_cite"),
+    );
+  const own = new Set(concealed(viewer).map(({ concept }) => concept));
+  return event.people
+    .filter(
+      (candidate) =>
+        candidate.id !== viewer.id &&
+        candidate.blindOptIn &&
+        concealed(candidate).some(({ concept }) => own.has(concept)),
+    )
+    .map(({ id }) => id);
+}
+
 export function compileEvent(event: Event) {
   const byId = new Map(event.people.map((person) => [person.id, person]));
   const cards = new Map(event.people.map((person) => [person.id, compile(person, event)]));
@@ -147,19 +181,7 @@ export function compileEvent(event: Event) {
   }
 
   function buildEdge(viewer: Person, phase: Phase) {
-    const candidates = compare(viewer, phase);
-    const coarse = candidates.toSorted((a, b) => b.base - a.base).slice(0, 14);
-    const shared = candidates
-      .filter((candidate) => candidate.reasons.some(({ claim }) => claim === "interest"))
-      .slice(0, 6);
-    const reverse = candidates
-      .filter((candidate) =>
-        candidate.reasons.some(({ claim }) => claim === "reverse" || claim === "mutual"),
-      )
-      .slice(0, 8);
-    index.set(`${viewer.id}/${phase}`, [
-      ...new Map([...coarse, ...shared, ...reverse].map((c) => [c.id, c])).values(),
-    ]);
+    index.set(`${viewer.id}/${phase}`, poolForIndex(compare(viewer, phase)));
   }
 
   function shortlist(strategy: Strategy, viewer: Person, phase: Phase) {
@@ -172,20 +194,7 @@ export function compileEvent(event: Event) {
   }
 
   function blind(viewer: Person, phase: Phase) {
-    if (!viewer.blindOptIn || !viewer.matchConsent) return [];
-    const concealed = (person: Person) =>
-      applicable(cards.get(person.id) ?? [], phase).filter(
-        ({ fact, role }) => role === "seek" && !fact.aiUse.includes("match_cite"),
-      );
-    const own = new Set(concealed(viewer).map(({ concept }) => concept));
-    return event.people
-      .filter(
-        (candidate) =>
-          candidate.id !== viewer.id &&
-          candidate.blindOptIn &&
-          concealed(candidate).some(({ concept }) => own.has(concept)),
-      )
-      .map(({ id }) => id);
+    return blindMatches(event, cards, viewer, phase);
   }
 
   return { byId, visible, buildEdge, shortlist, blind };

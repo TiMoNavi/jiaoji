@@ -4,15 +4,24 @@
  */
 import type {
   ActivityKind,
+  ActivityCard,
   ActivityResource,
   EventRole,
+  DirectNotificationKind,
+  NotificationTarget,
   ReportSection,
   ReportTable,
 } from "@jiaoji/schema";
 import type { z } from "zod";
+import type { CardInput } from "./cards/snapshot";
 
 export interface ModuleContext<Config, State> {
   activityId: string;
+  open: boolean;
+  /** 已连接但手动关闭或未到开放时间的上游仍用于查询历史。 */
+  closedSources?: ReadonlySet<string>;
+  /** 从报名服务取本次入场标识，旧记录可能没有。 */
+  admissions: ReadonlyMap<string, string>;
   config: Config;
   state: State;
   /**
@@ -38,6 +47,8 @@ export interface TeamResource {
 
 /** 模块之间能传递的内容。上游只给这些，下游读不到上游的状态 */
 export interface Resources {
+  /** 分场签到只读开关、环节编号和对应版本，不传收藏者或讲者资料 */
+  sessions: { open: boolean; versions: ReadonlyMap<string, number> };
   teams: TeamResource[];
   entries: EntryResource[];
   /** 已签到的人 */
@@ -47,6 +58,8 @@ export interface Resources {
 }
 
 export interface EntryResource {
+  /** 公布成绩时保留来源，以便队名撤下后清除快照中的署名。 */
+  team_id?: string | null;
   id: string;
   title: string;
   summary: string;
@@ -56,15 +69,63 @@ export interface EntryResource {
   members: string[];
 }
 
+export type ActionNotice = Pick<NotificationTarget, "target_id" | "version"> & {
+  kind: DirectNotificationKind;
+  recipient_id: string;
+};
+
 export interface ModuleAction<Config, State> {
   input: z.ZodType;
   roles: EventRole[];
   /** 工作人员也能做 */
   onsite?: boolean;
-  /** 活动结束后仍开放给非主办方，例如评委打分 */
+  /** 活动结束后默认仅管理者补录，true 留给所有获准角色，false 全部停止 */
   afterEnd?: boolean;
+  /** 核对板块截止和上游状态，重放同一请求也须通过。 */
+  checkAvailability?: (
+    context: ModuleContext<Config, State>,
+    input: never,
+    replaying: boolean,
+  ) => void;
+  /** 同一个动作也能由管理者处置他人内容时，按锁内最新目标复核是否例外。 */
+  mayModerate?: (
+    context: ModuleContext<Config, State>,
+    input: never,
+    replaying: boolean,
+  ) => boolean;
+  /** 仅供退出已撤下内容。仍须有效活动，锁定板块后复验，仅本人可退出。 */
+  mayExitAfterClosure?: (state: State, userId: string, input: unknown) => boolean;
+  /** 手动关闭后默认留给获准的现场人员和管理者 */
+  whenClosed?: "nobody" | "managers";
   /** 返回新状态；没有变化时原样返回传入的 state */
   apply: (context: ModuleContext<Config, State>, input: never) => State | Promise<State>;
+  /** 仅在状态变化时调用。通知请求和动作一起提交，不在事务中请求其他服务。 */
+  notification?: (
+    context: ModuleContext<Config, State>,
+    next: State,
+    input: never,
+  ) => ActionNotice | null;
+}
+
+interface Settings<Config> {
+  open: boolean;
+  links: Record<string, string>;
+  config: Config;
+}
+
+export interface ActivityEdit<Config, State> {
+  state: State;
+  before: Settings<Config>;
+  after: Settings<Config>;
+  version: number;
+  members: ReadonlyMap<string, EventRole>;
+}
+
+/** 只给具备对应操作权限的现场人员返回可选对象。 */
+export interface OnsiteQuery<Config, State> {
+  targetsOf: "mark";
+  includeSelf: boolean;
+  checkAvailability: (context: ModuleContext<Config, State>) => void;
 }
 
 export interface ActivityModule<Config, State> {
@@ -82,24 +143,39 @@ export interface ActivityModule<Config, State> {
   actions: Record<string, ModuleAction<Config, State>>;
   /** 按访问者裁剪后能看到什么 */
   view: (context: ModuleContext<Config, State>) => unknown;
+  /** 发现页的卡片。仅由开启且已复验本人资格的板块提供。 */
+  cards?: (input: CardInput) => ActivityCard[];
   /** 给下游的内容 */
   provide?: {
     [Name in keyof Resources]?: (context: ModuleContext<Config, State>) => Promise<Resources[Name]>;
   };
   /** 改配置会让已有数据对不上时，抛出说明原因的错误 */
-  checkChange?: (state: State, before: Config, after: Config) => void;
+  checkChange?: (
+    state: State,
+    before: Config,
+    after: Config,
+    members: { roles: ReadonlyMap<string, EventRole>; admissions: ReadonlyMap<string, string> },
+  ) => void;
   /** 账号注销时删掉配置里的这个人（例如评委名单） */
   forgetConfig?: (config: Config, userId: string) => Config;
+  /** 接线验证后按新配置同步板块状态，同一次编辑最多发一轮通知 */
+  onEdit?: (edit: ActivityEdit<Config, State>) => {
+    state: State;
+    notification?: { kind: DirectNotificationKind; recipients: string[] };
+  };
   /** 已经有数据、换上游会对不上时返回 true */
   linksLocked?: (state: State) => boolean;
   /** 只读查询（例如签到码） */
   queries?: Record<
     string,
-    {
-      roles: EventRole[];
-      onsite?: boolean;
-      run: (context: ModuleContext<Config, State>) => unknown;
-    }
+    | OnsiteQuery<Config, State>
+    | {
+        roles: EventRole[];
+        onsite?: boolean;
+        /** 关闭板块或活动结束后不再提供本查询 */
+        liveOnly?: boolean;
+        run: (context: ModuleContext<Config, State>) => unknown;
+      }
   >;
   /** 主办方看的总数，和可以导出的一张表 */
   report?: (context: ModuleContext<Config, State>) => Promise<{
@@ -112,7 +188,13 @@ export interface ActivityModule<Config, State> {
   attachments?: (
     context: ModuleContext<Config, State>,
     slot: string,
-  ) => { writable: boolean; team_name: string | null } | null;
+    present: ReadonlyMap<string, EventRole>,
+  ) => {
+    writable: boolean;
+    mayModerate: boolean;
+    team_name: string | null;
+    deadline: string | null;
+  } | null;
 }
 
 /** 注册表里不关心各模块具体的类型 */

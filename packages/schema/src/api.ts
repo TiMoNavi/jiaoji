@@ -39,8 +39,8 @@ export const API_ERROR_STATUS = {
   gone: 410,
   payload_too_large: 413,
   rate_limited: 429,
-  /** 未满 14 周岁等合规限制 */
-  age_restricted: 451,
+  /** 同场对同一人已用完撤回后的重发次数，换成留言请求也不能再发。 */
+  resend_limit_reached: 429,
   internal: 500,
   upstream_failed: 502,
   unavailable: 503,

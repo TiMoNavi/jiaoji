@@ -1,0 +1,314 @@
+/* V2: Signalry's lavender field, with AffectUI light and Kit's measured stories. */
+.hero-section {
+  background: linear-gradient(180deg, #e4deff 0%, #f4f1ff 60%, var(--background) 100%);
+}
+.hero-atmosphere {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.hero-atmosphere::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    transparent 58%,
+    rgba(255, 255, 255, 0.4) 75%,
+    var(--background) 100%
+  );
+}
+.hero-aurora.ui-gf {
+  position: absolute;
+  inset: 0;
+  --ui-gf-bg: transparent;
+  opacity: 0.5;
+}
+.hero-aurora .ui-gf-layer--color {
+  bottom: -160px;
+  height: 760px;
+}
+.hero-aurora .ui-gf-layer--light {
+  bottom: -220px;
+  height: 670px;
+}
+.hero-aurora .ui-gf-bleed {
+  animation-duration: 14s;
+}
+.hero-grid-v2.ui-gb {
+  position: absolute;
+  inset: 0;
+  opacity: 0.7;
+}
+.hero-glow {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(70px);
+  will-change: transform;
+  animation: hero-light-drift 16s ease-in-out infinite alternate;
+}
+.hero-glow-left {
+  width: 48vw;
+  height: 50vw;
+  max-height: 720px;
+  left: -24%;
+  top: 8%;
+  background: color-mix(in srgb, var(--primary) 18%, transparent);
+}
+.hero-glow-right {
+  width: 45vw;
+  height: 48vw;
+  max-height: 680px;
+  right: -21%;
+  top: 17%;
+  background: color-mix(in srgb, var(--primary) 20%, transparent);
+  animation-delay: -9s;
+  animation-direction: alternate-reverse;
+}
+.hero-stage {
+  position: relative;
+  max-width: 2000px;
+  margin-inline: auto;
+}
+.hero-beams {
+  position: absolute;
+  inset: 0 0 170px;
+  pointer-events: none;
+  opacity: 0.52;
+  mask-image: linear-gradient(
+    90deg,
+    #000 0%,
+    #000 18%,
+    transparent 39%,
+    transparent 61%,
+    #000 82%,
+    #000 100%
+  );
+}
+.hero-light-beam {
+  box-shadow: 0 0 12px color-mix(in srgb, var(--primary) 16%, transparent);
+}
+.hero-content {
+  padding-top: 162px;
+  padding-bottom: 122px;
+  pointer-events: none;
+}
+.hero-content a {
+  pointer-events: auto;
+}
+.hero-quiet-zone {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 37% 42% at 50% 45%,
+    rgba(247, 245, 255, 0.95) 25%,
+    rgba(247, 245, 255, 0.82) 60%,
+    rgba(247, 245, 255, 0) 100%
+  );
+}
+.hero-messages {
+  position: absolute;
+  inset: -12px -35px 0;
+  mask-image: radial-gradient(ellipse 30% 35% at 50% 46%, transparent 60%, #000 100%);
+}
+.hero-lane {
+  position: absolute;
+  left: -80px;
+  width: calc(100% + 160px);
+  padding-block: 28px;
+  transform: rotate(-6deg);
+}
+.hero-lane-0 {
+  top: 6px;
+  opacity: 0.72;
+  transform: rotate(-5deg) scale(0.9);
+}
+.hero-lane-1 {
+  top: 132px;
+}
+.hero-lane-2 {
+  top: 325px;
+  opacity: 0.65;
+  transform: rotate(-6deg) scale(0.96);
+}
+.hero-lane-3 {
+  top: 528px;
+}
+.hero-lane-4 {
+  top: 708px;
+  opacity: 0.6;
+  transform: rotate(-4deg) scale(0.9);
+}
+.hero-lane-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+}
+.hero-invitation {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 15px;
+  margin-bottom: 29px;
+  border-radius: 30px;
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 4px 22px -10px color-mix(in srgb, var(--primary) 22%, transparent);
+  font-size: 13px;
+  color: var(--body);
+}
+.hero-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 9%, transparent);
+  animation: hero-dot-pulse 3s ease-in-out infinite;
+}
+.hero-title {
+  font-size: clamp(48px, 5.6vw, 80px);
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+}
+.hero-title-first {
+  display: block;
+}
+.hero-title-second {
+  position: relative;
+  display: inline-block;
+  margin-top: 8px;
+  color: var(--primary);
+}
+.hero-underline {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 15px;
+  bottom: -9px;
+  z-index: -1;
+}
+.hero-title-spark {
+  position: absolute;
+  right: -58px;
+  top: 0;
+  color: var(--primary);
+  animation: hero-spark-turn 7s ease-in-out infinite;
+}
+.hero-title-spark svg {
+  width: 36px;
+  height: 36px;
+}
+.hero-description {
+  margin-top: 34px;
+  font-size: 17px;
+  line-height: 1.95;
+  color: var(--body);
+}
+.hero-actions {
+  margin-top: 30px;
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+}
+.hero-primary {
+  position: relative;
+  overflow: hidden;
+  box-shadow:
+    0 8px 12px -8px var(--primary),
+    0 18px 35px -15px color-mix(in srgb, var(--primary) 65%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.26);
+}
+.hero-primary::after {
+  content: "";
+  position: absolute;
+  inset: -60% -10%;
+  transform: translateX(-130%) rotate(-25deg);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+  animation: hero-button-light 7s ease-in-out infinite;
+  pointer-events: none;
+}
+.hero-secondary {
+  border-color: transparent;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow:
+    0 4px 18px -8px color-mix(in srgb, var(--primary) 16%, transparent),
+    inset 0 1px 0 white;
+}
+.hero-assurances {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 23px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.hero-assurances > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.hero-assurances svg {
+  color: var(--primary);
+}
+.hero-scroll {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-top: 32px;
+  padding: 8px 16px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  transition: color 0.2s;
+}
+.hero-scroll:hover {
+  color: var(--primary);
+}
+.hero-scroll svg {
+  animation: hero-scroll-nudge 2s ease-in-out infinite;
+}
+.site-glass-nav {
+  border: 0;
+  box-shadow:
+    0 8px 35px -16px color-mix(in srgb, var(--primary) 25%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+@keyframes hero-light-drift {
+  from {
+    transform: translate3d(0, 0, 0) scale(0.9);
+  }
+  to {
+    transform: translate3d(8%, 16%, 0) scale(1.2);
+  }
+}
+@keyframes hero-dot-pulse {
+  50% {
+    box-shadow: 0 0 0 7px color-mix(in srgb, var(--primary) 3%, transparent);
+  }
+}
+@keyframes hero-spark-turn {
+  0%,
+  100% {
+    transform: rotate(-10deg) scale(0.9);
+  }
+  50% {
+    transform: rotate(12deg) scale(1.05);
+  }
+}
+@keyframes hero-button-light {
+  0%,
+  60% {
+    transform: translateX(-130%) rotate(-25deg);
+  }
+  85%,
+  100% {
+    transform: translateX(130%) rotate(-25deg);
+  }
+}
+@keyframes hero-scroll-nudge {
+  50% {
+    transform: translateY(4px);
+  }
+}

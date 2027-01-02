@@ -3,6 +3,7 @@ import { createActivityModule as createModule } from "@jiaoji/activity";
 import { createActivityApi as createApi } from "@jiaoji/activity/public";
 import type { Db } from "@jiaoji/db";
 import { createEventApi, localSignups } from "./events";
+import { createProfileApi } from "./profile";
 import { localCards } from "./identity";
 
 type ModuleOptions = Parameters<typeof createModule>[3];
@@ -27,5 +28,7 @@ export function createActivityApi(
   signups: Parameters<typeof createApi>[1] = localSignups(db),
 ) {
   const { report } = createActivityModule(db, async () => null, "http://localhost");
-  return createApi(db, signups, report);
+  return createApi(db, signups, report, createEventApi(db), {
+    publishedUserIds: (input) => createProfileApi(db).publishedUserIds(input),
+  });
 }

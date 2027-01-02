@@ -29,7 +29,7 @@ docker compose -f infra/compose.yaml --env-file infra/.env logs --tail 20 verifi
 | --- | --- | --- |
 | GET | `/api/auth/login?return_to=/workspace` | 跳转 Logto。返回路径必须在当前站点 |
 | GET | `/api/auth/callback` | OIDC 授权码、PKCE、state、nonce、签名与 userinfo sub 校验 |
-| GET / POST | `/api/auth/register` | 页面或 JSON。提交 `display_name`、`birth_year`、`terms_version`、`privacy_version` |
+| GET / POST | `/api/auth/register` | 页面或 JSON。提交 `display_name`、`terms_version`、`privacy_version` |
 | POST | `/api/auth/logout` | 清除当前本地会话，下次登录要求 Logto 重新验证 |
 | GET / DELETE | `/api/account/me` | 当前账号或排队注销。注销立即撤销全部本地会话 |
 | GET | `/api/account/consents` | 已记录的同意及当前政策版本 |
@@ -38,7 +38,7 @@ docker compose -f infra/compose.yaml --env-file infra/.env logs --tail 20 verifi
 | GET | `/api/account/handles/:handle` | 当前 `handle` 与 `redirect`，由公开主页消费 |
 | GET | `/api/account/export` | 下载身份域的账号、登录方式、同意记录 |
 
-写接口要求 `Origin` 等于 `AUTH_PUBLIC_ORIGIN`。Cookie 名为 `jiaoji_session`，有效期七天，数据库保存随机令牌的摘要。原始联系方式和出生年份均不写入业务用户表。资料年龄按北京时间的当年减出生年份计算。
+写接口要求 `Origin` 等于 `AUTH_PUBLIC_ORIGIN`。Cookie 名为 `jiaoji_session`，有效期七天，数据库保存随机令牌的摘要。原始联系方式不写入业务用户表。
 
 其他模块通过 `createIdentityModuleFromEnv()` 的 `authenticate(request)` 获取有效用户 UUID。匹配索引消费 `consent.changed`。注销清理由各领域消费 `account.deletion_requested`，个人画像和材料等领域需要补充各自的导出。
 

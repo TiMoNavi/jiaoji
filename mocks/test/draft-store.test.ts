@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { SAMPLE_EVENT_ID, VersionConflictError, createMockStore } from "../src/index";
 
+it("访客页已隐去的来源不能回写到本人草稿", () => {
+  const store = createMockStore();
+  const profile = store.get("hack-demo")!.profile;
+  expect(profile.facts.length).toBeGreaterThan(0);
+  const facts = profile.facts.map((fact) => ({ ...fact, source: { kind: "withheld" as const } }));
+  expect(() => store.put("copy", { ...profile, facts })).toThrow();
+  expect(store.get("copy")).toBeUndefined();
+});
+
 describe("DraftStore / profile.* 工具桩", () => {
   it("propose add：校验通过后写入草稿，seeking 自动带活动范围", () => {
     const store = createMockStore();

@@ -47,7 +47,7 @@
 2. `packages/db/src/roles.ts` 的 `SERVICE_ROLES` 加一项；第一个迁移由 `pnpm db:generate file` 生成（要包含 `CREATE SCHEMA`）。
 3. `packages/schema/src/internal/file.ts` 加契约并在 `internal/index.ts` 导出。
 4. `apps/gateway/src/routes.ts` 加服务名和路径前缀。
-5. `infra/compose.yaml` 加服务；`.github/workflows/ci.yml` 的镜像构建和启动检查加上它。
+5. 在 `infra/compose.yaml` 和 `.github/workflows/ci.yml` 的镜像构建、启动检查里加入服务。有表的服务还要登记在 `apps/api/package.json` 的工作区开发依赖中并更新锁文件。迁移容器和 `api` 共用镜像，`turbo prune` 只保留清单里的依赖。漏掉的迁移会在写库前被拦截。
 6. 有 AI 工具就把它的内网地址加进 `TOOL_SERVICE_URLS`。
 7. `packages/service-kit/src/callers.ts` 登记它调谁、谁调它（没登记的调用运行时被拒绝）。compose 里只列它自己用到的变量，`gen-env.sh` 和 `.env.example` 加 `SERVICE_TOKEN_<名>`。
 

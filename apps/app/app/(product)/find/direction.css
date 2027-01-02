@@ -1,0 +1,54 @@
+.find-direction {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0 0;
+  font-size: 14px;
+}
+.find-direction p,
+.find-direction nav,
+.find-direction a {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.find-direction p {
+  margin: 0;
+  color: #463e63;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.find-direction p span {
+  background: #efebff;
+  color: #5637c4;
+  padding: 2px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.find-direction a {
+  text-decoration: none;
+  border: 1px solid #ddd8ef;
+  min-height: 44px;
+  color: #4327b3;
+  padding: 7px 14px;
+  border-radius: 30px;
+  background: #fff;
+  font-weight: 550;
+}
+.find-direction a:hover {
+  background: #f5f3ff;
+}
+.find-direction a:focus-visible {
+  outline: 2px solid #5b3df5;
+  outline-offset: 2px;
+}
+.find-switch {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  white-space: nowrap;
+  color: #5231c9;
+  border: 1px solid #e7e2f1;
+  margin-left: auto;
+}

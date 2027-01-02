@@ -20,8 +20,6 @@ const compose = read("infra/compose.yaml");
 const ci = read(".github/workflows/ci.yml");
 
 describe.each(SERVICES)("%s 接线完整", (name) => {
-  const hasTables = existsSync(join(ROOT, "services", name, "src", "db.ts"));
-
   it("有进程入口、compose 服务和镜像检查", () => {
     expect(existsSync(join(ROOT, "services", name, "src", "main.ts"))).toBe(true);
     expect(compose).toMatch(new RegExp(`^  ${name}:$`, "m"));
@@ -38,11 +36,14 @@ describe.each(SERVICES)("%s 接线完整", (name) => {
   it.runIf(name !== "file")("网关能把请求转给它", () => {
     expect(ROUTED).toContain(name);
   });
+});
 
+describe.each(SERVICES)("%s 内部接口和数据归属", (name) => {
+  const hasTables = existsSync(join(ROOT, "services", name, "src", "db.ts"));
   const main = read(`services/${name}/src/main.ts`);
   const givesTools = /internalHandler\(\s*TOOL_INTERNAL/.test(main);
 
-  // roster 只对页面开接口，别的服务不调它
+  // 只对外提供页面接口的服务没有内部路由。
   it.runIf(main.includes("internalHandler("))(
     "对外的内部接口有契约：自己的契约文件，或者通用的工具接口",
     () => {
@@ -63,6 +64,17 @@ describe.each(SERVICES)("%s 接线完整", (name) => {
 });
 
 describe("迁移按归属分开", () => {
+  it("给迁移容器裁剪依赖时保留每个有表服务的迁移", () => {
+    const manifest = JSON.parse(read("apps/api/package.json"));
+    const packages = { ...manifest.dependencies, ...manifest.devDependencies };
+    for (const { schema } of SERVICE_ROLES) {
+      const name = JSON.parse(read(`services/${schema}/package.json`)).name;
+      expect(packages[name], `迁移镜像缺少 ${schema}，请补 apps/api 的工作区依赖`).toBe(
+        "workspace:*",
+      );
+    }
+  });
+
   it("历史在最前，之后一个归属一份，记录表互不相同", () => {
     const units = migrationUnits();
     expect(units[0]!.name).toBe("history");
@@ -76,4 +88,12 @@ describe("迁移按归属分开", () => {
     };
     expect(journal.entries.at(-1)!.tag).toBe("0013_service_schemas");
   });
+});
+
+it("材料复审沿用正式应用的请求来源，访谈经内部地址核对本人勾选的材料", () => {
+  const section = (name: string) =>
+    compose.split(new RegExp(`^  ${name}:\\s*$`, "m"))[1]?.split(/^ {2}[a-z-]+:/m)[0];
+  expect(section("material")).toMatch(/^ {6}AUTH_PUBLIC_ORIGIN:\s*$/m);
+  expect(section("agent")).toContain("<<: *urls");
+  expect(compose).toMatch(/^ {2}PROFILE_SERVICE_URL: http:\/\/profile:\d+$/m);
 });

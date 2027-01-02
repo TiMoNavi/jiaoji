@@ -1,0 +1,58 @@
+.mp .mp-confirm {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+  padding: 12px;
+  font-size: 14px;
+  line-height: 1.6;
+  background: #f7f3ff;
+  color: #4c356d;
+  border-radius: 12px;
+}
+.mp .mp-confirm input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: #5b39de;
+}
+.mp .mp-codes {
+  padding: 0 14px 12px;
+}
+.mp .mp-codes h3,
+.mp .mp-page > h3 {
+  margin: 0;
+  padding: 14px 4px 8px;
+  font-size: 15px;
+  font-weight: 650;
+  color: #39364f;
+}
+.mp .mp-codes .mp-label {
+  flex: 1 1 130px;
+}
+.mp .mp-codes .mp-control {
+  flex: 1 1 278px;
+  justify-content: flex-end;
+}
+.mp .mp-codes .mp-row {
+  padding-inline: 4px;
+}
+.mp .mp-codes .mp-row button,
+.mp .mp-contacts .mp-control button {
+  min-height: 38px;
+}
+.mp .mp-contacts .mp-control {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.mp .mp-contacts .mp-control .mp-select {
+  flex: 1 1 156px;
+}
+.mp .mp-codes .mp-foot,
+.mp .mp-codes .mp-note-ok {
+  padding: 0 4px 10px;
+}
+.share-modal .share-options button.revoke {
+  color: #9a2535;
+  background: #ffe5ed;
+}

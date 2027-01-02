@@ -14,7 +14,7 @@ import {
 } from "@jiaoji/profile/public";
 import { createProfileService as createService } from "@jiaoji/profile/service";
 import { createProfileTools as createTools } from "@jiaoji/profile/tools";
-import { localDirectory } from "./identity";
+import { createIdentityApi, localDirectory } from "./identity";
 
 type ServiceOptions = Parameters<typeof createService>[1];
 type Local = "conversations" | "identity" | "materials";
@@ -64,9 +64,11 @@ export function createPublishedPageReader(db: Db) {
   return createPageReader(db, filled(db, {}));
 }
 
-export function createProfileApi(
-  db: Db,
-  { page = createPublishedPageReader(db), clock }: Partial<Parameters<typeof createApi>[1]> = {},
-) {
-  return createApi(db, { page, clock });
+export function createProfileApi(db: Db, options: Partial<Parameters<typeof createApi>[1]> = {}) {
+  return createApi(db, {
+    page: createPublishedPageReader(db),
+    identity: createIdentityApi(db),
+    signups: localSignups(db, options.clock),
+    ...options,
+  });
 }

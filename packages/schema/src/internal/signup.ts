@@ -1,6 +1,6 @@
 /** 报名与成员（signup）的内部接口。改这里只影响它的提供方和调用方。 */
 import { z } from "zod";
-import { Uuid } from "../common";
+import { IsoDateTime, Uuid } from "../common";
 import { method, query } from "./common";
 
 const Role = z.enum(["organizer", "member"]);
@@ -36,6 +36,8 @@ export const SIGNUP_INTERNAL = {
     }),
   ),
   organizers: query(EventRef, z.object({ ids: z.array(Uuid) })),
+  /** 通知服务按当前权限查收件人。创建者与管理员各一份。 */
+  managers: query(EventRef, z.object({ ids: z.array(Uuid) })),
   /** 建活动时把创建者记成主办方 */
   found: method(EventUser, z.object({})),
   /** 草稿删掉时清掉它的成员记录 */
@@ -49,13 +51,33 @@ export const SIGNUP_INTERNAL = {
   role: query(EventUser, z.object({ role: Role.nullable() })),
   /** 活动板块用：这个人在本场能做什么。不在本场为 null；创建者在草稿阶段也算 */
   standing: query(
-    EventUser,
+    EventUser.extend({ verify_event: z.literal(true).optional() }),
     z.object({
-      standing: z.object({ role: Role, participant: z.boolean(), onsite: z.boolean() }).nullable(),
+      standing: z
+        .object({
+          role: Role,
+          participant: z.boolean(),
+          onsite: z.boolean(),
+          /** 明确选场时才提供，草稿、未入场和已撤场均无此证明。 */
+          event: z.strictObject({ id: Uuid, ended: z.boolean(), admission_id: Uuid }).optional(),
+        })
+        .nullable(),
     }),
   ),
-  /** 本场已入场的人和他们的身份（organizer 是创建者） */
-  roster: query(EventRef, z.object({ members: z.array(z.object({ id: Uuid, role: Role })) })),
+  /** 本场成员和本次入场标识。旧服务缺少标识时不能确认比赛任命。 */
+  roster: query(
+    EventRef,
+    z.object({
+      members: z.array(
+        z.object({
+          id: Uuid,
+          role: Role,
+          admission_id: Uuid.optional(),
+          joined_at: IsoDateTime.nullable().optional(),
+        }),
+      ),
+    }),
+  ),
   /** 找人默认用哪一场 */
   matchEvent: query(z.object({ user_id: Uuid }), MaybeEvent),
   /** 画像访谈默认跟哪一场（还没结束的） */
@@ -77,7 +99,7 @@ export const SIGNUP_INTERNAL = {
     }),
   ),
   /** 报名方式改成直接加入后，放行等审批的人 */
-  admitPending: method(z.object({ event_id: Uuid }), z.object({})),
+  admitPending: method(z.object({ event_id: Uuid }), z.object({}), 35_000),
   /** 按主办方的名单入场：不走审批和名额限制，角色并到已有的上面 */
   admit: method(
     z.object({

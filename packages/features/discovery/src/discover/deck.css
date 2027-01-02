@@ -1,0 +1,312 @@
+.jd-live {
+  overflow-x: clip;
+  background:
+    radial-gradient(70% 58% at 98% 96%, #d8c7ffbd, transparent 83%),
+    radial-gradient(69% 50% at 0 73%, #cce3ffc9, transparent 79%), #f8f7fd;
+}
+
+.jd-space {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 9px;
+  width: min(100%, 506px);
+  min-height: 545px;
+  height: 100dvh;
+  margin: auto;
+  padding: calc(7px + env(safe-area-inset-top)) 16px calc(4px + env(safe-area-inset-bottom));
+}
+.jd-top,
+.jd-return,
+.jd-act,
+.jd-round,
+.jd-detail-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+}
+.jd-top {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  text-align: center;
+}
+.jd-top h1 {
+  font-size: 17px;
+  line-height: 1.35;
+  letter-spacing: -0.03em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jd-top p {
+  font-size: 12px;
+  color: var(--jd-muted);
+  margin-top: 2px;
+}
+.jd-round {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+.jd-count {
+  position: absolute;
+  min-width: 19px;
+  top: 2px;
+  right: 0;
+  background: var(--jd-purple);
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 19px;
+  border-radius: 20px;
+  padding-inline: 4px;
+}
+.jd-table {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
+  gap: 16px;
+}
+.jd-side {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: 7px;
+  position: relative;
+}
+.jd-side .jd-instructions {
+  display: none;
+}
+.jd-side [role="alert"] {
+  text-align: center;
+  font-size: 13px;
+}
+.jd-policy {
+  text-align: center;
+  color: #56506e;
+  font-size: 12px;
+  line-height: 1.45;
+  text-wrap: balance;
+}
+.jd-act > button {
+  transition:
+    background 0.18s,
+    box-shadow 0.18s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 48px;
+  border-radius: 60px;
+  box-shadow: 0 3px 10px -5px #3e32621c;
+}
+.jd-act .jd-circle {
+  width: 48px;
+  flex: none;
+  background: white;
+  color: #393454;
+}
+.jd-act .jd-yes {
+  flex: 1;
+  max-width: 208px;
+  height: 50px;
+  color: #fff;
+  font-size: 17px;
+  font-weight: 700;
+  background: linear-gradient(112deg, #6047fc, #5534df);
+  box-shadow: 0 10px 26px -12px #4830bcad;
+}
+.jd-detail-actions {
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.jd-detail-actions .jd-link {
+  min-height: 44px;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.jd-detail-actions .jd-primary {
+  padding-inline: 12px;
+  font-size: 13px;
+}
+.jd-detail-actions [role="alert"] {
+  flex-basis: 100%;
+  color: #8c2338;
+  font-size: 13px;
+}
+.jd-cloud-slot {
+  position: relative;
+  z-index: 2;
+  min-width: 0;
+  min-height: 58px;
+}
+.jd-return {
+  justify-content: space-between;
+  color: var(--jd-muted);
+  padding-inline: 2px;
+  font-size: 13px;
+}
+.jd-return a,
+.jd-return button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  gap: 4px;
+}
+.jd-boards,
+.jd-finish {
+  grid-column: 1/-1;
+  grid-row: 1/-1;
+  display: grid;
+  gap: 16px;
+  align-content: start;
+  min-height: 0;
+  width: 100%;
+  padding: 4px;
+  overflow-y: auto;
+}
+.jd-finish {
+  justify-items: center;
+  text-align: center;
+  align-content: safe center;
+}
+.jd-finish h2 {
+  font-size: 24px;
+}
+.jd-finish > div > svg {
+  color: var(--jd-purple);
+}
+.jd-finish > p {
+  color: var(--jd-muted);
+}
+.jd-finish .jd-empty {
+  background: none;
+  padding: 0;
+  gap: 5px;
+}
+.jd-message {
+  position: absolute;
+  z-index: 4;
+  top: 76px;
+  left: 50%;
+  width: max-content;
+  max-width: 92%;
+  transform: translateX(-50%);
+  background: #27223e;
+  color: white;
+  padding: 10px 16px;
+  border-radius: 18px;
+  font-size: 14px;
+  box-shadow: 0 10px 30px -14px #281f53b3;
+}
+.jd-message button {
+  margin-left: 8px;
+  color: var(--jd-lime);
+}
+@media (min-width: 825px) {
+  .jd-space {
+    width: min(100%, 1050px);
+    height: min(100dvh, 940px);
+    gap: 20px;
+    padding: clamp(18px, 4vh, 44px) clamp(24px, 5vw, 74px) 18px;
+    min-height: 670px;
+  }
+  .jd-top {
+    grid-template-columns: 50px minmax(0, 1fr) 50px;
+    text-align: left;
+    gap: 18px;
+  }
+  .jd-top h1 {
+    font-size: 22px;
+  }
+  .jd-top p {
+    font-size: 14px;
+  }
+  .jd-round {
+    width: 50px;
+    height: 50px;
+    background: white;
+  }
+  .jd-round:last-child {
+    color: var(--jd-purple);
+  }
+  .jd-table {
+    grid-template-columns: minmax(0, 1.2fr) minmax(320px, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    gap: clamp(40px, 6vw, 90px);
+    justify-content: center;
+  }
+  .jd-side {
+    gap: 14px;
+  }
+  .jd-side .jd-instructions {
+    display: grid;
+    gap: 14px;
+    margin-bottom: 16px;
+    align-self: start;
+  }
+  .jd-side:has(.jd-cloud-bubble:not([hidden])) .jd-instructions {
+    visibility: hidden;
+  }
+  .jd-instructions strong {
+    font-size: clamp(24px, 2.4vw, 33px);
+    line-height: 1.25;
+    text-wrap: balance;
+    letter-spacing: -0.04em;
+  }
+  .jd-instructions p {
+    font-size: 15px;
+    line-height: 1.76;
+    color: var(--jd-muted);
+  }
+  .jd-instructions kbd {
+    font-family: inherit;
+    color: var(--jd-purple);
+    padding: 2px 7px;
+    margin-right: 5px;
+    background: #ffffffc9;
+    border: 1px solid #fff;
+    border-radius: 8px;
+    box-shadow: 0 2px 0 var(--jd-line);
+  }
+  .jd-instructions p:last-child {
+    font-size: 13px;
+  }
+  .jd-cloud-slot {
+    margin-top: 8px;
+  }
+  .jd-return {
+    font-size: 14px;
+  }
+  .jd-finish .jd-act {
+    margin-top: 14px;
+  }
+  .jd-finish .jd-primary {
+    min-height: 52px;
+    padding-inline: 30px;
+  }
+}
+@media (hover: hover) {
+  .jd-round:hover,
+  .jd-act .jd-circle:hover:not(:disabled) {
+    background: var(--jd-pale);
+    color: var(--jd-purple);
+  }
+  .jd-act .jd-yes:hover:not(:disabled) {
+    background: #482fc1;
+  }
+  .jd-return a:hover,
+  .jd-return button:hover {
+    color: var(--jd-purple);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jd-act > button {
+    transition: none;
+  }
+}

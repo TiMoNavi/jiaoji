@@ -4,6 +4,7 @@ import { UNNAMED_OWNER, defaultMediaUrl, type ContactChannel, type RenderContext
 import { buildPageModel } from "./model";
 import { CardTemplate } from "./templates/card";
 import { AmberPage } from "./amber/page";
+import type { LiveContact } from "./amber/types";
 import { toAmberData, type AmberOptions } from "./amber/adapter";
 
 export interface ProfilePageProps {
@@ -14,6 +15,10 @@ export interface ProfilePageProps {
   mediaUrl?: (mediaId: string) => string;
   /** 已按访问者权限筛过的联系渠道（来自联系方式服务）；不传 = 看不到任何渠道 */
   channels?: ContactChannel[];
+  liveContact?: LiveContact;
+  /** 当前读者在这一场获准查看的需要，随详情一起清除。 */
+  eventNeeds?: readonly string[];
+  chrome?: boolean;
   /** 整页（固定的顶栏和目录栏，给公开主页用）还是嵌进别的页面里的一块；默认 page */
   rootId?: string;
   mode?: "page" | "embedded";
@@ -24,15 +29,9 @@ export interface ProfilePageProps {
 /** 还没实现的模板（bento、academic……）先用 manual 渲染，不让页面空掉 */
 const IMPLEMENTED = new Set<TemplateId>(["manual", "card"]);
 
-export function ProfilePage({
-  profile,
-  template,
-  mediaUrl,
-  channels,
-  rootId,
-  mode = "page",
-  options,
-}: ProfilePageProps) {
+export function ProfilePage(props: ProfilePageProps) {
+  const { profile, template, mediaUrl, channels, eventNeeds, chrome, rootId, mode, options } =
+    props;
   const model = buildPageModel(profile);
   const ctx: RenderContext = {
     owner: profile.owner,
@@ -45,12 +44,18 @@ export function ProfilePage({
   const use: TemplateId = IMPLEMENTED.has(wanted) ? wanted : "manual";
   if (use === "manual") {
     // 个人说明书（manual）：Amber 模板和积木原型的原样移植，见 amber/
-    const data = toAmberData(profile, ctx, options, model);
+    const data = toAmberData(
+      profile,
+      { ...ctx, eventNeeds, liveContact: props.liveContact },
+      options,
+      model,
+    );
     return (
       <AmberPage
         rootId={rootId}
         data={data}
         mode={mode}
+        chrome={chrome}
         cloudMin={options?.cloudMin}
         order={options?.order}
       />

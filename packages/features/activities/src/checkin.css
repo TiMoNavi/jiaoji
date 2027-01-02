@@ -1,0 +1,172 @@
+.act-screen.ec-screen,
+.act-screen.ec-receipt {
+  width: min(100%, 1120px);
+  margin: 0 auto;
+  padding: clamp(16px, 4vh, 44px) 14px;
+  color: #1a1632;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: 16px;
+}
+.ec-screen :is(h1, p),
+.ec-receipt :is(h1, p) {
+  margin: 0;
+}
+.ec-screen h1,
+.ec-receipt h1 {
+  font-size: clamp(24px, 4vw, 46px);
+  font-weight: 800;
+  line-height: 1.3;
+}
+.ec-projection {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+  justify-items: center;
+  align-items: center;
+  padding: clamp(22px, 4vw, 48px) 14px;
+  background: linear-gradient(115deg, #efedff, #faf9ff 76%);
+  border-radius: 24px;
+}
+.ec-projection .ec-heading,
+.ec-projection .ec-code,
+.ec-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  justify-items: center;
+  gap: 10px;
+}
+.ec-projection small,
+.ec-work small,
+.ec-receipt small {
+  color: #5b5775;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.ec-screen .act-count {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.28em;
+  margin-top: 5px;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.ec-screen .act-count b {
+  font-size: 40px;
+  line-height: 1.2;
+  color: #5532cd;
+}
+.ec-screen .act-qr {
+  display: grid;
+  place-content: center;
+  aspect-ratio: 1;
+  width: min(64vmin, 100%, 410px);
+  background: #fff;
+  border-radius: 12px;
+}
+.ec-projection .ec-code {
+  width: 100%;
+  color: #392476;
+  font-size: 18px;
+}
+.ec-screen .ec-desk {
+  width: min(100%, 680px);
+  padding: clamp(14px, 3vw, 28px);
+  text-align: left;
+  background: #fff;
+  border: 1px solid #e7e3f4;
+  border-radius: 20px;
+}
+.ec-screen .ec-desk h1 {
+  font-size: 22px;
+}
+.act-screen.ec-receipt {
+  min-height: 80svh;
+  max-width: 440px;
+  padding-inline: 24px;
+  font-size: 17px;
+}
+.ec-receipt .ec-indicator {
+  display: grid;
+  place-content: center;
+  width: 74px;
+  height: 74px;
+  font-size: 32px;
+  border-radius: 50%;
+  color: #5b3df5;
+  background: #efedff;
+}
+.ec-receipt .ec-indicator[data-done="true"] {
+  color: #11684a;
+  background: #d9f7e9;
+}
+.ec-screen :is(a, button):focus-visible,
+.ec-receipt :is(a, button):focus-visible {
+  outline: 3px solid #5b3df5;
+  outline-offset: 3px;
+}
+@media (min-width: 800px) {
+  .ec-screen .ec-projection {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: clamp(18px, 4vh, 42px);
+  }
+  .ec-screen .act-count {
+    font-size: 24px;
+    margin-top: 20px;
+  }
+  .ec-screen .act-count b {
+    font-size: 64px;
+  }
+  .ec-work {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 18px;
+  }
+  .ec-screen .act-qr {
+    width: min(46vmin, 100%, 460px);
+  }
+}
+
+.ec-projector[open] {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: clamp(12px, 2vw, 34px);
+  overflow: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-content: safe center;
+  justify-items: center;
+  background: #f5f3ff;
+  color: #191632;
+}
+.ec-projector::backdrop {
+  background: #f5f3ff;
+}
+.ec-projector .ec-projection {
+  max-width: 1440px;
+  background: none;
+}
+.ec-screen .ec-projector .act-qr {
+  width: min(100%, 62vmin, 720px);
+}
+@media (min-width: 800px) {
+  .ec-projector .ec-heading h1 {
+    font-size: clamp(32px, 5vw, 80px);
+  }
+  .ec-projector .ec-heading p,
+  .ec-projector .ec-code strong {
+    font-size: clamp(20px, 2.2vw, 38px);
+  }
+}

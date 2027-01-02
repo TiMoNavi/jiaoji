@@ -1,0 +1,93 @@
+.pv-view {
+  color: var(--ink, #1d1831);
+  min-width: 0;
+  width: 100%;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  text-align: left;
+  --pv-violet: var(--violet, #5b3df5);
+  --pv-muted: #655e7b;
+}
+.pv-switch {
+  display: grid;
+  grid-template-columns: 0.9fr 0.9fr 1.3fr 1fr;
+  gap: 3px;
+  border-radius: 18px;
+  background: #f0edff;
+  padding: 4px;
+}
+.pv-switch button,
+.pv-status button {
+  color: #51476d;
+  font: inherit;
+  font-weight: 600;
+  font-size: 14px;
+  background: transparent;
+  border: none;
+  border-radius: 14px;
+  cursor: pointer;
+  min-height: 44px;
+  padding: 0 3px;
+}
+.pv-switch button[aria-pressed="true"] {
+  color: white;
+  background: var(--pv-violet);
+  box-shadow: 0 4px 12px #5830dc28;
+}
+.pv-switch button:focus-visible,
+.pv-status button:focus-visible {
+  outline: 3px solid #8a73ee;
+  outline-offset: 2px;
+}
+.pv-view .pv-status {
+  font-size: 14px;
+  color: var(--pv-muted);
+  margin: 12px 0 16px;
+}
+.pv-status button {
+  color: var(--pv-violet);
+  padding-inline: 12px;
+  text-decoration: underline;
+}
+.pv-card,
+.pv-manual {
+  background: white;
+  border: 1px solid #e9e5f8;
+  border-radius: 22px;
+  box-shadow: 0 10px 28px rgb(54 23 122 / 6%);
+  overflow: hidden;
+}
+.pv-card {
+  width: min(100%, 358px);
+  margin-inline: auto;
+  border: 0;
+}
+.pv-card[data-tier="brief"] {
+  width: min(100%, 304px);
+  border-radius: 18px;
+}
+.pv-view .pv-card > button {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  cursor: pointer;
+  background: white;
+}
+.pv-view .pv-card > button:focus-visible {
+  outline: 3px solid var(--pv-violet);
+  outline-offset: -3px;
+}
+.pv-context {
+  color: var(--pv-muted);
+  padding: 14px 18px;
+  background: #f6f4ff;
+}
+.pv-context small {
+  font-size: 14px;
+}
+.pv-fields dd {
+  margin: 0;
+}

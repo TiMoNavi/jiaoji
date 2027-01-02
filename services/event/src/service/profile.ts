@@ -1,0 +1,88 @@
+import type { EventRow, Transaction } from "./types";
+import type { Db } from "@jiaoji/db";
+import { eventProfiles, events } from "../db";
+import { desc, eq } from "drizzle-orm";
+import { buildEventProfile } from "../defaults";
+import type { EventKind, EventProfile, EventTemplateId } from "@jiaoji/schema";
+import { AppError } from "@jiaoji/server";
+import { validateSchedule } from "../phases/clock";
+
+/** 一条查询取时间表及其版本，防止两次查询之间切段或修改档案。 */
+export async function readWithProfile(db: Db, eventId: string) {
+  const [record] = await db
+    .select({ row: events, profile: eventProfiles.profile })
+    .from(events)
+    .leftJoin(eventProfiles, eq(eventProfiles.eventId, events.id))
+    .where(eq(events.id, eventId))
+    .orderBy(desc(eventProfiles.version))
+    .limit(1);
+  return record;
+}
+
+export async function latestProfile(tx: Transaction, eventId: string) {
+  const [latest] = await tx
+    .select()
+    .from(eventProfiles)
+    .where(eq(eventProfiles.eventId, eventId))
+    .orderBy(desc(eventProfiles.version))
+    .limit(1);
+  return latest?.profile;
+}
+
+export function proposed(
+  row: EventRow,
+  version: number,
+  template: EventTemplateId | undefined = row.templateId ?? undefined,
+) {
+  return buildEventProfile({
+    kind: row.kind as EventKind,
+    ...(template ? { template } : {}),
+    audience: row.audience,
+    capacity: row.info.capacity,
+    start: row.info.starts_at,
+    end: row.info.ends_at,
+    version,
+  });
+}
+
+export function checkSchedule(row: EventRow, profile: EventProfile) {
+  if (!row.info.starts_at || !row.info.ends_at) {
+    throw new AppError("validation_failed", "请先填写活动开始和结束时间");
+  }
+  validateSchedule(
+    profile.phases,
+    profile.template_id ?? profile.kind,
+    new Date(row.info.starts_at),
+    new Date(row.info.ends_at),
+  );
+}
+
+export async function appendProfile(tx: Transaction, row: EventRow, profile: EventProfile) {
+  if (profile.phase_source) checkSchedule(row, profile);
+  await tx.insert(eventProfiles).values({ eventId: row.id, version: profile.version, profile });
+  return profile;
+}
+
+function revise(row: EventRow, previous: EventProfile | undefined) {
+  if (!previous) return proposed(row, 1);
+  const version = previous.version + 1;
+  if (row.kind !== previous.kind) {
+    if (previous.phase_source !== "default") {
+      throw new AppError("conflict", "这场活动有原有时段，请保留原类型，或另建一场");
+    }
+    return proposed(row, version);
+  }
+  const defaults = proposed(row, version, previous.template_id);
+  return {
+    ...previous,
+    version,
+    size: defaults.size,
+    audience: row.audience,
+    phases: previous.phase_source === "default" ? defaults.phases : previous.phases,
+  };
+}
+
+export async function saveProfile(tx: Transaction, row: EventRow) {
+  const previous = await latestProfile(tx, row.id);
+  return appendProfile(tx, row, revise(row, previous));
+}

@@ -46,7 +46,6 @@ CREATE TABLE users (
   id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   handle        citext UNIQUE,                 -- 主页地址
   display_name  text NOT NULL,
-  age_band      text CHECK (age_band IN ('under14','14to17','adult','unknown')) DEFAULT 'unknown',
   status        text NOT NULL DEFAULT 'active', -- active | suspended | deleting
   created_at    timestamptz NOT NULL DEFAULT now()
 );
@@ -63,7 +62,7 @@ CREATE TABLE identities (                       -- 一个人多种登录方式
 
 CREATE TABLE consents (
   user_id        uuid NOT NULL REFERENCES users(id),
-  purpose        text NOT NULL,                 -- terms | privacy | match | guardian
+  purpose        text NOT NULL,                 -- terms | privacy | match
   policy_version text NOT NULL,
   granted_at     timestamptz NOT NULL,
   revoked_at     timestamptz,

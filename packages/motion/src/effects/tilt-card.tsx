@@ -25,18 +25,7 @@ export type TiltCardProps = {
   className?: string;
 };
 
-export function TiltCard({
-  children,
-  maxTilt = 10,
-  glare = true,
-  scale = 1.02,
-  perspective = 900,
-  className,
-}: TiltCardProps) {
-  const root = useRef<HTMLDivElement>(null);
-  const card = useRef<HTMLDivElement>(null);
-  const frame = useRef(0);
-  const point = useRef<{ x: number; y: number } | null>(null);
+function useTiltPreference(frame: { current: number }) {
   const still = useRef(false);
 
   useEffect(() => {
@@ -49,27 +38,37 @@ export function TiltCard({
       cancelAnimationFrame(frame.current);
     };
   }, []);
+  return still;
+}
 
-  // Read the pointer relative to the untransformed wrapper, so the tilt itself never feeds back
+type TiltPoint = { x: number; y: number };
+
+// Read the pointer relative to the untransformed wrapper, so the tilt itself never feeds back
+function applyTilt(root: HTMLDivElement, card: HTMLDivElement, point: TiltPoint, maxTilt: number) {
+  const box = root.getBoundingClientRect();
+  const x = Math.min(Math.max((point.x - box.left) / box.width, 0), 1);
+  const y = Math.min(Math.max((point.y - box.top) / box.height, 0), 1);
+  card.style.setProperty("--rx", `${((0.5 - y) * 2 * maxTilt).toFixed(2)}deg`);
+  card.style.setProperty("--ry", `${((x - 0.5) * 2 * maxTilt).toFixed(2)}deg`);
+  card.style.setProperty("--gx", `${(x * 100).toFixed(1)}%`);
+  card.style.setProperty("--gy", `${(y * 100).toFixed(1)}%`);
+}
+
+function useTilt(maxTilt: number) {
+  const root = useRef<HTMLDivElement>(null);
+  const card = useRef<HTMLDivElement>(null);
+  const frame = useRef(0);
+  const point = useRef<TiltPoint | null>(null);
+  const still = useTiltPreference(frame);
   const apply = () => {
     frame.current = 0;
-    const r = root.current,
-      c = card.current,
-      p = point.current;
-    if (!r || !c || !p) return;
-    const box = r.getBoundingClientRect();
-    const x = Math.min(Math.max((p.x - box.left) / box.width, 0), 1);
-    const y = Math.min(Math.max((p.y - box.top) / box.height, 0), 1);
-    c.style.setProperty("--rx", `${((0.5 - y) * 2 * maxTilt).toFixed(2)}deg`);
-    c.style.setProperty("--ry", `${((x - 0.5) * 2 * maxTilt).toFixed(2)}deg`);
-    c.style.setProperty("--gx", `${(x * 100).toFixed(1)}%`);
-    c.style.setProperty("--gy", `${(y * 100).toFixed(1)}%`);
+    if (root.current && card.current && point.current)
+      applyTilt(root.current, card.current, point.current, maxTilt);
   };
-
   const onMove = (e: PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === "touch") return;
-    const c = card.current;
-    if (c && !c.hasAttribute("data-active")) c.setAttribute("data-active", "");
+    const element = card.current;
+    if (element && !element.hasAttribute("data-active")) element.setAttribute("data-active", "");
     if (still.current) return;
     point.current = { x: e.clientX, y: e.clientY };
     if (!frame.current) frame.current = requestAnimationFrame(apply);
@@ -79,13 +78,24 @@ export function TiltCard({
     cancelAnimationFrame(frame.current);
     frame.current = 0;
     point.current = null;
-    const c = card.current;
-    if (!c) return;
-    c.removeAttribute("data-active");
-    c.style.setProperty("--rx", "0deg");
-    c.style.setProperty("--ry", "0deg");
+    const element = card.current;
+    if (!element) return;
+    element.removeAttribute("data-active");
+    element.style.setProperty("--rx", "0deg");
+    element.style.setProperty("--ry", "0deg");
   };
+  return { root, card, onMove, onLeave };
+}
 
+export function TiltCard({
+  children,
+  maxTilt = 10,
+  glare = true,
+  scale = 1.02,
+  perspective = 900,
+  className,
+}: TiltCardProps) {
+  const { root, card, onMove, onLeave } = useTilt(maxTilt);
   const style = {
     "--ui-tc-perspective": `${perspective}px`,
     "--ui-tc-scale": scale,

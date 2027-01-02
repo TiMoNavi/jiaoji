@@ -14,11 +14,13 @@ import {
   matchEventInfo,
   MatchGetPersonArgs,
   MatchIntroduceArgs,
+  SkillChartRef,
   UiComparePeopleArgs,
   UiOpenPersonArgs,
   UiShowNeedArgs,
   UiShowPeopleArgs,
   UiShowShortlistArgs,
+  UiShowSkillsArgs,
   matchAskAbout,
   matchBrowse,
   matchCompare,
@@ -31,6 +33,7 @@ import {
   uiShowNeed,
   uiShowPeople,
   uiShowShortlist,
+  uiShowSkills,
 } from "@jiaoji/schema";
 import { agentTool } from "@jiaoji/server";
 import { type AgentTool } from "@jiaoji/server";
@@ -47,11 +50,20 @@ async function guarded<T>(work: () => Promise<T>): Promise<T | { error: string }
 }
 
 // 发布页仅由 UI 渲染，其中可能有读者可见但未授权 AI 引用的内容。
-function forAgent({ page: _page, ...brief }: PersonBrief) {
+function forAgent({ page: _page, handle: _handle, ...brief }: PersonBrief) {
   return brief;
 }
 
 export function createMatchTools(service: MatchService): AgentTool[] {
+  return [
+    ...discoveryTools(service),
+    ...questionTools(service),
+    ...cardTools(service),
+    skillsTool(service),
+    ...viewTools(service),
+  ];
+}
+function discoveryTools(service: MatchService): AgentTool[] {
   return [
     agentTool(matchEventInfo, (owner) => guarded(() => service.eventInfo(owner))),
     agentTool(matchFind, (owner, input, ctx) =>
@@ -83,6 +95,10 @@ export function createMatchTools(service: MatchService): AgentTool[] {
         return { brief: forAgent(brief), facts, coverage };
       }),
     ),
+  ];
+}
+function questionTools(service: MatchService): AgentTool[] {
+  return [
     agentTool(matchAskAbout, (owner, input) =>
       guarded(() => {
         const args = MatchAskAboutArgs.parse(input);
@@ -101,14 +117,18 @@ export function createMatchTools(service: MatchService): AgentTool[] {
     agentTool(matchIntroduce, (owner, input, ctx) =>
       guarded(async () => {
         const args = MatchIntroduceArgs.parse(input);
-        const { draft, brief } = await service.introduce(owner, args);
+        const brief = await service.introduce(owner, args);
         await ctx.emitUi({
           tool: "ui.open_person",
-          args: { person: brief, intro_draft: { draft_id: draft.id, note: draft.note } },
+          args: { person: brief, application: true },
         });
-        return { draft_id: draft.id, note: draft.note, status: "draft" as const };
+        return { status: "opened" as const };
       }),
     ),
+  ];
+}
+function cardTools(service: MatchService): AgentTool[] {
+  return [
     agentTool(uiShowPeople, (owner, input, ctx) =>
       guarded(async () => {
         const args = UiShowPeopleArgs.parse(input);
@@ -131,6 +151,33 @@ export function createMatchTools(service: MatchService): AgentTool[] {
         return { directive_id, delivered: true };
       }),
     ),
+  ];
+}
+function skillsTool(service: MatchService): AgentTool {
+  return agentTool(uiShowSkills, (owner, input, ctx) =>
+    guarded(async () => {
+      // 只有对话网关知道最后成功交给读者的那批简卡和顺序，此处只接受已解析的目标。
+      const { kind, person_id, position } = UiShowSkillsArgs.parse(input);
+      if (position || !owner.eventId) throw new MatchError("请先在本场对话里选中一位成员");
+      if (person_id) {
+        const [person] = await service.cards(owner, [person_id]);
+        if (!person?.recommendation_id || person.id !== person_id)
+          throw new MatchError("这位成员已不可查看，请重新找人");
+      }
+      const args = SkillChartRef.parse({
+        kind,
+        event_id: owner.eventId,
+        conversation_id: owner.conversationId,
+        ...(person_id ? { person_id } : {}),
+      });
+      const directive_id = await ctx.emitUi({ tool: "ui.show_skills", args });
+      return { directive_id, delivered: true };
+    }),
+  );
+}
+
+function viewTools(service: MatchService): AgentTool[] {
+  return [
     agentTool(uiComparePeople, (owner, input, ctx) =>
       guarded(async () => {
         const args = UiComparePeopleArgs.parse(input);
@@ -151,7 +198,10 @@ export function createMatchTools(service: MatchService): AgentTool[] {
       guarded(async () => {
         UiShowShortlistArgs.parse(input);
         const view = await service.shortlist(owner);
-        const directive_id = await ctx.emitUi({ tool: "ui.show_shortlist", args: view });
+        const directive_id = await ctx.emitUi({
+          tool: "ui.show_shortlist",
+          args: { people: view.people, drafts: [] },
+        });
         return { directive_id, delivered: true };
       }),
     ),

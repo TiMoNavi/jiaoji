@@ -31,15 +31,17 @@ export const SERVICE_ROLES = [
   { role: "jiaoji_file", schema: "file", emits: false },
   { role: "jiaoji_onboarding", schema: "onboarding", emits: false },
   { role: "jiaoji_roster", schema: "roster", emits: false },
+  { role: "jiaoji_notify", schema: "notify", emits: false },
+  { role: "jiaoji_match", schema: "match", emits: false },
   { role: SIGNUP_ROLE, schema: "signup", emits: true },
-  { role: CONTACT_ROLE, schema: "contact", emits: false },
+  { role: CONTACT_ROLE, schema: "contact", emits: true },
   { role: MATERIAL_ROLE, schema: "material", emits: true },
   { role: AGENT_ROLE, schema: "agent", emits: false },
   { role: PROFILE_ROLE, schema: "profile", emits: true },
   { role: IDENTITY_ROLE, schema: "identity", emits: true },
   { role: EVENT_ROLE, schema: "event", emits: true },
   { role: ASSISTANT_ROLE, schema: "assistant", emits: false },
-  { role: ACTIVITY_ROLE, schema: "activity", emits: false },
+  { role: ACTIVITY_ROLE, schema: "activity", emits: true },
 ] as const;
 
 const createRole = (role: string) => `DO $$ BEGIN

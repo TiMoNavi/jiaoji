@@ -1,0 +1,54 @@
+.entry-transition {
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+  padding: max(28px, env(safe-area-inset-top)) 24px max(36px, env(safe-area-inset-bottom));
+  font-family: var(--sans);
+}
+.entry-message {
+  width: min(100%, 30rem);
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  padding-block: clamp(12px, 5vh, 54px);
+}
+.entry-message .entry-brand {
+  display: inline-flex;
+  align-items: center;
+  height: 48px;
+  margin-bottom: 24px;
+}
+.entry-message h1 {
+  font-size: clamp(24px, 6.5vw, 34px);
+  line-height: 1.45;
+  margin: 0;
+}
+.entry-message p {
+  margin: 12px auto 0;
+  font-size: 16px;
+  line-height: 1.7;
+  color: #514d65;
+}
+.entry-message .entry-continue {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  margin-top: 28px;
+  padding: 0 28px;
+  min-width: 168px;
+  min-height: 48px;
+  border: 0;
+  border-radius: 24px;
+  background: #5739df;
+  color: white;
+  font: 600 16px/1.5 var(--sans);
+  text-decoration: none;
+  cursor: pointer;
+}
+.entry-message .entry-continue:hover {
+  background: #442cc0;
+}
+.entry-message :is(a, button):focus-visible {
+  outline: 3px solid #342174;
+  outline-offset: 5px;
+}

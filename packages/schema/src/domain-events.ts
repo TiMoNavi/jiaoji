@@ -5,8 +5,10 @@
 import { z } from "zod";
 import { Uuid } from "./common";
 import { FactId } from "./ids";
+import { NotificationRequest } from "./notify";
 
 export const DOMAIN_EVENTS = {
+  "notification.requested": NotificationRequest,
   "profile.fact.changed": z.object({
     user_id: Uuid,
     fact_ids: z.array(FactId).min(1),
@@ -25,7 +27,7 @@ export const DOMAIN_EVENTS = {
   }),
   "consent.changed": z.object({
     user_id: Uuid,
-    purpose: z.enum(["terms", "privacy", "match", "guardian"]),
+    purpose: z.enum(["terms", "privacy", "match"]),
     granted: z.boolean(),
     policy_version: z.string(),
   }),
@@ -37,6 +39,8 @@ export const DOMAIN_EVENTS = {
     via: z.enum(["request", "qr_mutual"]),
   }),
   "contact.revoked": z.object({ grant_id: Uuid, by: Uuid }),
+  /** 仅提醒推荐服务重读本场有效到场数，不投递签到人或签到记录。 */
+  "activity.checkin.changed": z.strictObject({ event_id: Uuid }),
   "event.member.changed": z.object({
     event_id: Uuid,
     user_id: Uuid,
@@ -44,7 +48,11 @@ export const DOMAIN_EVENTS = {
   }),
   /** 草稿活动被删掉了，存着它的数据的服务跟着清 */
   "event.deleted": z.object({ event_id: Uuid }),
-  "event.phase.changed": z.object({ event_id: Uuid, phase_id: z.string() }),
+  "event.phase.changed": z.object({
+    event_id: Uuid,
+    phase_id: z.string(),
+    phase_version: z.int().positive().optional(),
+  }),
   "material.status.changed": z.object({
     material_id: Uuid,
     user_id: Uuid,

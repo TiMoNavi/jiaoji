@@ -27,6 +27,48 @@ export interface MatchRuntime {
   register: ApiModule;
 }
 
+async function sessionStorage(env: NodeJS.ProcessEnv, provided: MatchSessions | undefined) {
+  // 会话和曝光计数都放 Redis，推荐才能多开几个实例；没配 Redis 时两者都在进程内
+  let sessions = provided;
+  let exposure: ReturnType<typeof redisExposure> | undefined;
+  if (env.REDIS_URL) {
+    const redis = createClient({ url: env.REDIS_URL });
+    redis.on("error", () => console.warn("推荐会话 Redis 暂不可用"));
+    await redis.connect();
+    sessions ??= new RedisSessions(redis);
+    exposure = redisExposure(redis);
+  }
+  sessions ??= new MemorySessions();
+  return { sessions, exposure };
+}
+function developmentAuth(
+  env: NodeJS.ProcessEnv,
+  authenticate?: (request: Request) => Promise<string | null>,
+) {
+  const devUser = Uuid.safeParse(env.JIAOJI_AGENT_DEV_USER_ID);
+  return (
+    authenticate ??
+    (async (request: Request) =>
+      env.NODE_ENV !== "production" &&
+      devUser.success &&
+      env.JIAOJI_AGENT_DEV_TOKEN &&
+      sameSecret(
+        request.headers.get("authorization") ?? undefined,
+        `Bearer ${env.JIAOJI_AGENT_DEV_TOKEN}`,
+      )
+        ? devUser.data
+        : null)
+  );
+}
+function modelClient(env: NodeJS.ProcessEnv, apiKey: string) {
+  return createDeepseekClient({
+    apiKey,
+    ...(env.DEEPSEEK_BASE_URL ? { baseUrl: env.DEEPSEEK_BASE_URL } : {}),
+    // 用量打到日志里，多个实例的合计交给日志系统
+    onUsage: ({ label, prompt, completion }) =>
+      console.info("match.usage", { label, prompt, completion }),
+  });
+}
 export async function createMatchRuntime(
   env: NodeJS.ProcessEnv,
   authenticate?: (request: Request) => Promise<string | null>,
@@ -49,44 +91,16 @@ export async function createMatchRuntime(
     data = await loadSeedMatchData(env.MATCH_SEED_FILE, eventId);
   }
   if (!data) return undefined;
-  // 会话和曝光计数都放 Redis，推荐才能多开几个实例；没配 Redis 时两者都在进程内
-  let sessions = overrides.sessions;
-  let exposure: ReturnType<typeof redisExposure> | undefined;
-  if (env.REDIS_URL) {
-    const redis = createClient({ url: env.REDIS_URL });
-    redis.on("error", () => console.warn("推荐会话 Redis 暂不可用"));
-    await redis.connect();
-    sessions ??= new RedisSessions(redis);
-    exposure = redisExposure(redis);
-  }
-  sessions ??= new MemorySessions();
+  const { sessions, exposure } = await sessionStorage(env, overrides.sessions);
   const service = createMatchService({
     data,
     sessions,
     ...(exposure ? { exposure } : {}),
-    chat: createDeepseekClient({
-      apiKey: env.DEEPSEEK_API_KEY,
-      ...(env.DEEPSEEK_BASE_URL ? { baseUrl: env.DEEPSEEK_BASE_URL } : {}),
-      // 用量打到日志里，多个实例的合计交给日志系统
-      onUsage: ({ label, prompt, completion }) =>
-        console.info("match.usage", { label, prompt, completion }),
-    }),
+    chat: modelClient(env, env.DEEPSEEK_API_KEY),
     resolveEvent: overrides.resolveEvent ?? (async () => eventId),
     ...(overrides.eventContext ? { eventContext: overrides.eventContext } : {}),
   });
-  const devUser = Uuid.safeParse(env.JIAOJI_AGENT_DEV_USER_ID);
-  const auth =
-    authenticate ??
-    (async (request: Request) =>
-      env.NODE_ENV !== "production" &&
-      devUser.success &&
-      env.JIAOJI_AGENT_DEV_TOKEN &&
-      sameSecret(
-        request.headers.get("authorization") ?? undefined,
-        `Bearer ${env.JIAOJI_AGENT_DEV_TOKEN}`,
-      )
-        ? devUser.data
-        : null);
+  const auth = developmentAuth(env, authenticate);
   return {
     service,
     tools: createMatchTools(service),

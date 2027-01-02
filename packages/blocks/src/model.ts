@@ -8,7 +8,7 @@
  * - 挂事实的积木在没有可见事实时整块隐藏；不挂事实的积木（contact）保留；
  * - 访客视图里，草稿状态的事实不出现；本人视图保留草稿，并标出来。
  */
-import type { Fact, LayoutNode, ProfileData } from "@jiaoji/schema";
+import type { ProfileFact as Fact, LayoutNode, ProfileData } from "@jiaoji/schema";
 import { getBlock } from "@jiaoji/schema";
 
 export interface Section {

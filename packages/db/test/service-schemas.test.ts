@@ -22,6 +22,39 @@ async function apply(pg: PGlite, tag: string, folder = history!) {
   for (const statement of file.split("--> statement-breakpoint")) await pg.exec(statement);
 }
 
+async function seedCodes(pg: PGlite) {
+  await pg.exec(`
+    INSERT INTO contact.contact_qr_codes (user_id, wechat, social) VALUES
+      ('00000000-0000-4000-8000-000000000002', decode('ff0031','hex'), NULL),
+      ('00000000-0000-4000-8000-000000000003', NULL, decode('02c1fe','hex')),
+      ('00000000-0000-4000-8000-000000000004', NULL, NULL);
+  `);
+}
+
+async function checkCodes(pg: PGlite) {
+  const codes = await pg.query(`
+    SELECT right(user_id::text, 1) AS owner, kind, encode(bytes, 'hex') AS content, audience, encrypted
+    FROM contact.contact_qr_codes ORDER BY user_id, kind
+  `);
+  const legacy = { audience: null, encrypted: false };
+  expect(codes.rows).toEqual([
+    { owner: "1", kind: "social", content: "03ff00", ...legacy },
+    { owner: "1", kind: "wechat", content: "0002ff", ...legacy },
+    { owner: "2", kind: "wechat", content: "ff0031", ...legacy },
+    { owner: "3", kind: "social", content: "02c1fe", ...legacy },
+  ]);
+  await expect(
+    pg.exec(`INSERT INTO contact.contact_qr_codes (user_id, kind, bytes, encrypted)
+             SELECT user_id, kind, bytes, encrypted FROM contact.contact_qr_codes LIMIT 1`),
+  ).rejects.toThrow(/contact_qr_user_kind/);
+  await expect(
+    pg.exec("UPDATE contact.contact_qr_codes SET audience = 'connected'"),
+  ).rejects.toThrow(/contact_qr_legacy/);
+  await expect(
+    pg.exec("UPDATE contact.contact_qr_codes SET encrypted = true, audience = 'public'"),
+  ).rejects.toThrow(/contact_qr_audience/);
+}
+
 describe("分 schema 迁移", () => {
   it("旧库里的数据搬到各自的 schema，受限账号只碰得到自己的", async () => {
     const pg = new PGlite({ extensions: { vector, citext } });
@@ -33,9 +66,12 @@ describe("分 schema 迁移", () => {
     await pg.exec(`
       INSERT INTO users (id, display_name) VALUES ('${user}', '甲');
       INSERT INTO contact_channels (user_id, kind, audience) VALUES ('${user}', 'wechat_id', 'public');
+      INSERT INTO contact_qr_codes (user_id, wechat, social)
+        VALUES ('${user}', decode('0002ff','hex'), decode('03ff00','hex'));
       INSERT INTO outbox (topic, key, payload) VALUES ('account.deletion_requested', '${user}', '{}');
     `);
     await apply(pg, "0013_service_schemas");
+    await seedCodes(pg);
     for (const tag of tags.slice(at + 1)) await apply(pg, tag);
     // 之后各服务自己的迁移：后来新增的服务在这里建自己的 schema，建完才能授权
     for (const folder of services) {
@@ -54,6 +90,7 @@ describe("分 schema 迁移", () => {
     for (const statement of [...roleStatements, ...roleStatements]) await pg.exec(statement);
     await pg.exec(`SET ROLE ${CONTACT_ROLE}`);
     await pg.query("SELECT * FROM contact.contact_channels");
+    await checkCodes(pg);
     await expect(pg.query("SELECT * FROM identity.users")).rejects.toThrow(/permission denied/);
     await pg.close();
   }, 60_000);
