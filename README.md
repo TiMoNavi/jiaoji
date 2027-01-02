@@ -10,7 +10,7 @@
 
 从邀请或海报直接打开活动。未入队的参加者可以扫码看获准查看的本场作品，再决定要不要申请加入。这次仅在本机评审浏览器中试用新配色与助手，线上没有换版。
 
-[本轮批复](docs/reviews/stop-v.md) · [网页走查](scripts/launch/README.md) · [本机演练结果](docs/launch/rehearsal.md) · [换版与恢复](docs/launch/operations.md) · [费用和真机待办](docs/launch/preparation.md)
+[看四页和三个助手](https://github.com/TiMoNavi/jiaoji/blob/52974ea42d5250ec883e0f5b038bdbf7a0a1ba57/README.md) · [八条线实走结果](docs/launch/README.md) · [AI 原话和用时](docs/launch/ai-issues.md) · [本轮批复](docs/reviews/stop-v.md) · [网页走查](scripts/launch/README.md) · [本机演练结果](docs/launch/rehearsal.md) · [换版与恢复](docs/launch/operations.md) · [费用和真机待办](docs/launch/preparation.md)
 
 ## 停点 V · 2027-01-02 页面美化（上一版）
 
