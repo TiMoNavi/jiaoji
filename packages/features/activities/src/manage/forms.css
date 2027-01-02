@@ -1,0 +1,187 @@
+.event-control {
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--ev-ink, #17142e);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.event-control
+  :is(.ec-stack, .ec-heading, .act-add, .act-form, .act-team, .act-rows, .ec-panel, .ec-number-row)
+  > * {
+  min-width: 0;
+}
+.event-control.ec-stack,
+.event-control .ec-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.event-control .ec-heading,
+.event-control .ec-response {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+.event-control .ec-heading > span {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: #635f73;
+}
+.event-control :is(h2, h3, h4, p),
+.event-control.ap-card .ec-heading h2 {
+  margin: 0;
+}
+.event-control :is(h3, h4) {
+  font-size: 16px;
+  font-weight: 700;
+}
+.event-control :is(small, .act-hint) {
+  font-size: 13px;
+  color: #635f73;
+}
+.event-control label {
+  display: grid;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #534d6a;
+  min-width: 0;
+}
+.event-control :is(input:not([type="checkbox"]), textarea, select) {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 9px 10px;
+  border: 1px solid #d7d2e9;
+  border-radius: 10px;
+  background-color: #fff;
+  color: #17142e;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+.event-control input[type="datetime-local"] {
+  display: block;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.event-control label.ec-check {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+.event-control input[type="checkbox"] {
+  accent-color: #5838cc;
+  width: 19px;
+  height: 19px;
+  flex: none;
+}
+.event-control :is(button, input, select, textarea):disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+}
+.event-control :is(input, textarea, select, button, summary, a):focus-visible {
+  outline: 2px solid #5838cc;
+  outline-offset: 2px;
+}
+.event-control .act-form {
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  gap: 12px;
+}
+.event-control .ec-number-row,
+.event-control .ec-filter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(64px, 20%) auto;
+  gap: 8px;
+  align-items: end;
+}
+.event-control .ec-filter {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.event-control .act-rows {
+  gap: 0;
+}
+.event-control .act-rows > li {
+  min-width: 0;
+  padding: 10px 0;
+  border-top: 1px solid #edeaf7;
+}
+.event-control .act-rows > li > span {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+.event-control .act-rows select {
+  width: auto;
+  max-width: 100%;
+}
+.event-control .ec-people {
+  overflow: auto;
+  max-height: min(60dvh, 28rem);
+  padding-inline: 3px;
+}
+.event-control .ec-people li:has(.ec-check) {
+  padding: 4px 0;
+}
+.event-control .ec-people .ec-check {
+  width: 100%;
+}
+.event-control .ec-note {
+  padding: 12px;
+  font-size: 14px;
+  background: #fff5e3;
+  color: #794100;
+  border-radius: 10px;
+}
+.event-control :is(button, .ev-primary, .ev-ghost) {
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 600;
+  padding-inline: 14px;
+  max-width: 100%;
+}
+.event-control .ap-link {
+  margin: 0;
+  padding: 5px 4px;
+  color: #4d2bc1;
+}
+.event-control .ec-danger {
+  color: #a62347;
+}
+.event-control .ec-response {
+  position: sticky;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  z-index: 2;
+  padding: 6px 14px;
+  color: #16553e;
+  background: #eefdf5;
+  border: 1px solid #c0eaca;
+  border-radius: 14px;
+  box-shadow: 0 8px 20px #28214314;
+  font-size: 14px;
+}
+.event-control .ec-response[data-failed="true"] {
+  background: #fff2f5;
+  border-color: #f9cbd3;
+  color: #a62347;
+}
+@media (prefers-reduced-motion: reduce) {
+  .event-control .ev-primary:hover:not(:disabled) {
+    transform: none;
+    transition: none;
+  }
+}
+
+.event-control .ec-response .ec-response-cloud {
+  width: 46px;
+  flex: none;
+}
+.event-control .ec-response span {
+  flex: 1 1 7em;
+  overflow-wrap: anywhere;
+}

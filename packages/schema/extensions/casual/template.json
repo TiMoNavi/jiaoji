@@ -1,0 +1,216 @@
+{
+  "id": "casual",
+  "kind": "casual",
+  "order": 50,
+  "creation": {
+    "group": "casual",
+    "label": "休闲局",
+    "hint": "桌游、徒步、聚餐",
+    "example": "周六河边桌游局",
+    "order": 10,
+    "mark": "circles",
+    "colors": ["#ff8a5c", "#d9348a"],
+    "artwork": { "scene": "scene-casual", "colors": ["#ffb27a", "#ffd6a3", "#fff0d2"] }
+  },
+  "name": "休闲局",
+  "hint": "可以直接办。到场后扫码签到，和新朋友玩双人问答。",
+  "display": {
+    "title": "休闲局",
+    "boards": "签到",
+    "prepare": "现场可以扫码签到，用双人问答破冰。",
+    "visibility": "成员可查看成员列表、在广场发帖。相册开启。"
+  },
+  "setup": {
+    "join": "open",
+    "visibility": "members",
+    "posting": "members",
+    "album": true,
+    "roster": "none",
+    "needs_visibility": "members"
+  },
+  "initial": [
+    {
+      "kind": "checkin"
+    }
+  ],
+  "lens": "casual",
+  "matchGoals": ["共同兴趣", "聊得来"],
+  "facets": ["interests"],
+  "phases": [
+    {
+      "id": "checkin",
+      "label": "报名",
+      "goal": "先认识一两个人",
+      "prop": "ticket",
+      "period": "before",
+      "layout": "welcome",
+      "guide": {
+        "headline": "用画像说说你的兴趣",
+        "steps": [
+          {
+            "label": "确认参加信息",
+            "target": "registration"
+          },
+          {
+            "label": "聊聊喜欢的玩法",
+            "target": "profile"
+          },
+          {
+            "label": "发布画像后找同好",
+            "target": "recommend"
+          }
+        ],
+        "button": {
+          "label": "去做画像",
+          "target": "profile"
+        },
+        "focus": ["plaza"],
+        "via": "discover"
+      }
+    },
+    {
+      "id": "icebreak",
+      "label": "破冰",
+      "goal": "找到共同话题",
+      "prop": "dice",
+      "period": "live",
+      "layout": "welcome",
+      "guide": {
+        "headline": "和身边的新朋友打个招呼",
+        "steps": [
+          {
+            "label": "到场签到",
+            "target": "checkin"
+          },
+          {
+            "label": "和新朋友互相介绍",
+            "target": "icebreaker"
+          },
+          {
+            "label": "轮流答题，找个共同点",
+            "target": "icebreaker"
+          }
+        ],
+        "button": {
+          "label": "玩破冰问答",
+          "target": "icebreaker"
+        },
+        "focus": ["checkin"],
+        "via": "discover"
+      },
+      "replaceLegacyButton": true,
+      "legacySteps": [
+        {
+          "index": 1,
+          "target": "plaza",
+          "label": "看看破冰怎么玩"
+        },
+        {
+          "index": 2,
+          "target": "plaza",
+          "label": "和身边的人互相介绍"
+        }
+      ]
+    },
+    {
+      "id": "group",
+      "label": "玩",
+      "goal": "和合得来的人一组",
+      "prop": "team",
+      "period": "live",
+      "layout": "workshop",
+      "guide": {
+        "headline": "找个搭子一起玩",
+        "steps": [
+          {
+            "label": "去广场看看大家想玩什么",
+            "target": "plaza"
+          },
+          {
+            "label": "和新朋友玩一轮问答",
+            "target": "icebreaker"
+          },
+          {
+            "label": "在评论里约好一起玩",
+            "target": "plaza"
+          }
+        ],
+        "button": {
+          "label": "去广场找搭子",
+          "target": "plaza"
+        },
+        "focus": ["plaza"],
+        "via": "talk"
+      }
+    },
+    {
+      "id": "free",
+      "label": "收尾",
+      "goal": "聊得来",
+      "prop": "gift",
+      "period": "live",
+      "layout": "welcome",
+      "guide": {
+        "headline": "去广场和新朋友道个别",
+        "steps": [
+          {
+            "label": "看看大家分享的现场照片",
+            "target": "album"
+          },
+          {
+            "label": "给喜欢的帖子点个赞",
+            "target": "plaza"
+          },
+          {
+            "label": "在评论里和新朋友道别",
+            "target": "plaza"
+          }
+        ],
+        "button": {
+          "label": "去广场聊聊",
+          "target": "plaza"
+        },
+        "focus": ["plaza"],
+        "via": "discover"
+      }
+    },
+    {
+      "id": "after",
+      "label": "回顾",
+      "goal": "保持联系",
+      "prop": "camera",
+      "period": "after",
+      "layout": "review",
+      "guide": {
+        "headline": "去相册回看大家的精彩瞬间",
+        "steps": [
+          {
+            "label": "回看广场里的分享",
+            "target": "plaza"
+          },
+          {
+            "label": "浏览活动相册",
+            "target": "album"
+          },
+          {
+            "label": "打开喜欢的照片，给原帖点赞",
+            "target": "album"
+          }
+        ],
+        "button": {
+          "label": "打开相册",
+          "target": "album"
+        },
+        "focus": ["plaza"],
+        "via": "discover"
+      },
+      "legacySteps": [
+        {
+          "index": 2,
+          "target": "album",
+          "label": "给喜欢的照片点赞"
+        }
+      ]
+    }
+  ]
+}

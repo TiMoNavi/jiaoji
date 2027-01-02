@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f6f5fb" />
+    <title>签到成功 · 智能硬件黑客松 · 交集</title>
+    <link rel="stylesheet" href="onsite-results.css" />
+    <script defer src="onsite-results.js"></script>
+  </head>
+  <body>
+    <!-- 场次、成绩和人物均为虚构。切换只改变本页样稿，活动主页链接指向本地样稿。 -->
+    <header>
+      <div class="event">
+        <svg viewBox="0 0 42 36" width="37" height="32" aria-hidden="true">
+          <circle cx="15" cy="18" r="12" fill="#5b3df5" />
+          <circle cx="27" cy="18" r="12" fill="#aa7bff" />
+          <path d="M21 7.61a12 12 0 0 0 0 20.78 12 12 0 0 0 0-20.78" fill="#d9f85f" />
+        </svg>
+        <strong>交集</strong>
+        <span>智能硬件黑客松</span>
+      </div>
+      <nav role="tablist" aria-label="选择现场结果样稿">
+        <button
+          type="button"
+          role="tab"
+          aria-selected="true"
+          aria-controls="page-checkin"
+          id="tab-checkin"
+        >
+          签到成功
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="page-lottery"
+          id="tab-lottery"
+          tabindex="-1"
+        >
+          抽奖开奖
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="page-contest"
+          id="tab-contest"
+          tabindex="-1"
+        >
+          公布名次
+        </button>
+      </nav>
+    </header>
+    <main>
+      <section id="page-checkin" role="tabpanel" aria-labelledby="tab-checkin" tabindex="0">
+        <div class="hero">
+          <svg viewBox="0 0 400 290" aria-hidden="true"><use href="#arrival" /></svg>
+          <h1>签到成功</h1>
+          <p>已记录本次到场，重复扫码不会多记。</p>
+        </div>
+        <div class="paper">
+          <div class="moment">
+            <h2>首次签到 · 当地时间</h2>
+            <time datetime="2027-03-20T09:24:00+08:00">09:24</time>
+            <span>3 月 20 日 · 周六</span>
+          </div>
+          <dl>
+            <div>
+              <dt>签到场次</dt>
+              <dd>签到与开场 · 主会场</dd>
+            </div>
+            <div>
+              <dt>签到方式</dt>
+              <dd>现场扫码</dd>
+            </div>
+            <div>
+              <dt>我的核对号</dt>
+              <dd class="reference">6E81-90CF</dd>
+            </div>
+          </dl>
+          <p>核对号只用来区分同名者，不能验证身份。</p>
+          <a class="go" href="event-home.html#team"
+            >进入活动主页 <span aria-hidden="true">→</span></a
+          >
+        </div>
+      </section>
+
+      <section id="page-lottery" role="tabpanel" aria-labelledby="tab-lottery" tabindex="0" hidden>
+        <div class="hero">
+          <svg viewBox="0 0 400 290" aria-hidden="true"><use href="#reveal" /></svg>
+          <h1>幸运开奖</h1>
+          <p>本场共设 3 个奖项，6 人中奖。</p>
+        </div>
+        <div class="paper">
+          <h2>中奖名单</h2>
+          <ul class="prizes">
+            <li>
+              <h3>便携投影仪 <small>1 份</small></h3>
+              <ul>
+                <li>林澄</li>
+              </ul>
+            </li>
+            <li>
+              <h3>机械键盘 <small>2 份</small></h3>
+              <ul>
+                <li>小满</li>
+                <li>方屿</li>
+              </ul>
+            </li>
+            <li>
+              <h3>开发板套装 <small>3 份</small></h3>
+              <ul>
+                <li>周岭</li>
+                <li>孟夏</li>
+                <li>秋然</li>
+              </ul>
+            </li>
+          </ul>
+          <a class="back" href="event-home.html#after"
+            >返回活动主页 <span aria-hidden="true">→</span></a
+          >
+        </div>
+      </section>
+
+      <section id="page-contest" role="tabpanel" aria-labelledby="tab-contest" tabindex="0" hidden>
+        <div class="hero">
+          <svg viewBox="0 0 400 290" aria-hidden="true"><use href="#podium" /></svg>
+          <h1>名次公布</h1>
+          <p><time datetime="2027-03-21T17:00:00+08:00">3 月 21 日 17:00</time> 公布</p>
+        </div>
+        <div class="paper">
+          <h2>创意硬件赛道</h2>
+          <p>按 4 位评委的平均分排名，同分并列。观众票单列。</p>
+          <ol class="places">
+            <li>
+              <span class="rank" role="img" aria-label="第 1 名">1</span>
+              <div>
+                <h3>转弯手环</h3>
+                <small>转弯手环队 · 38 票</small>
+              </div>
+              <strong>96.50 <small>分</small></strong>
+            </li>
+            <li>
+              <span class="rank" role="img" aria-label="第 2 名">2</span>
+              <div>
+                <h3>窗边气象站</h3>
+                <small>积云队 · 24 票</small>
+              </div>
+              <strong>94.25 <small>分</small></strong>
+            </li>
+            <li>
+              <span class="rank" role="img" aria-label="第 3 名">3</span>
+              <div>
+                <h3>会呼吸的夜灯</h3>
+                <small>微光队 · 41 票</small>
+              </div>
+              <strong>92.00 <small>分</small></strong>
+            </li>
+            <li>
+              <span class="rank" role="img" aria-label="第 4 名">4</span>
+              <div>
+                <h3>雨声记录器</h3>
+                <small>水滴队 · 19 票</small>
+              </div>
+              <strong>89.50 <small>分</small></strong>
+            </li>
+          </ol>
+          <a class="back" href="event-home.html#after"
+            >返回活动主页 <span aria-hidden="true">→</span></a
+          >
+        </div>
+      </section>
+    </main>
+    <svg class="library" width="0" height="0" aria-hidden="true"></svg>
+  </body>
+</html>

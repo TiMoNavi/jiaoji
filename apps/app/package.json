@@ -1,0 +1,40 @@
+{
+  "name": "@jiaoji/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "交集登录应用和对外路径分流",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/zones.mjs dev",
+    "build": "next build",
+    "start": "node scripts/zones.mjs start",
+    "typecheck": "next typegen && tsc -p tsconfig.json",
+    "test": "vitest run",
+    "dev:app": "next dev --port 3000",
+    "start:app": "next start --port 3000"
+  },
+  "dependencies": {
+    "@jiaoji/api-client": "workspace:*",
+    "@jiaoji/feature-activities": "workspace:*",
+    "@jiaoji/feature-contacts": "workspace:*",
+    "@jiaoji/feature-discovery": "workspace:*",
+    "@jiaoji/feature-event": "workspace:*",
+    "@jiaoji/feature-inbox": "workspace:*",
+    "@jiaoji/feature-profile": "workspace:*",
+    "@jiaoji/schema": "workspace:*",
+    "@jiaoji/web-kit": "workspace:*",
+    "lucide-react": "^0.577",
+    "motion": "12.43.0",
+    "next": "16.5.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "^4.3.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "tailwindcss": "^4.3.0",
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.12"
+  }
+}

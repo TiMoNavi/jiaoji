@@ -1,0 +1,275 @@
+.timeline-now {
+  padding: 16px;
+  border-radius: 16px;
+  background: linear-gradient(116deg, #f4f0ff, #f1f6ff);
+}
+.timeline-now :is(p, strong) {
+  margin: 0;
+  line-height: 1.6;
+}
+.timeline-now strong {
+  color: var(--org-ink);
+  font-size: 18px;
+}
+.timeline-now[inert] .timeline-actions {
+  opacity: 0.65;
+}
+.timeline-actions > label {
+  flex: 1 1 150px;
+  max-width: 320px;
+}
+.timeline-actions > button {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.timeline-edit {
+  container-type: inline-size;
+}
+.timeline-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.timeline-list > li {
+  min-width: 0;
+  background: #f7f6fc;
+  border-radius: 15px;
+}
+.timeline-list > li[aria-current] {
+  background: var(--org-wash);
+  box-shadow: inset 0 0 0 2px var(--org-violet);
+}
+.timeline-list > li[data-drag-over="true"] {
+  outline: 2px dashed var(--org-violet);
+  outline-offset: 2px;
+}
+.timeline-line {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 36px minmax(34px, auto) minmax(0, 1fr) auto;
+  column-gap: 10px;
+  padding: 8px 12px 8px 4px;
+}
+.timeline-line button,
+.timeline-chip,
+.timeline-add,
+.timeline-delete {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  border-radius: 11px;
+}
+.organizer button.timeline-grip {
+  touch-action: none;
+  user-select: none;
+  align-self: stretch;
+  min-height: 46px;
+  color: #706993;
+  display: grid;
+  place-items: center;
+  cursor: grab;
+}
+.timeline-grip:active {
+  cursor: grabbing;
+}
+.timeline-grip i {
+  transform: translateX(-3px);
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow:
+    0 -6px currentColor,
+    6px -6px currentColor,
+    6px 0 currentColor,
+    0 6px currentColor,
+    6px 6px currentColor;
+}
+.timeline-number {
+  background: white;
+  color: var(--org-muted);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  line-height: 28px;
+  border-radius: 10px;
+  padding-inline: 6px;
+}
+.timeline-now .timeline-number,
+.timeline-list [aria-current] .timeline-number {
+  color: white;
+  background: var(--org-violet);
+}
+button.timeline-title {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  padding-block: 4px;
+  text-align: left;
+  min-width: 0;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.timeline-title > * {
+  min-width: 0;
+}
+.timeline-title:is(:hover, :focus-visible) strong {
+  color: var(--org-violet);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.timeline-arrows {
+  display: flex;
+  gap: 6px;
+}
+.timeline-arrows button {
+  height: 40px;
+  width: 40px;
+  font-size: 19px;
+  background: white;
+  border: 1px solid var(--org-line);
+}
+.timeline-edit button:disabled {
+  cursor: default;
+  opacity: 0.48;
+}
+.timeline-line button:not(.timeline-title):enabled:hover,
+.timeline-edit .timeline-add:enabled:hover {
+  background: #e4defe;
+}
+.timeline-edit .timeline-add {
+  width: 100%;
+  font-weight: 650;
+  min-height: 46px;
+  border: 1px dashed #a49ada;
+  color: var(--org-violet);
+}
+.timeline-fields {
+  padding: 15px;
+  border-top: 1px solid var(--org-line);
+}
+.timeline-fields :is(input, select) {
+  max-width: 100%;
+}
+.timeline-pair {
+  display: grid;
+  gap: 12px;
+  align-items: start;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.timeline-chip {
+  padding: 8px 12px;
+  color: var(--org-muted);
+  background: #edebf5;
+  font-size: 14px;
+  font-weight: 650;
+  min-height: 40px;
+}
+.timeline-chip[aria-pressed="true"] {
+  background: #e6deff;
+  color: var(--org-violet);
+  box-shadow: inset 0 0 0 1.5px var(--org-violet);
+}
+.timeline-chip:enabled:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.timeline-highlights {
+  display: grid;
+  gap: 7px;
+}
+.timeline-highlights b,
+.timeline-extras,
+.timeline-zone {
+  font-size: 14px;
+  color: var(--org-muted);
+}
+:is(.timeline-extras, .timeline-zone) summary {
+  cursor: pointer;
+  color: var(--org-violet);
+  padding-block: 5px;
+}
+:is(.timeline-extras, .timeline-zone)[open] summary {
+  margin-bottom: 10px;
+}
+.timeline-task {
+  padding: 12px;
+  background: white;
+  border-radius: 13px;
+}
+.timeline-task .org-row {
+  justify-content: flex-end;
+}
+.timeline-task button {
+  min-height: 40px;
+}
+.timeline-warning,
+.timeline-confirm {
+  color: #794308;
+  background: #fff1d7;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 0;
+  padding: 10px 12px;
+}
+.timeline-list > li > .timeline-warning {
+  margin: 0 9px 10px;
+}
+.timeline-confirm .org-row {
+  margin-top: 10px;
+}
+.timeline-delete {
+  color: #bd1749;
+  font-weight: 600;
+  font-size: 14px;
+  min-height: 40px;
+}
+@container (max-width:490px) {
+  .timeline-line {
+    grid-template-columns: 30px minmax(29px, auto) minmax(0, 1fr) auto;
+    padding: 8px 8px 8px 2px;
+    column-gap: 4px;
+  }
+  .timeline-number {
+    padding-inline: 4px;
+    font-size: 12px;
+  }
+  .timeline-arrows {
+    gap: 3px;
+  }
+  .timeline-arrows button {
+    width: 34px;
+    height: 38px;
+  }
+  .timeline-title strong {
+    font-size: 15px;
+  }
+  .timeline-pair:not(.timeline-bounds) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .timeline-fields {
+    padding: 13px;
+  }
+  .timeline-fields .org-row {
+    gap: 7px;
+  }
+}
+@container (max-width:345px) {
+  .timeline-bounds {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (forced-colors: active) {
+  .timeline-list [aria-current],
+  .timeline-chip[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+  }
+}

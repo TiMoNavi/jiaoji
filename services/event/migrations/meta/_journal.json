@@ -36,6 +36,90 @@
       "when": 1798198967563,
       "tag": "0004_dry_talisman",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798309494701,
+      "tag": "0005_phase_clock",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798310444894,
+      "tag": "0006_issued_invite_codes",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798311842376,
+      "tag": "0007_roster_only",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798312878452,
+      "tag": "0008_join_checks",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798314301378,
+      "tag": "0009_setup_drafts",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798315592544,
+      "tag": "0010_plaza_moderation",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798318063011,
+      "tag": "0011_announcement_revision",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798320376327,
+      "tag": "0012_retention_reminders",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798555366656,
+      "tag": "0013_single_transaction",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798562913508,
+      "tag": "0014_activity_kind_format",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1798601541256,
+      "tag": "0015_widget_instances",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798643250469,
+      "tag": "0016_cancellation",
+      "breakpoints": true
     }
   ]
 }

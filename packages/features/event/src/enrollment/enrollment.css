@@ -1,0 +1,270 @@
+/* 报名邀请、名单核验和答卷复用同一组控件。 */
+.ev-dialog.en-dialog {
+  box-sizing: border-box;
+  width: min(480px, calc(100vw - 28px));
+  max-height: 86dvh;
+  padding: clamp(18px, 5vw, 28px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  text-align: left;
+}
+.en-dialog,
+.en-stack,
+.en-fields,
+.en-manager,
+.en-review {
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  color: #25213e;
+}
+.en-dialog :is(input, select, textarea),
+.en-manager :is(input, select, textarea) {
+  color: inherit;
+  background: #fff;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 16px;
+}
+.en-stack,
+.en-fields,
+.en-columns {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.en-stack,
+.en-columns {
+  grid-template-columns: minmax(0, 1fr);
+}
+.en-fields,
+.en-question {
+  padding: 0;
+  border: 0;
+  margin: 0;
+  min-inline-size: 0;
+}
+.en-stack :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #d4cee9;
+  border-radius: 12px;
+  background: #fff;
+}
+.en-stack textarea {
+  resize: vertical;
+}
+.en-dialog > .en-stack,
+.en-question :is(input[type="text"], select),
+.en-manager .en-fields {
+  margin-top: 10px;
+}
+.en-stack label:not(.en-choice) {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.en-question {
+  padding-block: 4px;
+  font-size: 15px;
+}
+.en-question legend {
+  max-width: 100%;
+  font-weight: 700;
+}
+.en-question small,
+.en-muted {
+  color: #64607a;
+  font-size: 13px;
+  font-weight: 400;
+}
+.en-question small {
+  display: inline-block;
+  margin-left: 8px;
+}
+.en-choice {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+  font-size: 15px;
+  cursor: pointer;
+}
+.en-choice :is(input[type="checkbox"], input[type="radio"]) {
+  width: 19px;
+  height: 19px;
+  flex: none;
+  accent-color: #5b3df5;
+}
+.en-actions,
+.en-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.en-actions > .ev-primary {
+  flex: 1 0 9em;
+}
+.en-link {
+  color: #5036bd;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: start;
+  min-height: 42px;
+  cursor: pointer;
+}
+.en-link:hover {
+  text-decoration: underline;
+}
+.en-link:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.en-warning {
+  padding: 12px;
+  border-radius: 14px;
+  background: #fff1f2;
+}
+.en-danger.ev-ghost,
+.en-danger.en-link {
+  color: #af1947;
+}
+.en-sheet {
+  margin: 0;
+  display: grid;
+  gap: 12px;
+  font-size: 15px;
+}
+.en-sheet dt {
+  color: #64607a;
+  font-size: 13px;
+}
+.en-sheet dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+  white-space: pre-wrap;
+}
+.en-stack :is(input, button, select, textarea, a, summary):focus-visible,
+.en-link:focus-visible {
+  outline: 3px solid #6846dc;
+  outline-offset: 2px;
+}
+.en-stack .ev-primary,
+.en-stack .ev-ghost {
+  min-height: 44px;
+  padding-inline: 16px;
+  font-size: 15px;
+}
+.en-manager,
+.en-review {
+  min-width: 0;
+}
+.en-manager .en-toolbar {
+  justify-content: space-between;
+}
+.en-manager h2 {
+  margin: 0;
+}
+.en-editor,
+.en-review details,
+.en-note {
+  padding: 14px;
+  background: #f8f7fe;
+  border: 1px solid #e9e6f6;
+  border-radius: 16px;
+}
+.en-manager summary,
+.en-review summary {
+  min-height: 40px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.en-option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+}
+.en-editor[data-inactive="true"] {
+  background: #f7f7f8;
+}
+.en-manager details[open] > summary,
+.en-review details[open] > summary {
+  margin-bottom: 8px;
+}
+.en-table {
+  overflow: auto;
+}
+.en-table :is(th, td) {
+  text-align: left;
+  white-space: nowrap;
+  padding: 8px;
+  font-size: 14px;
+}
+.en-table td {
+  border-top: 1px solid #ddd8ed;
+}
+.en-members .ap-member-actions,
+.en-members .ap-members > li {
+  flex-wrap: wrap;
+}
+.en-members .ap-member-name {
+  min-width: 5em;
+  overflow-wrap: anywhere;
+}
+.en-members .ap-pill {
+  min-height: 40px;
+}
+.en-members .ap-members .ap-pill-quiet {
+  opacity: 1;
+  color: #675f82;
+}
+.en-members .ap-member-actions {
+  align-items: center;
+}
+@media (max-width: 540px) {
+  .en-members .ap-member-actions {
+    flex-basis: 100%;
+  }
+  .en-members .ap-members > li .ap-pill {
+    min-height: 44px;
+  }
+  .en-members .ap-members .ap-duties {
+    max-width: 100%;
+  }
+  .ev-actions:has(.en-dialog) {
+    flex-wrap: wrap;
+  }
+  .ev-actions:has(.en-dialog) > :is(.ev-primary, .ev-ghost) {
+    padding-inline: 12px;
+    font-size: 14px;
+  }
+}
+@media (min-width: 760px) {
+  .en-manager .en-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .en-manager .en-editor {
+    padding: 18px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .en-stack :is(.ev-primary, .ev-ghost),
+  .en-members .ap-pill {
+    transition: none;
+  }
+  .en-stack .ev-primary:hover:not(:disabled) {
+    transform: none;
+  }
+}
+.ev-actions:has(.en-state) {
+  flex-wrap: wrap;
+}
+.en-state {
+  flex-basis: 100%;
+  font-size: 13px;
+  text-align: center;
+  color: #665b7e;
+}

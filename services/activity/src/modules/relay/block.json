@@ -1,0 +1,103 @@
+{
+  "kind": "relay",
+  "title": "接龙",
+  "label": "接龙",
+  "description": "登记同行、报名体验或领取任务。每人占一个名额，撤回就会空出。",
+  "prop": "rocket",
+  "icon": "M8 5h10a3 3 0 0 1 0 6H6a3 3 0 0 0 0 6h10M13 14l3 3-3 3M4 5h1",
+  "order": 150,
+  "version": 1,
+  "engine": "records",
+  "settings": [
+    {
+      "key": "icon",
+      "control": "choice",
+      "label": "图标"
+    },
+    {
+      "key": "body",
+      "label": "接龙说明",
+      "control": "long_text",
+      "max": 3000,
+      "private": "omit"
+    },
+    {
+      "key": "capacity",
+      "label": "名额上限",
+      "control": "number",
+      "min": 1,
+      "max": 5000,
+      "hint": "留空不限名额"
+    },
+    {
+      "key": "opens_at",
+      "label": "开放时间",
+      "control": "time"
+    },
+    {
+      "key": "closes_at",
+      "label": "截止时间",
+      "control": "time"
+    },
+    {
+      "key": "notify",
+      "label": "开放时发站内通知",
+      "control": "toggle",
+      "default": false
+    }
+  ],
+  "actions": {
+    "submit": ["member", "organizer"],
+    "withdraw": ["member", "organizer"]
+  },
+  "access": {
+    "member": "填写或撤回自己的接龙，查看本场接龙内容",
+    "organizer": "设置名额，查看和导出接龙内容"
+  },
+  "provides": [],
+  "needs": {},
+  "home": {
+    "detail": "参与接龙",
+    "results": "查看接龙"
+  },
+  "pages": ["member", "settings"],
+  "notifications": ["activity_update"],
+  "recommendation": [],
+  "columns": ["接龙内容", "补充说明"],
+  "retention": {
+    "period": "event",
+    "erasure": "remove"
+  },
+  "ai": [
+    {
+      "capability": "activity.relay",
+      "tool": "activity.relay",
+      "label": "接龙人数",
+      "description": "只读取当前接龙份数，不读取接龙内容。",
+      "audience": "member",
+      "read": "totals",
+      "defaultEnabled": false,
+      "order": 150
+    }
+  ],
+  "collection": {
+    "cardinality": "one",
+    "visibility": "members",
+    "fields": [
+      {
+        "id": "note",
+        "label": "接龙内容",
+        "type": "short",
+        "required": true
+      },
+      {
+        "id": "details",
+        "label": "补充说明",
+        "type": "short"
+      }
+    ],
+    "submitLabel": "加入接龙",
+    "withdrawLabel": "撤回接龙",
+    "exportFields": ["note", "details"]
+  }
+}

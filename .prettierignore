@@ -2,7 +2,7 @@
 references/
 .claude/
 docs/
-tasks/
+/tasks/
 *.md
 pnpm-lock.yaml
 node_modules/
@@ -17,3 +17,5 @@ packages/db/migrations/
 packages/db/changes/
 services/*/migrations/
 packages/schema/generated/
+
+**/src/generated/extensions/

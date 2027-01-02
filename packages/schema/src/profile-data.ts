@@ -8,8 +8,17 @@
  */
 import { z } from "zod";
 import { getBlock } from "./blocks/registry";
-import { ImageRef, IsoDateTime, LayoutScope, LensKind, TemplateId, ViewerKind } from "./common";
-import { Fact } from "./fact";
+import {
+  ImageRef,
+  IsoDateTime,
+  LayoutScope,
+  LensKind,
+  TemplateId,
+  ViewerKind,
+  Uuid,
+} from "./common";
+import { Fact, SourceRef } from "./fact";
+import { StorySummary } from "./people-drafts";
 import { BlockId, FactId, Handle } from "./ids";
 
 export const Theme = z
@@ -74,59 +83,158 @@ export const ProfileMeta = z
   })
   .meta({ id: "ProfileMeta" });
 
+/** 只有读出的主页可以隐去来源。写入事实、画布和 AI 提案仍须满足原始来源契约。 */
+const ProfileFact = Fact.extend({
+  /** 随该次发布冻结，不能由访谈工具直接写入事实。 */
+  cardSummary: StorySummary.optional(),
+  source: z.union([SourceRef, z.object({ kind: z.literal("withheld") })]),
+}).meta({ id: "ProfileFact" });
+export type ProfileFact = z.infer<typeof ProfileFact>;
+
 const ProfileDataBase = z.object({
   schemaVersion: z.literal(2),
   owner: ProfileOwner,
   scope: LayoutScope.default("global"),
   lens: LensKind.optional(),
   layout: Layout,
-  facts: z.array(Fact).max(500),
+  facts: z.array(ProfileFact).max(500),
   meta: ProfileMeta.default({}),
 });
+
+type IntegrityContext = {
+  addIssue: (issue: { code: "custom"; message: string; path: PropertyKey[] }) => void;
+};
+type BlockDefinition = NonNullable<ReturnType<typeof getBlock>>;
+
+function checkFact(fact: ProfileFact, index: number, ctx: IntegrityContext) {
+  const def = getBlock(fact.block);
+  if (!def) {
+    ctx.addIssue({
+      code: "custom",
+      message: `未知的积木类型：${fact.block}`,
+      path: ["facts", index, "block"],
+    });
+    return;
+  }
+  if (!def.item) {
+    ctx.addIssue({
+      code: "custom",
+      message: `积木 ${fact.block} 不挂事实`,
+      path: ["facts", index, "block"],
+    });
+    return;
+  }
+  const parsed = def.item.safeParse(fact.data);
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues) {
+      ctx.addIssue({
+        code: "custom",
+        message: `${fact.block}：${issue.message}`,
+        path: ["facts", index, "data", ...issue.path],
+      });
+    }
+  }
+}
+
+function checkBlockSettings(
+  node: LayoutNode,
+  def: BlockDefinition,
+  path: PropertyKey[],
+  ctx: IntegrityContext,
+) {
+  if (node.variant !== undefined && !def.variants.includes(node.variant)) {
+    ctx.addIssue({
+      code: "custom",
+      message: `积木 ${node.type} 没有变体 ${node.variant}（可选：${def.variants.join("、")}）`,
+      path: [...path, "variant"],
+    });
+  }
+  const props = def.props.safeParse(node.props);
+  if (!props.success) {
+    for (const issue of props.error.issues) {
+      ctx.addIssue({
+        code: "custom",
+        message: `${node.type}.props：${issue.message}`,
+        path: [...path, "props", ...issue.path],
+      });
+    }
+  }
+}
+
+function checkFactCount(
+  node: LayoutNode,
+  def: BlockDefinition,
+  path: PropertyKey[],
+  ctx: IntegrityContext,
+) {
+  if (def.cardinality === "none" && node.factIds.length > 0) {
+    ctx.addIssue({
+      code: "custom",
+      message: `积木 ${node.type} 不挂事实`,
+      path: [...path, "factIds"],
+    });
+  }
+  if (def.maxFacts !== undefined && node.factIds.length > def.maxFacts) {
+    ctx.addIssue({
+      code: "custom",
+      message: `积木 ${node.type} 最多挂 ${def.maxFacts} 条事实，现在是 ${node.factIds.length} 条`,
+      path: [...path, "factIds"],
+    });
+  }
+  if (def.cardinality === "one" && node.factIds.length > 1) {
+    ctx.addIssue({
+      code: "custom",
+      message: `积木 ${node.type} 最多挂一条事实`,
+      path: [...path, "factIds"],
+    });
+  }
+}
+
+function checkFactReferences(
+  node: LayoutNode,
+  facts: ReadonlyMap<string, ProfileFact>,
+  path: PropertyKey[],
+  ctx: IntegrityContext,
+) {
+  node.factIds.forEach((factId, index) => {
+    const fact = facts.get(factId);
+    if (!fact) {
+      ctx.addIssue({
+        code: "custom",
+        message: `引用了不存在的事实：${factId}`,
+        path: [...path, "factIds", index],
+      });
+    } else if (fact.block !== node.type) {
+      ctx.addIssue({
+        code: "custom",
+        message: `事实 ${factId} 属于积木 ${fact.block}，不能放进 ${node.type}`,
+        path: [...path, "factIds", index],
+      });
+    }
+  });
+}
 
 /** 校验 profileData 的引用完整性和每条事实的积木 schema */
 export function checkProfileIntegrity(
   value: z.infer<typeof ProfileDataBase>,
-  ctx: { addIssue: (issue: { code: "custom"; message: string; path: PropertyKey[] }) => void },
+  ctx: IntegrityContext,
 ): void {
-  const facts = new Map<string, z.infer<typeof Fact>>();
-  value.facts.forEach((f, i) => {
-    if (facts.has(f.id)) {
-      ctx.addIssue({ code: "custom", message: `事实 ID 重复：${f.id}`, path: ["facts", i, "id"] });
-    }
-    facts.set(f.id, f);
-    const def = getBlock(f.block);
-    if (!def) {
+  const facts = new Map<string, ProfileFact>();
+  value.facts.forEach((fact, index) => {
+    if (facts.has(fact.id)) {
       ctx.addIssue({
         code: "custom",
-        message: `未知的积木类型：${f.block}`,
-        path: ["facts", i, "block"],
+        message: `事实 ID 重复：${fact.id}`,
+        path: ["facts", index, "id"],
       });
-      return;
     }
-    if (!def.item) {
-      ctx.addIssue({
-        code: "custom",
-        message: `积木 ${f.block} 不挂事实`,
-        path: ["facts", i, "block"],
-      });
-      return;
-    }
-    const r = def.item.safeParse(f.data);
-    if (!r.success) {
-      for (const issue of r.error.issues) {
-        ctx.addIssue({
-          code: "custom",
-          message: `${f.block}：${issue.message}`,
-          path: ["facts", i, "data", ...issue.path],
-        });
-      }
-    }
+    facts.set(fact.id, fact);
+    checkFact(fact, index, ctx);
   });
 
   const blockIds = new Set<string>();
-  value.layout.blocks.forEach((node, i) => {
-    const path = ["layout", "blocks", i];
+  value.layout.blocks.forEach((node, index) => {
+    const path = ["layout", "blocks", index];
     if (blockIds.has(node.id)) {
       ctx.addIssue({ code: "custom", message: `积木 ID 重复：${node.id}`, path: [...path, "id"] });
     }
@@ -140,62 +248,17 @@ export function checkProfileIntegrity(
       });
       return;
     }
-    if (node.variant !== undefined && !def.variants.includes(node.variant)) {
-      ctx.addIssue({
-        code: "custom",
-        message: `积木 ${node.type} 没有变体 ${node.variant}（可选：${def.variants.join("、")}）`,
-        path: [...path, "variant"],
-      });
-    }
-    const props = def.props.safeParse(node.props);
-    if (!props.success) {
-      for (const issue of props.error.issues) {
-        ctx.addIssue({
-          code: "custom",
-          message: `${node.type}.props：${issue.message}`,
-          path: [...path, "props", ...issue.path],
-        });
-      }
-    }
-    if (def.cardinality === "none" && node.factIds.length > 0) {
-      ctx.addIssue({
-        code: "custom",
-        message: `积木 ${node.type} 不挂事实`,
-        path: [...path, "factIds"],
-      });
-    }
-    if (def.maxFacts !== undefined && node.factIds.length > def.maxFacts) {
-      ctx.addIssue({
-        code: "custom",
-        message: `积木 ${node.type} 最多挂 ${def.maxFacts} 条事实，现在是 ${node.factIds.length} 条`,
-        path: [...path, "factIds"],
-      });
-    }
-    if (def.cardinality === "one" && node.factIds.length > 1) {
-      ctx.addIssue({
-        code: "custom",
-        message: `积木 ${node.type} 最多挂一条事实`,
-        path: [...path, "factIds"],
-      });
-    }
-    node.factIds.forEach((fid, j) => {
-      const f = facts.get(fid);
-      if (!f) {
-        ctx.addIssue({
-          code: "custom",
-          message: `引用了不存在的事实：${fid}`,
-          path: [...path, "factIds", j],
-        });
-      } else if (f.block !== node.type) {
-        ctx.addIssue({
-          code: "custom",
-          message: `事实 ${fid} 属于积木 ${f.block}，不能放进 ${node.type}`,
-          path: [...path, "factIds", j],
-        });
-      }
-    });
+    checkBlockSettings(node, def, path, ctx);
+    checkFactCount(node, def, path, ctx);
+    checkFactReferences(node, facts, path, ctx);
   });
 }
+
+/** 本人草稿只能保存带真实来源的事实。访客页专用的 withheld 不可回写。 */
+export const DraftProfileData = ProfileDataBase.extend({
+  facts: z.array(Fact).max(500),
+}).superRefine(checkProfileIntegrity);
+export type DraftProfileData = z.infer<typeof DraftProfileData>;
 
 export const ProfileData = ProfileDataBase.superRefine(checkProfileIntegrity).meta({
   id: "ProfileData",
@@ -203,3 +266,14 @@ export const ProfileData = ProfileDataBase.superRefine(checkProfileIntegrity).me
 });
 export type ProfileData = z.infer<typeof ProfileData>;
 export type ProfileDataInput = z.input<typeof ProfileData>;
+/** 本人核对将要发布的内容或目前已发布的内容，不能冒充另一个账号。 */
+export const ProfilePreviewQuery = z
+  .strictObject({
+    view: z.enum(["owner", "event", "anyone"]),
+    version: z.enum(["draft", "published"]),
+    event_id: Uuid.optional(),
+  })
+  .refine((query) => (query.view === "event") === (query.event_id !== undefined));
+export type ProfilePreviewQuery = z.infer<typeof ProfilePreviewQuery>;
+
+export * from "./profile-first-step";

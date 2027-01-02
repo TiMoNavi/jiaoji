@@ -1,0 +1,376 @@
+@import "./density.css";
+
+/* 说明书里同一套栏目，按卡片样稿的尺寸排一页，外层只负责缩放。 */
+.person-sheet,
+.person-slip {
+  container-type: inline-size;
+  display: block;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 358 / 612;
+  overflow: clip;
+  border-radius: inherit;
+  text-align: left;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.person-sheet > .amber[data-mode],
+.person-slip > .amber[data-mode] {
+  --paper-width: 100%;
+  --paper-left: 0px;
+  --serif: Georgia, "Times New Roman", serif;
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 358px;
+  height: 612px;
+  display: flex;
+  flex-direction: column;
+  padding: 0 22px 16px;
+  transform: scale(tan(atan2(100cqw, 358px)));
+  transform-origin: top left;
+  overflow: visible;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  color: #1f2329;
+  text-size-adjust: none;
+  -webkit-text-size-adjust: none;
+}
+.person-sheet .amber > *,
+.person-sheet .sheet-highlights > *,
+.person-slip .slip-copy > * {
+  flex: none;
+}
+.person-sheet .amber .cover {
+  isolation: isolate;
+  min-height: 0;
+  width: 358px;
+  margin-inline: -22px;
+  padding: 22px 22px 12px;
+  overflow-x: clip;
+}
+.person-sheet .amber .hero-grid {
+  z-index: -1;
+  inset: 0;
+}
+.person-sheet .amber .hero-grid::before,
+.person-slip .amber .hero-grid::before {
+  background-size: 28px 28px;
+  animation: none;
+}
+.person-sheet .amber .cover-mesh.mesh-still {
+  display: block;
+  width: 238px;
+  height: 140px;
+  right: -30px;
+  top: 4px;
+}
+.person-sheet .amber .cover-mesh .speck {
+  animation: none;
+}
+.person-sheet .amber .cover-copy {
+  margin: 0;
+  max-width: var(--copy-width, 220px);
+}
+.person-sheet .amber .greeting {
+  font-size: var(--greeting-size, 40px);
+}
+.person-sheet .amber .cover-intro {
+  font-size: var(--intro-size, 16px);
+  line-height: 1.45;
+  margin-top: 8px;
+  text-wrap: balance;
+}
+.person-sheet .amber .cover-intro:empty {
+  display: none;
+}
+.person-sheet .amber .section {
+  padding: 9px 0;
+}
+.person-sheet .amber .about-portrait {
+  padding: 4px 0 12px;
+}
+.person-sheet .amber .bio-layout.has-portrait {
+  grid-template-columns: var(--portrait-width, 104px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: center;
+}
+.person-sheet .amber .bio-layout .portrait,
+.person-slip .amber .portrait {
+  object-fit: cover;
+  object-position: center 34%;
+  pointer-events: none;
+  border-radius: 4px;
+}
+.person-sheet .amber .bio-layout .portrait {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  height: auto;
+}
+.person-sheet .amber .bio {
+  font-size: var(--bio-size, 14px);
+}
+.person-sheet .amber .section-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 6px;
+  margin-bottom: 5px;
+}
+.person-sheet .amber .section-heading h2,
+.person-sheet .amber .heading h2 {
+  font-size: var(--heading-size, 18px);
+}
+.person-sheet .amber .section-heading .section-subtitle {
+  font-size: 13px;
+}
+.person-sheet .amber .about-portrait .section-heading > * {
+  color: var(--purple);
+}
+.person-sheet .amber .about-portrait .section-subtitle::before {
+  content: "· ";
+}
+.person-sheet .amber .bio-facts {
+  gap: 1px;
+  margin: 0;
+}
+.person-sheet .amber .bio-facts div {
+  padding-left: 14px;
+}
+.person-sheet .amber .tags {
+  margin-top: 7px;
+  gap: 4px 7px;
+}
+.person-sheet .amber .tags li {
+  font-size: var(--tag-size, 13px);
+  padding: 0 3px;
+}
+.person-sheet .amber .sheet-highlights {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  justify-content: space-evenly;
+}
+.person-sheet .amber .sheet-highlights > * {
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.person-sheet .amber .cloud-block {
+  display: block;
+  padding: 9px 0;
+}
+.person-sheet .amber .cloud-block h2 {
+  font-size: 18px;
+  gap: 6px;
+  margin-bottom: 8px;
+  line-height: 1.35;
+}
+.person-sheet .amber .cloud-block .ui-icon {
+  width: 18px;
+  height: 18px;
+}
+.person-sheet .amber .word-cloud {
+  grid-template-rows: repeat(3, minmax(27px, auto));
+}
+.person-sheet .amber .sheet-highlights .word-cloud .tile {
+  animation: none;
+  font-size: 13.5px;
+  padding: 1px 2px;
+  white-space: normal;
+}
+.person-sheet .amber .sheet-highlights .word-cloud .tile-a {
+  font-size: 16px;
+}
+/* 只在整页仅有三项兴趣时用余量。给标题、分隔线和上下留白预留 86px。 */
+.person-sheet .amber .sheet-highlights:has(> [id$="-interests"]:only-child .mosaic-trio) {
+  container: sheet-interests / size;
+}
+@container sheet-interests (min-height: 188px) {
+  .person-sheet .amber .cloud-block {
+    padding-block: 16px;
+  }
+  .person-sheet .amber .word-cloud.mosaic-trio {
+    grid-template-rows: repeat(3, min(60px, calc((100cqh - 86px) / 3)));
+  }
+  .person-sheet .amber .sheet-highlights .word-cloud .tile {
+    font-size: 16px;
+  }
+  .person-sheet .amber .sheet-highlights .word-cloud .tile-a {
+    font-size: 17px;
+  }
+}
+.person-sheet .amber .sheet-highlights .section > .tags li {
+  padding: 10px 17px;
+  background: #f2edff;
+  color: var(--purple);
+  font-size: 16px;
+  font-weight: 700;
+}
+.person-sheet .amber .sheet-highlights > .section:only-child {
+  padding-block: 22px;
+}
+.person-sheet .amber .sheet-highlights > .section:only-child .tags {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  margin-top: 12px;
+  text-align: center;
+}
+.person-sheet .amber .sheet-highlights > .section:only-child .tags li {
+  padding: 26px 10px;
+  font-size: 19px;
+}
+.person-sheet .amber .timeline-node {
+  padding-left: 22px;
+}
+.person-sheet .amber .timeline-node::before {
+  left: 1px;
+}
+.person-sheet .amber .timeline-meta {
+  font-size: 12px;
+}
+.person-sheet .amber .timeline-copy h3 {
+  font-size: var(--story-size, 17px);
+  line-height: 1.3;
+}
+.person-sheet .amber .timeline-copy .role {
+  font-size: var(--body-size, 14px);
+  color: var(--accent-ink);
+}
+.person-sheet .amber .section:has(.timeline) .section-subtitle {
+  color: var(--accent-ink);
+  font-family: inherit;
+  font-style: normal;
+}
+.person-sheet .amber .block .heading {
+  margin-bottom: 8px;
+}
+.person-sheet .amber .block::after {
+  content: none;
+}
+.person-sheet .amber .stats {
+  grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+}
+.person-sheet .amber .stat {
+  padding: 9px 6px 9px 10px;
+}
+.person-sheet .amber .stat b {
+  font:
+    400 24px/1.2 Arial,
+    "Microsoft YaHei",
+    sans-serif;
+}
+.person-sheet .amber .stat span {
+  font-size: 12px;
+  line-height: 1.35;
+}
+.person-sheet .amber .interest-list {
+  display: block;
+  text-align: left;
+}
+.person-sheet .amber .interest-list li,
+.person-sheet .amber .interest-list h3,
+.person-sheet .amber .interest-list .interest-title {
+  display: block;
+  font-size: var(--story-size, 17px);
+  overflow: visible;
+  white-space: normal;
+  -webkit-line-clamp: unset;
+}
+.person-sheet .amber .interest-list li + li {
+  margin-top: 12px;
+}
+.person-sheet .amber .interest-list .interest-description {
+  display: block;
+  font-size: var(--body-size, 14px);
+  color: var(--secondary);
+  overflow: visible;
+  white-space: normal;
+  -webkit-line-clamp: unset;
+}
+.person-sheet .amber .jd-reason {
+  margin: 4px 0 0;
+  padding: 7px 12px;
+  text-wrap: balance;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.person-sheet .amber .jd-reason b {
+  margin-right: 10px;
+  color: var(--purple);
+  font-weight: 700;
+}
+
+.person-slip {
+  aspect-ratio: 16 / 9;
+}
+.person-slip > .amber[data-mode] {
+  width: 304px;
+  height: 171px;
+  padding: 0;
+  transform: scale(tan(atan2(100cqw, 304px)));
+}
+.person-slip .amber .hero-grid {
+  background: radial-gradient(ellipse at 80% 45%, #e0d8ffb8, transparent 62%);
+}
+.person-slip .slip-copy {
+  position: absolute;
+  inset: 10px 122px 10px 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  color: #1f1a33;
+}
+.person-slip .slip-copy > * {
+  max-width: 100%;
+}
+.person-slip .slip-copy b {
+  font-size: 29px;
+  letter-spacing: 0.015em;
+  font-weight: 750;
+  line-height: 1.25;
+}
+.person-slip .slip-copy b[data-long] {
+  font-size: 18px;
+}
+.person-slip .slip-intro {
+  text-wrap: balance;
+  padding-top: 7px;
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 400;
+  color: #585370;
+}
+.person-slip .slip-tags {
+  display: flex;
+  flex-wrap: wrap;
+  padding-top: 10px;
+  gap: 5px;
+}
+.person-slip .slip-tags span {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 22px;
+  padding: 0 8px;
+  border-radius: 12px;
+  background: #ede8ff;
+  color: #4a2eba;
+}
+.person-slip .amber .portrait {
+  position: absolute;
+  right: 8px;
+  bottom: 0;
+  width: 110px;
+  height: 154px;
+  border-radius: 10px 10px 0 0;
+}
+.person-slip .amber .default-avatar.portrait {
+  width: 116px;
+  right: 2px;
+  mix-blend-mode: multiply;
+}

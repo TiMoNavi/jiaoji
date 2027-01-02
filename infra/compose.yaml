@@ -6,7 +6,7 @@
 #   pnpm infra --profile profile-lab up -d --wait    # 画像实验台（LibreChat 3081 + 预览 3082，自动带上解析）
 #   pnpm infra --profile event-lab up -d --wait      # 办活动实验台（LibreChat 3085 + API 4100）
 #   pnpm infra --profile identity-mock up -d --wait  # Logto 短信/邮件回调的模拟服务
-#   pnpm infra --profile app --profile files up -d --wait   # 整套应用（网关、core、十个服务、worker）和病毒扫描
+#   pnpm infra --profile app --profile files up -d --wait   # 整套应用（入口、七个业务服务、worker）和病毒扫描
 #   pnpm infra ps / pnpm infra logs -f librechat
 #   pnpm infra:down                              # 停掉所有 profile 的容器，数据卷保留
 #
@@ -43,25 +43,6 @@ x-app-health: &app-health
   timeout: 5s
   start_period: 30s
   retries: 6
-
-# 服务之间的内网地址。每个进程都拿到同一份，依赖谁见 docs/design/13 第 4 节
-x-service-urls: &urls
-  IDENTITY_SERVICE_URL: http://identity:4002
-  CONTACT_SERVICE_URL: http://contact:4003
-  MATERIAL_SERVICE_URL: http://material:4004
-  MATCH_SERVICE_URL: http://match:4005
-  AGENT_SERVICE_URL: http://agent:4006
-  PROFILE_SERVICE_URL: http://profile:4007
-  EVENT_SERVICE_URL: http://event:4008
-  ASSISTANT_SERVICE_URL: http://assistant:4009
-  ACTIVITY_SERVICE_URL: http://activity:4010
-  FILE_SERVICE_URL: http://file:4011
-  ROSTER_SERVICE_URL: http://roster:4012
-  ONBOARDING_SERVICE_URL: http://onboarding:4013
-  SIGNUP_SERVICE_URL: http://signup:4014
-  SHARE_SERVICE_URL: http://share:4015
-  # 提供 AI 工具的进程：api 是访谈里确认头像的那一个
-  TOOL_SERVICE_URLS: http://api:4000,http://profile:4007,http://event:4008,http://activity:4010,http://match:4005,http://material:4004
 
 x-librechat-health: &librechat-health
   test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3080/health || exit 1"]
@@ -140,7 +121,7 @@ services:
     volumes:
       - ./librechat:/app/jiaoji:ro
     ports: ["127.0.0.1:${LIBRECHAT_PORT:-3080}:3080"]
-    # MCP 网关跑在 Docker 主机上的 API（4010）
+    # MCP 由对话进程提供。开发环境可经宿主地址连接。
     extra_hosts: ["host.docker.internal:host-gateway"]
     healthcheck: *librechat-health
 
@@ -185,23 +166,18 @@ services:
         "-c",
         "node_modules/.bin/tsx scripts/migrate.ts && node_modules/.bin/tsx scripts/roles.ts",
       ]
-    environment: &app-env
+    environment:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       REDIS_URL: redis://redis:6379
       DB_PASSWORD_FILE:
-      DB_PASSWORD_ROSTER:
-      DB_PASSWORD_ONBOARDING:
-      DB_PASSWORD_SIGNUP:
+      DB_PASSWORD_MATCH:
       DB_PASSWORD_IDENTITY:
       DB_PASSWORD_EVENT:
-      DB_PASSWORD_ACTIVITY:
-      DB_PASSWORD_MATERIAL:
       DB_PASSWORD_CONTACT:
       DB_PASSWORD_PROFILE:
       DB_PASSWORD_AGENT:
-      DB_PASSWORD_ASSISTANT:
 
-  # core：个人主页等页面拼装，不连数据库
+  # 唯一入口。网关和页面拼装在一起，不连接数据库
   api:
     build:
       context: ..
@@ -210,75 +186,26 @@ services:
     image: jiaoji-server:dev
     profiles: [app]
     restart: on-failure
-    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/readyz"] }
+    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4200/readyz"] }
     environment:
-      <<: *urls
-      API_HOST: 0.0.0.0
+      IDENTITY_SERVICE_URL: http://identity:4002
+      FILE_SERVICE_URL: http://file:4011
+      EVENT_SERVICE_URL: http://event:4008
+      CONTACT_SERVICE_URL: http://contact:4003
+      PROFILE_SERVICE_URL: http://profile:4007
+      MATCH_SERVICE_URL: http://match:4005
+      AGENT_SERVICE_URL: http://agent:4006
       SERVICE_TOKEN: ${SERVICE_TOKEN_API:-}
       AUTH_PUBLIC_ORIGIN:
       INTERNAL_CALLER_HASHES:
       NODE_ENV:
+      GATEWAY_HOST: 0.0.0.0
+      GATEWAY_TRUST_PROXY:
+      GATEWAY_RATE_PER_SESSION:
+      GATEWAY_RATE_PER_ADDRESS:
+    ports: ["127.0.0.1:${GATEWAY_PORT:-4200}:4200"]
 
-  # 活动、成员、广场
-  event:
-    build:
-      context: ..
-      dockerfile: apps/Dockerfile
-      args: { APP: "@jiaoji/event", APP_DIR: services/event, APP_ENTRY: src/main.ts }
-    image: jiaoji-event:dev
-    profiles: [app]
-    restart: on-failure
-    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4008/readyz"] }
-    depends_on:
-      migrate: { condition: service_completed_successfully }
-      redis: { condition: service_healthy }
-    environment:
-      <<: *urls
-      DATABASE_URL: ${APP_EVENT_DATABASE_URL:-postgres://jiaoji_event_app:${DB_PASSWORD_EVENT:-}@postgres:5432/${POSTGRES_DB}}
-      REDIS_URL: redis://redis:6379
-      API_HOST: 0.0.0.0
-      S3_ENDPOINT: http://storage:8333
-      SERVICE_TOKEN: ${SERVICE_TOKEN_EVENT:-}
-      AUTH_PUBLIC_ORIGIN:
-      EVENT_CONSUMERS_ENABLED:
-      DEEPSEEK_API_KEY:
-      EVENT_DRAFT_API_KEY:
-      EVENT_DRAFT_BASE_URL:
-      EVENT_DRAFT_MODEL:
-      S3_ACCESS_KEY_ID:
-      S3_SECRET_ACCESS_KEY:
-      S3_BUCKET:
-      S3_REGION:
-      INTERNAL_CALLER_HASHES:
-      NODE_ENV:
-    ports: ["127.0.0.1:${EVENT_PORT:-4008}:4008"]
-
-  # 活动板块：日程、签到、组队等
-  activity:
-    build:
-      context: ..
-      dockerfile: apps/Dockerfile
-      args: { APP: "@jiaoji/activity", APP_DIR: services/activity, APP_ENTRY: src/main.ts }
-    image: jiaoji-activity:dev
-    profiles: [app]
-    restart: on-failure
-    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4010/readyz"] }
-    depends_on:
-      migrate: { condition: service_completed_successfully }
-      redis: { condition: service_healthy }
-    environment:
-      <<: *urls
-      DATABASE_URL: ${APP_ACTIVITY_DATABASE_URL:-postgres://jiaoji_activity_app:${DB_PASSWORD_ACTIVITY:-}@postgres:5432/${POSTGRES_DB}}
-      REDIS_URL: redis://redis:6379
-      API_HOST: 0.0.0.0
-      SERVICE_TOKEN: ${SERVICE_TOKEN_ACTIVITY:-}
-      AUTH_PUBLIC_ORIGIN:
-      EVENT_CONSUMERS_ENABLED:
-      INTERNAL_CALLER_HASHES:
-      NODE_ENV:
-    ports: ["127.0.0.1:${ACTIVITY_PORT:-4010}:4010"]
-
-  # 账号和登录：Logto 配置从 .env 读
+  # 账号、登录和初步资料
   identity:
     build:
       context: ..
@@ -292,7 +219,6 @@ services:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
     environment:
-      <<: *urls
       DATABASE_URL: ${APP_IDENTITY_DATABASE_URL:-postgres://jiaoji_identity_app:${DB_PASSWORD_IDENTITY:-}@postgres:5432/${POSTGRES_DB}}
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
@@ -314,180 +240,7 @@ services:
       NODE_ENV:
     ports: ["127.0.0.1:${IDENTITY_PORT:-4002}:4002"]
 
-  # 联系方式
-  contact:
-    build:
-      context: ..
-      dockerfile: apps/Dockerfile
-      args: { APP: "@jiaoji/contact", APP_DIR: services/contact, APP_ENTRY: src/main.ts }
-    image: jiaoji-contact:dev
-    profiles: [app]
-    restart: on-failure
-    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4003/readyz"] }
-    depends_on:
-      migrate: { condition: service_completed_successfully }
-      redis: { condition: service_healthy }
-    environment:
-      <<: *urls
-      DATABASE_URL: ${APP_CONTACT_DATABASE_URL:-postgres://jiaoji_contact_app:${DB_PASSWORD_CONTACT:-}@postgres:5432/${POSTGRES_DB}}
-      REDIS_URL: redis://redis:6379
-      API_HOST: 0.0.0.0
-      SERVICE_TOKEN: ${SERVICE_TOKEN_CONTACT:-}
-      AUTH_PUBLIC_ORIGIN:
-      EVENT_CONSUMERS_ENABLED:
-      CONTACT_ENCRYPTION_KEY:
-      INTERNAL_CALLER_HASHES:
-      NODE_ENV:
-
-  # 材料：上传、链接、解析。解析要另开 --profile parser；没有解析器地址起不来，所以给默认值
-  material:
-    build:
-      context: ..
-      dockerfile: apps/Dockerfile
-      args: { APP: "@jiaoji/material", APP_DIR: services/material, APP_ENTRY: src/main.ts }
-    image: jiaoji-material:dev
-    profiles: [app]
-    restart: on-failure
-    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4004/readyz"] }
-    depends_on:
-      migrate: { condition: service_completed_successfully }
-      redis: { condition: service_healthy }
-    environment:
-      <<: *urls
-      DATABASE_URL: ${APP_MATERIAL_DATABASE_URL:-postgres://jiaoji_material_app:${DB_PASSWORD_MATERIAL:-}@postgres:5432/${POSTGRES_DB}}
-      REDIS_URL: redis://redis:6379
-      API_HOST: 0.0.0.0
-      S3_ENDPOINT: http://storage:8333
-      S3_UPLOAD_ENDPOINT: http://localhost:${S3_PORT:-9000}
-      # 材料服务没有解析器地址起不来，所以这里给默认值；解析要另开 --profile parser
-      MATERIAL_PARSER_URL: ${APP_MATERIAL_PARSER_URL:-http://parser:4052}
-      SERVICE_TOKEN: ${SERVICE_TOKEN_MATERIAL:-}
-      EVENT_CONSUMERS_ENABLED:
-      DEEPSEEK_API_KEY:
-      DEEPSEEK_BASE_URL:
-      GITHUB_API_TOKEN:
-      MATERIAL_PARSER_TOKEN:
-      MATERIAL_PROFILE_URL:
-      MATERIAL_REDACTION_KEY:
-      MATERIAL_VISION_TOKEN:
-      MATERIAL_VISION_URL:
-      S3_ACCESS_KEY_ID:
-      S3_SECRET_ACCESS_KEY:
-      S3_BUCKET:
-      S3_REGION:
-      INTERNAL_CALLER_HASHES:
-      NODE_ENV:
-
-  # 推荐：需要 DEEPSEEK_API_KEY。不连数据库
-  match:
-    build:
-      context: ..
-      dockerfile: apps/Dockerfile
-      args: { APP: "@jiaoji/match", APP_DIR: services/match, APP_ENTRY: src/main.ts }
-    image: jiaoji-match:dev
-    profiles: [app]
-    restart: on-failure
-    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4005/readyz"] }
-    depends_on:
-      redis: { condition: service_healthy }
-    environment:
-      <<: *urls
-      REDIS_URL: redis://redis:6379
-      API_HOST: 0.0.0.0
-      SERVICE_TOKEN: ${SERVICE_TOKEN_MATCH:-}
-      DEEPSEEK_API_KEY:
-      DEEPSEEK_BASE_URL:
-      MATCH_EVENT_ID:
-      JIAOJI_AGENT_DEV_TOKEN:
-      JIAOJI_AGENT_DEV_USER_ID:
-      INTERNAL_CALLER_HASHES:
-      NODE_ENV:
-
-  # 对话：LibreChat 的 MCP 地址指向它（infra/librechat/prepare-runtime.mjs）
-  agent:
-    build:
-      context: ..
-      dockerfile: apps/Dockerfile
-      args: { APP: "@jiaoji/agent", APP_DIR: services/agent, APP_ENTRY: src/main.ts }
-    image: jiaoji-agent:dev
-    profiles: [app]
-    restart: on-failure
-    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4006/readyz"] }
-    depends_on:
-      migrate: { condition: service_completed_successfully }
-      redis: { condition: service_healthy }
-    environment:
-      <<: *urls
-      DATABASE_URL: ${APP_AGENT_DATABASE_URL:-postgres://jiaoji_agent_app:${DB_PASSWORD_AGENT:-}@postgres:5432/${POSTGRES_DB}}
-      REDIS_URL: redis://redis:6379
-      API_HOST: 0.0.0.0
-      LIBRECHAT_URL: http://librechat:3080
-      SERVICE_TOKEN: ${SERVICE_TOKEN_AGENT:-}
-      EVENT_CONSUMERS_ENABLED:
-      JIAOJI_AGENT_DEV_TOKEN:
-      JIAOJI_AGENT_DEV_USER_ID:
-      LIBRECHAT_API_KEY:
-      LIBRECHAT_AGENT_MODEL:
-      LIBRECHAT_AGENT_PROVIDER:
-      LIBRECHAT_ECHO_AGENT_ID:
-      LIBRECHAT_EVENT_AGENT_ID:
-      LIBRECHAT_EVENT_FACT_AGENT_ID:
-      LIBRECHAT_PEOPLE_AGENT_ID:
-      LIBRECHAT_PROFILE_AGENT_ID:
-      LIBRECHAT_SERVICE_EMAIL:
-      LIBRECHAT_SERVICE_PASSWORD:
-      MCP_SERVICE_KEY:
-      INTERNAL_CALLER_HASHES:
-      NODE_ENV:
-    ports: ["127.0.0.1:${AGENT_PORT:-4006}:4006"]
-
-  # 助手的配置和能力授权
-  assistant:
-    build:
-      context: ..
-      dockerfile: apps/Dockerfile
-      args: { APP: "@jiaoji/assistant", APP_DIR: services/assistant, APP_ENTRY: src/main.ts }
-    image: jiaoji-assistant:dev
-    profiles: [app]
-    restart: on-failure
-    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4009/readyz"] }
-    depends_on:
-      migrate: { condition: service_completed_successfully }
-    environment:
-      <<: *urls
-      DATABASE_URL: ${APP_ASSISTANT_DATABASE_URL:-postgres://jiaoji_assistant_app:${DB_PASSWORD_ASSISTANT:-}@postgres:5432/${POSTGRES_DB}}
-      API_HOST: 0.0.0.0
-      SERVICE_TOKEN: ${SERVICE_TOKEN_ASSISTANT:-}
-      AUTH_PUBLIC_ORIGIN:
-      INTERNAL_CALLER_HASHES:
-      NODE_ENV:
-
-  # 画像
-  profile:
-    build:
-      context: ..
-      dockerfile: apps/Dockerfile
-      args: { APP: "@jiaoji/profile", APP_DIR: services/profile, APP_ENTRY: src/main.ts }
-    image: jiaoji-profile:dev
-    profiles: [app]
-    restart: on-failure
-    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4007/readyz"] }
-    depends_on:
-      migrate: { condition: service_completed_successfully }
-      redis: { condition: service_healthy }
-    environment:
-      <<: *urls
-      DATABASE_URL: ${APP_PROFILE_DATABASE_URL:-postgres://jiaoji_profile_app:${DB_PASSWORD_PROFILE:-}@postgres:5432/${POSTGRES_DB}}
-      REDIS_URL: redis://redis:6379
-      API_HOST: 0.0.0.0
-      SERVICE_TOKEN: ${SERVICE_TOKEN_PROFILE:-}
-      AUTH_PUBLIC_ORIGIN:
-      EVENT_CONSUMERS_ENABLED:
-      INTERNAL_CALLER_HASHES:
-      NODE_ENV:
-    ports: ["127.0.0.1:${PROFILE_PORT:-4007}:4007"]
-
-  # 附件：只有内部接口。扫描用 clamav，要另开 --profile files
+  # 文件与材料。病毒扫描、文档解析按需开启
   file:
     build:
       context: ..
@@ -501,7 +254,7 @@ services:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
     environment:
-      <<: *urls
+      IDENTITY_SERVICE_URL: http://identity:4002
       DATABASE_URL: ${APP_FILE_DATABASE_URL:-postgres://jiaoji_file_app:${DB_PASSWORD_FILE:-}@postgres:5432/${POSTGRES_DB}}
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
@@ -516,132 +269,191 @@ services:
       S3_BUCKET:
       S3_REGION:
       NODE_ENV:
+      AUTH_PUBLIC_ORIGIN:
+      MATERIAL_PARSER_URL: ${APP_MATERIAL_PARSER_URL:-http://parser:4052}
+      DEEPSEEK_API_KEY:
+      DEEPSEEK_BASE_URL:
+      GITHUB_API_TOKEN:
+      MATERIAL_PARSER_TOKEN:
+      MATERIAL_PROFILE_URL:
+      MATERIAL_REDACTION_KEY:
+      MATERIAL_VISION_TOKEN:
+      MATERIAL_VISION_URL:
 
-  # 主办方的名单：导入、核验、认领。没有 AI 工具
-  roster:
+  # 活动、报名、名单、分享、现场板块和通知
+  event:
     build:
       context: ..
       dockerfile: apps/Dockerfile
-      args: { APP: "@jiaoji/roster", APP_DIR: services/roster, APP_ENTRY: src/main.ts }
-    image: jiaoji-roster:dev
+      args: { APP: "@jiaoji/event", APP_DIR: services/event, APP_ENTRY: src/main.ts }
+    image: jiaoji-event:dev
     profiles: [app]
     restart: on-failure
-    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4012/readyz"] }
+    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4008/readyz"] }
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
     environment:
-      <<: *urls
-      DATABASE_URL: ${APP_ROSTER_DATABASE_URL:-postgres://jiaoji_roster_app:${DB_PASSWORD_ROSTER:-}@postgres:5432/${POSTGRES_DB}}
+      IDENTITY_SERVICE_URL: http://identity:4002
+      FILE_SERVICE_URL: http://file:4011
+      DATABASE_URL: ${APP_EVENT_DATABASE_URL:-postgres://jiaoji_event_app:${DB_PASSWORD_EVENT:-}@postgres:5432/${POSTGRES_DB}}
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
-      SERVICE_TOKEN: ${SERVICE_TOKEN_ROSTER:-}
-      AUTH_PUBLIC_ORIGIN:
-      INTERNAL_CALLER_HASHES:
-      EVENT_CONSUMERS_ENABLED:
-      NODE_ENV:
-    ports: ["127.0.0.1:${ROSTER_PORT:-4012}:4012"]
-
-  onboarding:
-    build:
-      context: ..
-      dockerfile: apps/Dockerfile
-      args: { APP: "@jiaoji/onboarding", APP_DIR: services/onboarding, APP_ENTRY: src/main.ts }
-    image: jiaoji-onboarding:dev
-    profiles: [app]
-    restart: on-failure
-    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4013/readyz"] }
-    depends_on:
-      migrate: { condition: service_completed_successfully }
-      redis: { condition: service_healthy }
-    environment:
-      <<: *urls
-      DATABASE_URL: ${APP_ONBOARDING_DATABASE_URL:-postgres://jiaoji_onboarding_app:${DB_PASSWORD_ONBOARDING:-}@postgres:5432/${POSTGRES_DB}}
-      REDIS_URL: redis://redis:6379
-      API_HOST: 0.0.0.0
-      SERVICE_TOKEN: ${SERVICE_TOKEN_ONBOARDING:-}
-      AUTH_PUBLIC_ORIGIN:
-      INTERNAL_CALLER_HASHES:
-      EVENT_CONSUMERS_ENABLED:
-      NODE_ENV:
-    ports: ["127.0.0.1:${ONBOARDING_PORT:-4013}:4013"]
-
-  signup:
-    build:
-      context: ..
-      dockerfile: apps/Dockerfile
-      args: { APP: "@jiaoji/signup", APP_DIR: services/signup, APP_ENTRY: src/main.ts }
-    image: jiaoji-signup:dev
-    profiles: [app]
-    restart: on-failure
-    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4014/readyz"] }
-    depends_on:
-      migrate: { condition: service_completed_successfully }
-      redis: { condition: service_healthy }
-    environment:
-      <<: *urls
-      DATABASE_URL: ${APP_SIGNUP_DATABASE_URL:-postgres://jiaoji_signup_app:${DB_PASSWORD_SIGNUP:-}@postgres:5432/${POSTGRES_DB}}
-      REDIS_URL: redis://redis:6379
-      API_HOST: 0.0.0.0
-      SERVICE_TOKEN: ${SERVICE_TOKEN_SIGNUP:-}
-      AUTH_PUBLIC_ORIGIN:
-      INTERNAL_CALLER_HASHES:
-      EVENT_CONSUMERS_ENABLED:
-      NODE_ENV:
-    ports: ["127.0.0.1:${SIGNUP_PORT:-4014}:4014"]
-
-  share:
-    build:
-      context: ..
-      dockerfile: apps/Dockerfile
-      args: { APP: "@jiaoji/share", APP_DIR: services/share, APP_ENTRY: src/main.ts }
-    image: jiaoji-share:dev
-    profiles: [app]
-    restart: on-failure
-    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4015/readyz"] }
-    depends_on:
-      identity: { condition: service_started }
-    environment:
-      <<: *urls
-      API_HOST: 0.0.0.0
-      SERVICE_TOKEN: ${SERVICE_TOKEN_SHARE:-}
-      AUTH_PUBLIC_ORIGIN:
-      INTERNAL_CALLER_HASHES:
       S3_ENDPOINT: http://storage:8333
+      SERVICE_TOKEN: ${SERVICE_TOKEN_EVENT:-}
+      AUTH_PUBLIC_ORIGIN:
+      EVENT_CONSUMERS_ENABLED:
+      DEEPSEEK_API_KEY:
+      EVENT_DRAFT_API_KEY:
+      EVENT_DRAFT_BASE_URL:
+      EVENT_DRAFT_MODEL:
+      JIAOJI_WINDOW_ALLOWLIST:
       S3_ACCESS_KEY_ID:
       S3_SECRET_ACCESS_KEY:
       S3_BUCKET:
       S3_REGION:
+      INTERNAL_CALLER_HASHES:
       NODE_ENV:
-    ports: ["127.0.0.1:${SHARE_PORT:-4015}:4015"]
+      NOTIFY_INTRODUCTION_WINDOW_MS:
+    ports: ["127.0.0.1:${EVENT_PORT:-4008}:4008"]
 
-  gateway:
+  # 联系方式。只有这个进程拿到联系方式加密密钥
+  contact:
     build:
       context: ..
       dockerfile: apps/Dockerfile
-      args: { APP: "@jiaoji/gateway", APP_DIR: apps/gateway, APP_ENTRY: src/index.ts }
-    image: jiaoji-gateway:dev
+      args: { APP: "@jiaoji/contact", APP_DIR: services/contact, APP_ENTRY: src/main.ts }
+    image: jiaoji-contact:dev
     profiles: [app]
     restart: on-failure
-    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4200/healthz"] }
-    depends_on: [api]
+    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4003/readyz"] }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
     environment:
-      GATEWAY_HOST: 0.0.0.0
-      UPSTREAM_CORE: http://api:4000
-      UPSTREAM_IDENTITY: http://identity:4002
-      UPSTREAM_CONTACT: http://contact:4003
-      UPSTREAM_MATERIAL: http://material:4004
-      UPSTREAM_MATCH: http://match:4005
-      UPSTREAM_AGENT: http://agent:4006
-      UPSTREAM_PROFILE: http://profile:4007
-      UPSTREAM_ONBOARDING: http://onboarding:4013
-      UPSTREAM_SIGNUP: http://signup:4014
-      UPSTREAM_SHARE: http://share:4015
-      UPSTREAM_EVENT: http://event:4008
-      UPSTREAM_ASSISTANT: http://assistant:4009
-      UPSTREAM_ACTIVITY: http://activity:4010
-      UPSTREAM_ROSTER: http://roster:4012
-    ports: ["127.0.0.1:${GATEWAY_PORT:-4200}:4200"]
+      IDENTITY_SERVICE_URL: http://identity:4002
+      EVENT_SERVICE_URL: http://event:4008
+      DATABASE_URL: ${APP_CONTACT_DATABASE_URL:-postgres://jiaoji_contact_app:${DB_PASSWORD_CONTACT:-}@postgres:5432/${POSTGRES_DB}}
+      REDIS_URL: redis://redis:6379
+      API_HOST: 0.0.0.0
+      SERVICE_TOKEN: ${SERVICE_TOKEN_CONTACT:-}
+      AUTH_PUBLIC_ORIGIN:
+      EVENT_CONSUMERS_ENABLED:
+      CONTACT_ENCRYPTION_KEY:
+      CONTACT_DAILY_REQUEST_LIMIT:
+      MATCH_PENDING_LIMIT:
+      CONTACT_WITHDRAW_RESEND_LIMIT:
+      INTERNAL_CALLER_HASHES:
+      NODE_ENV:
+
+  # 按可见范围提供画像
+  profile:
+    build:
+      context: ..
+      dockerfile: apps/Dockerfile
+      args: { APP: "@jiaoji/profile", APP_DIR: services/profile, APP_ENTRY: src/main.ts }
+    image: jiaoji-profile:dev
+    profiles: [app]
+    restart: on-failure
+    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4007/readyz"] }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    environment:
+      IDENTITY_SERVICE_URL: http://identity:4002
+      FILE_SERVICE_URL: http://file:4011
+      EVENT_SERVICE_URL: http://event:4008
+      CONTACT_SERVICE_URL: http://contact:4003
+      DATABASE_URL: ${APP_PROFILE_DATABASE_URL:-postgres://jiaoji_profile_app:${DB_PASSWORD_PROFILE:-}@postgres:5432/${POSTGRES_DB}}
+      REDIS_URL: redis://redis:6379
+      API_HOST: 0.0.0.0
+      SERVICE_TOKEN: ${SERVICE_TOKEN_PROFILE:-}
+      AUTH_PUBLIC_ORIGIN:
+      EVENT_CONSUMERS_ENABLED:
+      INTERNAL_CALLER_HASHES:
+      NODE_ENV:
+    ports: ["127.0.0.1:${PROFILE_PORT:-4007}:4007"]
+
+  # 找人。仅能读取自己分区的本场需要和推荐记录
+  match:
+    build:
+      context: ..
+      dockerfile: apps/Dockerfile
+      args: { APP: "@jiaoji/match", APP_DIR: services/match, APP_ENTRY: src/main.ts }
+    image: jiaoji-match:dev
+    profiles: [app]
+    restart: on-failure
+    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4005/readyz"] }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    environment:
+      IDENTITY_SERVICE_URL: http://identity:4002
+      EVENT_SERVICE_URL: http://event:4008
+      CONTACT_SERVICE_URL: http://contact:4003
+      PROFILE_SERVICE_URL: http://profile:4007
+      REDIS_URL: redis://redis:6379
+      API_HOST: 0.0.0.0
+      SERVICE_TOKEN: ${SERVICE_TOKEN_MATCH:-}
+      DATABASE_URL: ${APP_MATCH_DATABASE_URL:-postgres://jiaoji_match_app:${DB_PASSWORD_MATCH:-}@postgres:5432/${POSTGRES_DB}}
+      AUTH_PUBLIC_ORIGIN:
+      EVENT_CONSUMERS_ENABLED:
+      DEEPSEEK_API_KEY:
+      DEEPSEEK_BASE_URL:
+      MATCH_EVENT_ID:
+      MATCH_PENDING_LIMIT:
+      JIAOJI_AGENT_DEV_TOKEN:
+      JIAOJI_AGENT_DEV_USER_ID:
+      INTERNAL_CALLER_HASHES:
+      NODE_ENV:
+
+  # 对话和助手。仅此进程对接 LibreChat，工具按提供方去重
+  agent:
+    build:
+      context: ..
+      dockerfile: apps/Dockerfile
+      args: { APP: "@jiaoji/agent", APP_DIR: services/agent, APP_ENTRY: src/main.ts }
+    image: jiaoji-agent:dev
+    profiles: [app]
+    restart: on-failure
+    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4006/readyz"] }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    environment:
+      IDENTITY_SERVICE_URL: http://identity:4002
+      FILE_SERVICE_URL: http://file:4011
+      EVENT_SERVICE_URL: http://event:4008
+      PROFILE_SERVICE_URL: http://profile:4007
+      MATCH_SERVICE_URL: http://match:4005
+      TOOL_SERVICE_URLS: http://profile:4007,http://event:4008,http://match:4005,http://file:4011
+      DATABASE_URL: ${APP_AGENT_DATABASE_URL:-postgres://jiaoji_agent_app:${DB_PASSWORD_AGENT:-}@postgres:5432/${POSTGRES_DB}}
+      REDIS_URL: redis://redis:6379
+      API_HOST: 0.0.0.0
+      LIBRECHAT_URL: http://librechat:3080
+      SERVICE_TOKEN: ${SERVICE_TOKEN_AGENT:-}
+      EVENT_CONSUMERS_ENABLED:
+      JIAOJI_AGENT_DEV_TOKEN:
+      JIAOJI_AGENT_DEV_USER_ID:
+      LIBRECHAT_API_KEY:
+      LIBRECHAT_AGENT_MODEL:
+      LIBRECHAT_AGENT_PROVIDER:
+      DEEPSEEK_API_KEY:
+      AUTH_PUBLIC_ORIGIN:
+      DRAFT_APPLICATION_DAILY_LIMIT:
+      DRAFT_STORY_DAILY_LIMIT:
+      CREATION_DRAFT_DAILY_LIMIT:
+      LIBRECHAT_ECHO_AGENT_ID:
+      LIBRECHAT_EVENT_AGENT_ID:
+      LIBRECHAT_EVENT_FACT_AGENT_ID:
+      LIBRECHAT_PEOPLE_AGENT_ID:
+      LIBRECHAT_PROFILE_AGENT_ID:
+      LIBRECHAT_SERVICE_EMAIL:
+      LIBRECHAT_SERVICE_PASSWORD:
+      MCP_SERVICE_KEY:
+      INTERNAL_CALLER_HASHES:
+      NODE_ENV:
+    ports: ["127.0.0.1:${AGENT_PORT:-4006}:4006"]
 
   worker:
     build:
@@ -655,7 +467,8 @@ services:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
     environment:
-      <<: *app-env
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379
       S3_ENDPOINT: http://storage:8333
       MATERIAL_PARSER_URL: ${APP_MATERIAL_PARSER_URL:-}
       EVENT_RELAY_ENABLED:

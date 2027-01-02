@@ -44,6 +44,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@jiaoji/gateway':
+        specifier: workspace:*
+        version: link:../gateway
       '@jiaoji/schema':
         specifier: workspace:*
         version: link:../../packages/schema
@@ -96,6 +99,9 @@ importers:
       '@jiaoji/material':
         specifier: workspace:*
         version: link:../../services/material
+      '@jiaoji/notify':
+        specifier: workspace:*
+        version: link:../../services/notify
       '@jiaoji/onboarding':
         specifier: workspace:*
         version: link:../../services/onboarding
@@ -130,24 +136,63 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(msw@2.15.0(@types/node@24.19.5)(typescript@6.0.3))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
-  apps/gateway:
+  apps/app:
     dependencies:
-      '@hono/node-server':
-        specifier: ^1.19.19
-        version: 1.19.19(hono@4.13.24)
+      '@jiaoji/api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
+      '@jiaoji/feature-activities':
+        specifier: workspace:*
+        version: link:../../packages/features/activities
+      '@jiaoji/feature-contacts':
+        specifier: workspace:*
+        version: link:../../packages/features/contacts
+      '@jiaoji/feature-discovery':
+        specifier: workspace:*
+        version: link:../../packages/features/discovery
+      '@jiaoji/feature-event':
+        specifier: workspace:*
+        version: link:../../packages/features/event
+      '@jiaoji/feature-inbox':
+        specifier: workspace:*
+        version: link:../../packages/features/inbox
+      '@jiaoji/feature-profile':
+        specifier: workspace:*
+        version: link:../../packages/features/profile
       '@jiaoji/schema':
         specifier: workspace:*
         version: link:../../packages/schema
-      '@jiaoji/service-kit':
+      '@jiaoji/web-kit':
         specifier: workspace:*
-        version: link:../../packages/service-kit
-      hono:
-        specifier: ^4.13.24
-        version: 4.13.24
+        version: link:../../packages/web-kit
+      lucide-react:
+        specifier: ^0.577
+        version: 0.577.0(react@19.3.1)
+      motion:
+        specifier: 12.43.0
+        version: 12.43.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      next:
+        specifier: 16.5.1
+        version: 16.5.1(@babel/core@7.29.19)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react:
+        specifier: ^19.2.0
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.2.0
+        version: 19.3.1(react@19.3.1)
     devDependencies:
-      tsx:
-        specifier: ^4.23.15
-        version: 4.23.15
+      '@tailwindcss/turbopack':
+        specifier: ^4.3.0
+        version: 4.3.5
+      '@types/react':
+        specifier: ^19.2.0
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: ^19.2.0
+        version: 19.3.0(@types/react@19.3.3)
+      tailwindcss:
+        specifier: ^4.3.0
+        version: 4.3.5
       typescript:
         specifier: ~6.0.3
         version: 6.0.3
@@ -155,17 +200,17 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(msw@2.15.0(@types/node@24.19.5)(typescript@6.0.3))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
-  apps/web:
+  apps/devtools:
     dependencies:
-      '@hugeicons/core-free-icons':
-        specifier: 4.4.0
-        version: 4.4.0
-      '@hugeicons/react':
-        specifier: 1.1.10
-        version: 1.1.10(react@19.3.1)
+      '@jiaoji/api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
       '@jiaoji/blocks':
         specifier: workspace:*
         version: link:../../packages/blocks
+      '@jiaoji/feature-discovery':
+        specifier: workspace:*
+        version: link:../../packages/features/discovery
       '@jiaoji/motion':
         specifier: workspace:*
         version: link:../../packages/motion
@@ -178,39 +223,18 @@ importers:
       '@jiaoji/ui':
         specifier: workspace:*
         version: link:../../packages/ui
-      class-variance-authority:
-        specifier: 0.7.1
-        version: 0.7.1
-      cn:
-        specifier: 0.5.2
-        version: 0.5.2
       lucide-react:
         specifier: ^0.577
         version: 0.577.0(react@19.3.1)
-      motion:
-        specifier: 12.43.0
-        version: 12.43.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       next:
         specifier: 16.5.1
         version: 16.5.1(@babel/core@7.29.19)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      qrcode-generator:
-        specifier: ^2.0.4
-        version: 2.0.4
-      radix-ui:
-        specifier: ^1.8.4
-        version: 1.8.4(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ^19.2.0
         version: 19.3.1
       react-dom:
         specifier: ^19.2.0
         version: 19.3.1(react@19.3.1)
-      shadcn:
-        specifier: ^4.24.1
-        version: 4.24.1
-      tw-animate-css:
-        specifier: ^1.4.0
-        version: 1.4.0
     devDependencies:
       '@jiaoji/mocks':
         specifier: workspace:*
@@ -230,9 +254,95 @@ importers:
       typescript:
         specifier: ~6.0.3
         version: 6.0.3
+
+  apps/gateway:
+    dependencies:
+      '@jiaoji/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      '@jiaoji/server':
+        specifier: workspace:*
+        version: link:../../packages/server
+      '@jiaoji/service-kit':
+        specifier: workspace:*
+        version: link:../../packages/service-kit
+      hono:
+        specifier: ^4.13.24
+        version: 4.13.24
+    devDependencies:
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
       vitest:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(msw@2.15.0(@types/node@24.19.5)(typescript@6.0.3))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+
+  apps/site:
+    dependencies:
+      '@jiaoji/api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
+      '@jiaoji/feature-activities':
+        specifier: workspace:*
+        version: link:../../packages/features/activities
+      '@jiaoji/feature-event':
+        specifier: workspace:*
+        version: link:../../packages/features/event
+      '@jiaoji/feature-profile':
+        specifier: workspace:*
+        version: link:../../packages/features/profile
+      '@jiaoji/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      '@jiaoji/web-kit':
+        specifier: workspace:*
+        version: link:../../packages/web-kit
+      class-variance-authority:
+        specifier: 0.7.1
+        version: 0.7.1
+      cn:
+        specifier: 0.5.2
+        version: 0.5.2
+      lucide-react:
+        specifier: ^0.577
+        version: 0.577.0(react@19.3.1)
+      motion:
+        specifier: 12.43.0
+        version: 12.43.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      next:
+        specifier: 16.5.1
+        version: 16.5.1(@babel/core@7.29.19)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      radix-ui:
+        specifier: ^1.8.4
+        version: 1.8.4(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react:
+        specifier: ^19.2.0
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.2.0
+        version: 19.3.1(react@19.3.1)
+      shadcn:
+        specifier: ^4.24.1
+        version: 4.24.1
+      tw-animate-css:
+        specifier: ^1.4.0
+        version: 1.4.0
+    devDependencies:
+      '@tailwindcss/turbopack':
+        specifier: ^4.3.0
+        version: 4.3.5
+      '@types/react':
+        specifier: ^19.2.0
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: ^19.2.0
+        version: 19.3.0(@types/react@19.3.3)
+      tailwindcss:
+        specifier: ^4.3.0
+        version: 4.3.5
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
 
   apps/worker:
     dependencies:
@@ -286,6 +396,16 @@ importers:
       vitest:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(msw@2.15.0(@types/node@24.19.5)(typescript@6.0.3))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+
+  packages/api-client:
+    dependencies:
+      '@jiaoji/schema':
+        specifier: workspace:*
+        version: link:../schema
+    devDependencies:
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
 
   packages/blocks:
     dependencies:
@@ -354,6 +474,186 @@ importers:
       vitest:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(msw@2.15.0(@types/node@24.19.5)(typescript@6.0.3))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+
+  packages/features/activities:
+    dependencies:
+      '@jiaoji/api-client':
+        specifier: workspace:*
+        version: link:../../api-client
+      '@jiaoji/schema':
+        specifier: workspace:*
+        version: link:../../schema
+      '@jiaoji/web-kit':
+        specifier: workspace:*
+        version: link:../../web-kit
+      next:
+        specifier: 16.5.1
+        version: 16.5.1(@babel/core@7.29.19)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      qrcode-generator:
+        specifier: ^2.0.4
+        version: 2.0.4
+      react:
+        specifier: ^19.2.0
+        version: 19.3.1
+    devDependencies:
+      '@types/react':
+        specifier: ^19.2.0
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: ^19.2.0
+        version: 19.3.0(@types/react@19.3.3)
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/features/contacts:
+    dependencies:
+      '@jiaoji/api-client':
+        specifier: workspace:*
+        version: link:../../api-client
+      '@jiaoji/web-kit':
+        specifier: workspace:*
+        version: link:../../web-kit
+      lucide-react:
+        specifier: ^0.577
+        version: 0.577.0(react@19.3.1)
+      react:
+        specifier: ^19.2.0
+        version: 19.3.1
+    devDependencies:
+      '@types/react':
+        specifier: ^19.2.0
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: ^19.2.0
+        version: 19.3.0(@types/react@19.3.3)
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/features/discovery:
+    dependencies:
+      '@jiaoji/api-client':
+        specifier: workspace:*
+        version: link:../../api-client
+      '@jiaoji/blocks':
+        specifier: workspace:*
+        version: link:../../blocks
+      '@jiaoji/schema':
+        specifier: workspace:*
+        version: link:../../schema
+      '@jiaoji/web-kit':
+        specifier: workspace:*
+        version: link:../../web-kit
+      lucide-react:
+        specifier: ^0.577
+        version: 0.577.0(react@19.3.1)
+      react:
+        specifier: ^19.2.0
+        version: 19.3.1
+    devDependencies:
+      '@types/react':
+        specifier: ^19.2.0
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: ^19.2.0
+        version: 19.3.0(@types/react@19.3.3)
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/features/event:
+    dependencies:
+      '@jiaoji/api-client':
+        specifier: workspace:*
+        version: link:../../api-client
+      '@jiaoji/schema':
+        specifier: workspace:*
+        version: link:../../schema
+      '@jiaoji/web-kit':
+        specifier: workspace:*
+        version: link:../../web-kit
+      next:
+        specifier: 16.5.1
+        version: 16.5.1(@babel/core@7.29.19)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react:
+        specifier: ^19.2.0
+        version: 19.3.1
+    devDependencies:
+      '@types/react':
+        specifier: ^19.2.0
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: ^19.2.0
+        version: 19.3.0(@types/react@19.3.3)
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/features/inbox:
+    dependencies:
+      '@jiaoji/api-client':
+        specifier: workspace:*
+        version: link:../../api-client
+      '@jiaoji/web-kit':
+        specifier: workspace:*
+        version: link:../../web-kit
+      lucide-react:
+        specifier: ^0.577
+        version: 0.577.0(react@19.3.1)
+      react:
+        specifier: ^19.2.0
+        version: 19.3.1
+    devDependencies:
+      '@types/react':
+        specifier: ^19.2.0
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: ^19.2.0
+        version: 19.3.0(@types/react@19.3.3)
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/features/profile:
+    dependencies:
+      '@jiaoji/api-client':
+        specifier: workspace:*
+        version: link:../../api-client
+      '@jiaoji/blocks':
+        specifier: workspace:*
+        version: link:../../blocks
+      '@jiaoji/schema':
+        specifier: workspace:*
+        version: link:../../schema
+      '@jiaoji/web-kit':
+        specifier: workspace:*
+        version: link:../../web-kit
+      lucide-react:
+        specifier: ^0.577
+        version: 0.577.0(react@19.3.1)
+      motion:
+        specifier: 12.43.0
+        version: 12.43.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      next:
+        specifier: 16.5.1
+        version: 16.5.1(@babel/core@7.29.19)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      qrcode-generator:
+        specifier: ^2.0.4
+        version: 2.0.4
+      react:
+        specifier: ^19.2.0
+        version: 19.3.1
+    devDependencies:
+      '@types/react':
+        specifier: ^19.2.0
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: ^19.2.0
+        version: 19.3.0(@types/react@19.3.3)
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
 
   packages/motion:
     dependencies:
@@ -505,6 +805,61 @@ importers:
         specifier: ~6.0.3
         version: 6.0.3
 
+  packages/web-kit:
+    dependencies:
+      '@hugeicons/core-free-icons':
+        specifier: 4.4.0
+        version: 4.4.0
+      '@hugeicons/react':
+        specifier: 1.1.10
+        version: 1.1.10(react@19.3.1)
+      '@jiaoji/api-client':
+        specifier: workspace:*
+        version: link:../api-client
+      '@jiaoji/blocks':
+        specifier: workspace:*
+        version: link:../blocks
+      '@jiaoji/motion':
+        specifier: workspace:*
+        version: link:../motion
+      '@jiaoji/schema':
+        specifier: workspace:*
+        version: link:../schema
+      cn:
+        specifier: 0.5.2
+        version: 0.5.2
+      lucide-react:
+        specifier: ^0.577
+        version: 0.577.0(react@19.3.1)
+      motion:
+        specifier: 12.43.0
+        version: 12.43.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      next:
+        specifier: 16.5.1
+        version: 16.5.1(@babel/core@7.29.19)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      qrcode-generator:
+        specifier: ^2.0.4
+        version: 2.0.4
+      react:
+        specifier: ^19.2.0
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.2.0
+        version: 19.3.1(react@19.3.1)
+    devDependencies:
+      '@types/react':
+        specifier: ^19.2.0
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: ^19.2.0
+        version: 19.3.0(@types/react@19.3.3)
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(msw@2.15.0(@types/node@24.19.5)(typescript@6.0.3))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+
   services/activity:
     dependencies:
       '@jiaoji/db':
@@ -547,6 +902,9 @@ importers:
       '@hono/node-server':
         specifier: ^1.19.19
         version: 1.19.19(hono@4.13.24)
+      '@jiaoji/assistant':
+        specifier: workspace:*
+        version: link:../assistant
       '@jiaoji/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -652,12 +1010,21 @@ importers:
       '@hono/node-server':
         specifier: ^1.19.19
         version: 1.19.19(hono@4.13.24)
+      '@jiaoji/activity':
+        specifier: workspace:*
+        version: link:../activity
       '@jiaoji/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@jiaoji/notify':
+        specifier: workspace:*
+        version: link:../notify
       '@jiaoji/policy':
         specifier: workspace:*
         version: link:../../packages/policy
+      '@jiaoji/roster':
+        specifier: workspace:*
+        version: link:../roster
       '@jiaoji/schema':
         specifier: workspace:*
         version: link:../../packages/schema
@@ -667,6 +1034,12 @@ importers:
       '@jiaoji/service-kit':
         specifier: workspace:*
         version: link:../../packages/service-kit
+      '@jiaoji/share':
+        specifier: workspace:*
+        version: link:../share
+      '@jiaoji/signup':
+        specifier: workspace:*
+        version: link:../signup
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(postgres@3.4.11)
@@ -701,6 +1074,9 @@ importers:
       '@jiaoji/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@jiaoji/material':
+        specifier: workspace:*
+        version: link:../material
       '@jiaoji/schema':
         specifier: workspace:*
         version: link:../../packages/schema
@@ -735,6 +1111,9 @@ importers:
       '@jiaoji/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@jiaoji/onboarding':
+        specifier: workspace:*
+        version: link:../onboarding
       '@jiaoji/schema':
         specifier: workspace:*
         version: link:../../packages/schema
@@ -772,6 +1151,9 @@ importers:
       '@hono/node-server':
         specifier: ^1.19.19
         version: 1.19.19(hono@4.13.24)
+      '@jiaoji/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       '@jiaoji/policy':
         specifier: workspace:*
         version: link:../../packages/policy
@@ -784,6 +1166,15 @@ importers:
       '@jiaoji/service-kit':
         specifier: workspace:*
         version: link:../../packages/service-kit
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(postgres@3.4.11)
+      hono:
+        specifier: ^4.13.24
+        version: 4.13.24
+      ioredis:
+        specifier: ^6.1.1
+        version: 6.1.1
       redis:
         specifier: ^5.12.5
         version: 5.12.5(@opentelemetry/api@1.9.1)
@@ -839,6 +1230,37 @@ importers:
       ipaddr.js:
         specifier: ^2.5.0
         version: 2.5.0
+      zod:
+        specifier: ~4.6.7
+        version: 4.6.7
+    devDependencies:
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  services/notify:
+    dependencies:
+      '@jiaoji/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@jiaoji/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      '@jiaoji/server':
+        specifier: workspace:*
+        version: link:../../packages/server
+      '@jiaoji/service-kit':
+        specifier: workspace:*
+        version: link:../../packages/service-kit
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(postgres@3.4.11)
+      hono:
+        specifier: ^4.13.24
+        version: 4.13.24
+      ioredis:
+        specifier: ^6.1.1
+        version: 6.1.1
       zod:
         specifier: ~4.6.7
         version: 4.6.7
@@ -975,6 +1397,9 @@ importers:
       hono:
         specifier: ^4.13.24
         version: 4.13.24
+      sharp:
+        specifier: 0.35.6
+        version: 0.35.6(@types/node@24.19.5)
       zod:
         specifier: ~4.6.7
         version: 4.6.7
@@ -6201,8 +6626,7 @@ snapshots:
 
   '@humanwhocodes/retry@0.4.3': {}
 
-  '@img/colour@1.1.0':
-    optional: true
+  '@img/colour@1.1.0': {}
 
   '@img/sharp-darwin-arm64@0.35.6':
     optionalDependencies:
@@ -9339,7 +9763,6 @@ snapshots:
       '@img/sharp-win32-ia32': 0.35.6
       '@img/sharp-win32-x64': 0.35.6
       '@types/node': 24.19.5
-    optional: true
 
   shebang-command@2.0.0:
     dependencies:

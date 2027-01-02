@@ -12,7 +12,11 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import type { Db } from "../../packages/db/src/index";
 import { createTestDb } from "../../packages/db/src/testing";
-import type { EventDraftOp, EventDraftView } from "../../packages/schema/src/index";
+import {
+  joinOptions,
+  type EventDraftOp,
+  type EventDraftView,
+} from "../../packages/schema/src/index";
 import { cases } from "./cases";
 import type { EvalCase } from "./cases";
 import { checkDraft } from "./checks";
@@ -38,7 +42,7 @@ const LABELS: Record<string, string> = {
   highlights: "亮点",
   agenda: "活动安排",
   notes: "须知",
-  join_policy: "报名方式",
+  join_policy: "谁能来",
 };
 
 const show = (value: unknown) => (typeof value === "string" ? value : JSON.stringify(value));
@@ -67,6 +71,10 @@ function transcript(test: EvalCase, draft: EventDraftView) {
     }
     lines.push(`**AI**：${turn.say}`);
   }
+  return [...lines, ...draftTable(draft)].join("\n");
+}
+
+function draftTable(draft: EventDraftView) {
   const { info } = draft;
   const rows: [string, string][] = [
     ["名称", info.title],
@@ -82,9 +90,9 @@ function transcript(test: EvalCase, draft: EventDraftView) {
     ["名额", info.capacity === null ? "" : String(info.capacity)],
     ["费用", info.fee],
     ["活动安排", info.agenda.map((item) => `${item.time} ${item.title}`).join("；")],
-    ["报名方式", draft.join_policy === "approval" ? "需审批" : "凭码直接加入"],
+    ["谁能来", joinOptions[draft.join_policy].label],
   ];
-  lines.push(
+  return [
     "",
     "## 最后的草稿",
     "",
@@ -94,8 +102,7 @@ function transcript(test: EvalCase, draft: EventDraftView) {
     "| --- | --- |",
     ...rows.filter(([, value]) => value).map(([name, value]) => `| ${name} | ${value} |`),
     "",
-  );
-  return lines.join("\n");
+  ];
 }
 
 async function checkFile(path: string, content: string) {

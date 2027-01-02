@@ -31,7 +31,7 @@ describe("对话里起草活动的工具", () => {
   /** 一场新对话：主办方说了这些话 */
   async function chat(said: string[], module = "event") {
     const userId = randomUUID();
-    await db.insert(users).values({ id: userId, displayName: "主办方", ageBand: "adult" });
+    await db.insert(users).values({ id: userId, displayName: "主办方" });
     const conversationId = randomUUID();
     await db.insert(conversations).values({ id: conversationId, userId, module });
     for (const [index, content] of said.entries()) {
@@ -56,7 +56,7 @@ describe("对话里起草活动的工具", () => {
   it("第一次读草稿时自动新建，之后读到的是同一份", async () => {
     const { owner } = await chat([]);
     const first = await draftOf(owner);
-    expect(first.missing).toEqual(["名称", "简介", "开始时间", "结束时间", "地点"]);
+    expect(first.missing).toEqual(["名称", "开始时间", "结束时间", "地点"]);
     expect((await draftOf(owner)).event_id).toBe(first.event_id);
   });
 

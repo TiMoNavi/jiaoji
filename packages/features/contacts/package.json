@@ -1,0 +1,25 @@
+{
+  "name": "@jiaoji/feature-contacts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "联系方式交换和展示",
+  "type": "module",
+  "exports": {
+    "./exchange": "./src/exchange.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@jiaoji/api-client": "workspace:*",
+    "@jiaoji/web-kit": "workspace:*",
+    "lucide-react": "^0.577",
+    "react": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "typescript": "~6.0.3"
+  }
+}

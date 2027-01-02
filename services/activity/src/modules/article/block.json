@@ -1,0 +1,82 @@
+{
+  "kind": "article",
+  "title": "图文",
+  "label": "图文",
+  "description": "放一张现场示意图，配上路线、提示或故事。",
+  "prop": "book",
+  "icon": "M4 4h16v16H4zM4 15l5-5 4 4 3-3 4 4M15 8h1",
+  "order": 120,
+  "version": 1,
+  "engine": "records",
+  "settings": [
+    {
+      "key": "icon",
+      "control": "choice",
+      "label": "图标"
+    },
+    {
+      "key": "body",
+      "label": "正文",
+      "control": "long_text",
+      "max": 3000,
+      "private": "omit"
+    },
+    {
+      "key": "image",
+      "label": "配图",
+      "control": "image",
+      "private": "omit"
+    },
+    {
+      "key": "opens_at",
+      "label": "开放时间",
+      "control": "time"
+    },
+    {
+      "key": "closes_at",
+      "label": "截止时间",
+      "control": "time"
+    },
+    {
+      "key": "notify",
+      "label": "开放时发站内通知",
+      "control": "toggle",
+      "default": false
+    }
+  ],
+  "actions": {},
+  "access": {
+    "member": "阅读已开放的文字和配图",
+    "organizer": "编辑文字、配图和开放时间"
+  },
+  "provides": [],
+  "needs": {},
+  "home": {
+    "detail": "查看图文"
+  },
+  "pages": ["member", "settings"],
+  "notifications": ["activity_update"],
+  "recommendation": [],
+  "columns": [],
+  "retention": {
+    "period": "event",
+    "erasure": "remove"
+  },
+  "ai": [
+    {
+      "capability": "activity.article",
+      "tool": "activity.article",
+      "label": "现场图文",
+      "description": "读取已开放图文的正文，不读取图片。",
+      "audience": "member",
+      "read": "public",
+      "defaultEnabled": false,
+      "order": 120
+    }
+  ],
+  "collection": {
+    "cardinality": "none",
+    "visibility": "members",
+    "fields": []
+  }
+}

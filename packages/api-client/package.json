@@ -1,0 +1,20 @@
+{
+  "name": "@jiaoji/api-client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "站点、工作台和开发预览共用的请求、上传和对话流。",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@jiaoji/schema": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3"
+  }
+}

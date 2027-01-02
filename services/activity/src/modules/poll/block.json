@@ -1,0 +1,89 @@
+{
+  "kind": "poll",
+  "title": "投票",
+  "label": "投票",
+  "description": "从几个选项中选一个。只展示合计票数，没人能查看他人的选择。",
+  "prop": "vote",
+  "icon": "M4 12h16v8H4zM8 12V4h8v8M10 8l1 1 3-3M8 16h8",
+  "order": 140,
+  "version": 1,
+  "engine": "records",
+  "settings": [
+    {
+      "key": "icon",
+      "control": "choice",
+      "label": "图标"
+    },
+    {
+      "key": "body",
+      "label": "投票说明",
+      "control": "long_text",
+      "max": 3000,
+      "private": "omit"
+    },
+    {
+      "key": "options",
+      "label": "选项",
+      "control": "options",
+      "private": "omit",
+      "required": true
+    },
+    {
+      "key": "opens_at",
+      "label": "开放时间",
+      "control": "time"
+    },
+    {
+      "key": "closes_at",
+      "label": "截止时间",
+      "control": "time"
+    },
+    {
+      "key": "notify",
+      "label": "开放时发站内通知",
+      "control": "toggle",
+      "default": false
+    }
+  ],
+  "actions": {
+    "submit": ["member", "organizer"],
+    "withdraw": ["member", "organizer"]
+  },
+  "access": {
+    "member": "每人一票，可以撤回，查看各选项总票数",
+    "organizer": "设置选项，只能查看汇总票数"
+  },
+  "provides": [],
+  "needs": {},
+  "home": {
+    "detail": "参与投票",
+    "results": "看票数"
+  },
+  "pages": ["member", "settings"],
+  "notifications": ["activity_update"],
+  "recommendation": [],
+  "columns": ["选项", "票数"],
+  "retention": {
+    "period": "event",
+    "erasure": "remove"
+  },
+  "ai": [
+    {
+      "capability": "activity.poll",
+      "tool": "activity.poll",
+      "label": "投票汇总",
+      "description": "只读取本次投票的总票数和各项票数。",
+      "audience": "member",
+      "read": "totals",
+      "defaultEnabled": false,
+      "order": 140
+    }
+  ],
+  "collection": {
+    "cardinality": "one",
+    "visibility": "totals",
+    "fields": "options",
+    "submitLabel": "确认投票",
+    "withdrawLabel": "撤回投票"
+  }
+}

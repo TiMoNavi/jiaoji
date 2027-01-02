@@ -1,0 +1,260 @@
+@import "./interview-form.css";
+
+.iv-studio {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  color: var(--tp-ink, #222036);
+  container: interview / inline-size;
+}
+.iv-studio [hidden] {
+  display: none !important;
+}
+.iv-bar {
+  display: flex;
+  align-items: center;
+  width: min(100%, 640px);
+  padding: 10px clamp(18px, 5cqi, 36px);
+  gap: 14px;
+  margin-inline: auto;
+  flex: none;
+  min-height: 58px;
+  color: #625e78;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.iv-bar button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 42px;
+  color: #482ace;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.iv-bar button:disabled {
+  opacity: 0.45;
+}
+.iv-bar .iv-later {
+  color: #66617d;
+}
+.iv-progress {
+  display: flex;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+}
+.iv-progress i {
+  height: 6px;
+  flex: 1;
+  background: #dcd8ef;
+  border-radius: 10px;
+}
+.iv-progress [data-done] {
+  background: #5b3df5;
+}
+.iv-thread,
+.iv-scroll {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.iv-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 20px;
+  padding: 6px clamp(18px, 5cqi, 36px) calc(20px + env(safe-area-inset-bottom));
+}
+.iv-studio .tp-chat-top {
+  justify-content: center;
+  gap: 0;
+  padding: 0 12px 10px;
+  min-height: 0;
+}
+.iv-studio .tp-chat-top h1 {
+  display: none;
+}
+.iv-studio .tp-host-top {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  font-size: 13px;
+  color: #595674;
+}
+.iv-studio .tp-host-top .tp-ghost {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  height: auto;
+  padding: 0 10px;
+  color: #504586;
+  background: #ffffff7a;
+}
+.iv-alert {
+  margin: 0 auto;
+  padding: 10px 18px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.iv-alert button,
+.iv-post button:not(.tp-primary) {
+  color: #4e32cb;
+  font-weight: 600;
+  min-height: 40px;
+}
+.iv-preview {
+  width: min(100%, 930px);
+  margin-inline: auto;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.iv-preview > h1 {
+  font-size: clamp(24px, 5cqi, 32px);
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+.iv-post {
+  display: grid;
+  gap: 6px;
+  padding: 16px 18px;
+  border-radius: 20px;
+  background: #ffffffdf;
+  box-shadow: 0 4px 24px #33235c0b;
+}
+.iv-post .pp-consent {
+  font-size: 15px;
+  min-height: 44px;
+}
+.iv-post .pp-consent small {
+  font-size: 13px;
+}
+.iv-post .pp-consent input {
+  accent-color: #5b3df5;
+  width: 18px;
+  height: 18px;
+}
+.iv-post [role="alert"] {
+  color: #9b2346;
+}
+.iv-review .iv-facts li {
+  gap: 6px;
+  padding: 12px 15px;
+}
+.iv-review .iv-facts li > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.iv-review .iv-facts li p {
+  flex-basis: 100%;
+  margin: 0;
+  order: -1;
+}
+.iv-editor {
+  background: #fff;
+  color: #222036;
+  margin: auto;
+  max-width: 100%;
+  border: 0;
+  border-radius: 26px;
+  width: min(100%, 550px);
+  height: auto;
+  max-height: 90dvh;
+  padding: 22px;
+  overflow-y: auto;
+}
+.iv-editor::backdrop {
+  background: var(--profile-shade, rgba(39, 26, 75, 0.36));
+}
+.iv-preview button:focus-visible,
+.iv-editor :focus-visible,
+.iv-studio :focus-visible {
+  outline: 3px solid #5946db;
+  outline-offset: 2px;
+}
+@media (max-width: 900px) {
+  .iv-editor {
+    margin: auto auto 0;
+    border-radius: 22px 22px 0 0;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  }
+}
+.iv-sidebar {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  height: 100%;
+  color: #24213a;
+}
+.iv-sidebar > header,
+.iv-sidebar > div:not(.profile-paper) {
+  padding: 22px;
+  display: grid;
+  gap: 8px;
+}
+.iv-sidebar > header {
+  background: #f7f6ff;
+  border-radius: 20px;
+}
+.iv-sidebar > div:not(.profile-paper) {
+  margin-top: 10vh;
+  text-align: center;
+  justify-items: center;
+}
+.iv-sidebar > div > img {
+  object-fit: contain;
+}
+.iv-sidebar > div:not(.profile-paper) h2 {
+  font-size: 26px;
+  overflow-wrap: anywhere;
+}
+.iv-sidebar > header p,
+.iv-sidebar > div:not(.profile-paper) p {
+  font-size: 14px;
+  color: #625e78;
+  line-height: 1.7;
+}
+@container interview (max-width:430px) {
+  .iv-bar {
+    padding-block: 4px;
+    min-height: 50px;
+    gap: 10px;
+  }
+  .iv-progress {
+    gap: 3px;
+  }
+  .iv-progress i {
+    height: 5px;
+  }
+  .iv-preview {
+    gap: 12px;
+  }
+  .iv-post {
+    padding: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .iv-studio .tp-msg,
+  .iv-studio .tp-stream {
+    opacity: 1 !important;
+    filter: none !important;
+    transform: none !important;
+  }
+  .iv-studio *,
+  .iv-preview *,
+  .iv-editor *,
+  .pp-panel * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+@media (forced-colors: active) {
+  .iv-progress [data-done],
+  .iv-studio button:focus-visible {
+    border: 2px solid Highlight;
+  }
+}

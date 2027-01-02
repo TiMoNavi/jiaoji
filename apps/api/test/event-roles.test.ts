@@ -39,9 +39,7 @@ describe("活动里的多种身份", { timeout: 30_000 }, () => {
 
   async function user(name: string) {
     const id = randomUUID();
-    await db
-      .insert(users)
-      .values({ id, displayName: name, handle: `u${id.slice(0, 8)}`, ageBand: "adult" });
+    await db.insert(users).values({ id, displayName: name, handle: `u${id.slice(0, 8)}` });
     return id;
   }
 

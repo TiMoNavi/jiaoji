@@ -1,0 +1,113 @@
+/* 只调整建场和主办方工作台，其他工作区的导航和画像不受影响。 */
+.host-surface {
+  --host-ink: var(--sky-ink);
+  --host-mute: var(--sky-soft);
+  --host-v: var(--sky-violet);
+  --host-vd: var(--sky-deep);
+  --host-wash: var(--sky-wash);
+  --host-line: var(--sky-line);
+  --host-lime: var(--sky-lime);
+  --host-bad: #b3263f;
+  --host-ok: #1d7a4c;
+  --host-paper: var(--sky-page);
+  background: var(--host-paper);
+  color: var(--host-ink);
+  color-scheme: light;
+}
+.host-surface :focus-visible {
+  outline: 3px solid var(--host-v);
+  outline-offset: 2px;
+}
+.host-surface .host-primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 50px;
+  padding: 12px 22px;
+  border: 0;
+  border-radius: 99px;
+  color: #fff;
+  background: var(--sky-action);
+  box-shadow: var(--sky-press);
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.4;
+  text-align: center;
+  cursor: pointer;
+}
+.host-surface .host-primary:not(:disabled):hover {
+  filter: brightness(1.05);
+}
+.host-surface .host-primary:disabled {
+  cursor: default;
+  opacity: 0.65;
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .host-surface .host-primary {
+    transition: scale 0.24s cubic-bezier(0.2, 1.7, 0.45, 1);
+  }
+  .host-surface .host-primary:not(:disabled):active {
+    scale: 0.96;
+    transition-duration: 0.08s;
+  }
+}
+.tp-app .ui-as-app:has(.host-surface) {
+  min-height: 0;
+  background: var(--sky-page);
+}
+.tp-app .ui-as-app:has(.host-surface)::before,
+.tp-app .ui-as-app:has(.host-surface)::after,
+.tp-app .ui-as-app[data-header]:has(.host-surface) > .ui-as-bar--main {
+  display: none;
+}
+.tp-app .ui-as-app[data-header]:has(.host-surface) > .ui-as-main {
+  grid-row: 1 / -1;
+  border-radius: 0;
+  margin: 0;
+}
+.tp-page.ev.ap:has(.host-surface) {
+  min-height: 0;
+  height: 100%;
+  padding: 0;
+  overflow: clip;
+  background: var(--sky-page);
+}
+.tp-page .ap-main:has(> .host-surface) {
+  min-height: 0;
+  width: 100%;
+  max-width: 1440px;
+  height: 100%;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* 小屏仍可从原先的抽屉进其他页面，按钮与工作台标题同一行。 */
+@media (max-width: 900px) {
+  .tp-app .ui-as-app[data-header]:has(.host-surface) > .ui-as-side-open {
+    top: max(12px, env(safe-area-inset-top));
+    left: 6px;
+    width: 40px;
+    height: 44px;
+    padding: 0;
+    justify-content: center;
+    background: transparent;
+    color: var(--sky-text);
+  }
+  .tp-app .ui-as-app:has(.host-surface) .ui-as-open-label {
+    display: none;
+  }
+  .ui-as-app:has(.host-surface) .ce-head,
+  .ui-as-app:has(.host-surface) .console-top {
+    padding-inline-start: 48px;
+    padding-top: max(12px, env(safe-area-inset-top));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tp-app .ui-as-app:has(.host-surface),
+  .tp-app .ui-as-app:has(.host-surface) * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

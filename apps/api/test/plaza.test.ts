@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eventPostImages } from "@jiaoji/event/db";
+import { eventPostImages, eventPosts } from "@jiaoji/event/db";
 import { users } from "@jiaoji/identity/db";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
@@ -59,7 +59,7 @@ describe("活动广场", () => {
 
   async function person(name: string) {
     const id = randomUUID();
-    await db.insert(users).values({ id, displayName: name, ageBand: "adult" });
+    await db.insert(users).values({ id, displayName: name });
     return id;
   }
 
@@ -326,31 +326,45 @@ describe("活动广场", () => {
     expect((await call(owner, "GET", `/events/${unpublished.id}/posts`)).status).toBe(404);
   });
 
+  async function seedMemberPosts(name: string, count: number) {
+    const authorId = await person(name);
+    expect((await call(authorId, "POST", `/invites/${code}/join`)).status).toBe(200);
+    const ids = Array.from({ length: count }, () => randomUUID());
+    await db.insert(eventPosts).values(
+      ids.map((id, index) => ({
+        id,
+        eventId,
+        authorId,
+        body: `第 ${index + 1} 条`,
+        createdAt: clockNow,
+      })),
+    );
+    return { authorId, ids };
+  }
+
   it("发帖有频率限制", async () => {
-    const spammer = await person("刷屏的人");
-    expect((await call(spammer, "POST", `/invites/${code}/join`)).status).toBe(200);
-    for (let i = 0; i < 20; i += 1) {
-      expect((await post(spammer, { body: `第 ${i} 条` })).status).toBe(201);
-    }
-    expect((await post(spammer, { body: "第 21 条" })).status).toBe(429);
+    const { authorId } = await seedMemberPosts("刷屏的人", 19);
+    expect((await post(authorId, { body: "第 20 条" })).status).toBe(201);
+    const limited = await post(authorId, { body: "第 21 条" });
+    expect(limited.status).toBe(429);
+    expect(limited.json).toMatchObject({ error: { code: "rate_limited" } });
     clockNow = new Date(clockNow.getTime() + 61 * 60 * 1000);
-    expect((await post(spammer, { body: "过了一小时" })).status).toBe(201);
+    expect((await post(authorId, { body: "过了一小时" })).status).toBe(201);
   });
 
   it("列表分页", async () => {
-    const page1 = PostPage.parse(
-      await (await call(owner, "GET", `/events/${eventId}/posts`)).json(),
-    );
+    const { authorId, ids } = await seedMemberPosts("分页的作者", 21);
+    const path = `/events/${eventId}/posts?mine=1`;
+    const page1 = PostPage.parse(await (await call(authorId, "GET", path)).json());
     expect(page1.items).toHaveLength(20);
     expect(page1.next_cursor).toBe("20");
     const page2 = PostPage.parse(
-      await (
-        await call(owner, "GET", `/events/${eventId}/posts?cursor=${page1.next_cursor}`)
-      ).json(),
+      await (await call(authorId, "GET", `${path}&cursor=${page1.next_cursor}`)).json(),
     );
-    expect(page2.items.length).toBeGreaterThan(0);
-    const ids = new Set([...page1.items, ...page2.items].map((item) => item.id));
-    expect(ids.size).toBe(page1.items.length + page2.items.length);
+    expect(page2.items).toHaveLength(1);
+    expect(page2.next_cursor).toBeNull();
+    const returned = [...page1.items, ...page2.items].map((item) => item.id);
+    expect(new Set(returned)).toEqual(new Set(ids));
   });
 
   it("图片放在对象存储里：上传写入，删帖连图片一起删", async () => {

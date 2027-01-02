@@ -1,11 +1,11 @@
+import { ACTIVITY_BLOCKS } from "../extensions";
 /**
  * activity.* 工具：活动现场的信息，由活动服务提供，给助手查询（17 第 4 节）。
  *
  * 全部只读。看到的内容和提问的人自己打开“现场”页看到的一样，并且去掉只有主办方才有的部分：
  * 口令、签到名单、入队申请、评委打分、没公布的名次。板块没开时返回空列表和一句说明。
  *
- * 每个功能板块一个工具；新增板块时在这里加契约，在 services/event/src/activity/tools.ts 加实现，
- * 再到 capabilities.ts 归进一项能力。
+ * 原有工具保留字段。新增板块按自己的说明生成受限读取工具，权限以服务端为准。
  */
 import { z } from "zod";
 import { Uuid } from "../common";
@@ -94,7 +94,8 @@ export const ActivityContestOutput = z.object({
       tracks: z.array(z.string()),
       criteria: z.array(z.string()),
       votes_per_person: z.int(),
-      entry_count: z.int(),
+      /** 仅核实人数后才提供，暂不可查与空名单分开。 */
+      entry_count: z.int().nonnegative().optional(),
       /** 主办方公布之后才有 */
       results: z.array(Placing).nullable(),
     }),
@@ -207,7 +208,7 @@ export const activityProjects = read(
 );
 export const activityContest = read(
   "contest",
-  "查比赛安排：赛道、评分项、截止时间，以及已经公布的名次。results 为 null 表示主办方还没公布，照实说，不要猜。",
+  "查比赛安排：赛道、评分项、截止时间，以及已经公布的名次。results 为 null 表示暂时看不到公开名次，照实说，不要猜。",
   z.object({}),
   ActivityContestOutput,
 );
@@ -236,6 +237,18 @@ export const activityOrganizer = read(
   ActivityOrganizerOutput,
 );
 
+export const ActivitySummaryOutput = z.strictObject({
+  items: z
+    .array(z.strictObject({ title: z.string().max(30), detail: z.string().max(500) }))
+    .max(40),
+});
+export const extensionReadTools = ACTIVITY_BLOCKS.filter((def) => def.engine !== "native").flatMap(
+  (def) =>
+    def.ai.map((feature) =>
+      read(def.kind, feature.description, z.strictObject({}), ActivitySummaryOutput),
+    ),
+);
+
 export const ACTIVITY_TOOLS = [
   activitySchedule,
   activityTeams,
@@ -245,4 +258,5 @@ export const ACTIVITY_TOOLS = [
   activityMine,
   activityPerson,
   activityOrganizer,
+  ...extensionReadTools,
 ] as const;

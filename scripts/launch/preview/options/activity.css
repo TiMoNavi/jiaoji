@@ -1,0 +1,358 @@
+html[data-sample]:is([data-sample="team"], [data-sample="contest"]) {
+  & .mh-subpage {
+    padding: 0 var(--paint-edge);
+    max-width: 1240px;
+  }
+  & .mh-subpage > header {
+    background: none;
+    border-radius: 0;
+    margin: 0;
+    padding: 8px 0;
+    gap: 14px;
+  }
+  & .mh-subpage > header button {
+    display: flex;
+    gap: 6px;
+    background: none;
+    padding: 0;
+    color: var(--paint-primary);
+    font-weight: 700;
+    font-size: 15px;
+    border-radius: 3px;
+  }
+  & .mh-subpage > header h1 {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    color: var(--paint-ink);
+    font-size: 17px;
+    font-weight: 750;
+  }
+  & .mh-subpage > header h1::before {
+    content: "";
+    width: 2px;
+    height: 16px;
+    background: var(--paint-border);
+    transform: rotate(20deg);
+  }
+  & .mh-subpage > section.mh-card,
+  & .ac-card[data-mine],
+  &
+    .ac-member
+    :is(.ac-card, .ac-score, .ac-form, .ac-files li, .ac-applicants > div, .ac-empty.sky-state) {
+    border: 0;
+    padding: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: none;
+  }
+  & .ac-member {
+    font-size: 16px;
+    --ac-muted: var(--paint-muted);
+  }
+  & .ac-stack {
+    gap: 20px;
+  }
+  & .ac-member .ac-intro.sky-surface {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    min-height: 140px;
+    overflow: visible;
+    background: var(--paint-banner);
+    color: var(--paint-contrast);
+    padding: 18px var(--paint-edge) 20px;
+    margin-inline: calc(-1 * var(--paint-edge));
+    max-width: none;
+    border-radius: 0;
+  }
+  & .ac-intro .ac-islet {
+    display: none;
+  }
+  & .ac-intro .print-scene {
+    top: -5px;
+    right: 1%;
+    width: min(42%, 164px);
+  }
+  & .ac-caption {
+    gap: 5px;
+  }
+  & .ac-member .ac-caption .ac-title {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 5px;
+    padding-right: 43%;
+    min-height: 79px;
+    margin-bottom: 4px;
+  }
+  & .ac-member .ac-caption h2 {
+    font-size: clamp(28px, 7.4cqw, 44px);
+    font-weight: 900;
+    line-height: 1.25;
+    flex: none;
+  }
+  & .ac-member .ac-caption p {
+    color: var(--paint-contrast);
+    font-size: 15px;
+    font-weight: 600;
+    text-wrap: pretty;
+  }
+  & .ac-member .ac-card .ac-badge,
+  & .ac-member .ac-caption .ac-badge[data-active] {
+    background: none;
+    color: var(--paint-marker);
+    padding: 0;
+    gap: 6px;
+    font-weight: 750;
+    font-size: 14px;
+    border-radius: 0;
+  }
+  & .ac-member .ac-caption .ac-badge[data-active] {
+    color: var(--paint-contrast);
+  }
+  & .ac-badge[data-active="true"]::before {
+    content: "";
+    background: currentColor;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+  & .ac-member :is(.ac-primary, .ac-secondary, .ac-danger) {
+    min-height: 46px;
+    padding: 10px 18px;
+    font-size: 15px;
+    font-weight: 750;
+    border-radius: 9px;
+    box-shadow: none;
+    justify-self: start;
+    gap: 9px;
+  }
+  & .ac-member .ac-primary,
+  & .ac-member .ac-primary:hover:not(:disabled) {
+    background: var(--paint-primary);
+    color: white;
+  }
+  & .ac-member .ac-primary:disabled {
+    background: var(--paint-border);
+    color: var(--paint-muted);
+    opacity: 1;
+  }
+  & .ac-member .ac-secondary:not([aria-pressed="true"]) {
+    background: var(--paint-tint);
+    color: var(--paint-primary);
+    border: none;
+  }
+  & .ac-member .ac-secondary[aria-pressed="true"] {
+    background: var(--paint-rail);
+    color: white;
+    border: none;
+  }
+  & .ac-stack > .ac-actions > .ac-primary::before {
+    content: "";
+    width: 15px;
+    height: 15px;
+    background:
+      linear-gradient(currentColor 0 0) center / 2px 100% no-repeat,
+      linear-gradient(currentColor 0 0) center / 100% 2px no-repeat;
+  }
+  & .ac-member .ac-link {
+    color: var(--paint-primary);
+    font-size: 15px;
+  }
+  & .ac-member .ac-cards {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  & .ac-member .ac-card {
+    gap: 10px;
+    align-items: start;
+  }
+  & .ac-member .ac-card + .ac-card {
+    margin-top: 28px;
+    padding-top: 28px;
+    border-top: 1px solid var(--paint-border);
+  }
+  & .ac-card .ac-title {
+    justify-content: flex-start;
+    align-items: baseline;
+    gap: 12px;
+  }
+  & .ac-card .ac-title h3 {
+    flex: 0 1 auto;
+    font-size: 23px;
+    font-weight: 850;
+    line-height: 1.3;
+  }
+  & .ac-card :is(p:not([class]), .ac-copy, .ac-muted, .ac-members, .ac-meta) {
+    color: var(--paint-body);
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1.55;
+  }
+  & .ac-card .ac-meta {
+    color: var(--paint-muted);
+    margin-top: -4px;
+    font-weight: 650;
+  }
+  & .ac-member .ac-gaps {
+    gap: 8px 15px;
+  }
+  & .ac-member .ac-gaps li {
+    display: inline;
+    padding: 0;
+    color: var(--paint-marker);
+    font-size: 14px;
+    border-radius: 0;
+    background: none;
+  }
+  & .ac-gaps li::before {
+    content: "#";
+    margin-right: 3px;
+  }
+  & .ac-card .ac-members {
+    border: none;
+    padding: 2px 0 6px;
+  }
+  & .ac-card .ac-files {
+    border: none;
+    padding: 0;
+    gap: 3px;
+  }
+  & .ac-files li .ac-link {
+    padding: 0;
+    justify-content: flex-start;
+    font-size: 15px;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    overflow-wrap: anywhere;
+  }
+  & .ac-files li small {
+    color: var(--paint-muted);
+    font-size: 14px;
+    font-weight: 500;
+  }
+  & .ac-card .ac-score {
+    gap: 10px;
+    margin-top: 10px;
+  }
+  & .ac-score h4 {
+    font-size: 19px;
+    font-weight: 800;
+  }
+  & .ac-score .ac-criterion {
+    grid-template-columns: minmax(0, 1fr) 90px 54px;
+    gap: 12px;
+    font-weight: 600;
+  }
+  & .ac-score .ac-criterion small,
+  & .ac-score .ac-muted {
+    color: var(--paint-muted);
+    font-size: 14px;
+  }
+  & .ac-score .ac-criterion input:not([aria-invalid="true"]) {
+    border: 1px solid var(--paint-muted);
+    border-radius: 8px;
+    padding: 8px;
+    color: var(--paint-ink);
+    background: var(--paint-paper);
+  }
+  & .ac-criterion input::placeholder {
+    color: var(--paint-muted);
+  }
+  & .ac-member .jj-report-trigger {
+    color: var(--paint-muted);
+    padding-inline: 0;
+    justify-self: start;
+    min-height: 44px;
+  }
+  & .ac-member :is(.ac-secondary, .ac-primary):enabled:hover {
+    filter: brightness(0.94);
+  }
+  & .ac-member .ac-card > button.ac-secondary[aria-pressed] {
+    margin-top: 5px;
+  }
+
+  @media (max-width: 599px) {
+    &[data-sample="contest"] {
+      & .ac-member .ac-card {
+        row-gap: 7px;
+      }
+      & .ac-stack {
+        gap: 16px;
+      }
+      & .ac-card .ac-score {
+        gap: 8px;
+        margin-top: 7px;
+      }
+    }
+  }
+}
+
+@media (min-width: 600px) {
+  html[data-sample]:is([data-sample="team"], [data-sample="contest"]) {
+    & .mh-subpage > header {
+      padding: 14px 0;
+    }
+    & .mh-subpage > header h1 {
+      font-size: 20px;
+    }
+    & .ac-member .ac-intro.sky-surface {
+      padding: 30px 4%;
+      margin-inline: 0;
+      border-radius: 18px;
+      min-height: clamp(172px, 20cqw, 220px);
+    }
+    & .ac-intro .print-scene {
+      top: 50%;
+      transform: translateY(-48%);
+      width: min(39%, 358px);
+      right: 3%;
+    }
+    & .ac-member .ac-caption {
+      width: 56%;
+      gap: 10px;
+    }
+    & .ac-member .ac-caption .ac-title {
+      min-height: auto;
+      flex-flow: row wrap;
+      align-items: center;
+      justify-content: start;
+      padding: 0;
+      gap: 8px 16px;
+    }
+    & .ac-member .ac-caption p {
+      font-size: 17px;
+    }
+    & .ac-stack {
+      gap: 30px;
+    }
+    & .ac-card .ac-title h3 {
+      font-size: 27px;
+    }
+    & .ac-member .ac-card {
+      row-gap: 14px;
+    }
+    & .ac-card :is(.ac-copy, .ac-members, .ac-muted, .ac-meta, p:not([class])) {
+      font-size: 16px;
+    }
+  }
+}
+
+@media (min-width: 960px) {
+  html[data-sample="contest"] {
+    & .ac-card:has(.ac-score) {
+      grid-template-columns: minmax(0, 1.1fr) minmax(272px, 0.9fr);
+      column-gap: clamp(40px, 7vw, 116px);
+    }
+    & .ac-card > .ac-score {
+      margin-top: 0;
+      gap: 16px;
+    }
+    & .ac-score h4 {
+      font-size: 22px;
+    }
+  }
+}

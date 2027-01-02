@@ -39,14 +39,15 @@ export function sha256(bytes: Uint8Array) {
   return createHash("sha256").update(bytes).digest();
 }
 
-export function createMaterialStorage(config: {
+type StorageOptions = {
   endpoint: string;
   uploadEndpoint?: string;
   region: string;
   bucket: string;
   accessKeyId: string;
   secretAccessKey: string;
-}) {
+};
+function initializeStorage(config: StorageOptions) {
   const options = {
     credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey },
     forcePathStyle: true,
@@ -59,7 +60,20 @@ export function createMaterialStorage(config: {
     ? new S3Client({ ...options, endpoint: config.uploadEndpoint })
     : client;
   const object = (key: string) => ({ Bucket: config.bucket, Key: key });
-
+  return { object, client, browser };
+}
+async function readObject(stream: AsyncIterable<Uint8Array>, max: number) {
+  const chunks: Buffer[] = [];
+  let bytes = 0;
+  for await (const chunk of stream) {
+    bytes += chunk.byteLength;
+    if (bytes > max) throw new AppError("payload_too_large", "材料超过大小限制");
+    chunks.push(Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks, bytes);
+}
+export function createMaterialStorage(config: StorageOptions) {
+  const { object, client, browser } = initializeStorage(config);
   return {
     async signUpload(key: string, mime: string, size: number) {
       const { url, fields } = await createPresignedPost(browser, {
@@ -81,14 +95,7 @@ export function createMaterialStorage(config: {
       const result = await client.send(new GetObjectCommand(object(key)));
       const stream = result.Body;
       if (!stream) throw new AppError("gone", "材料对象不存在");
-      const chunks: Buffer[] = [];
-      let bytes = 0;
-      for await (const chunk of stream as AsyncIterable<Uint8Array>) {
-        bytes += chunk.byteLength;
-        if (bytes > max) throw new AppError("payload_too_large", "材料超过大小限制");
-        chunks.push(Buffer.from(chunk));
-      }
-      return Buffer.concat(chunks, bytes);
+      return readObject(stream as AsyncIterable<Uint8Array>, max);
     },
     async write(key: string, bytes: Uint8Array, mime: string) {
       await client.send(new PutObjectCommand({ ...object(key), Body: bytes, ContentType: mime }));

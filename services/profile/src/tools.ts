@@ -4,15 +4,14 @@
  * 网关会把工具抛出的错误统一成“工具调用失败”，模型看不到原因；所以需要让模型知道原因的情况
  * （清单没满足、writes 写不进页面……）一律返回 { ok: false, error } 而不是抛错。
  */
-import { type Conversations } from "@jiaoji/server";
-
-import type { Db } from "@jiaoji/db";
 import {
   profileGetContext,
   profileGetDraft,
   profilePropose,
   toJsonSchema,
   toMcpToolName,
+  ToolConversation,
+  Uuid,
   uiAsk,
   uiConfirmFacts,
   uiOpenContactSettings,
@@ -75,51 +74,76 @@ function wrap(
   };
 }
 
-export function createProfileTools(
-  db: Db,
-  service: ProfileService,
-  chats: Conversations,
-): AgentTool[] {
-  /** 只有画像对话能用这些工具；对话行里指定了活动的话，镜头跟着活动走 */
-  async function guard(owner: Delegation) {
-    const conversation = await chats.find(owner.userId, owner.conversationId, "profile");
-    if (!conversation) throw new AppError("forbidden", "这不是做画像的对话");
-    if (conversation.eventId) await service.bindEvent(owner.userId, conversation.eventId);
-    return service.conversationReader(owner.conversationId);
-  }
+function profileGuard(service: ProfileService) {
+  // 只认对话服务随本次委派传来的访谈，工具参数不能提供或覆盖这个上下文。
+  return async (owner: Delegation, evidence: "none" | "count" | "history" = "none") => {
+    const conversation = ToolConversation.safeParse(owner.conversation).data;
+    if (
+      !Uuid.safeParse(owner.conversationId).success ||
+      owner.eventId !== undefined ||
+      conversation?.module !== "profile" ||
+      (conversation.eventId === null) !== (conversation.admissionId === null) ||
+      (evidence === "none" && conversation.userTextCount !== 0) ||
+      (evidence === "history"
+        ? conversation.userTexts.length !== conversation.userTextCount
+        : conversation.userTexts.length !== 0 || conversation.latestUserAt !== null)
+    )
+      throw new AppError("forbidden", "这不是做画像的对话");
+    const selected = await service.forEvent(
+      owner.userId,
+      conversation.eventId ?? undefined,
+      conversation.admissionId ?? undefined,
+    );
+    return { service: selected, conversation };
+  };
+}
+type ProfileGuard = ReturnType<typeof profileGuard>;
 
+function draftTools(guard: ProfileGuard) {
   return [
     wrap(profileGetContext, async (owner) => {
-      await guard(owner);
+      const { service } = await guard(owner);
       return service.context(owner.userId);
     }),
     wrap(profileGetDraft, async (owner, raw) => {
-      await guard(owner);
+      const { service } = await guard(owner);
       return service.digest(owner.userId, profileGetDraft.input.parse(raw).sections);
     }),
     wrap(profilePropose, async (owner, raw, ctx) => {
-      const reader = await guard(owner);
+      const { service, conversation } = await guard(owner, "history");
       const input = profilePropose.input.parse(raw);
       return service.propose(owner.userId, input, {
         actor: "ai",
         conversationId: owner.conversationId,
         turn: owner.turn,
-        userTexts: reader.userTexts,
-        latestUserAt: reader.latestUserAt,
+        userTexts: conversation.userTexts,
+        latestUserAt: conversation.latestUserAt ? new Date(conversation.latestUserAt) : null,
         onStage: async (from, to) => {
           await ctx.emitUi({ tool: "ui.set_stage", args: { from, to, auto: true } });
         },
       });
     }),
+  ];
+}
+
+function questionTool(guard: ProfileGuard) {
+  return [
     wrap(uiAsk, async (owner, raw, ctx) => {
-      await guard(owner);
+      const { service, conversation } = await guard(owner, "count");
       const input = uiAsk.input.parse(raw);
       try {
         service.validateWrites(input.questions);
       } catch (error) {
         return { ok: false, error: error instanceof Error ? error.message : String(error) };
       }
-      const card = await service.addCard(owner.userId, "ask", { questions: input.questions });
+      const review = {
+        conversationId: owner.conversationId,
+        previousMessages: conversation.userTextCount,
+      };
+      const card = await service.addCard(owner.userId, "ask", {
+        questions: input.questions,
+        review,
+      });
       const directive_id = await ctx.emitUi({
         tool: "ui.ask",
         args: {
@@ -139,8 +163,13 @@ export function createProfileTools(
         next: "对方的选择会作为下一条消息发回来；他点的选项已由服务端直接写进页面，不用再 pick",
       };
     }),
+  ];
+}
+
+function confirmationTool(guard: ProfileGuard) {
+  return [
     wrap(uiConfirmFacts, async (owner, raw, ctx) => {
-      await guard(owner);
+      const { service, conversation } = await guard(owner, "count");
       const input = uiConfirmFacts.input.parse(raw);
       let items;
       try {
@@ -151,10 +180,19 @@ export function createProfileTools(
       const card = await service.addCard(owner.userId, "confirm", {
         facts: input.facts,
         prompt: input.prompt,
+        review: {
+          conversationId: owner.conversationId,
+          previousMessages: conversation.userTextCount,
+          revisions: Object.fromEntries(items.map((item) => [item.fact, item.revision])),
+        },
       });
       const directive_id = await ctx.emitUi({
         tool: "ui.confirm_facts",
-        args: { card_id: card.id, prompt: input.prompt, items },
+        args: {
+          card_id: card.id,
+          prompt: input.prompt,
+          items: items.map(({ revision: _revision, ...item }) => item),
+        },
       });
       return {
         directive_id,
@@ -163,8 +201,13 @@ export function createProfileTools(
         next: "他点“对”由服务端直接确认；点“改一下”或“不要”的结果会作为下一条消息回来",
       };
     }),
+  ];
+}
+
+function previewTool(guard: ProfileGuard) {
+  return [
     wrap(uiShowPreview, async (owner, raw, ctx) => {
-      await guard(owner);
+      const { service } = await guard(owner);
       const input = uiShowPreview.input.parse(raw);
       let items;
       try {
@@ -187,8 +230,13 @@ export function createProfileTools(
       });
       return { directive_id, delivered: true };
     }),
+  ];
+}
+
+function stageTools(guard: ProfileGuard) {
+  return [
     wrap(uiSetStage, async (owner, raw, ctx) => {
-      await guard(owner);
+      const { service } = await guard(owner);
       const input = uiSetStage.input.parse(raw);
       const result = await service.setStage(owner.userId, input);
       if (!result.ok) return result;
@@ -210,12 +258,23 @@ export function createProfileTools(
       return rest;
     }),
     wrap(uiOpenContactSettings, async (owner, raw, ctx) => {
-      await guard(owner);
+      const { service } = await guard(owner);
       const input = uiOpenContactSettings.input.parse(raw);
       await service.markContactOpened(owner.userId);
       await service.addCard(owner.userId, "contact", { reason: input.reason });
       const directive_id = await ctx.emitUi({ tool: "ui.open_contact_settings", args: input });
       return { directive_id, delivered: true };
     }),
+  ];
+}
+
+export function createProfileTools(service: ProfileService): AgentTool[] {
+  const guard = profileGuard(service);
+  return [
+    ...draftTools(guard),
+    ...questionTool(guard),
+    ...confirmationTool(guard),
+    ...previewTool(guard),
+    ...stageTools(guard),
   ];
 }

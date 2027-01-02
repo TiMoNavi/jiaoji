@@ -5,17 +5,14 @@ import { Chip, Icon, Portrait, hostOf } from "../parts";
 import type {
   AboutItem,
   CoverItem,
+  Fact,
   ExperienceItem,
   LinkItem,
   OfferItem,
   SeekingItem,
 } from "../types";
 
-/**
- * card（单屏名片）：头像、定位、最多 3 个标签、能给和“这次来”各一条、联系入口。
- * 内容很少也要好看：缺哪块就不出哪块，不留空框。
- */
-export function CardTemplate({ model, ctx }: { model: PageModel; ctx: RenderContext }) {
+function cardDetails(model: PageModel) {
   const factsOf = (type: string) =>
     model.sections.filter((s) => s.node.type === type).flatMap((s) => s.facts);
 
@@ -40,7 +37,59 @@ export function CardTemplate({ model, ctx }: { model: PageModel; ctx: RenderCont
   const seek = factsOf("seeking").find((f) => dataOf<SeekingItem>(f).status !== "found");
   const links = factsOf("links").slice(0, 4);
   const hasContact = model.sections.some((s) => s.node.type === "contact");
+  return { headline, tags, offerText, seek, links, hasContact };
+}
 
+function CardLines({ offerText, seek }: { offerText?: string; seek?: Fact }) {
+  if (!offerText && !seek) return null;
+  return (
+    <dl className="jp-card-lines">
+      {offerText ? (
+        <div>
+          <dt>能给</dt>
+          <dd>{offerText}</dd>
+        </div>
+      ) : null}
+      {seek ? (
+        <div>
+          <dt>这次来</dt>
+          <dd>{dataOf<SeekingItem>(seek).title}</dd>
+        </div>
+      ) : null}
+    </dl>
+  );
+}
+
+function CardLinks({ links }: { links: Fact[] }) {
+  if (!links.length) return null;
+  return (
+    <ul className="jp-card-links">
+      {links.map((fact) => {
+        const link = dataOf<LinkItem>(fact);
+        return (
+          <li key={fact.id}>
+            <a
+              href={link.href}
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              title={link.title}
+            >
+              <Icon name={link.platform ?? "link"} size={16} />
+              <span>{hostOf(link.href)}</span>
+            </a>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/**
+ * card（单屏名片）：头像、定位、最多 3 个标签、能给和“这次来”各一条、联系入口。
+ * 内容很少也要好看：缺哪块就不出哪块，不留空框。
+ */
+export function CardTemplate({ model, ctx }: { model: PageModel; ctx: RenderContext }) {
+  const { headline, tags, offerText, seek, links, hasContact } = cardDetails(model);
   return (
     <main className="jp-cardpage">
       <article className="jp-cardface">
@@ -61,42 +110,8 @@ export function CardTemplate({ model, ctx }: { model: PageModel; ctx: RenderCont
             ))}
           </ul>
         ) : null}
-        {offerText || seek ? (
-          <dl className="jp-card-lines">
-            {offerText ? (
-              <div>
-                <dt>能给</dt>
-                <dd>{offerText}</dd>
-              </div>
-            ) : null}
-            {seek ? (
-              <div>
-                <dt>这次来</dt>
-                <dd>{dataOf<SeekingItem>(seek).title}</dd>
-              </div>
-            ) : null}
-          </dl>
-        ) : null}
-        {links.length > 0 ? (
-          <ul className="jp-card-links">
-            {links.map((f) => {
-              const d = dataOf<LinkItem>(f);
-              return (
-                <li key={f.id}>
-                  <a
-                    href={d.href}
-                    target="_blank"
-                    rel="noopener noreferrer nofollow"
-                    title={d.title}
-                  >
-                    <Icon name={d.platform ?? "link"} size={16} />
-                    <span>{hostOf(d.href)}</span>
-                  </a>
-                </li>
-              );
-            })}
-          </ul>
-        ) : null}
+        <CardLines offerText={offerText} seek={seek} />
+        <CardLinks links={links} />
         {hasContact ? (
           <button type="button" className="jp-cta" data-action="connect">
             想认识 TA

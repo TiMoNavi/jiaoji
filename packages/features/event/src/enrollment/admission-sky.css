@@ -1,0 +1,212 @@
+/* 报名表、名单核验、本人答卷。保留移动端原来的键盘视口和滚动容器。 */
+.ev-dialog.en-dialog:not(.en-review),
+.en-answer:has(> .en-walk):not(.en-dialog *) {
+  --en-sky:
+    radial-gradient(65% 170px at 90% 0%, #ffffffc9, transparent 80%),
+    linear-gradient(
+      165deg,
+      var(--sky-top, #b9b4ff) 0,
+      var(--sky-middle, #dcd4ff) 125px,
+      var(--sky-page) 330px
+    );
+  color: var(--sky-ink);
+  background: var(--en-sky);
+}
+.ev-dialog.en-dialog[open]:is(.en-admission, :has(.en-walk)) {
+  background: var(--en-sky);
+}
+.en-dialog.en-admission > h3 {
+  color: var(--sky-ink);
+  font-weight: 850;
+}
+.ev-dialog.en-dialog:is(.en-admission, [aria-labelledby="roster-title"]) .ev-primary:not(:disabled),
+.en-answer .en-walk .en-walk-actions > .ev-primary:not(:disabled),
+.en-personal .ev-primary:not(:disabled) {
+  background: var(--sky-action);
+  box-shadow: var(--sky-press);
+  border-radius: 28px;
+  font-weight: 800;
+}
+.en-dialog .en-join-intro {
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 10px 0 18px;
+}
+.en-join-intro :is(.sky-cloud, .sky-scene),
+.en-dialog .en-pending > .sky-cloud,
+.en-dialog .en-return > .sky-cloud {
+  width: clamp(112px, 48vw, 214px);
+  max-height: min(25svh, 200px);
+  margin: 0 auto 10px;
+  flex: none;
+}
+.en-dialog .en-join-intro p:first-of-type {
+  color: var(--sky-ink);
+  font-size: clamp(22px, 5.9vw, 30px);
+  font-weight: 900;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+.en-dialog .en-join-intro p,
+.en-dialog .en-pending > p:not([role]) {
+  font-size: 16px;
+  color: var(--sky-text);
+  text-wrap: pretty;
+}
+.en-dialog .en-pending > p:not([role]) {
+  text-align: center;
+}
+.en-dialog .ev-ghost:not(.en-danger) {
+  background: #ffffffde;
+  color: var(--sky-deep);
+  border-color: transparent;
+}
+.en-dialog .en-return > .sky-cloud {
+  max-height: 104px;
+}
+.en-stack .en-mobile-cloud {
+  width: min(36%, 112px);
+  display: none;
+}
+.en-dialog .en-verify-icon {
+  align-self: center;
+  width: 100px;
+  height: 100px;
+}
+.en-dialog .act-add.act-stack :is(input, select) {
+  min-height: 48px;
+  border-color: var(--sky-line);
+  border-radius: 15px;
+  font-size: 16px;
+  width: 100%;
+}
+.en-dialog .act-add.act-stack > .ev-primary {
+  align-self: stretch;
+  min-height: 50px;
+}
+.en-dialog .en-continue {
+  min-height: 50px;
+}
+.en-stack.en-pending .sky-state:not([role="alert"]) > .sky-cloud {
+  display: none;
+}
+.en-stack.en-pending .sky-state {
+  padding-block: 8px;
+}
+.en-stack .en-sheet-heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin: 0;
+  align-items: center;
+  font-size: 17px;
+  color: var(--sky-ink);
+  font-weight: 750;
+}
+.en-stack .en-sheet {
+  padding: 14px 16px;
+  background: white;
+  border: 1px solid var(--sky-line);
+  border-radius: 18px;
+}
+.en-personal .en-no-questions {
+  border-radius: 22px;
+  background: linear-gradient(135deg, var(--sky-wash), #fff1f8);
+}
+.en-personal .en-record-actions {
+  justify-content: space-between;
+}
+.en-walk .en-walk-page .en-checklist {
+  border: 1px solid var(--sky-line);
+  background: white;
+  border-radius: 20px;
+}
+.en-walk .en-walk-page .en-chip span,
+.en-return .en-chip span {
+  background: white;
+}
+.en-stack .en-chip input:checked + span {
+  background: var(--sky-lime);
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--sky-ink);
+}
+.en-dialog .en-retry .ev-error {
+  color: #801c40;
+  background: #fff3f5;
+  border-radius: 18px;
+}
+.en-walk :is(input[type="text"], textarea, select) {
+  border-radius: 16px;
+  background: white;
+}
+.en-walk .en-progress progress {
+  height: 8px;
+}
+.en-walk .en-progress progress::-webkit-progress-bar {
+  background: #ffffffc9;
+}
+.en-walk .en-progress progress::-webkit-progress-value {
+  background: var(--sky-violet);
+}
+@media (max-width: 839px) {
+  .ev-dialog.en-dialog[open]:is(.en-admission, :has(.en-walk)),
+  .en-answer:has(> .en-walk):not(.en-dialog *) {
+    background: var(--en-sky);
+  }
+  .en-admission .en-join-intro:has(+ .en-answer > .en-continue:only-child) {
+    padding-top: clamp(10px, 9svh, 94px);
+  }
+  .en-admission .en-join-intro .sky-scene {
+    width: min(78%, 290px);
+    max-height: 30svh;
+  }
+  .en-stack .en-mobile-cloud {
+    display: block;
+  }
+  .en-answer .en-walk-page .en-eyebrow {
+    color: var(--sky-ink);
+  }
+  @container enrollment (max-height: 520px) {
+    .en-stack .en-mobile-cloud {
+      display: none;
+    }
+  }
+}
+@media (min-width: 840px) {
+  .ev-dialog.en-dialog:not(.en-review):has(.en-walk) {
+    background: var(--sky-page);
+    width: min(940px, calc(100vw - 64px));
+  }
+  .en-dialog .en-walk .en-walk-aside {
+    background:
+      radial-gradient(70% 55% at 82% 16%, #ffffffb0, transparent 70%),
+      linear-gradient(
+        165deg,
+        var(--sky-top, #b9b4ff),
+        var(--sky-middle, #dcd4ff),
+        var(--sky-end, #ffe3f3)
+      );
+    padding: clamp(16px, 2vw, 28px);
+    border-radius: 26px;
+  }
+  .en-walk .en-walk-aside .sky-cloud {
+    width: min(100%, 162px);
+    margin-inline: auto;
+  }
+  .en-walk .en-walk-aside p {
+    color: var(--sky-text);
+  }
+  .en-dialog .en-walk {
+    grid-template-columns: minmax(210px, 0.72fr) minmax(0, 1.28fr);
+  }
+}
+@media (max-height: 520px) {
+  .en-dialog .en-join-intro :is(.sky-scene, .sky-cloud),
+  .en-dialog .en-pending > .sky-cloud,
+  .en-dialog .en-return > .sky-cloud {
+    display: none;
+  }
+}

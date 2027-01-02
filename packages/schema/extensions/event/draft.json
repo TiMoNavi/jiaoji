@@ -1,0 +1,97 @@
+{
+  "id": "event",
+  "host": "event",
+  "title": "活动介绍",
+  "target": "prepare_event",
+  "sources": ["idea"],
+  "fields": [
+    {
+      "key": "title",
+      "label": "活动名",
+      "hint": "优先逐字摘录明确的活动名称，不加修饰，不把时间、地点、人数和报名条件拼进名称。",
+      "length": 40,
+      "control": "line",
+      "policy": "suggest",
+      "required": true
+    },
+    {
+      "key": "subtitle",
+      "label": "一句话介绍",
+      "length": 60,
+      "control": "line",
+      "policy": "suggest"
+    },
+    {
+      "key": "description",
+      "label": "活动简介",
+      "hint": "有明确的简介时保留完整原句，否则只写简短邀请，例如欢迎大家参加。",
+      "length": 2000,
+      "control": "text",
+      "policy": "suggest"
+    },
+    {
+      "key": "keywords",
+      "label": "关键词",
+      "length": 43,
+      "control": "tags",
+      "policy": "suggest"
+    },
+    {
+      "key": "audience",
+      "label": "适合谁来",
+      "length": 200,
+      "control": "line",
+      "policy": "suggest"
+    },
+    {
+      "key": "kind",
+      "label": "活动类型",
+      "length": 32,
+      "control": "choice",
+      "policy": "suggest"
+    },
+    {
+      "key": "starts_at",
+      "label": "开始时间",
+      "length": 50,
+      "control": "line",
+      "policy": "verbatim"
+    },
+    {
+      "key": "ends_at",
+      "label": "结束时间",
+      "length": 50,
+      "control": "line",
+      "policy": "verbatim"
+    },
+    {
+      "key": "location",
+      "label": "地点",
+      "length": 80,
+      "control": "line",
+      "policy": "verbatim"
+    },
+    {
+      "key": "capacity",
+      "label": "名额",
+      "length": 5,
+      "control": "line",
+      "policy": "verbatim"
+    },
+    {
+      "key": "fee",
+      "label": "费用",
+      "length": 30,
+      "control": "line",
+      "policy": "verbatim"
+    }
+  ],
+  "questions": [
+    {
+      "key": "tone",
+      "label": "介绍的语气",
+      "options": ["亲切自然", "简洁正式"]
+    }
+  ],
+  "next": "预览活动"
+}

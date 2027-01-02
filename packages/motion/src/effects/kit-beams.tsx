@@ -17,6 +17,16 @@ type BeamOptions = {
   repeatDelay?: number;
 };
 
+const defaultBeams: BeamOptions[] = [
+  { initialX: 30, translateX: 30, duration: 7, repeatDelay: 3, delay: 2 },
+  { initialX: 600, translateX: 600, duration: 3, repeatDelay: 3, delay: 4 },
+  { initialX: 100, translateX: 100, duration: 7, repeatDelay: 7, className: "h-6" },
+  { initialX: 400, translateX: 400, duration: 5, repeatDelay: 14, delay: 4 },
+  { initialX: 800, translateX: 800, duration: 11, repeatDelay: 2, className: "h-20" },
+  { initialX: 1000, translateX: 1000, duration: 4, repeatDelay: 2, className: "h-12" },
+  { initialX: 1200, translateX: 1200, duration: 6, repeatDelay: 4, delay: 2, className: "h-6" },
+];
+
 export function BackgroundBeamsWithCollision({
   children,
   className,
@@ -29,15 +39,7 @@ export function BackgroundBeamsWithCollision({
   const containerRef = useRef<HTMLDivElement>(null);
   const parentRef = useRef<HTMLDivElement>(null);
 
-  const beams: BeamOptions[] = customBeams ?? [
-    { initialX: 30, translateX: 30, duration: 7, repeatDelay: 3, delay: 2 },
-    { initialX: 600, translateX: 600, duration: 3, repeatDelay: 3, delay: 4 },
-    { initialX: 100, translateX: 100, duration: 7, repeatDelay: 7, className: "h-6" },
-    { initialX: 400, translateX: 400, duration: 5, repeatDelay: 14, delay: 4 },
-    { initialX: 800, translateX: 800, duration: 11, repeatDelay: 2, className: "h-20" },
-    { initialX: 1000, translateX: 1000, duration: 4, repeatDelay: 2, className: "h-12" },
-    { initialX: 1200, translateX: 1200, duration: 6, repeatDelay: 4, delay: 2, className: "h-6" },
-  ];
+  const beams = customBeams ?? defaultBeams;
 
   return (
     <div
@@ -63,21 +65,12 @@ export function BackgroundBeamsWithCollision({
   );
 }
 
-function CollisionBeam({
-  beamOptions = {},
-  containerRef,
-  parentRef,
-}: {
-  beamOptions: BeamOptions;
-  containerRef: React.RefObject<HTMLDivElement | null>;
-  parentRef: React.RefObject<HTMLDivElement | null>;
-}) {
-  const beamRef = useRef<HTMLDivElement>(null);
-  const [collision, setCollision] = useState<{
-    detected: boolean;
-    coordinates: { x: number; y: number } | null;
-  }>({ detected: false, coordinates: null });
+type BeamRef = React.RefObject<HTMLDivElement | null>;
+type Collision = { detected: boolean; coordinates: { x: number; y: number } | null };
 
+function useCollision(containerRef: BeamRef, parentRef: BeamRef) {
+  const beamRef = useRef<HTMLDivElement>(null);
+  const [collision, setCollision] = useState<Collision>({ detected: false, coordinates: null });
   const [beamKey, setBeamKey] = useState(0);
   const [cycleLock, setCycleLock] = useState(false);
 
@@ -113,30 +106,48 @@ function CollisionBeam({
       return () => clearTimeout(timer);
     }
   }, [collision]);
+  return { beamRef, beamKey, collision };
+}
 
+function beamAnimation(beamOptions: BeamOptions) {
+  return {
+    initial: {
+      translateY: beamOptions.initialY ?? -200,
+      translateX: beamOptions.initialX ?? 0,
+      rotate: beamOptions.rotate ?? 0,
+    },
+    animate: {
+      translateY: beamOptions.translateY ?? 1800,
+      translateX: beamOptions.translateX ?? 0,
+      rotate: beamOptions.rotate ?? 0,
+    },
+    transition: {
+      duration: beamOptions.duration ?? 8,
+      repeat: Infinity,
+      repeatType: "loop" as const,
+      ease: "linear" as const,
+      delay: beamOptions.delay ?? 0,
+      repeatDelay: beamOptions.repeatDelay ?? 0,
+    },
+  };
+}
+
+function CollisionBeam({
+  beamOptions = {},
+  containerRef,
+  parentRef,
+}: {
+  beamOptions: BeamOptions;
+  containerRef: React.RefObject<HTMLDivElement | null>;
+  parentRef: React.RefObject<HTMLDivElement | null>;
+}) {
+  const { beamRef, beamKey, collision } = useCollision(containerRef, parentRef);
   return (
     <>
       <motion.div
         key={beamKey}
         ref={beamRef}
-        initial={{
-          translateY: beamOptions.initialY ?? -200,
-          translateX: beamOptions.initialX ?? 0,
-          rotate: beamOptions.rotate ?? 0,
-        }}
-        animate={{
-          translateY: beamOptions.translateY ?? 1800,
-          translateX: beamOptions.translateX ?? 0,
-          rotate: beamOptions.rotate ?? 0,
-        }}
-        transition={{
-          duration: beamOptions.duration ?? 8,
-          repeat: Infinity,
-          repeatType: "loop",
-          ease: "linear",
-          delay: beamOptions.delay ?? 0,
-          repeatDelay: beamOptions.repeatDelay ?? 0,
-        }}
+        {...beamAnimation(beamOptions)}
         className={cn(
           "from-primary via-secondary absolute top-20 left-0 h-14 w-px rounded-full bg-linear-to-t to-transparent",
           beamOptions.className,

@@ -1,0 +1,23 @@
+.pp-initial {
+  width: min(100%, 358px);
+  margin: 0 auto 18px;
+  border-radius: 20px;
+  color: #211c34;
+  text-align: start;
+  box-shadow: 0 12px 34px #37295718;
+}
+.pp-initial:has(.person-slip) {
+  width: min(100%, 280px);
+}
+.jj-event-profile .jj-profile-buttons > .pp:empty {
+  display: none;
+}
+.jj-event-profile .jj-profile-buttons > a.pp-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 14px;
+  border-radius: 22px;
+  color: #4e31c7;
+  background: #f1ecff;
+}

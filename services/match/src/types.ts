@@ -3,7 +3,15 @@
  * 这些类型是流水线各步骤之间的约定；对外的 MCP 契约在 M2 迁入 packages/schema。
  */
 import { z } from "zod";
-import type { FactRole } from "@jiaoji/schema";
+import {
+  eventTemplate,
+  phaseAttributes,
+  templatePhase,
+  type EventContext,
+  type EventPhase,
+  type EventTemplateId,
+  type FactRole,
+} from "@jiaoji/schema";
 
 /** 事实所属的积木。“来这场的目的”是待 00/20/22/30 落地的新积木（09 第 3.2 节） */
 export const MOTIVE_BLOCK = "purpose";
@@ -22,12 +30,93 @@ export interface MatchCard {
   facts: CardFact[];
 }
 
+/** 由当前活动的服务端快照投影。内部留活动编号和时段版本，提示词只选公共文字。 */
+export interface MatchContext {
+  eventId: string;
+  template: EventTemplateId;
+  title: string;
+  description: string;
+  audience: string;
+  phase?: {
+    id: string;
+    label: string;
+    goal: string;
+    period?: EventPhase["period"];
+    layout?: EventPhase["layout"];
+  };
+  phaseVersion: number;
+  phaseGap: boolean;
+}
+
+export function matchContext(event: EventContext, fallbackEventId = ""): MatchContext {
+  const profile = event.profile;
+  const phase = event.phase_gap
+    ? undefined
+    : profile.phases.find((item) => item.id === event.current_phase);
+  return {
+    eventId: event.id || fallbackEventId,
+    template: profile.template_id ?? profile.kind,
+    title: event.title,
+    description: event.description,
+    audience: profile.audience,
+    phase: phase && {
+      id: phase.id,
+      label: phase.label,
+      goal: phase.goal,
+      period: phase.period,
+      layout: phase.layout,
+    },
+    phaseVersion: event.phase_version ?? profile.version,
+    phaseGap: event.phase_gap ?? false,
+  };
+}
+
+export function matchContextKey(context?: MatchContext) {
+  if (!context) return undefined;
+  const { eventId, template, phaseVersion, phaseGap, phase } = context;
+  return JSON.stringify([
+    eventId,
+    template,
+    phaseVersion,
+    phaseGap,
+    phase?.id,
+    phase?.label,
+    phase?.goal,
+    ...(phase?.period || phase?.layout ? [phase.period, phase.layout] : []),
+  ]);
+}
+
+/** 目标始终取本场设置，原来启用了证据偏好的活动按当前布局选择核验角度。 */
+export function phaseFocus(context?: MatchContext) {
+  if (!context?.phase || context.phaseGap || !eventTemplate(context.template).evidenceByLayout)
+    return;
+  const { template, phase } = context;
+  if (!phase.layout && !phase.period && !templatePhase(template, phase.id)) return;
+  const { period, layout } = phaseAttributes(template, phase);
+  if (period !== "live") return;
+  if (layout === "recruiting" || layout === "workshop" || layout === "showcase") return layout;
+}
+
+/** 模板可选择屏蔽采购线索，引用、提示词与展示使用同一声明。 */
+export function omitCommercialIntent(context?: MatchContext) {
+  return !!context && !!eventTemplate(context.template).omitCommercialIntent;
+}
+
+export interface ModelAccess {
+  /** 线上基于实时活动传入。无时段的旧评测可以不传。 */
+  context?: MatchContext;
+  /** 调用方先取本场可用于推荐且可引用的事实。需要再次核验时按人和事实收紧。 */
+  isCitable?: (fact: CardFact, card: MatchCard) => boolean;
+}
+
 /** 证据强度：提到 / 会 / 做过 / 专家 */
 export const Level = z.number().int().min(0).max(3);
 export type Level = z.infer<typeof Level>;
 
 export const Intent = z.object({
   goal: z.string().min(1),
+  /** 只作为已核验候选之间的排序提示，不能替代原话、硬条件或证据。 */
+  requestScope: z.enum(["topic", "specific"]).optional().catch(undefined),
   /** 需要哪一种帮助：例如“做过同类项目的人”“能给反馈的人”；只用于召回的措辞 */
   helpKind: z.string().default(""),
   constraints: z.array(z.string()).default([]),
@@ -119,6 +208,8 @@ export interface Verified {
 export type FitLevel = "direct" | "partial" | "weak";
 
 export interface Pick {
+  /** 只在服务内核验，防止换场或换时段后复用旧结果。 */
+  contextKey?: string;
   userId: string;
   /** 来自哪个角度（Archetype.id） */
   angle: string;

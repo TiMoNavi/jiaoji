@@ -1,0 +1,17 @@
+.ev.ev-cancelled {
+  background:
+    radial-gradient(55% 52% at 78% 14%, #ffffffbd, transparent 72%),
+    linear-gradient(#b9b4ff, #dcd4ff, var(--sky-page) 90%);
+  color: var(--sky-ink);
+  grid-template-columns: minmax(0, 1fr);
+  overflow: visible;
+}
+.ev-cancelled .sky-cloud {
+  width: min(55vw, 240px);
+}
+.ev-cancelled .ev-ghost:last-child {
+  background: var(--sky-action);
+  color: white;
+  box-shadow: var(--sky-press);
+  border-color: transparent;
+}

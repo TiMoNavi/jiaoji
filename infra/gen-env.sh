@@ -3,8 +3,8 @@
 set -eu
 cd "$(dirname "$0")"
 hex() { openssl rand -hex "$1"; }
-services="IDENTITY EVENT ACTIVITY MATERIAL CONTACT PROFILE AGENT ASSISTANT FILE ROSTER ONBOARDING SIGNUP"
-callers="API $services MATCH SHARE"
+services="IDENTITY FILE EVENT CONTACT PROFILE MATCH AGENT"
+callers="API $services"
 # 内部接口的哈希清单总是按当前密钥重算
 # 追加之前保证文件以换行结尾
 newline() { [ -z "$(tail -c1 .env)" ] || echo >> .env; }

@@ -13,6 +13,27 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "properties": {
+      "template_id": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{1,31}$"
+      },
+      "current_phase": {
+        "type": "string"
+      },
+      "phase_label": {
+        "type": "string"
+      },
+      "phase_goal": {
+        "type": "string"
+      },
+      "phase_gap": {
+        "type": "boolean"
+      },
+      "phase_version": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
       "title": {
         "type": "string",
         "maxLength": 80
@@ -45,8 +66,7 @@
     "required": [
       "title",
       "description",
-      "registered_count",
-      "discoverable_count"
+      "registered_count"
     ],
     "additionalProperties": false
   }

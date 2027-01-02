@@ -4,9 +4,9 @@
 set -eu
 cd "$(dirname "$0")/.."
 compose="docker compose -f infra/compose.yaml --env-file infra/.env --profile app"
+# 只覆盖本次子进程的环境，禁止写回配置文件。
 set_env() {
-  sed -i "/^$1=/d" infra/.env
-  printf '%s=%s\n' "$1" "$2" >> infra/.env
+  export "$1=$2"
 }
 # 只为让进程能起来的假值
 set_env DEEPSEEK_API_KEY smoke-not-a-key
@@ -21,7 +21,7 @@ set_env EVENT_CONSUMERS_ENABLED 1
 
 if ! $compose up -d --wait --wait-timeout 420; then
   $compose ps -a
-  $compose logs --tail 60
+  # 失败只输出状态和服务名，避免把运行环境写到构建日志。
   exit 1
 fi
 
@@ -35,6 +35,7 @@ for path in \
   "/api/events/$id" \
   "/api/events/$id/activities" \
   "/api/events/$id/roster" \
+  "/api/events/$id/notifications" \
   /api/me/onboarding \
   "/api/reports/events/$id" \
   /api/materials \
@@ -45,13 +46,13 @@ for path in \
   "/api/match/people/$id"; do
   status=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 -H 'Cookie: jiaoji_session=smoke' "$gateway$path")
   echo "$status $path"
-  case "$status" in
-    000 | 5*) failed=1 ;;
-  esac
+  expected=401
+  if [ "$path" = "/api/health" ]; then expected=200; fi
+  if [ "$status" != "$expected" ]; then failed=1; fi
 done
 restarted=$($compose ps -a --format '{{.Service}} {{.State}}' | grep -E 'restarting|dead' || true)
 if [ -n "$restarted" ] || [ "$failed" = 1 ]; then
   echo "$restarted"
-  $compose logs --tail 60
+  # 失败只输出状态和服务名，避免把运行环境写到构建日志。
   exit 1
 fi

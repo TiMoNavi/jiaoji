@@ -1,5 +1,6 @@
 /** 统计和导出（18 第 6 节）：只有主办方能看，连接数字太小不给准数，表格不执行公式。 */
 import { MODULES } from "@jiaoji/activity/registry";
+import { ACTIVITY_BLOCKS, blockDefinition } from "@jiaoji/schema";
 import { createApp } from "@jiaoji/server";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
@@ -9,8 +10,8 @@ const [host, guest, ming] = [randomUUID(), randomUUID(), randomUUID()];
 const eventId = randomUUID();
 const origin = "http://localhost";
 
-function setup(overrides: Partial<ReportSources> = {}) {
-  const sources = {
+function examples(): ReportSources {
+  return {
     signups: {
       standing: async ({ user_id }: { user_id: string }) => ({
         standing:
@@ -18,6 +19,7 @@ function setup(overrides: Partial<ReportSources> = {}) {
             ? { role: "organizer", participant: false, onsite: true }
             : { role: "member", participant: true, onsite: false },
       }),
+      roster: async () => ({ members: [] }),
       report: async () => ({
         title: "场",
         members: [
@@ -28,19 +30,28 @@ function setup(overrides: Partial<ReportSources> = {}) {
       }),
     },
     identity: {
-      cards: async () => ({ cards: [{ id: ming, displayName: "=1+1" }] }),
+      cards: async () => ({
+        cards: [
+          { id: ming, displayName: "=1+1", status: "active", handle: null, avatarUpdatedAt: null },
+        ],
+      }),
     },
-    profiles: { publishedUserIds: async () => ({ ids: [ming] }) },
+    profiles: { publishedUserIds: async () => ({ ids: [ming], public_ids: [] }) },
     contacts: { introductions: async () => ({ sent: 7, accepted: 2 }) },
-    rosters: { summary: async () => ({ total: 10, claimed: 4 }) },
+    rosters: {
+      summary: async () => ({ total: 10, claimed: 4 }),
+      reconciliation: async () => ({ classes: [], submitted: [] }),
+    },
     activities: {
       report: async () => ({
         sections: [{ title: "签到", metrics: [{ label: "已签到", value: "1 / 1" }] }],
         tables: [{ name: "签到", columns: ["姓名"], rows: [["小明"]] }],
       }),
     },
-    ...overrides,
-  } as unknown as ReportSources;
+  };
+}
+function setup(overrides: Partial<ReportSources> = {}) {
+  const sources = { ...examples(), ...overrides };
   const { app } = createApp([
     createReports(async (request) => request.headers.get("X-Test-User"), origin, sources).register,
   ]);
@@ -60,7 +71,8 @@ describe("活动统计", () => {
     const response = await setup()(host);
     expect(response.status).toBe(200);
     const text = JSON.stringify(await response.json());
-    for (const part of ["报名", "4 / 10", "1 / 1", '"7"', "少于 5", "报名表", "签到"]) {
+    expect(text).not.toContain('"7"');
+    for (const part of ["报名", "4 / 10", "1 / 1", "少于 5", "报名表", "签到"]) {
       expect(text).toContain(part);
     }
   });
@@ -71,7 +83,7 @@ describe("活动统计", () => {
         report: async () => {
           throw new Error("down");
         },
-      } as unknown as ReportSources["activities"],
+      },
     });
     const report = (await (await call(host)).json()) as { tables: string[] };
     expect(report.tables).toEqual(["报名表"]);
@@ -90,24 +102,40 @@ describe("活动统计", () => {
 });
 
 describe("各板块自己报数", () => {
-  it("空板块也报得出，有导出表的列和行对得上", async () => {
-    const reporting = Object.values(MODULES).filter((module) => module.report);
-    expect(reporting.map((module) => module.kind).sort()).toEqual(
-      ["board", "checkin", "contest", "lottery", "tasks", "team"].sort(),
-    );
-    for (const module of reporting) {
-      const { metrics, table } = await module.report!({
-        activityId: randomUUID(),
-        config: module.defaultConfig(),
-        state: module.initialState(),
-        actor: { userId: host, role: "organizer", participant: false, onsite: true },
-        now: new Date(),
-        members: async () => new Map([[ming, "member"]]),
-        names: async () => new Map(),
-        upstream: {},
-      });
-      expect(metrics.length, module.kind).toBeGreaterThan(0);
-      for (const row of table?.rows ?? []) expect(row.length).toBe(table!.columns.length);
+  const reporting = Object.values(MODULES).filter((module) => module.report);
+
+  it("原有六种板块、可填写的登记表和声明导出列的板块都报数", () => {
+    const expected = new Set(["board", "checkin", "contest", "lottery", "tasks", "team"]);
+    for (const block of ACTIVITY_BLOCKS) {
+      const writable = block.engine === "records" && block.collection?.cardinality !== "none";
+      if (writable || block.columns.length) expected.add(block.kind);
     }
+    expect(reporting.map((module) => module.kind).sort()).toEqual([...expected].sort());
+  });
+
+  it.each(reporting)("$kind 空板块也报得出，有导出表的列和行对得上", async (module) => {
+    const { metrics, table } = await module.report!({
+      activityId: randomUUID(),
+      open: true,
+      admissions: new Map([[ming, randomUUID()]]),
+      config: module.defaultConfig(),
+      state: module.initialState(),
+      actor: { userId: host, role: "organizer", participant: false, onsite: true },
+      now: new Date(),
+      members: async () => new Map([[ming, "member"]]),
+      names: async () => new Map(),
+      upstream: {},
+    });
+    const { engine, columns } = blockDefinition(module.kind);
+    expect(metrics.length).toBeGreaterThan(0);
+    if (engine === "records") expect(metrics).toContainEqual({ label: "有效提交", value: "0" });
+    expect(Boolean(table)).toBe(columns.length > 0);
+    if (!table) return;
+    // 内置比赛按计分方式选列，登记表则逐列遵循说明。
+    const selected =
+      engine === "native" ? columns.filter((key) => table.columns.includes(key)) : columns;
+    expect(table.columns.length).toBeGreaterThan(0);
+    expect(table.columns).toEqual(selected);
+    for (const row of table.rows) expect(row).toHaveLength(table.columns.length);
   });
 });

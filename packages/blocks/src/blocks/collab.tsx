@@ -9,11 +9,10 @@ import type {
   SeekingItem,
 } from "../types";
 
-/** 能给：编号卡片，每条标明依据来自哪段经历或作品（backedBy），让人看得出不是空话 */
-export function Offers({ section, model, ctx, variant }: BlockProps) {
-  const items = section.facts.map((f) => {
-    const d = dataOf<OfferItem>(f);
-    const basis = d.backedBy
+function offerItems(section: BlockProps["section"], model: BlockProps["model"]) {
+  return section.facts.map((fact) => {
+    const offer = dataOf<OfferItem>(fact);
+    const basis = offer.backedBy
       .map((id) => model.factIndex.get(id))
       .map((b) => {
         if (!b) return undefined;
@@ -22,13 +21,18 @@ export function Offers({ section, model, ctx, variant }: BlockProps) {
         return undefined;
       })
       .filter((x): x is string => !!x);
-    return { f, d, basis };
+    return { fact, offer, basis };
   });
+}
+
+/** 能给：编号卡片，每条标明依据来自哪段经历或作品（backedBy），让人看得出不是空话 */
+export function Offers({ section, model, ctx, variant }: BlockProps) {
+  const items = offerItems(section, model);
   if (variant === "chips") {
     return (
       <ul className="jp-tags">
-        {items.map(({ f, d }) => (
-          <li key={f.id}>{d.title}</li>
+        {items.map(({ fact, offer }) => (
+          <li key={fact.id}>{offer.title}</li>
         ))}
       </ul>
     );
@@ -40,20 +44,20 @@ export function Offers({ section, model, ctx, variant }: BlockProps) {
       className={`jp-offers ${features ? "jp-offers-features" : ""}`}
       data-n={Math.min(items.length, 3)}
     >
-      {items.map(({ f, d, basis }, i) => (
-        <li key={f.id} className="jp-offer">
+      {items.map(({ fact, offer, basis }, i) => (
+        <li key={fact.id} className="jp-offer">
           {features ? (
             <span className="jp-offer-ico">
-              <Icon name={d.title} size={26} />
+              <Icon name={offer.title} size={26} />
             </span>
           ) : null}
           <h3 className="jp-offer-title">
             {features ? null : <span className="jp-offer-no">{i + 1}.</span>}
-            {d.title}
-            <DraftMark show={ctx.ownerView && f.status === "draft"} />
+            {offer.title}
+            <DraftMark show={ctx.ownerView && fact.status === "draft"} />
           </h3>
           <div className="jp-offer-copy">
-            {d.description ? <p className="jp-offer-desc">{d.description}</p> : null}
+            {offer.description ? <p className="jp-offer-desc">{offer.description}</p> : null}
             {basis.length > 0 ? <p className="jp-offer-basis">依据：{basis.join("、")}</p> : null}
           </div>
         </li>

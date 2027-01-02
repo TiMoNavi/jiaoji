@@ -1,14 +1,14 @@
 /**
  * event.* 工具的实现（对话里起草活动）。契约见 packages/schema/src/mcp/event.ts。
  *
- * 草稿跟着对话走：对话行的 event_id 指向它在写的那场活动，第一次读草稿时自动新建。
+ * 对话服务负责新建和绑定，工具只接受本轮已核实的活动与本人原话。
  * 事实类字段必须带主办方的原话，并且这句话要能在他自己的消息里找到。
  */
-import { type Conversations } from "@jiaoji/server";
 
-import type { Db } from "@jiaoji/db";
 import {
   EventEdit,
+  ToolConversation,
+  Uuid,
   eventGetDraft,
   eventPropose,
   isEventFactField,
@@ -18,8 +18,7 @@ import {
 } from "@jiaoji/schema";
 import type { EventDraftField, EventDraftOp, EventDraftView, OwnedEvent } from "@jiaoji/schema";
 
-import { redactContacts } from "@jiaoji/server";
-import { AppError } from "@jiaoji/server";
+import { AppError, maskDraftContacts as hideContacts, redactContacts } from "@jiaoji/server";
 import { type AgentTool, type Delegation } from "@jiaoji/server";
 import type { EventService } from "./service";
 
@@ -52,6 +51,30 @@ function isClear(value: unknown) {
   return value === null || value === "" || (Array.isArray(value) && value.length === 0);
 }
 
+function toolInfo(info: OwnedEvent["info"]): EventDraftView["info"] {
+  return {
+    title: hideContacts(info.title),
+    subtitle: hideContacts(info.subtitle),
+    keywords: info.keywords.map(hideContacts),
+    description: hideContacts(info.description),
+    starts_at: info.starts_at,
+    ends_at: info.ends_at,
+    location: hideContacts(info.location),
+    organizer_name: hideContacts(info.organizer_name),
+    capacity: info.capacity,
+    fee: hideContacts(info.fee),
+    highlights: info.highlights.map(({ title, text }) => ({
+      title: hideContacts(title),
+      text: hideContacts(text),
+    })),
+    agenda: info.agenda.map(({ time, title }) => ({
+      time: hideContacts(time),
+      title: hideContacts(title),
+    })),
+    notes: info.notes.map(hideContacts),
+  };
+}
+
 function view(event: OwnedEvent, now: Date): EventDraftView {
   return {
     event_id: event.id,
@@ -59,9 +82,9 @@ function view(event: OwnedEvent, now: Date): EventDraftView {
     pending_changes: Boolean(event.pending),
     has_poster_background: Boolean(event.settings.poster_id),
     kind: event.kind,
-    audience: event.audience,
+    audience: hideContacts(event.audience),
     join_policy: event.join_policy,
-    info: event.info,
+    info: toolInfo(event.info),
     missing: missingForPublish(event.info),
     today: todayText(now),
   };
@@ -90,120 +113,135 @@ function todayText(now: Date) {
   return `${local.toISOString().slice(0, 10)} 周${WEEKDAYS[local.getUTCDay()]}`;
 }
 
-export function createEventTools(
-  db: Db,
-  service: EventService,
-  clock = () => new Date(),
-  chats: Conversations,
-): AgentTool[] {
-  /** 对话在写的那场活动；没有就新建一份空草稿 */
-  async function draftId(owner: Delegation) {
-    const conversation = await chats.find(owner.userId, owner.conversationId, "event");
-    if (!conversation) throw new AppError("forbidden", "这不是办活动的对话");
-    if (conversation.eventId) return conversation.eventId;
-    const created = await service.create(owner.userId, {});
-    return chats.bindEvent(conversation.id, created.id);
-  }
+type Drafting = { service: EventService; clock: () => Date };
 
-  /** 这句话是不是主办方自己在这场对话里说过的 */
-  async function saidInConversation(conversationId: string, quote: string) {
-    const wanted = squash(quote);
-    if (wanted.length < 2) return false;
-    const rows = await chats.userTexts(conversationId, 100);
-    return rows.some((row) => squash(row).includes(wanted));
-  }
+// 绑定取自对话进程的本轮确认，模型的 input 不能提供或补写任何授权字段。
+function contextFor(owner: Delegation, allowTexts: boolean) {
+  const parsed = ToolConversation.safeParse(owner.conversation);
+  const context = parsed.success ? parsed.data : null;
+  if (
+    !context ||
+    !Uuid.safeParse(owner.conversationId).success ||
+    owner.eventId !== undefined ||
+    context.module !== "event" ||
+    !context.eventId ||
+    context.admissionId !== null ||
+    context.latestUserAt !== null ||
+    context.userTextCount !== context.userTexts.length ||
+    context.userTexts.length > (allowTexts ? 100 : 0)
+  )
+    throw new AppError("forbidden", "这不是办活动的对话");
+  return { id: context.eventId, texts: context.userTexts };
+}
 
-  async function reject(
-    owner: Delegation,
-    op: EventDraftOp,
-    audience: string,
-  ): Promise<string | undefined> {
-    const clearing = isClear(op.value);
-    if (isEventFactField(op.field) && !clearing) {
-      if (op.origin !== "said" || !op.quote) {
-        return "这是事实，只能照主办方说的写：先问他，再带上他的原话";
-      }
-      if (!(await saidInConversation(owner.conversationId, op.quote))) {
-        return "在主办方的消息里找不到这句原话，请逐字摘录，或者先问一问他";
-      }
-    }
-    if (clearing && CLEARED[op.field] === undefined) return "这一项不能清空，只能改成别的值";
-    const text = JSON.stringify(op.value ?? "");
-    if ((PUBLIC_COPY as readonly string[]).includes(op.field)) {
-      if (AUDIENCE_TALK.test(text) || (audience.length >= 4 && text.includes(audience))) {
-        return "面向人群只写进 audience 字段，公开文字里不要写适合谁、欢迎谁，也不要放面向人群的原话";
-      }
-    }
-    if (PLACEHOLDER.test(text) || redactContacts(text).items.length > 0) {
-      return "联系方式不写进活动页面，请换个说法";
-    }
-    return undefined;
+function saidInConversation(texts: string[], quote: string) {
+  const wanted = squash(quote);
+  return wanted.length >= 2 && texts.some((text) => squash(text).includes(wanted));
+}
+function reject(texts: string[], op: EventDraftOp, audience: string): string | undefined {
+  // 对话中的联系方式已经遮蔽，先检查写入值，避免把拒绝原因误报成找不到原话。
+  // 先逐个检查字符串，避免 JSON 转义换行和制表后认不出渠道后面的账号。
+  const text = JSON.stringify(op.value ?? "", (_key, value: unknown) =>
+    typeof value === "string" ? hideContacts(value) : value,
+  );
+  if (PLACEHOLDER.test(text) || redactContacts(text).items.length > 0) {
+    return "联系方式不写进活动页面，请换个说法";
   }
-
-  return [
-    {
-      namespace: "event",
-      auditName: eventGetDraft.name,
-      definition: {
-        name: toMcpToolName(eventGetDraft.name),
-        description: eventGetDraft.description,
-        inputSchema: { ...toJsonSchema(eventGetDraft.input, "input"), type: "object" },
-      },
-      async run(owner) {
-        return eventGetDraft.output.parse(
-          view(
-            await service.chat(owner.userId, await draftId(owner), owner.conversationId),
-            clock(),
-          ),
-        );
-      },
+  const clearing = isClear(op.value);
+  if (isEventFactField(op.field) && !clearing) {
+    if (op.origin !== "said" || !op.quote) {
+      return "这是事实，只能照主办方说的写：先问他，再带上他的原话";
+    }
+    if (!saidInConversation(texts, op.quote)) {
+      return "在主办方的消息里找不到这句原话，请逐字摘录，或者先问一问他";
+    }
+  }
+  if (clearing && CLEARED[op.field] === undefined) return "这一项不能清空，只能改成别的值";
+  if ((PUBLIC_COPY as readonly string[]).includes(op.field)) {
+    if (AUDIENCE_TALK.test(text) || (audience.length >= 4 && text.includes(audience))) {
+      return "面向人群只写进 audience 字段，公开文字里不要写适合谁、欢迎谁，也不要放面向人群的原话";
+    }
+  }
+  return undefined;
+}
+function getDraftTool({ service, clock }: Drafting): AgentTool {
+  return {
+    namespace: "event",
+    auditName: eventGetDraft.name,
+    definition: {
+      name: toMcpToolName(eventGetDraft.name),
+      description: eventGetDraft.description,
+      inputSchema: { ...toJsonSchema(eventGetDraft.input, "input"), type: "object" },
     },
-    {
-      namespace: "event",
-      auditName: eventPropose.name,
-      definition: {
-        name: toMcpToolName(eventPropose.name),
-        description: eventPropose.description,
-        inputSchema: { ...toJsonSchema(eventPropose.input, "input"), type: "object" },
-      },
-      async run(owner, raw) {
-        const { ops } = eventPropose.input.parse(raw);
-        const id = await draftId(owner);
-        const rejected: { field: string; reason: string }[] = [];
-        const accepted = new Map<EventDraftField, unknown>();
-
-        // 面向人群以这一批里写的为准，没写就用草稿里已有的
-        const audience =
-          ops.find((op) => op.field === "audience" && typeof op.value === "string")?.value ??
-          (await service.chat(owner.userId, id, owner.conversationId)).audience;
-        for (const op of ops) {
-          const reason = await reject(owner, op, String(audience).trim());
-          const value = isClear(op.value) ? (CLEARED[op.field] ?? op.value) : op.value;
-          const parsed = reason ? undefined : EventEdit.safeParse({ [op.field]: value });
-          if (reason) rejected.push({ field: op.field, reason });
-          else if (!parsed?.success) {
-            rejected.push({ field: op.field, reason: "格式或长度不对，请对照字段说明改一下" });
-          } else accepted.set(op.field, value);
-        }
-
-        if (accepted.size > 0) {
-          try {
-            await service.chat(owner.userId, id, owner.conversationId, {
-              propose: EventEdit.parse(Object.fromEntries(accepted)),
-            });
-          } catch (error) {
-            if (!(error instanceof AppError)) throw error;
-            for (const field of accepted.keys()) rejected.push({ field, reason: error.message });
-            accepted.clear();
-          }
-        }
-
-        return eventPropose.output.parse({
-          applied: [...accepted.keys()],
-          rejected,
-          draft: view(await service.chat(owner.userId, id, owner.conversationId), clock()),
-        });
-      },
+    async run(owner) {
+      const { id } = contextFor(owner, false);
+      return eventGetDraft.output.parse(
+        view(await service.chat(owner.userId, id, owner.conversationId), clock()),
+      );
     },
-  ];
+  };
+}
+async function parseEdits(
+  context: Drafting,
+  owner: Delegation,
+  { id, texts }: ReturnType<typeof contextFor>,
+  ops: EventDraftOp[],
+) {
+  const { service } = context;
+  const rejected: { field: string; reason: string }[] = [];
+  const accepted = new Map<EventDraftField, unknown>();
+
+  // 面向人群以这一批里写的为准，没写就用草稿里已有的
+  const audience =
+    ops.find((op) => op.field === "audience" && typeof op.value === "string")?.value ??
+    (await service.chat(owner.userId, id, owner.conversationId)).audience;
+  for (const op of ops) {
+    const reason = reject(texts, op, String(audience).trim());
+    const value = isClear(op.value) ? (CLEARED[op.field] ?? op.value) : op.value;
+    const parsed = reason ? undefined : EventEdit.safeParse({ [op.field]: value });
+    if (reason) rejected.push({ field: op.field, reason });
+    else if (!parsed?.success) {
+      rejected.push({ field: op.field, reason: "格式或长度不对，请对照字段说明改一下" });
+    } else accepted.set(op.field, value);
+  }
+
+  if (accepted.size > 0) {
+    try {
+      await service.chat(owner.userId, id, owner.conversationId, {
+        propose: EventEdit.parse(Object.fromEntries(accepted)),
+      });
+    } catch (error) {
+      if (!(error instanceof AppError)) throw error;
+      for (const field of accepted.keys()) rejected.push({ field, reason: error.message });
+      accepted.clear();
+    }
+  }
+  return { accepted, rejected };
+}
+function editDraftTool(context: Drafting): AgentTool {
+  const { service, clock } = context;
+  return {
+    namespace: "event",
+    auditName: eventPropose.name,
+    definition: {
+      name: toMcpToolName(eventPropose.name),
+      description: eventPropose.description,
+      inputSchema: { ...toJsonSchema(eventPropose.input, "input"), type: "object" },
+    },
+    async run(owner, raw) {
+      const { ops } = eventPropose.input.parse(raw);
+      const source = contextFor(owner, true);
+      const { id } = source;
+      const { accepted, rejected } = await parseEdits(context, owner, source, ops);
+      return eventPropose.output.parse({
+        applied: [...accepted.keys()],
+        rejected,
+        draft: view(await service.chat(owner.userId, id, owner.conversationId), clock()),
+      });
+    },
+  };
+}
+export function createEventTools(service: EventService, clock = () => new Date()): AgentTool[] {
+  const context = { service, clock };
+  return [getDraftTool(context), editDraftTool(context)];
 }

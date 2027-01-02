@@ -1,57 +1,104 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { AmberIcon } from "./sections";
+import { useId, useState } from "react";
+import { LockKeyhole } from "lucide-react";
+import { AmberIcon } from "./sections/elements";
 import type { AmberContact } from "./types";
 
-/**
- * 二维码列表 + 点开放大的弹窗（template.js 的 qrItem 和 #qr-preview）。
- * 二维码图片由联系方式服务按访问者的权限给出，这里只负责显示；推荐链路读不到它（D23）。
- */
+type Code = AmberContact["qrCodes"][number];
+type VisibleCode = Extract<Code, { image: unknown }>;
+
+function LockedCode({ code }: { code: Exclude<Code, VisibleCode> }) {
+  return (
+    <button
+      type="button"
+      className="qr-button qr-locked"
+      aria-label={code.title + "，同意后可看"}
+      onClick={code.locked}
+    >
+      <span className="qr-image" aria-hidden />
+      <LockKeyhole aria-hidden size={22} />
+    </button>
+  );
+}
+
+function QrItem({ code, open }: { code: Code; open: () => void }) {
+  const label = code.title.endsWith("二维码") ? code.title : code.title + "二维码";
+  return (
+    <li>
+      <span className="qr-label">{code.title}</span>
+      {"locked" in code ? (
+        <LockedCode code={code} />
+      ) : (
+        <button
+          type="button"
+          className="qr-button"
+          aria-label={"放大" + label}
+          aria-haspopup="dialog"
+          onClick={open}
+        >
+          <img
+            key={code.image.src}
+            className="qr-image"
+            src={code.image.src}
+            alt={code.image.alt ?? ""}
+            onError={code.failed}
+            loading="lazy"
+            decoding="async"
+          />
+        </button>
+      )}
+    </li>
+  );
+}
+
+function Preview({ code, close }: { code: VisibleCode; close: () => void }) {
+  const id = useId();
+  return (
+    <dialog id="qr-preview" ref={openPreview} onClose={close} aria-labelledby={id}>
+      <form method="dialog">
+        <div className="dialog-header">
+          <h2 id={id}>{code.title}</h2>
+          <button className="icon-button" aria-label="关闭二维码" title="关闭二维码" autoFocus>
+            <AmberIcon name="close" />
+          </button>
+        </div>
+        <img
+          key={code.image.src}
+          className="qr-preview-image"
+          src={code.image.src}
+          alt={code.image.alt ?? ""}
+          onError={code.failed}
+        />
+      </form>
+    </dialog>
+  );
+}
+
+function openPreview(node: HTMLDialogElement | null) {
+  if (node && !node.open) node.showModal();
+}
+
+const selectionKey = (code: Code, index: number) => code.kind ?? index + "/" + code.title;
+
+/** 只记录种类。列表重排时重新按当前授权定位，撤权时连弹层一起卸载。 */
 export function QrList({ codes }: { codes: AmberContact["qrCodes"] }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [active, setActive] = useState<AmberContact["qrCodes"][number] | null>(null);
+  const [selected, select] = useState<string>();
+  const code = codes.find((item, index) => selectionKey(item, index) === selected);
+  const current = code && "image" in code ? code : undefined;
+  if (selected && !current) select(undefined);
   return (
     <>
       <ul className="qr-list">
-        {codes.map((code, i) => (
-          <li key={`${code.title}-${i}`}>
-            <span className="qr-label">{code.title}</span>
-            <button
-              type="button"
-              className="qr-button"
-              title={`查看 ${code.title} 二维码`}
-              aria-label={`查看 ${code.title} 二维码`}
-              aria-haspopup="dialog"
-              onClick={() => {
-                setActive(code);
-                dialog.current?.showModal();
-              }}
-            >
-              <img
-                className="qr-image"
-                src={code.image.src}
-                alt={code.image.alt ?? ""}
-                loading="lazy"
-                decoding="async"
-              />
-            </button>
-          </li>
+        {codes.map((item, index) => (
+          <QrItem
+            key={selectionKey(item, index)}
+            code={item}
+            open={() => select(selectionKey(item, index))}
+          />
         ))}
       </ul>
-      <dialog id="qr-preview" ref={dialog} aria-labelledby="qr-preview-title">
-        <form method="dialog">
-          <div className="dialog-header">
-            <h2 id="qr-preview-title">{active?.title}</h2>
-            <button className="icon-button" aria-label="关闭二维码" title="关闭二维码" autoFocus>
-              <AmberIcon name="close" />
-            </button>
-          </div>
-          {active ? (
-            <img className="qr-preview-image" src={active.image.src} alt={active.image.alt ?? ""} />
-          ) : null}
-        </form>
-      </dialog>
+      {current && <Preview code={current} close={() => select(undefined)} />}
     </>
   );
 }
