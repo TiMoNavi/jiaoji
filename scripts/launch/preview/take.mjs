@@ -19,7 +19,7 @@ function session(browser, config) {
   const state = JSON.parse(readFileSync(outputFile(config.folder, "state.json"), "utf8"));
   insist(state.hack?.home && state.organizing?.approved, "请先走完黑客松审核和入场");
   const record = () => insist(false, "请使用本次真实网页走查的现有角色");
-  return roles(browser, config, { state, record }).c;
+  return roles(browser, { ...config, existingOnly: true }, { state, record }).c;
 }
 
 async function show(c, surface) {
@@ -29,10 +29,31 @@ async function show(c, surface) {
   else if (surface === "inbox") page = await c.login(role, "/inbox?event_id=" + c.state.hack.id);
   else page = (await visit(c, role, surface)).page();
   await page.bringToFront();
-  await page.locator(ready[surface]).first().waitFor();
+  await waitForContent(page, surface);
+  const route = new URL(page.url());
+  if (surface === "inbox") {
+    insist(
+      route.pathname === "/inbox" && route.searchParams.get("event_id") === c.state.hack.id,
+      "请核对收件箱场次",
+    );
+  } else {
+    insist(route.pathname === c.state.hack.home, "请核对板块所在的活动");
+  }
   const snapshot = await c.read(role, "/api/events/" + c.state.hack.id + "/home");
   insist(snapshot.event_id === c.state.hack.id, "请确认当前活动");
   return { page, template: snapshot.template_id, surface };
+}
+
+async function waitForContent(page, surface) {
+  await page.locator(ready[surface]).first().waitFor();
+  if (surface === "contest") await page.locator(".ac-files button").first().waitFor();
+  if (surface !== "inbox") return;
+  const first = page.locator(".mail-card").first();
+  await first.locator(".mail-note").waitFor();
+  await first
+    .getByText(/正在核对申请和授权|正在核对本场卡片/)
+    .first()
+    .waitFor({ state: "hidden" });
 }
 
 async function settle(page) {
@@ -46,7 +67,7 @@ async function settle(page) {
 async function reset(page, surface) {
   // 重新打开相同网址，清除上一套评审样式和装饰，不改变活动阶段。
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.locator(ready[surface]).first().waitFor();
+  await waitForContent(page, surface);
 }
 
 async function focusOn(target) {
