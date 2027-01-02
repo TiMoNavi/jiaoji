@@ -75,7 +75,7 @@ export async function findMaker(c, role, landing) {
 
 export async function inspectMaker(c, role, trigger, id, caption) {
   const page = await c.page(role);
-  await trigger.click();
+  if (trigger) await trigger.click();
   const detail = dialog(page, c.names.maker + "的完整画像");
   await checkPaper(detail, false);
   await button(detail.locator(".jj-contact-bar"), "想认识").waitFor();
@@ -109,7 +109,7 @@ export async function swipeToMaker(c) {
   await mark(c, "swiped");
 }
 
-async function ask(c, byName) {
+async function ask(c, byName, id) {
   const page = await enter(c, "partner");
   await page.locator(".mh-find").filter({ hasText: "活动助手" }).click();
   const planet = page.locator('.find-planet[data-ready="true"]');
@@ -120,28 +120,51 @@ async function ask(c, byName) {
   await shot(
     c,
     "partner",
-    byName ? "05-named-question" : "05-question",
+    byName ? id + "-question" : "05-question",
     byName ? "陈屿另开对话，按刚才滑卡看到的名字找林禾。" : "陈屿在活动助手里写下想找的搭档。",
   );
   return turn(c, {
     role: "partner",
-    id: byName ? "05-named" : askId,
+    id,
     text,
     submit: button(planet, "发送"),
     caption: "陈屿看到活动助手对找搭档问题的回答。",
   });
 }
 
-export async function askForMaker(c, byName = false) {
-  const key = byName ? "assistantLookup" : "assistantResult";
-  const id = byName ? "05-named" : askId;
+async function openedDirectly(c, page, id) {
+  const panel = page.locator(".jj-event-profile");
+  if (!(await panel.count())) return false;
+  await panel.getByText("正在核对本场画像…").waitFor({ state: "hidden" });
+  if (!(await dialog(page, c.names.maker + "的完整画像").isVisible())) {
+    await shot(c, "partner", id + "-other", "助手打开的页面没有显示林禾的完整画像。");
+    return false;
+  }
+  await inspectMaker(
+    c,
+    "partner",
+    null,
+    id + "-detail",
+    "助手直接打开林禾的完整画像，陈屿核对同场分工。",
+  );
+  return true;
+}
+
+export async function askForMaker(c, byName = false, recheck = false) {
+  const key = recheck ? "openedProfile" : byName ? "assistantLookup" : "assistantResult";
+  const id = recheck ? "05-opened" : byName ? "05-named" : askId;
+  if (recheck)
+    assert(
+      byName && journal(c).assistantLookup === "missing" && journal(c).calls["05-named"] === "done",
+    );
   if (journal(c)[key]) return;
   assert(c.ai === true, "向活动助手提问须由主代理控费运行");
   if (byName) assert(journal(c).swiped && journal(c).assistantResult === "missing");
   assert(!journal(c).calls[id], "已发出过找人问题，须先核对本次原话，不能自动重问");
-  const { failed, answer } = await ask(c, byName);
+  const { failed, answer } = await ask(c, byName, id);
   if (failed) return mark(c, key, "failed");
   const page = await c.page("partner");
+  if (await openedDirectly(c, page, id)) return mark(c, key, "opened");
   const card = page
     .locator(".tp-chat:visible .pp-open-profile")
     .filter({ hasText: c.names.maker })
