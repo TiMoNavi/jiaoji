@@ -15,6 +15,10 @@ export async function askSeenMember(c) {
   await askForMaker(c, true);
 }
 
+export async function confirmDirect(c) {
+  await askForMaker(c, true, true);
+}
+
 export async function applyFriend(c) {
   await request(c, "partner");
 }
