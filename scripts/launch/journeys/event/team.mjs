@@ -52,7 +52,10 @@ export async function applyToTeam(c, role, area) {
   await apply.or(pending).waitFor();
   if (!(await pending.isVisible())) {
     await apply.click();
-    const text = field(team, "给" + teamName + "的留言（选填）");
+    const text = team.getByRole("textbox", {
+      name: "给" + teamName + "的留言（选填）",
+      exact: true,
+    });
     await text.fill(messages[role]);
     await shot(
       c,
