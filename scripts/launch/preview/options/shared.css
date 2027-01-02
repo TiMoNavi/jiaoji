@@ -1,0 +1,139 @@
+html[data-sample] {
+  --sky-page: var(--paint-paper);
+  --sky-ink: var(--paint-ink);
+  --sky-text: var(--paint-body);
+  --sky-soft: var(--paint-muted);
+  --sky-deep: var(--paint-primary);
+  --sky-violet: var(--paint-primary);
+  --sky-line: var(--paint-border);
+  --sky-wash: var(--paint-tint);
+  --sky-lime: var(--paint-highlight);
+  --sky-action: var(--paint-primary);
+  --sky-shadow: none;
+  --sky-press: none;
+  --sky-rail: 204px;
+  --paint-edge: clamp(16px, 5.13vw, 36px);
+  --paint-font: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  background: var(--paint-paper);
+
+  & body,
+  & .ev.mh {
+    background: var(--paint-paper);
+  }
+  & .ev.mh,
+  & .mail-hub {
+    color: var(--paint-ink);
+    font: 500 16px/1.55 var(--paint-font);
+    text-rendering: optimizeLegibility;
+    font-variant-numeric: tabular-nums;
+  }
+  & .mh .sky-cloud,
+  & .mail-hub .sky-cloud,
+  & .mail-wisp {
+    display: none;
+  }
+  & .print-scene,
+  & [data-mascot],
+  & .print-id {
+    display: block;
+    pointer-events: none;
+    user-select: none;
+  }
+  & .print-scene {
+    position: absolute;
+    height: auto;
+    max-width: none;
+    overflow: visible;
+    z-index: 1;
+  }
+  & .mh-shell {
+    padding: 0 0 var(--sky-dock);
+  }
+  & .mh-card {
+    padding: 0;
+    background: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  & .mh-tabs.sky-nav {
+    background: var(--paint-paper);
+    inset: auto 0 0;
+    max-width: none;
+    box-shadow: none;
+    border-radius: 0;
+    border-top: 1px solid var(--paint-border);
+    padding: 5px 10px max(6px, env(safe-area-inset-bottom));
+  }
+  & .mh-tabs.sky-nav > :is(a, button) {
+    color: var(--paint-muted);
+    font-size: 13px;
+    border-radius: 9px;
+  }
+  & .mh-tabs.sky-nav > :is(a, button) > svg {
+    fill-opacity: 0;
+  }
+  & .mh-tabs.sky-nav > :is(a, button):is([aria-current], :hover) {
+    color: var(--paint-primary);
+    background: none;
+  }
+  & .mh-tabs.sky-nav > [aria-current] > svg {
+    color: inherit;
+    fill-opacity: 0.16;
+  }
+  & .mh :focus-visible,
+  & .mail-hub :is(a, button):focus-visible {
+    outline-color: var(--paint-primary);
+  }
+  & :is(.mh-poster, .mail-title) :focus-visible {
+    outline-color: var(--paint-contrast);
+  }
+}
+
+@media (min-width: 960px) {
+  html[data-sample] {
+    --paint-edge: clamp(28px, 4.3vw, 72px);
+    & .mh-shell {
+      padding: 0 0 58px var(--sky-rail);
+      max-width: none;
+    }
+    & .mh-tabs.sky-nav {
+      inset: 0 auto 0 0;
+      padding: 32px 18px 23px;
+      width: var(--sky-rail);
+      max-height: none;
+      background: var(--paint-rail);
+      border: none;
+      gap: 8px;
+    }
+    & .mh-tabs .sky-brand {
+      padding: 0 12px 34px;
+      font-size: 23px;
+      gap: 12px;
+    }
+    & .mh-tabs .sky-brand::before {
+      content: "";
+      width: 37px;
+      height: 37px;
+      background: var(--paint-sign) center / contain no-repeat;
+    }
+    & .mh-tabs.sky-nav > :is(a, button) {
+      color: #ffffffda;
+      font-size: 16px;
+      gap: 16px;
+    }
+    & .mh-tabs.sky-nav > :is(a, button):is([aria-current], :hover) {
+      background: var(--paint-active);
+      color: white;
+    }
+    & .mh-tabs.sky-nav > [aria-current] > svg {
+      color: var(--paint-highlight);
+    }
+    & .mh-tabs.sky-nav > :focus-visible {
+      outline-color: var(--paint-highlight);
+    }
+    & .mh-tabs .mh-account::before {
+      width: 34px;
+      height: 34px;
+    }
+  }
+}
