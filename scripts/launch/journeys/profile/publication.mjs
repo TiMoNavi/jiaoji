@@ -24,39 +24,44 @@ export async function withoutContacts(view) {
   }
 }
 
-export async function checkPaper(scope, publicView) {
+export async function checkPaper(scope, publicView, role = "maker") {
   const document = scope.locator(".profile-document");
-  const { headline, part, need } = profiles.maker;
+  const { headline, part, need } = profiles[role];
   await document.locator(".cover-intro").filter({ hasText: headline }).waitFor();
   const text = await document.innerText();
-  assert(!text.includes(typo), "本人已经修正的错字仍出现在说明书里");
   assert.equal(text.includes(part), !publicView, "同场分工的可见范围与设置不符");
-  assert.equal(text.includes(need), !publicView, "本场需要的可见范围与设置不符");
+  if (role === "maker") {
+    assert(!text.includes(typo), "本人已经修正的错字仍出现在说明书里");
+    assert.equal(text.includes(need), !publicView, "本场需要的可见范围与设置不符");
+  }
 }
 
-async function inspect(c, role, preview) {
+async function inspect(c, role, preview, opening = false) {
   await button(preview, "完整画像").click();
   const full = preview.locator(".pv-manual");
   const cover = full.locator(".cover-intro").filter({ hasText: profiles[role].headline });
   await cover.waitFor();
-  if (role === "maker") await checkPaper(full, false);
+  if (role === "maker" || opening) await checkPaper(full, false, role);
   await shot(
     c,
     role,
-    "03-" + role + "-preview",
+    opening ? "04-event-preview" : "03-" + role + "-preview",
     c.names[role] + "核对同场成员能看到的完整画像。",
-    cover,
+    opening ? full.getByText(profiles.partner.part, { exact: true }) : cover,
   );
-  if (role !== "maker") return;
+  if (role !== "maker" && !opening) return;
   await button(preview, "分享版").click();
   const share = preview.locator(".draft-share");
   await withoutContacts(share);
-  await checkPaper(share, true);
+  await checkPaper(share, true, role);
+  assert(!(await share.innerText()).includes("@example.invalid"), "分享版显示了已去掉的邮箱");
   await shot(
     c,
     role,
-    "03-share-preview",
-    "林禾核对分享版，隐藏同场分工、本场需要和联系方式。",
+    opening ? "04-share-preview" : "03-share-preview",
+    opening
+      ? "陈屿核对分享版，保留公开介绍，隐藏同场分工和联系方式。"
+      : "林禾核对分享版，隐藏同场分工、本场需要和联系方式。",
     share.locator(".cover-intro"),
   );
 }
@@ -81,7 +86,6 @@ export async function publish(c, role, page, preview, external, id) {
 }
 
 export async function publishDraft(c, role, page) {
-  const external = role === "maker";
   const id = "03-" + role;
   await shot(
     c,
@@ -92,40 +96,44 @@ export async function publishDraft(c, role, page) {
   );
   const preview = await startPreview(page);
   assert(!(await publicPage(preview).isChecked()), "首次进入预览时场外公开选项已勾选");
-  if (external) await publicPage(preview).check();
   await recommendation(preview).check();
   await inspect(c, role, preview);
-  const label = external ? "同时打开访客链接" : "只在活动里使用";
   await shot(
     c,
     role,
     id + "-consent",
-    c.names[role] + "允许推荐，" + label + "。",
+    c.names[role] + "允许推荐，只在活动里使用。",
     recommendation(preview),
   );
-  await publish(c, role, page, preview, external, id + "-published");
+  await publish(c, role, page, preview, false, id + "-published");
   await mark(c, role + "Published");
 }
 
-export async function republish(c, page) {
+export async function republish(c, page, external) {
   const preview = await startPreview(page);
   assert(!(await publicPage(preview).isChecked()), "重新发布不应沿用先前的站外授权");
   assert(await recommendation(preview).isChecked(), "重新发布时推荐设置变化");
+  if (external) {
+    await publicPage(preview).check();
+    await inspect(c, "partner", preview, true);
+  }
+  assert.equal(await publicPage(preview).isChecked(), external);
+  assert(await recommendation(preview).isChecked(), "切换访客权限后推荐设置变化");
   await shot(
     c,
-    "maker",
-    "04-restrict",
-    "林禾保留同场推荐，不再勾选场外公开。",
+    "partner",
+    external ? "04-open" : "04-restrict",
+    external ? "陈屿允许访客打开主页，保留同场推荐。" : "陈屿保留同场推荐，不再勾选场外公开。",
     publicPage(preview),
   );
-  await publish(c, "maker", page, preview, false, "04-republished");
+  await publish(c, "partner", page, preview, external, external ? "04-opened" : "04-republished");
 }
 
 export async function alreadyPublished(c, role, page) {
   if (journal(c)[role + "Published"]) return true;
   const account = await c.read(role, "/api/me");
   if (!account.profile_published_at) return false;
-  assert(account.public_page === (role === "maker"), "已有发布结果与预期不符，先核对上次回执");
+  assert.equal(account.public_page, false, "已有发布结果与预期不符，先核对上次回执");
   await assertMatch(c, role, true);
   await c.go(role, "/me");
   const cover = page
