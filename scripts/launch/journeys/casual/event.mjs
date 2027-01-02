@@ -121,6 +121,8 @@ export async function joinTrip(c, event, role, prefix, twice = false) {
   assert.equal(current.viewer?.event_id, event.id);
   assert.equal(current.viewer.state, "active");
   if (twice) assert.ok(Number.isInteger(event.joinRequests), "没记录到这次连点，不能用旧报名代替");
+  // 续跑时可能已经散场，保留第一次报名成功时的画面。
+  if (before.viewer?.state === "active") return page;
   const title = twice ? "连点报名后进入活动主页" : "报名后直接进场，看到当前活动步骤";
   await capture(c, role, prefix + "-joined", title, guide(page, event));
   return page;
