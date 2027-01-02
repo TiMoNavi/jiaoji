@@ -66,7 +66,9 @@ function updateEvent(
 }
 
 export function useSidebarEvents(source: MyEvents | null, scope: string | null) {
-  const fresh = { source, scope, events: source, changedTiming: false, checkedAt: Date.now() };
+  // 只在浏览器读到活动列表后才需要比较起止时间，静态预渲染不读时钟。
+  const checkedAt = source && typeof window !== "undefined" ? Date.now() : 0;
+  const fresh = { source, scope, events: source, changedTiming: false, checkedAt };
   const [snapshot, setSnapshot] = useState(fresh);
   // 切场保留本次会话已读到的人数和时间，重新加载列表或换账号则整份替换。
   const changed = snapshot.source !== source || snapshot.scope !== scope;

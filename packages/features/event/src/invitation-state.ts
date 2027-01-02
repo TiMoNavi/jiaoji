@@ -63,6 +63,20 @@ export function joinLabel(event: InvitationState, ended: boolean, state: MemberS
   return joinOptions[event.join_policy].button;
 }
 
+export function joinHint(event: InvitationState, ended: boolean, state: MemberState | null) {
+  if (ended || event.status === "cancelled" || event.status === "draft") return;
+  if (state === "removed") return "已被移出。请联系主办方恢复入场资格。";
+  if (state !== null && state !== "left") return;
+  if (event.join_policy === "roster" || event.registration !== "open") return;
+  if (event.full && !waitlistEnabled(event.info))
+    return "普通报名暂不接收新候补。请稍后再查看名额，或联系主办方。";
+  if (state !== "left") return;
+  // 邀请只返回 left，不能据此断定上次申请被拒。
+  if (event.join_policy === "approval")
+    return "你目前未入场。申请未通过、撤回申请或退出活动后，都可以重新申请。";
+  return event.full ? "你可以重新报名排候补。" : "你可以重新报名参加这场活动。";
+}
+
 export function signupHint(event: PublicEvent) {
   const queue = waitlistEnabled(event.info);
   if (event.join_policy === "approval")

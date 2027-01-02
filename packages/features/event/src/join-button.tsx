@@ -10,13 +10,14 @@ import { ReturnNeed } from "./enrollment/return-need";
 import type { ReturningMember } from "./enrollment/answer-state";
 import { EnrollmentStep } from "./enrollment/apply";
 import { Pending } from "./enrollment/pending";
-import { canApply, joinLabel, signupHint, waiting } from "./invitation-state";
+import { canApply, joinHint, joinLabel, signupHint, waiting } from "./invitation-state";
 
 function useRegistration(event: PublicEvent, ended: boolean) {
   const [state, setState] = useState<MemberState | null>(event.viewer?.state ?? null);
   const [returning, setReturning] = useState<ReturningMember>();
   const [showing, setShowing] = useState(false);
   const open = canApply(event, ended, state);
+  const hint = joinHint(event, ended, state);
   useEffect(() => {
     const url = new URL(window.location.href);
     if (!url.searchParams.has("join") || event.join_policy === "roster") return;
@@ -46,24 +47,24 @@ function useRegistration(event: PublicEvent, ended: boolean) {
       return refreshInvitation(event.code);
     setShowing(false);
   }
-  return { open, state, start, confirm, showing, close, returning };
+  return { open, hint, state, start, confirm, showing, close, returning };
 }
 
 type Registration = ReturnType<typeof useRegistration>;
 
-function InvitationSummary({ event }: { event: PublicEvent }) {
+function InvitationSummary({ event, hint }: { event: PublicEvent; hint?: string }) {
   const art = event.artwork;
   return (
-    <>
+    <div className="en-join-intro">
       {art && !event.settings.poster_id ? (
         <Island art={art} className="sky-float" />
       ) : (
         <Cloud pose="hi" className="sky-float" />
       )}
       <p>{event.info.title}</p>
-      {event.viewer?.state === "left" && <p>你目前还没有入场，请按本场当前规则重新报名。</p>}
+      {hint && <p>{hint}</p>}
       <p>{signupHint(event)}</p>
-    </>
+    </div>
   );
 }
 
@@ -93,14 +94,13 @@ function JoinContent({
     />
   ) : (
     <>
-      <div className="en-join-intro">
-        <InvitationSummary event={event} />
-      </div>
+      <InvitationSummary event={event} hint={registration.hint} />
       <EnrollmentStep
         code={event.code}
         busy={busy}
         setBusy={setBusy}
         title={event.info.title}
+        reapplyHint={registration.hint}
         approval={event.join_policy === "approval"}
         label={joinLabel(event, false, registration.state)}
         onContinue={registration.confirm}
@@ -158,16 +158,16 @@ function JoinControls({
   registration,
   ready,
 }: DialogProps & { ended: boolean; ready: boolean }) {
-  const { state, open, start } = registration;
+  const { state, open, start, hint } = registration;
   const label = joinLabel(event, ended, state);
   return (
     <>
       <button type="button" className="ev-primary" disabled={!open || !ready} onClick={start}>
         {label}
       </button>
-      {state === "removed" && (
+      {hint && (
         <p className="en-state" role="status">
-          已被移出。请联系主办方恢复入场资格。
+          {hint}
         </p>
       )}
       {!ended && registration.showing && <JoinDialog event={event} registration={registration} />}

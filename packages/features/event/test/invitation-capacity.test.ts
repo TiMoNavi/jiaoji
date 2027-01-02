@@ -6,6 +6,7 @@ import {
   joinOptions,
   type EventSummary,
   type JoinPolicy,
+  type MemberState,
   type OwnedEvent,
   type PublicEvent,
 } from "@jiaoji/schema";
@@ -20,6 +21,7 @@ import { invitation, Success } from "../src/create-event/success";
 import { nextEventBoundary } from "../src/event-clock";
 import { EventHome } from "../src/event-home";
 import { Group } from "../src/event-rail";
+import { JoinButton } from "../src/join-button";
 import { readPoster } from "../src/list-data";
 import { action, example, install, target } from "./create-publish-fixture";
 
@@ -52,6 +54,42 @@ function guest(host: OwnedEvent): PublicEvent {
     settings: host.settings,
   };
 }
+
+function joinControls(event: PublicEvent, state: MemberState | null, ended = false) {
+  const viewer = { role: null, state, event_id: null, duties: [] };
+  return renderToStaticMarkup(createElement(JoinButton, { event: { ...event, viewer }, ended }));
+}
+
+it("普通报名满员且不接收新候补时，按钮旁说明下一步，不覆盖已有进度和名单核验", () => {
+  const host = published("approval");
+  const event: PublicEvent = {
+    ...guest(host),
+    registration: "open",
+    info: { ...host.info, waitlist_enabled: false },
+  };
+  for (const state of [null, "left"] as const) {
+    const full = joinControls(event, state);
+    expect(full).toMatch(/名额已满.*稍后再查看名额.*联系主办方/);
+    expect(full).not.toContain("重新申请");
+  }
+  for (const state of ["pending", "waitlisted", "active", "removed"] as const)
+    expect(joinControls(event, state)).not.toContain("稍后再查看名额");
+  expect(joinControls(event, "removed")).toContain("联系主办方恢复入场资格");
+  expect(joinControls({ ...event, join_policy: "roster" }, "left")).toBe("");
+});
+
+it("重新申请时不推断离开原因，按现在的报名方式提示，报名关闭后不再引导提交", () => {
+  const event: PublicEvent = { ...guest(published("approval")), registration: "open" };
+  expect(joinControls(event, "left")).toMatch(/申请参加.*未通过.*撤回.*退出.*重新申请/);
+  expect(joinControls(event, null)).not.toContain("重新申请");
+  const open = { ...event, join_policy: "open" as const };
+  expect(joinControls(open, "left")).toContain("重新报名排候补");
+  expect(joinControls({ ...open, full: false }, "left")).not.toMatch(/未通过|排候补/);
+  for (const registration of ["paused", "closed"] as const)
+    expect(joinControls({ ...event, registration }, "left")).not.toContain("重新申请");
+  expect(joinControls(event, "left", true)).not.toContain("重新申请");
+  expect(joinControls({ ...event, status: "cancelled" }, "left")).toBe("");
+});
 
 it.each([true, false])("发布前说明名单不受限制，改回普通报名保留人数与候补 %s", (wait) => {
   const form = { ...example("roster"), capacity: "2", wait };
