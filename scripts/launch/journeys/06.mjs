@@ -42,7 +42,7 @@ async function writeEntry(c, area) {
     "maker",
     "06-write",
     "林禾填写转角路标的介绍、进展，还需要拍摄和试走的伙伴",
-    field(form, "一句话介绍"),
+    form.getByRole("textbox", { name: "一句话介绍", exact: true }),
   );
   await click(form, "提交作品");
 }

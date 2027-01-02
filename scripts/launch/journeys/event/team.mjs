@@ -26,7 +26,7 @@ async function start(c, area) {
     "maker",
     "06-recruit",
     "林禾写下队伍方向、已完成的试走和还缺的伙伴",
-    field(form, "想做什么"),
+    form.getByRole("textbox", { name: "想做什么", exact: true }),
   );
   await click(form, "确认建队");
 }
