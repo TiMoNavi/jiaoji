@@ -1,0 +1,69 @@
+.jr-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.jr-scene .jr-origin {
+  color: var(--jr-accent);
+  font-size: 16px;
+  font-weight: 750;
+  line-height: 1.4;
+}
+.jr-moment div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  align-items: baseline;
+}
+.jr-moment time {
+  font:
+    700 clamp(46px, 12cqi, 68px)/1.17 Arial,
+    sans-serif;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+}
+.jr-moment span,
+.jr-facts dt,
+.jr-facts dd span {
+  font-size: 14px;
+  color: var(--jr-muted);
+  font-weight: 400;
+}
+.jr-scene .jr-facts {
+  margin: 16px 0 6px;
+  border-block: 1px solid var(--jr-rule);
+  padding: 10px 0;
+}
+.jr-facts div {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 0;
+}
+.jr-facts dd {
+  text-align: right;
+  font-size: 15px;
+  font-weight: 650;
+}
+.jr-facts dd span {
+  display: block;
+  margin-top: 3px;
+}
+.jr-facts .jr-reference {
+  font: 700 17px/1.5 monospace;
+  letter-spacing: 0.06em;
+}
+@container jr (min-width:670px) {
+  .jr-moment time {
+    font-size: clamp(48px, 6.5cqi, 68px);
+  }
+  .jr-scene .jr-facts {
+    margin-top: 22px;
+  }
+}

@@ -1,0 +1,175 @@
+body:has(.sky-welcome[open]) {
+  overflow: hidden;
+}
+
+dialog.sky-welcome {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  overscroll-behavior: contain;
+  overflow: auto;
+  color: var(--sky-ink);
+  background: var(--sky-page);
+  font:
+    15px/1.55 var(--font-body),
+    "PingFang SC",
+    "Microsoft YaHei",
+    "Noto Sans SC",
+    sans-serif;
+}
+.sky-welcome::backdrop {
+  background: var(--sky-page);
+}
+.sky-welcome * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.welcome-layout {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.welcome-layout .welcome-skip {
+  position: absolute;
+  inset: max(16px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) auto auto;
+  min-height: 44px;
+  padding-inline: 18px;
+  border: 0;
+  background: #ffffffdc;
+  color: var(--sky-deep);
+  border-radius: 24px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.welcome-art {
+  flex: 0 0 clamp(210px, 57.6dvh, 620px);
+}
+.welcome-art .sky-image {
+  position: absolute;
+  bottom: clamp(56px, 11dvh, 110px);
+  left: 50%;
+  width: min(77vw, 36dvh, 400px);
+  max-width: none;
+  transform: translateX(-50%);
+}
+.welcome-art .welcome-world-home {
+  width: min(134vw, 62dvh, 780px);
+  bottom: clamp(42px, 9.5dvh, 84px);
+}
+.welcome-art .welcome-puff {
+  left: -24px;
+  top: 54%;
+  width: 84px;
+  transform: none;
+  animation-delay: -3s;
+}
+.welcome-art .welcome-wisp {
+  inset: 30px 52% auto auto;
+  width: 64px;
+  transform: none;
+}
+.welcome-copy {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 10px clamp(20px, 7.2vw, 54px) max(30px, env(safe-area-inset-bottom));
+  overflow-wrap: anywhere;
+}
+.sky-welcome .welcome-copy h1 {
+  margin: 0;
+  color: var(--sky-ink);
+  font:
+    900 clamp(27px, 8.5vw, 39px)/1.25 var(--font-display),
+    "PingFang SC",
+    "Microsoft YaHei",
+    sans-serif;
+  letter-spacing: 0;
+}
+.sky-welcome .welcome-copy p {
+  margin: 10px 0 0;
+  font: inherit;
+  color: var(--sky-text);
+  font-size: 17px;
+}
+.welcome-next {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: auto;
+  padding-top: 24px;
+  gap: 12px;
+}
+.welcome-next span {
+  display: flex;
+  gap: 7px;
+}
+.welcome-next i {
+  height: 7px;
+  width: 22px;
+  border-radius: 4px;
+  background: #dfd8f8;
+}
+.welcome-next i[data-active="true"] {
+  width: 44px;
+  background: var(--sky-violet);
+}
+.welcome-next .sky-button {
+  min-height: 54px;
+  padding-inline: 26px;
+  font-size: 17px;
+}
+
+@media (min-width: 900px), (min-width: 640px) and (max-height: 520px) {
+  .welcome-layout {
+    flex-direction: row;
+  }
+  .welcome-art {
+    flex-basis: 60%;
+  }
+  .welcome-art .sky-image:not(.welcome-puff, .welcome-wisp) {
+    width: min(42vw, 64dvh, 520px);
+    bottom: 17%;
+  }
+  .welcome-art .sky-image.welcome-world-home {
+    width: min(55vw, 115dvh, 880px);
+    bottom: 7%;
+  }
+  .welcome-art .sky-edge {
+    display: none;
+  }
+  .welcome-copy {
+    justify-content: center;
+    padding: 68px clamp(28px, 5vw, 80px) 132px;
+  }
+  .sky-welcome .welcome-copy h1 {
+    font-size: clamp(32px, 3.6vw, 54px);
+  }
+  .sky-welcome .welcome-copy p {
+    font-size: clamp(17px, 1.56vw, 22px);
+  }
+  .welcome-next {
+    margin-top: clamp(12px, 5dvh, 44px);
+  }
+}
+@media (min-width: 640px) and (max-height: 520px) {
+  .welcome-art {
+    flex-basis: 46%;
+  }
+  .welcome-copy {
+    padding: 68px 22px 20px;
+  }
+  .sky-welcome .welcome-copy h1 {
+    font-size: 28px;
+  }
+  .welcome-next {
+    padding-top: 8px;
+  }
+}

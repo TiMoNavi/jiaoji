@@ -3,7 +3,9 @@
  * 积木的 schema 只在 @jiaoji/schema 中定义一份，这里按 type 实现对应的 render。
  * 样式：在应用入口 import "@jiaoji/blocks/styles.css"。
  */
+export { PersonSheet, PersonSlip } from "./person-cards/cards";
 export { ProfilePage, type ProfilePageProps } from "./profile-page";
+export type { LiveContact } from "./amber/types";
 export { buildPageModel, type PageModel, type Section } from "./model";
 export { RENDERERS } from "./blocks";
 export { defaultMediaUrl, type ContactChannel, type RenderContext } from "./context";

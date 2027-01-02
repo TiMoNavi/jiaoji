@@ -8,6 +8,48 @@
       "when": 1798014728953,
       "tag": "0000_baseline",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798317587379,
+      "tag": "0001_exchange",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798336924434,
+      "tag": "0002_introduction_retention",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798388953118,
+      "tag": "0003_blank_introductions",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798468318007,
+      "tag": "0004_application_notes",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798527143513,
+      "tag": "0005_contact_qr_audiences",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798530954945,
+      "tag": "0006_contact_code_items",
+      "breakpoints": true
     }
   ]
 }

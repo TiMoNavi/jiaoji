@@ -1,0 +1,177 @@
+/* 只给名单自己的操作套按钮样式。姓名旁的画像标记和答卷弹窗各用自己的样式。 */
+.host-surface .attendee-list > button,
+.host-surface .attendee-list > p > button,
+.host-surface
+  .attendee-list
+  :where(
+    .attendee-tabs,
+    .attendee-tools,
+    .attendee-receipts,
+    .attendee-receipt,
+    .attendee-bulk,
+    .attendee-excerpt,
+    .attendee-actions,
+    .attendee-duties,
+    .attendee-review
+  )
+  > button:not(.host-primary) {
+  min-height: 42px;
+  border: none;
+  padding: 8px 14px;
+  background: var(--host-wash);
+  border-radius: 999px;
+  color: var(--host-ink);
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.host-surface .attendee-list button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.host-surface .attendee-list .attendee-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 2px;
+  padding: 6px;
+  background: white;
+  box-shadow: var(--sky-shadow);
+  border-radius: 24px;
+}
+.host-surface .attendee-list .attendee-tabs button:not(.host-primary) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-width: 0;
+  flex: 1;
+  min-height: 52px;
+  padding: 6px;
+  border-radius: 18px;
+  font-size: 16px;
+  background: transparent;
+  color: var(--sky-text);
+}
+.attendee-tabs .sky-prop,
+.attendee-missing .sky-prop {
+  width: 36px;
+  height: 36px;
+}
+.attendee-missing {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.attendee-missing a {
+  color: var(--host-vd);
+  font-weight: 700;
+}
+@container attendee-panel (width < 480px) {
+  .host-surface .attendee-list .attendee-tabs button:not(.host-primary) {
+    flex-direction: column;
+    gap: 3px;
+    font-size: 14px;
+    padding-inline: 2px;
+  }
+}
+.host-surface
+  .attendee-list
+  :is(.attendee-tabs, .attendee-tools, .attendee-duties)
+  > button[aria-pressed="true"] {
+  color: #fff;
+  background: var(--sky-action);
+  box-shadow: var(--sky-press);
+}
+.host-surface .attendee-list button.attendee-link:not(.host-primary),
+.host-surface .attendee-list .attendee-excerpt button.ap-pill {
+  background: transparent;
+  color: var(--host-vd);
+  padding-inline: 8px;
+}
+.host-surface .attendee-list button.attendee-danger:not(.host-primary) {
+  background: var(--host-bad);
+  color: #fff;
+}
+.host-surface .attendee-review button.host-primary,
+.host-surface .attendee-list .attendee-review button:not(.host-primary) {
+  min-height: 46px;
+  border-radius: 999px;
+  padding: 10px 16px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.host-surface .attendee-list button.attendee-all:not(.host-primary) {
+  width: 100%;
+  min-height: 46px;
+  border: 1px solid var(--host-line);
+  background: #fff;
+}
+.attendee-receipts {
+  position: sticky;
+  z-index: 3;
+  top: 76px;
+  display: grid;
+  gap: 4px;
+  max-height: 30vh;
+  overflow-y: auto;
+  border-radius: 18px;
+  box-shadow: 0 6px 30px rgb(29 25 55 / 16%);
+}
+.attendee-receipt {
+  display: flex;
+  gap: 10px;
+  padding: 10px 14px;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--host-ink);
+  color: #fff;
+  font-size: 15px;
+}
+.attendee-receipt button {
+  flex: none;
+}
+.host-surface .attendee-list .attendee-receipt small {
+  color: var(--host-wash);
+}
+.host-surface .attendee-list .attendee-receipt button:not(.host-primary) {
+  background: var(--host-lime);
+}
+.attendee-bulk,
+.attendee-tools,
+.attendee-desk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  font-size: 14px;
+}
+.attendee-desk select {
+  max-width: 100%;
+  min-height: 42px;
+  padding: 6px 12px;
+  border: 1px solid var(--host-line);
+  border-radius: 12px;
+  color: inherit;
+  background: #fff;
+}
+.attendee-tools {
+  justify-content: flex-end;
+}
+.attendee-tools p {
+  flex: 1 0 100%;
+}
+.attendee-bulk {
+  padding: 10px 12px;
+  border: 1px solid var(--host-line);
+  background: #fff;
+  border-radius: 16px;
+}
+@media (hover: hover) {
+  .host-surface .attendee-list button:not(:disabled):hover {
+    filter: brightness(0.96);
+  }
+}

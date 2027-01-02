@@ -1,0 +1,100 @@
+{
+  "id": "project",
+  "host": "project",
+  "name": "项目展示",
+  "badge": "项目展示",
+  "fields": {
+    "organizer": "event_title",
+    "title": "title",
+    "subtitle": "tagline",
+    "tags": "gaps",
+    "body": ["progress", "summary"]
+  },
+  "info": {
+    "layout": "people",
+    "heading": "headcount"
+  },
+  "ticket": {
+    "destination": "target",
+    "scan": "扫码看作品",
+    "meta": "location",
+    "large": "exhibit",
+    "size": 21,
+    "spacing": 1.4
+  },
+  "art": [
+    {
+      "shape": "circle",
+      "cx": 142,
+      "cy": 96,
+      "r": 15,
+      "fill": "peach"
+    },
+    {
+      "shape": "rect",
+      "x": 176,
+      "y": 66,
+      "width": 152,
+      "height": 122,
+      "rx": 15,
+      "fill": "#fff",
+      "transform": "rotate(7 250 130)"
+    },
+    {
+      "shape": "rect",
+      "x": 185,
+      "y": 75,
+      "width": 134,
+      "height": 88,
+      "rx": 9,
+      "fill": "#ece6ff",
+      "transform": "rotate(7 250 130)"
+    },
+    {
+      "shape": "path",
+      "d": "M196 144c18-34 34 8 52-22s30-22 58-32",
+      "fill": "none",
+      "stroke": "#5b3df5",
+      "strokeWidth": 3.2,
+      "strokeLinecap": "round",
+      "strokeDasharray": "1 8",
+      "transform": "rotate(7 250 130)"
+    },
+    {
+      "shape": "circle",
+      "cx": 196,
+      "cy": 144,
+      "r": 6,
+      "fill": "#ea4c97",
+      "transform": "rotate(7 250 130)"
+    },
+    {
+      "shape": "circle",
+      "cx": 306,
+      "cy": 90,
+      "r": 9,
+      "fill": "orb",
+      "transform": "rotate(7 250 130)"
+    },
+    {
+      "shape": "rect",
+      "x": 186,
+      "y": 171,
+      "width": 58,
+      "height": 7,
+      "rx": 3.5,
+      "fill": "#d9d0fa",
+      "transform": "rotate(7 250 130)"
+    },
+    {
+      "shape": "rect",
+      "x": 250,
+      "y": 171,
+      "width": 30,
+      "height": 7,
+      "rx": 3.5,
+      "fill": "#efeafd",
+      "transform": "rotate(7 250 130)"
+    }
+  ]
+}

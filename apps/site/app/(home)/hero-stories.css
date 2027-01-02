@@ -1,0 +1,155 @@
+/* 两组跑马灯首尾相接。缩放和旋转后，单组仍要覆盖宽屏。 */
+.hero-lane-group {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  min-width: calc(118vw + 140px);
+  gap: 72px;
+  padding-right: 72px;
+  flex-shrink: 0;
+}
+.hero-story {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 14px;
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.83);
+  border-radius: 20px;
+  box-shadow:
+    0 14px 36px -15px color-mix(in srgb, var(--primary) 24%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(10px);
+}
+.hero-story-featured {
+  padding: 21px 22px;
+}
+.hero-story-compact {
+  padding: 12px 17px 12px 12px;
+  border-radius: 16px;
+  gap: 11px;
+}
+.hero-story-lime {
+  background: color-mix(in srgb, var(--lime) 76%, white);
+  box-shadow:
+    0 14px 36px -16px color-mix(in srgb, var(--night) 18%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+.hero-story-icon {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+  border-radius: 13px;
+  color: var(--primary);
+  background: var(--secondary);
+}
+.hero-story-compact .hero-story-icon {
+  width: 32px;
+  height: 32px;
+  padding: 6px;
+  border-radius: 10px;
+}
+.hero-story-lime .hero-story-icon {
+  color: var(--night);
+  background: rgba(255, 255, 255, 0.6);
+}
+.hero-story-copy p {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.hero-story-copy > span {
+  display: block;
+  margin-top: 5px;
+  font-size: 12px;
+  color: var(--body);
+}
+.hero-story-compact .hero-story-copy p {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.hero-proof {
+  padding: 0 20px 36px;
+}
+.hero-proof::before {
+  content: "";
+  position: absolute;
+  inset: -34px 0 -36px;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    rgba(255, 255, 255, 0.98) 34px,
+    var(--background) 100px
+  );
+}
+.hero-proof figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.hero-proof figcaption::before,
+.hero-proof figcaption::after {
+  content: "";
+  width: 26px;
+  height: 1px;
+  background: var(--border);
+}
+.hero-proof ul {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px 24px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--body);
+}
+.hero-proof li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.hero-proof li svg {
+  color: var(--primary);
+}
+@media (max-width: 1023px) {
+  .hero-story-featured {
+    padding: 17px 18px;
+  }
+}
+@media (max-width: 767px) {
+  .hero-lane-group {
+    gap: 36px;
+    padding-right: 36px;
+  }
+  .hero-story-featured {
+    padding: 15px 16px;
+  }
+  .hero-story-copy p {
+    font-size: 13px;
+  }
+  .hero-story-compact .hero-story-copy p {
+    font-size: 12px;
+  }
+  .hero-proof {
+    padding-bottom: 24px;
+  }
+  .hero-proof figcaption {
+    font-size: 11px;
+  }
+  .hero-proof ul {
+    font-size: 12px;
+    column-gap: clamp(10px, 4vw, 20px);
+  }
+  .hero-proof li {
+    gap: 5px;
+  }
+}

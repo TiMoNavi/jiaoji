@@ -1,0 +1,149 @@
+.jr-dialog {
+  color-scheme: light;
+  width: min(456px, 100%);
+  max-width: 100%;
+  max-height: min(90dvh, 790px);
+  margin: auto;
+  box-sizing: border-box;
+  padding: 26px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 28px;
+  border: none;
+  color: #17142e;
+  background: white;
+  box-shadow: 0 16px 76px -26px #21133e7a;
+  overflow-wrap: anywhere;
+  font: 15px/1.55 var(--sans, sans-serif);
+}
+.jr-dialog::backdrop {
+  background: #17142e70;
+}
+.jr-dialog :focus-visible {
+  outline: 3px solid #5432db;
+  outline-offset: 2px;
+}
+.jr-waiting {
+  display: grid;
+  text-align: center;
+  gap: 12px;
+}
+.jr-recheck {
+  display: grid;
+  gap: 14px;
+  white-space: pre-line;
+}
+.jr-waiting h2 {
+  font-size: 22px;
+  font-weight: 750;
+  margin: 0;
+  line-height: 1.4;
+}
+.jr-dialog .jr-back,
+.jr-dialog p {
+  color: #544f72;
+  margin: 0;
+}
+.jr-dialog [role="alert"] {
+  color: #9c1938;
+}
+.jr-dialog a {
+  text-decoration: underline;
+}
+.jr-dialog .jr-back,
+.jr-dialog .jr-accept {
+  min-height: 48px;
+  font-size: 15px;
+  font-weight: 650;
+  border-radius: 24px;
+}
+.jr-dialog .jr-accept,
+.jr-consent button.jr-accept {
+  min-height: 44px;
+  padding: 6px 20px;
+  border: 0;
+  border-radius: 24px;
+  font-weight: 650;
+  cursor: pointer;
+  color: white;
+  background: #5b3df5;
+}
+.jr-notice {
+  position: fixed;
+  z-index: 35;
+  top: calc(62px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(450px, calc(100% - 28px));
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 19px;
+  background: #17142e;
+  color: white;
+  box-shadow: 0 8px 32px -12px #231a4ca3;
+  padding: 9px 8px 9px 16px;
+  font-size: 14px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.jr-notice span {
+  flex: 1;
+  min-width: 0;
+}
+.jr-notice small {
+  display: block;
+  color: #ded9ef;
+  font-size: 12px;
+}
+.jr-notice button,
+.jr-notice a {
+  color: #d9f85f;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  min-height: 44px;
+  min-width: 44px;
+  padding-inline: 6px;
+  flex: none;
+}
+.jr-notice :focus-visible {
+  outline: 2px solid #d9f85f;
+  outline-offset: -2px;
+}
+@media (max-width: 540px) {
+  .jr-dialog {
+    margin: auto 0 0;
+    padding: 22px 20px calc(20px + env(safe-area-inset-bottom));
+    border-radius: 26px 26px 0 0;
+  }
+}
+
+.jr-consent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.jr-consent .jj-agreement {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.jr-consent p[role="alert"] {
+  flex-basis: 100%;
+  margin: 0;
+  color: #9a1937;
+  font-size: 14px;
+}
+.jr-consent a {
+  margin-inline-start: 6px;
+  text-decoration: underline;
+}
+.jr-waiting .jj-received-note {
+  padding: 12px;
+  background: #faf9ff;
+  border-radius: 14px;
+  max-height: 36dvh;
+}

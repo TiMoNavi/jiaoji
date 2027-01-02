@@ -1,0 +1,2 @@
+ALTER TABLE "profile"."publications" ADD COLUMN "request_id" uuid;--> statement-breakpoint
+CREATE UNIQUE INDEX "profile_publish_request" ON "profile"."publications" USING btree ("user_id","scope","request_id");

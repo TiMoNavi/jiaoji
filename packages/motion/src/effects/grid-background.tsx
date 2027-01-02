@@ -39,16 +39,7 @@ const offsets: Record<GridDirection, [number, number]> = {
   diagonal: [-1, 1],
 };
 
-export function GridBackground({
-  children,
-  size = 48,
-  color,
-  speed = 3,
-  direction = "diagonal",
-  reveal = true,
-  fade = 70,
-  className,
-}: GridBackgroundProps) {
+function useGridReveal(reveal: boolean) {
   const ref = useRef<HTMLDivElement>(null);
   const { paused } = useMotionPreference();
   const [entered, setEntered] = useState(false);
@@ -75,9 +66,18 @@ export function GridBackground({
     io.observe(el);
     return () => io.disconnect();
   }, [reveal, paused]);
+  return { ref, shown, paused };
+}
 
+function gridStyle(
+  direction: GridDirection,
+  size: number,
+  speed: number,
+  fade: number,
+  color?: string,
+) {
   const [dx, dy] = offsets[direction] ?? offsets.diagonal;
-  const style = {
+  return {
     "--ui-gb-size": `${size}px`,
     "--ui-gb-dx": `${dx * size}px`,
     "--ui-gb-dy": `${dy * size}px`,
@@ -85,12 +85,24 @@ export function GridBackground({
     "--ui-gb-fade": `${fade}%`,
     ...(color ? { "--ui-gb-line": color } : {}),
   } as CSSProperties;
+}
 
+export function GridBackground({
+  children,
+  size = 48,
+  color,
+  speed = 3,
+  direction = "diagonal",
+  reveal = true,
+  fade = 70,
+  className,
+}: GridBackgroundProps) {
+  const { ref, shown, paused } = useGridReveal(reveal);
   return (
     <div
       ref={ref}
       className={["ui-gb", className].filter(Boolean).join(" ")}
-      style={style}
+      style={gridStyle(direction, size, speed, fade, color)}
       data-reveal={reveal ? "" : undefined}
       data-shown={shown ? "" : undefined}
       data-paused={paused ? "" : undefined}

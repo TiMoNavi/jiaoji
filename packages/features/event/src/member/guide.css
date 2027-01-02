@@ -1,0 +1,264 @@
+.mh-card.mh-guide {
+  padding: 0 0 18px;
+}
+.mh-phases,
+.mh-single {
+  --mh-deck: 96px;
+  min-width: 0;
+  padding: 10px 8px 5px;
+}
+.mh-phases {
+  --mh-thread: 68px;
+  display: flex;
+  overflow-x: auto;
+  isolation: isolate;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sky-violet) var(--sky-wash);
+}
+.mh-phases li {
+  position: relative;
+  flex: 1 0 92px;
+  min-width: 0;
+  scroll-snap-align: center;
+}
+.mh-phases li,
+.mh-single {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--sky-soft);
+}
+.mh-phases li + li::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 100%;
+  left: -50%;
+  top: var(--mh-thread);
+  border-top: 4px dotted #cdc2f5;
+  pointer-events: none;
+}
+.mh-phases .mh-past + li::before {
+  border-color: var(--sky-violet);
+}
+.mh-phases .mh-here {
+  flex-basis: 118px;
+}
+.mh-phases .mh-here,
+.mh-single.mh-here {
+  font-size: 15px;
+  color: var(--sky-ink);
+  font-weight: 900;
+}
+:is(.mh-phases, .mh-single) button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  min-height: 100%;
+  border-radius: 16px;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+:is(.mh-phases, .mh-single) button:focus-visible {
+  outline-offset: -3px;
+}
+.mh-isle {
+  position: relative;
+  display: grid;
+  align-items: end;
+  justify-items: center;
+  width: 78px;
+  height: var(--mh-deck);
+  flex: none;
+}
+.mh-isle .mh-base {
+  width: 100%;
+  aspect-ratio: 320 / 205;
+}
+.mh-isle .sky-prop {
+  width: 44px;
+  height: 40px;
+  position: absolute;
+  bottom: 31px;
+}
+.mh-here .mh-isle {
+  width: 112px;
+}
+.mh-here .sky-prop {
+  width: 58px;
+  height: 54px;
+  bottom: 42px;
+}
+.mh-soon .sky-prop {
+  filter: grayscale(1) opacity(0.5);
+}
+.mh-isle .mh-dot {
+  position: absolute;
+  right: 2px;
+  top: calc(var(--mh-thread) - 9px);
+  border: 2px solid white;
+}
+.mh-dot {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: white;
+  border: 2px solid #c9c1ea;
+  display: grid;
+  place-items: center;
+}
+.mh-past .mh-dot {
+  background: var(--sky-violet);
+  color: white;
+}
+.mh-steps .mh-past .mh-dot {
+  border-color: var(--sky-violet);
+}
+.mh-here .mh-dot {
+  background: var(--sky-lime);
+  border: 6px solid var(--sky-violet);
+}
+.mh-dot svg {
+  display: none;
+  stroke-width: 4;
+}
+.mh-past .mh-dot svg {
+  display: block;
+}
+.mh-quest {
+  padding-inline: 18px;
+}
+.mh-quest-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--sky-text);
+}
+.mh-quest-top b {
+  flex: none;
+  padding: 3px 11px;
+  border-radius: 13px;
+  font-size: 13px;
+  font-weight: 800;
+  background: var(--sky-lime);
+  color: var(--sky-ink);
+}
+.mh-guide h2 {
+  margin-top: 10px;
+  font-size: 23px;
+  line-height: 1.25;
+  font-weight: 900;
+  text-wrap: balance;
+}
+.mh-steps {
+  margin-top: 8px;
+}
+.mh-steps button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 9px;
+  padding-block: 4px;
+  text-align: left;
+  color: var(--sky-text);
+  overflow-wrap: anywhere;
+}
+.mh-steps .mh-here button {
+  color: var(--sky-ink);
+  font-weight: 800;
+}
+.mh-steps button:is(:hover, :focus-visible),
+:is(.mh-phases, .mh-single) button:is(:hover, :focus-visible) {
+  color: var(--sky-deep);
+}
+.mh-guide .mh-action {
+  width: 100%;
+  margin-top: 12px;
+  font-size: 17px;
+  min-height: 54px;
+}
+.mh-phase-info {
+  padding: 22px;
+  width: min(360px, 90vw);
+  color: var(--sky-ink);
+  border: 0;
+  border-radius: 26px;
+  margin: auto;
+  box-shadow: var(--sky-shadow);
+}
+.mh-phase-info::backdrop {
+  background: #1b144073;
+}
+.mh-phase-info p {
+  margin-top: 10px;
+  color: var(--sky-text);
+}
+.mh-phase-info button {
+  margin-top: 18px;
+  width: 100%;
+}
+@media (min-width: 960px) {
+  .mh-card.mh-guide {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(286px, 100% - 594px, 340px);
+    gap: 24px;
+    padding: 20px 24px;
+    align-items: center;
+  }
+  .mh-quest {
+    padding: 0 0 0 24px;
+    border-left: 1px solid var(--sky-line);
+  }
+  .mh-phases {
+    container-type: inline-size;
+    /* 给当前岛多留一截，其余平分。每格至少能排四个汉字，再窄就横滑。 */
+    --mh-extra: 26px;
+    --mh-min-slot: 64px;
+    --mh-slot: max(var(--mh-min-slot), (100cqi - var(--mh-extra)) / max(1, var(--mh-count)));
+    --mh-deck: min(124px, var(--mh-slot) + 18px);
+    --mh-thread: calc(var(--mh-deck) - min(38px, var(--mh-slot) / 3));
+    padding: 2px 0 6px;
+  }
+  .mh-phases li {
+    flex-basis: var(--mh-min-slot);
+    --mh-width: min(112px, var(--mh-slot) - 8px);
+  }
+  .mh-phases .mh-here {
+    flex-basis: calc(var(--mh-min-slot) + var(--mh-extra));
+    --mh-width: min(146px, var(--mh-slot) + var(--mh-extra) - 8px);
+  }
+  .mh-single {
+    --mh-deck: 124px;
+    --mh-width: 112px;
+    padding: 2px 0 6px;
+  }
+  .mh-single.mh-here {
+    --mh-width: 146px;
+  }
+  :is(.mh-phases, .mh-single) button {
+    padding-inline: 4px;
+  }
+  :is(.mh-phases, .mh-single) .mh-isle {
+    width: var(--mh-width);
+  }
+  .mh-isle .sky-prop {
+    width: 55%;
+    height: calc(var(--mh-width) * 0.52);
+    bottom: calc(var(--mh-width) * 0.37);
+  }
+  .mh-here .sky-prop {
+    width: 52%;
+    height: calc(var(--mh-width) * 0.49);
+    bottom: calc(var(--mh-width) * 0.36);
+  }
+  .mh-isle .mh-dot {
+    right: 4%;
+  }
+}

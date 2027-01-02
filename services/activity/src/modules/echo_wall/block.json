@@ -1,0 +1,43 @@
+{
+  "kind": "echo_wall",
+  "title": "一句回声",
+  "label": "一句回声",
+  "description": "换个问题，给自己留句话。窗口会读取活动名称、你在这里提交的内容和交集样式。经你同意才会提供昵称，不同意也能用。",
+  "icon": "M4 4h16v12H9l-5 4zM8 8h8M8 12h5",
+  "engine": "external",
+  "version": 1,
+  "order": 160,
+  "settings": [
+    { "key": "opens_at", "label": "开放时间", "control": "time" },
+    { "key": "closes_at", "label": "截止时间", "control": "time" }
+  ],
+  "actions": {
+    "submit": ["member", "organizer"],
+    "withdraw": ["member", "organizer"]
+  },
+  "access": {
+    "member": "查看自己的回声，确认后提交或撤回",
+    "organizer": "确认窗口所需权限，设置开放时间"
+  },
+  "provides": [],
+  "needs": {},
+  "home": { "detail": "给自己留句话", "results": "看我的回声" },
+  "pages": ["member", "settings"],
+  "notifications": [],
+  "recommendation": [],
+  "columns": [],
+  "retention": { "period": "event", "erasure": "remove" },
+  "ai": [],
+  "collection": {
+    "cardinality": "one",
+    "visibility": "self",
+    "fields": [{ "id": "note", "label": "写给自己的一句话", "type": "short", "required": true }],
+    "submitLabel": "保存我的回声",
+    "withdrawLabel": "撤回我的回声"
+  },
+  "external": {
+    "protocol": 1,
+    "surface": "widget",
+    "permissions": ["event.title", "self.nickname", "records.read", "records.write", "theme"]
+  }
+}

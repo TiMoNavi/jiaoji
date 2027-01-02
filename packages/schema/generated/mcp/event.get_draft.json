@@ -22,7 +22,8 @@
         "type": "string",
         "enum": [
           "draft",
-          "published"
+          "published",
+          "cancelled"
         ]
       },
       "pending_changes": {
@@ -41,12 +42,30 @@
         "type": "string",
         "enum": [
           "open",
-          "approval"
+          "approval",
+          "roster"
         ]
       },
       "info": {
         "type": "object",
         "properties": {
+          "untimed": {
+            "type": "boolean"
+          },
+          "time_pending": {
+            "type": "boolean"
+          },
+          "waitlist_enabled": {
+            "type": "boolean"
+          },
+          "competition_entry": {
+            "type": "string",
+            "enum": [
+              "individual",
+              "team",
+              "either"
+            ]
+          },
           "title": {
             "type": "string",
             "maxLength": 40
@@ -214,13 +233,7 @@
     "$defs": {
       "EventKind": {
         "type": "string",
-        "enum": [
-          "hackathon",
-          "academic",
-          "casual",
-          "forum",
-          "custom"
-        ]
+        "pattern": "^[a-z][a-z0-9_]{1,31}$"
       }
     }
   }

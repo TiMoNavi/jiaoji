@@ -1,0 +1,65 @@
+diff --git a/services/activity/src/modules/wish_wall/block.json b/services/activity/src/modules/wish_wall/block.json
+new file mode 100644
+index 00000000..095d2a6e
+--- /dev/null
++++ b/services/activity/src/modules/wish_wall/block.json
+@@ -0,0 +1,40 @@
++{
++  "kind": "wish_wall",
++  "title": "许愿墙",
++  "label": "许愿墙",
++  "description": "为这场活动许一个愿望，只有你自己能看见。想换一个愿望时，先撤回原来的。不要填写联系方式。",
++  "icon": "M12 2l3 6.5 7 1-5 5 1.2 7L12 18l-6.2 3.5 1.2-7-5-5 7-1z",
++  "engine": "external",
++  "version": 1,
++  "order": 210,
++  "settings": [
++    { "key": "opens_at", "label": "开放时间", "control": "time" },
++    { "key": "closes_at", "label": "截止时间", "control": "time" }
++  ],
++  "actions": { "submit": ["member", "organizer"], "withdraw": ["member", "organizer"] },
++  "access": {
++    "member": "在「我的提交」里许愿或撤回。窗口只显示你在这面墙上写的愿望。",
++    "organizer": "核对窗口权限，设置许愿时间。主办方也只能看自己的愿望。"
++  },
++  "provides": [],
++  "needs": {},
++  "home": { "detail": "许个愿", "results": "重读我的愿望" },
++  "pages": ["member", "settings"],
++  "notifications": [],
++  "recommendation": [],
++  "columns": [],
++  "retention": { "period": "event", "erasure": "remove" },
++  "ai": [],
++  "collection": {
++    "cardinality": "one",
++    "visibility": "self",
++    "fields": [{ "id": "wish", "label": "我的愿望", "type": "short", "required": true }],
++    "submitLabel": "许下愿望",
++    "withdrawLabel": "撤回愿望"
++  },
++  "external": {
++    "protocol": 1,
++    "surface": "widget",
++    "permissions": ["records.read", "records.write"]
++  }
++}
+diff --git a/services/activity/src/modules/wish_wall/window.txt b/services/activity/src/modules/wish_wall/window.txt
+new file mode 100644
+index 00000000..4958c11c
+--- /dev/null
++++ b/services/activity/src/modules/wish_wall/window.txt
+@@ -0,0 +1,13 @@
++const wish = input.records?.[0]?.wish;
++if (wish) return { title: "我在这场活动许下的愿望", text: wish };
++
++const ideas = [
++  "今天，你最想学会哪件事？",
++  "如果能和新朋友做一件事，你会选什么？",
++  "活动结束时，你希望带走怎样的回忆？",
++];
++return {
++  title: "给自己许个愿",
++  text: ideas[step % ideas.length] + " 想好后，在窗口外的「我的提交」里写下愿望。",
++  button: "换个灵感",
++};

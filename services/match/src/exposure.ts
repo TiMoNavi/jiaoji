@@ -2,8 +2,10 @@
  * 曝光限流（09 第 2.6 节，D45）：固定数字的限流，不做按份额的节流和各种例外。
  *
  * 曝光 = 某人出现在别人最终看到的结果里；介绍请求 = 别人点了“想认识 TA”。两者分开计数。
- * 这里只含规则和内存实现；生产的计数落在 match_exposures / match_limits（M1）。
+ * 生产计数与本人设置保存在 Redis，介绍积压由 contact 实时提供。
  */
+
+import { DEFAULT_PENDING_LIMIT } from "@jiaoji/schema";
 
 export interface ExposureConfig {
   /** 每次查询最多返回几人 */
@@ -12,7 +14,7 @@ export interface ExposureConfig {
   windowCap: number;
   /** 每人每天最多出现几次 */
   dailyCap: number;
-  /** 未处理的介绍请求达到这个数，暂停推荐 */
+  /** 所有未处理申请的合计上限 */
   pendingRequestCap: number;
   /** 默认时间窗，没有时段时使用 */
   defaultWindowMs: number;
@@ -22,7 +24,7 @@ export const DEFAULT_EXPOSURE: ExposureConfig = {
   perQuery: 4,
   windowCap: 3,
   dailyCap: 12,
-  pendingRequestCap: 5,
+  pendingRequestCap: DEFAULT_PENDING_LIMIT,
   defaultWindowMs: 60 * 60 * 1000,
 };
 
@@ -34,13 +36,26 @@ export interface PersonalLimit {
   quiet?: boolean;
 }
 
+export interface PendingGroups {
+  withMessage: number;
+  withoutMessage: number;
+}
+
+export function reachedPendingCap(counts: PendingGroups, config: ExposureConfig) {
+  return counts.withMessage + counts.withoutMessage >= config.pendingRequestCap;
+}
+
 export interface ExposureState {
   /** 当前窗口内此人的曝光数 */
   windowCount(userId: string): number;
   /** 今天此人的曝光数 */
   dayCount(userId: string): number;
+  /** 本人设置更低上限时合计发现、对话和队伍，默认对话上限单独计算。 */
+  personalCount?(userId: string): number;
   /** 未处理的介绍请求数 */
   pendingRequests(userId: string): number;
+  /** 外部账本还需核对自身配置和计数是否可用 */
+  pendingBlocked?(userId: string, config: ExposureConfig): boolean;
   limit(userId: string): PersonalLimit | undefined;
 }
 
@@ -56,17 +71,22 @@ export function decideExposure(
   const limit = state.limit(userId);
   const day = state.dayCount(userId);
   if (limit?.quiet) return "quiet";
-  if (limit?.maxIntrosToday !== undefined && day >= limit.maxIntrosToday) return "personal_limit";
+  const personal = state.personalCount?.(userId) ?? day;
+  if (limit?.maxIntrosToday !== undefined && personal >= limit.maxIntrosToday)
+    return "personal_limit";
   if (day >= config.dailyCap) return "daily_cap";
   if (state.windowCount(userId) >= config.windowCap) return "window_cap";
-  if (state.pendingRequests(userId) >= config.pendingRequestCap) return "pending_requests";
+  const paused =
+    state.pendingBlocked?.(userId, config) ??
+    state.pendingRequests(userId) >= config.pendingRequestCap;
+  if (paused) return "pending_requests";
   return undefined;
 }
 
 /** 内存实现：评测的模拟查询流和单元测试使用 */
 export class InMemoryExposure implements ExposureState {
   private readonly events: { userId: string; at: number }[] = [];
-  private readonly pending = new Map<string, number>();
+  private readonly pending = new Map<string, PendingGroups>();
   private readonly limits = new Map<string, PersonalLimit>();
 
   constructor(
@@ -89,12 +109,19 @@ export class InMemoryExposure implements ExposureState {
     this.limits.set(userId, limit);
   }
 
-  addRequest(userId: string) {
-    this.pending.set(userId, (this.pending.get(userId) ?? 0) + 1);
+  private groups(userId: string) {
+    return this.pending.get(userId) ?? { withMessage: 0, withoutMessage: 0 };
   }
 
-  resolveRequest(userId: string) {
-    this.pending.set(userId, Math.max(0, (this.pending.get(userId) ?? 0) - 1));
+  addRequest(userId: string, kind: keyof PendingGroups = "withMessage") {
+    const counts = this.groups(userId);
+    counts[kind]++;
+    this.pending.set(userId, counts);
+  }
+
+  resolveRequest(userId: string, kind: keyof PendingGroups = "withMessage") {
+    const counts = this.pending.get(userId);
+    if (counts && counts[kind] > 0) counts[kind]--;
   }
 
   windowCount(userId: string) {
@@ -106,7 +133,12 @@ export class InMemoryExposure implements ExposureState {
   }
 
   pendingRequests(userId: string) {
-    return this.pending.get(userId) ?? 0;
+    const counts = this.groups(userId);
+    return counts.withMessage + counts.withoutMessage;
+  }
+
+  pendingBlocked(userId: string, config: ExposureConfig) {
+    return reachedPendingCap(this.groups(userId), config);
   }
 
   limit(userId: string) {

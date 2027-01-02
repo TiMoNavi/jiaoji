@@ -5,7 +5,7 @@
 import { z } from "zod";
 import { Fact } from "./fact";
 import { BlockId, FactId } from "./ids";
-import type { ProfileData } from "./profile-data";
+import type { ProfileData, Layout } from "./profile-data";
 import { LayoutNode } from "./profile-data";
 import { TemplateId } from "./common";
 
@@ -63,6 +63,46 @@ export const DraftPatchResponse = z
   .meta({ id: "DraftPatchResponse" });
 export type DraftPatchResponse = z.infer<typeof DraftPatchResponse>;
 
+type BlockChange = Extract<CanvasOp, { op: "block.upsert" | "block.remove" | "block.move" }>;
+
+function applyBlockChange(blocks: LayoutNode[], op: BlockChange) {
+  switch (op.op) {
+    case "block.upsert": {
+      const index = blocks.findIndex((b) => b.id === op.node.id);
+      if (index >= 0) blocks.splice(index, 1);
+      const at = op.index ?? (index >= 0 ? index : blocks.length);
+      blocks.splice(Math.min(at, blocks.length), 0, op.node);
+      break;
+    }
+    case "block.remove":
+      blocks = blocks.filter((b) => b.id !== op.block_id);
+      break;
+    case "block.move": {
+      const index = blocks.findIndex((b) => b.id === op.block_id);
+      if (index < 0) break;
+      const [node] = blocks.splice(index, 1);
+      blocks.splice(Math.min(op.index, blocks.length), 0, node!);
+      break;
+    }
+  }
+  return blocks;
+}
+
+function applyLayoutChange(layout: Layout, op: Extract<CanvasOp, { op: "layout.set" }>) {
+  return {
+    ...layout,
+    ...(op.template ? { template: op.template } : {}),
+    ...(op.theme
+      ? {
+          theme: {
+            ...layout.theme,
+            ...Object.fromEntries(Object.entries(op.theme).filter(([, v]) => v !== undefined)),
+          },
+        }
+      : {}),
+  };
+}
+
 /**
  * 把画布操作应用到 profileData，返回新对象（不修改入参）。
  * 前端应用 canvas.patch、服务端处理 PATCH、模拟 API 都用这一份实现，保证语义一致。
@@ -75,51 +115,26 @@ export function applyCanvasOps<P extends ProfileData>(profile: P, ops: readonly 
   for (const op of ops) {
     switch (op.op) {
       case "fact.upsert": {
-        const i = facts.findIndex((f) => f.id === op.fact.id);
-        if (i >= 0) facts[i] = op.fact;
+        const index = facts.findIndex((fact) => fact.id === op.fact.id);
+        if (index >= 0) facts[index] = op.fact;
         else facts.push(op.fact);
         break;
       }
       case "fact.remove":
-        facts = facts.filter((f) => f.id !== op.fact_id);
-        blocks = blocks.map((b) =>
-          b.factIds.includes(op.fact_id)
-            ? { ...b, factIds: b.factIds.filter((id) => id !== op.fact_id) }
-            : b,
+        facts = facts.filter((fact) => fact.id !== op.fact_id);
+        blocks = blocks.map((block) =>
+          block.factIds.includes(op.fact_id)
+            ? { ...block, factIds: block.factIds.filter((id) => id !== op.fact_id) }
+            : block,
         );
         break;
-      case "block.upsert": {
-        const i = blocks.findIndex((b) => b.id === op.node.id);
-        if (i >= 0) blocks.splice(i, 1);
-        const at = op.index ?? (i >= 0 ? i : blocks.length);
-        blocks.splice(Math.min(at, blocks.length), 0, op.node);
-        break;
-      }
+      case "block.upsert":
       case "block.remove":
-        blocks = blocks.filter((b) => b.id !== op.block_id);
+      case "block.move":
+        blocks = applyBlockChange(blocks, op);
         break;
-      case "block.move": {
-        const i = blocks.findIndex((b) => b.id === op.block_id);
-        if (i < 0) break;
-        const [node] = blocks.splice(i, 1);
-        blocks.splice(Math.min(op.index, blocks.length), 0, node!);
-        break;
-      }
       case "layout.set":
-        layout = {
-          ...layout,
-          ...(op.template ? { template: op.template } : {}),
-          ...(op.theme
-            ? {
-                theme: {
-                  ...layout.theme,
-                  ...Object.fromEntries(
-                    Object.entries(op.theme).filter(([, v]) => v !== undefined),
-                  ),
-                },
-              }
-            : {}),
-        };
+        layout = applyLayoutChange(layout, op);
         break;
     }
   }

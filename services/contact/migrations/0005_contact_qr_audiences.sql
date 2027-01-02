@@ -1,0 +1,2 @@
+ALTER TABLE "contact"."contact_qr_codes" ADD COLUMN "wechat_audience" "contact_audience";--> statement-breakpoint
+ALTER TABLE "contact"."contact_qr_codes" ADD COLUMN "social_audience" "contact_audience";

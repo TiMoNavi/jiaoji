@@ -1,0 +1,391 @@
+.iv-sheet {
+  width: min(100%, 568px);
+  margin-inline: auto;
+  display: grid;
+  gap: 18px;
+  align-content: start;
+  min-width: 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.iv-sheet > *,
+.iv-sheet fieldset > * {
+  min-width: 0;
+}
+.iv-sheet header {
+  display: grid;
+  gap: 5px;
+}
+.iv-sheet :is(h1, h2) {
+  font-size: clamp(24px, 5cqi, 31px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.35;
+  color: #24213a;
+}
+.iv-sheet p {
+  font-size: 15px;
+  line-height: 1.7;
+  color: #5d5971;
+}
+.iv-sheet [role="alert"] {
+  color: #99293f;
+}
+.iv-sheet button:not(.tp-primary) {
+  font-size: 14px;
+  min-height: 40px;
+  font-weight: 600;
+  color: #4b31c2;
+}
+.iv-sheet button:not(.tp-primary):hover {
+  text-decoration: underline;
+}
+.iv-sheet button:not(.tp-primary):disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.iv-sheet fieldset {
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+.iv-fields {
+  display: grid;
+  gap: 14px;
+}
+.iv-sheet label:not(.iv-choice) {
+  display: grid;
+  gap: 7px;
+  font-weight: 600;
+  font-size: 15px;
+  color: #332f47;
+}
+.iv-sheet :is(input:not([type="checkbox"]), textarea, select) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid #dedbea;
+  border-radius: 13px;
+  padding: 11px 14px;
+  min-height: 46px;
+  line-height: 1.5;
+  font-size: 16px;
+  font-weight: 400;
+  color: #252239;
+  background: #ffffffdb;
+}
+.iv-sheet textarea {
+  resize: vertical;
+}
+.iv-sheet .tp-primary,
+.iv-next {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  height: auto;
+  padding: 10px 16px;
+}
+.iv-sheet .iv-next {
+  background: #ffffffad;
+  border-radius: 18px;
+}
+.iv-sheet .iv-upload {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  align-items: center;
+  padding: 22px 10px;
+  background: #ffffffb8;
+  border: 1px dashed #9586f3;
+  border-radius: 20px;
+}
+.iv-sheet small {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.55;
+  display: block;
+  color: #645e7c;
+}
+.iv-upload small {
+  flex-basis: 100%;
+}
+.iv-inline,
+.iv-choice {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 12px;
+}
+.iv-inline > :is(p, span, input, .tp-primary) {
+  flex: 1;
+  min-width: 0;
+}
+.iv-inline > :is(button, svg) {
+  flex: none;
+}
+.iv-inline > svg {
+  color: #6553b4;
+}
+.iv-choice {
+  min-height: 42px;
+  background: #ffffffb8;
+  border-radius: 13px;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+.iv-choice input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  accent-color: #5b3df5;
+}
+.iv-current-photo,
+.iv-new-photo {
+  width: 70px;
+  height: 70px;
+  border-radius: 15px;
+  object-fit: contain;
+  background: #f1effc;
+}
+.iv-new-photo {
+  width: 100%;
+  height: 160px;
+}
+.iv-facts {
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.iv-facts li {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px;
+  background: #ffffffdb;
+  border-radius: 18px;
+  border: 1px solid #e5e3f1;
+}
+.iv-facts li[data-draft] {
+  border-color: #cac1f9;
+}
+.iv-facts li[data-draft] > div > small:first-child {
+  color: #5230cc;
+  font-weight: 600;
+}
+.iv-facts li p {
+  font-size: 16px;
+  color: #2a2645;
+  margin: 5px 0;
+}
+.iv-facts fieldset {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.iv-facts button:last-child {
+  margin-left: auto;
+  color: #8c374d;
+}
+.iv-facts li[data-draft] button:first-child {
+  padding: 3px 16px;
+  border-radius: 20px;
+  background: #eee9ff;
+}
+@media (max-width: 380px) {
+  .iv-inline,
+  .iv-choice {
+    gap: 8px;
+  }
+  .iv-sheet {
+    gap: 14px;
+  }
+}
+.iv-step {
+  min-height: min(100%, 810px);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(18px, 3.7cqi, 28px);
+  padding-top: clamp(2px, 1.7cqi, 18px);
+}
+.iv-step .iv-lead {
+  gap: 7px;
+}
+.iv-lead > div[aria-hidden] {
+  width: clamp(54px, 13cqi, 78px);
+  margin: 0 0 6px -4px;
+}
+.iv-lead h1 {
+  font-size: clamp(26px, 6.4cqi, 34px);
+  font-weight: 750;
+  text-wrap: pretty;
+}
+.iv-lead p {
+  font-size: 16px;
+}
+.iv-lead .iv-eyebrow {
+  font-size: 14px;
+  color: #655e7c;
+}
+.iv-lead h1:focus,
+.iv-preview > h1:focus {
+  outline: none;
+}
+.iv-actions,
+.iv-summary {
+  display: grid;
+  gap: 9px;
+}
+.iv-actions {
+  margin-top: auto;
+  padding-top: 10px;
+}
+.iv-actions > button:not(.tp-primary) {
+  font-size: 15px;
+  min-height: 44px;
+}
+.iv-step .iv-proceed,
+.iv-post .iv-proceed {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  height: auto;
+  min-height: 54px;
+  padding: 10px 15px;
+  font-size: 17px;
+  line-height: 1.45;
+}
+.iv-picks,
+.iv-alternatives {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.iv-picks {
+  margin-block: 5px;
+}
+.iv-picks button:not(.tp-primary) {
+  padding: 9px 16px;
+  border: 1px solid #dbd5ee;
+  background: #fffc;
+  color: #37304b;
+  font-size: 15px;
+  min-height: 44px;
+  border-radius: 99px;
+}
+.iv-picks button[aria-pressed="true"] {
+  background: #5b3df5;
+  color: white;
+  border-color: #5b3df5;
+}
+.iv-alternatives {
+  gap: 2px 18px;
+}
+.iv-actions .iv-alternatives {
+  justify-content: center;
+}
+.iv-alternatives button {
+  text-align: left;
+}
+.iv-step textarea {
+  font-size: 17px;
+  line-height: 1.6;
+  padding: 14px 16px;
+  border-radius: 18px;
+}
+.iv-saved {
+  background: #ffffffdf;
+  border-radius: 20px;
+  padding: 12px 16px;
+  font-size: 16px;
+}
+.iv-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.iv-row > strong {
+  font-size: 14px;
+  font-weight: 500;
+  color: #655e7c;
+}
+.iv-row > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.iv-row small {
+  margin-top: 4px;
+}
+.iv-row + .iv-row {
+  border-top: 1px solid #ebe9f6;
+  padding-top: 12px;
+  margin-top: 12px;
+}
+.iv-step .iv-row button {
+  min-width: 32px;
+  flex: none;
+}
+.iv-photo-step .iv-lead > div[aria-hidden] {
+  display: none;
+}
+.iv-photo-step .iv-next {
+  margin-top: auto;
+  min-height: 48px;
+}
+.iv-photo-step .iv-fields {
+  gap: 12px;
+}
+.iv-upload .iv-face {
+  width: 76px;
+  height: 76px;
+  margin-right: 6px;
+}
+.iv-step .iv-upload {
+  min-height: 104px;
+}
+@container interview (max-width:450px) {
+  .iv-picks {
+    gap: 8px;
+  }
+  .iv-picks button:not(.tp-primary) {
+    font-size: 14px;
+    padding-inline: 12px;
+  }
+  .iv-row {
+    gap: 8px;
+  }
+  .iv-photo-step {
+    gap: 14px;
+  }
+}
+@media (max-height: 700px) {
+  .iv-step .iv-lead > div[aria-hidden] {
+    width: 44px;
+    margin-bottom: 0;
+  }
+  .iv-step .iv-lead {
+    gap: 4px;
+  }
+  .iv-step {
+    gap: 14px;
+  }
+  .iv-step .iv-actions {
+    padding-top: 0;
+  }
+}
+.iv-sheet .iv-forward {
+  margin-top: auto;
+  width: 100%;
+}

@@ -1,5 +1,5 @@
 /**
- * 权限判定（08 第 1、3 节；07 第 1 节；D5）。所有读取都必须经过这里。
+ * 权限判定（08 第 1、3 节；07 第 1 节；D74）。所有读取都必须经过这里。
  *
  * 两条独立的轴：
  * - canSee：人能看到（受众）；
@@ -8,15 +8,13 @@
  *
  * 00 实现了基础规则，21 负责补齐（发布冻结、活动成员校验、RLS 对照等），并扩展权限矩阵测试。
  */
-import type { AgeBand, AiUse, Audience, Fact, ProfileData, Viewer } from "@jiaoji/schema";
-import { AUDIENCE_RANK, getBlock } from "@jiaoji/schema";
+import type { AiUse, Fact, ProfileData, Viewer, ProfileFact } from "@jiaoji/schema";
+import { AUDIENCE_RANK, getBlock, ImageRef } from "@jiaoji/schema";
 
 /** 判定所需的事实字段 */
 export type PolicyFact = Pick<Fact, "audience" | "aiUse" | "eventId" | "status">;
 
 export interface ViewContext {
-  /** 画像主人的年龄段：14–17 周岁受众上限为 event（D5） */
-  ownerAgeBand: AgeBand;
   /**
    * 访问者与主人是否同为 viewer.eventId 这场活动的有效成员。
    * 由调用方经 EventRead 校验后传入；未校验时一律视为 false。
@@ -29,7 +27,6 @@ export interface UseContext {
   matchConsent: boolean;
   /** 当前的活动上下文；带活动范围的事实只在这场活动中可用 */
   eventId?: string | null;
-  ownerAgeBand: AgeBand;
 }
 
 /** 访问者身份能看到的最高受众等级 */
@@ -41,17 +38,12 @@ const VIEWER_MAX_RANK: Record<Viewer["kind"], number> = {
   owner: AUDIENCE_RANK.owner,
 };
 
-/** 未成年人（14–17）的事实受众最高为 event：public / members 按 event 处理（D5） */
-export function effectiveAudience(audience: Audience, ownerAgeBand: AgeBand): Audience {
-  if (ownerAgeBand !== "adult" && AUDIENCE_RANK[audience] < AUDIENCE_RANK.event) return "event";
-  return audience;
-}
-
 /** 人能看到：页面渲染、分享卡、对其他模块的展示 */
 export function canSee(viewer: Viewer, ctx: ViewContext, fact: PolicyFact): boolean {
   if (viewer.kind === "owner") return true;
   // 只有已确认的事实对外可见；撤回立即生效
   if (fact.status !== "confirmed") return false;
+  if (fact.audience === "event" && (!ctx.sharedEvent || !viewer.eventId)) return false;
 
   // 带活动范围的事实：只在该活动的上下文中可见
   if (fact.eventId) {
@@ -59,15 +51,13 @@ export function canSee(viewer: Viewer, ctx: ViewContext, fact: PolicyFact): bool
     if (VIEWER_MAX_RANK[viewer.kind] < AUDIENCE_RANK.event) return false;
   }
 
-  const audience = effectiveAudience(fact.audience, ctx.ownerAgeBand);
   let maxRank = VIEWER_MAX_RANK[viewer.kind];
   // event 身份必须“通过这场活动的入口访问”并且确实同场，否则降为 member
   if (viewer.kind === "event" && (!viewer.eventId || !ctx.sharedEvent)) {
     maxRank = AUDIENCE_RANK.members;
   }
-  // 受众为 event 的全局事实：connected 可以看到（event ⊂ connected）；
-  // 但 member 以下、或 event 身份不在活动上下文中，都看不到
-  return AUDIENCE_RANK[audience] <= maxRank;
+  // 交换过联系方式也不能代替上面的同场核验。
+  return AUDIENCE_RANK[fact.audience] <= maxRank;
 }
 
 /** AI 能用：build（本人的画像助手）、match_rank、match_cite */
@@ -82,8 +72,6 @@ export function usableFor(purpose: AiUse, fact: PolicyFact, ctx: UseContext): bo
   if (fact.status !== "confirmed") return false;
   // 带活动范围的事实只在该活动中可用
   if (fact.eventId && fact.eventId !== ctx.eventId) return false;
-  // 未成年人只在活动内推荐，不参与跨活动推荐（D5）
-  if (ctx.ownerAgeBand !== "adult" && !ctx.eventId) return false;
   return true;
 }
 
@@ -101,7 +89,7 @@ export function canCite(
  * 按访问者裁剪 profileData：去掉看不到的事实，同时从版式中去掉引用；
  * 过滤后为空的积木整个隐藏（不挂事实的积木，如 contact，保留）；本人隐藏的栏目对访客也隐藏。
  */
-export function filterProfile(profile: ProfileData, viewer: Viewer, ctx: ViewContext): ProfileData {
+function visibleFacts(profile: ProfileData, viewer: Viewer, ctx: ViewContext): ProfileData {
   if (viewer.kind === "owner") {
     return { ...profile, meta: { ...profile.meta, view: "owner" } };
   }
@@ -111,12 +99,82 @@ export function filterProfile(profile: ProfileData, viewer: Viewer, ctx: ViewCon
     .filter((b) => !b.hidden)
     .map((b) => ({ ...b, factIds: b.factIds.filter((id) => ids.has(id)) }))
     .filter((b) => b.factIds.length > 0 || getBlock(b.type)?.cardinality === "none");
+  const displayed = new Set(blocks.flatMap((block) => block.factIds));
   return {
     ...profile,
-    facts: visible,
+    facts: visible
+      .filter((fact) => displayed.has(fact.id))
+      .map((fact) => ({ ...fact, source: { kind: "withheld" } })),
     layout: { ...profile.layout, blocks },
     meta: { ...profile.meta, view: viewer.kind },
   };
+}
+
+function personalMedia(value: unknown) {
+  const image = ImageRef.safeParse(value);
+  if (!image.success) return false;
+  const { mediaId, src } = image.data;
+  return src?.startsWith("/api/me/") || Boolean(mediaId && !src?.startsWith("/api/profiles/"));
+}
+
+/** 兼容还在按本人页面二次裁剪的调用方，不转发本人专用的地址或私有依据。 */
+export function filterProfile(profile: ProfileData, viewer: Viewer, ctx: ViewContext): ProfileData {
+  if (viewer.kind === "owner") return visibleFacts(profile, viewer, ctx);
+  const portrait = profile.facts.find(isPortrait);
+  const privateAvatar =
+    personalMedia(profile.owner.avatar) || (portrait && !canSee(viewer, ctx, portrait));
+  const owner = privateAvatar ? { ...profile.owner, avatar: undefined } : profile.owner;
+  const facts = profile.facts.flatMap((fact) => {
+    if (isPortrait(fact)) return [];
+    if (!personalMedia(fact.data.image)) return [fact];
+    if (fact.block === "gallery") return [];
+    const data = { ...fact.data };
+    delete data.image;
+    return [{ ...fact, data }];
+  });
+  return stripPrivateReferences(visibleFacts({ ...profile, owner, facts }, viewer, ctx));
+}
+
+export function isProfileFact(fact: Pick<ProfileFact, "role" | "block">) {
+  return fact.role !== "seek" && fact.block !== "seeking" && fact.block !== "contact";
+}
+
+export function isPortrait(fact: Pick<ProfileFact, "role" | "block">) {
+  return fact.block === "gallery" && fact.role === "none";
+}
+
+function stripPrivateReferences(profile: ProfileData) {
+  const ids = new Set(profile.facts.map((f) => f.id));
+  const facts = profile.facts.map((f) => {
+    if (!Array.isArray(f.data.backedBy)) return f;
+    const backedBy = f.data.backedBy.filter((id) => typeof id === "string" && ids.has(id));
+    return { ...f, data: { ...f.data, backedBy } };
+  });
+  return { ...profile, facts };
+}
+
+/** 画像的实际发布、预览、导出和推荐详情共用；历史样例中的本场需要不可再显示。 */
+export function profileForReader(
+  profile: ProfileData,
+  viewer: Viewer,
+  ctx: ViewContext,
+  withoutContact = false,
+): ProfileData {
+  const portrait = profile.facts.find(isPortrait);
+  const image =
+    portrait && canSee(viewer, ctx, portrait) ? ImageRef.safeParse(portrait.data.image) : null;
+  const owner = portrait
+    ? { ...profile.owner, avatar: image?.success ? image.data : undefined }
+    : profile.owner;
+  const facts = profile.facts.filter(
+    (f) => isProfileFact(f) && (viewer.kind === "owner" || !isPortrait(f)),
+  );
+  const ids = new Set(facts.map((f) => f.id));
+  const blocks = profile.layout.blocks
+    .filter((block) => block.type !== "seeking" && !(withoutContact && block.type === "contact"))
+    .map((block) => ({ ...block, factIds: block.factIds.filter((id) => ids.has(id)) }));
+  const safe = { ...profile, owner, facts, layout: { ...profile.layout, blocks } };
+  return stripPrivateReferences(visibleFacts(safe, viewer, ctx));
 }
 
 /**
@@ -155,12 +213,12 @@ export function memberCan(
   return member.state === "active" && canInEvent(member, permission);
 }
 
-/** 现在能不能报名：活动结束或过了截止时间算 closed，主办方暂停算 paused */
+/** 现在能不能报名：到达结束或报名截止时间算 closed，主办方暂停算 paused */
 export function registrationState(
   event: { ends_at: string | null; join_deadline: string | null; registration_paused: boolean },
   now: Date,
 ): "open" | "paused" | "closed" {
-  const past = (value: string | null) => value !== null && Date.parse(value) < now.getTime();
-  if (past(event.ends_at) || past(event.join_deadline)) return "closed";
+  const reached = (value: string | null) => value !== null && Date.parse(value) <= now.getTime();
+  if (reached(event.ends_at) || reached(event.join_deadline)) return "closed";
   return event.registration_paused ? "paused" : "open";
 }

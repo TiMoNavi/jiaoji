@@ -3,17 +3,10 @@
  * 每个模块独立使用；模块之间只通过声明“提供什么、需要什么”连接。
  */
 import { z } from "zod";
-import { IsoDateTime, Uuid } from "./common";
+import { Uuid } from "./common";
+import { activityIds } from "./generated/extensions/catalog";
 
-export const ACTIVITY_KINDS = [
-  "schedule",
-  "checkin",
-  "team",
-  "board",
-  "contest",
-  "tasks",
-  "lottery",
-] as const;
+export const ACTIVITY_KINDS = activityIds;
 export const ActivityKind = z.enum(ACTIVITY_KINDS);
 export type ActivityKind = z.infer<typeof ActivityKind>;
 
@@ -29,193 +22,25 @@ export const ACTIVITY_RESOURCES = [
 export type ActivityResource = (typeof ACTIVITY_RESOURCES)[number];
 
 export const ACTIVITY_LIMIT = 20;
-export const SCHEDULE_ITEM_LIMIT = 100;
-
-export const ScheduleItem = z
-  .object({
-    id: Uuid,
-    title: z.string().trim().min(1).max(60),
-    starts_at: IsoDateTime,
-    ends_at: IsoDateTime.nullable(),
-    /** 会场；多会场并行时用它分开 */
-    track: z.string().trim().max(30),
-    location: z.string().trim().max(60),
-    speaker: z.string().trim().max(60),
-    description: z.string().trim().max(200),
-  })
-  .refine((item) => !item.ends_at || Date.parse(item.ends_at) > Date.parse(item.starts_at), {
-    message: "结束时间要晚于开始时间",
-    path: ["ends_at"],
-  });
-export type ScheduleItem = z.infer<typeof ScheduleItem>;
-
-export const ScheduleConfig = z.object({
-  items: z.array(ScheduleItem).max(SCHEDULE_ITEM_LIMIT),
-});
-export type ScheduleConfig = z.infer<typeof ScheduleConfig>;
-
-export const CheckinConfig = z.object({
-  /** 分场签到时指向接入的日程里的一个环节 */
-  item_id: Uuid.nullable(),
-});
-export type CheckinConfig = z.infer<typeof CheckinConfig>;
-
-export const TEAM_SIZE_LIMIT = 50;
-
-export const TeamConfig = z.object({
-  /** 一支队伍最多几个人 */
-  max_size: z.int().min(2).max(TEAM_SIZE_LIMIT),
-  /** 组队截止时间；空表示不设 */
-  closes_at: IsoDateTime.nullable(),
-});
-export type TeamConfig = z.infer<typeof TeamConfig>;
-
-export const BoardConfig = z.object({
-  /** 提交截止时间；空表示不设 */
-  closes_at: IsoDateTime.nullable(),
-});
-export type BoardConfig = z.infer<typeof BoardConfig>;
-
-export const ContestCriterion = z.object({
-  id: Uuid,
-  name: z.string().trim().min(1).max(20),
-  max: z.int().min(1).max(100),
-});
-export type ContestCriterion = z.infer<typeof ContestCriterion>;
-
-export const ContestConfig = z.object({
-  /** 赛道名；空表示不分赛道 */
-  tracks: z.array(z.string().trim().min(1).max(20)).max(8),
-  criteria: z.array(ContestCriterion).min(1).max(8),
-  /** 评委的账号 */
-  judges: z.array(Uuid).max(30),
-  /** 每个成员能投几票；0 表示不开观众投票 */
-  audience_votes: z.int().min(0).max(10),
-  /** 打分和投票截止时间；空表示不设 */
-  closes_at: IsoDateTime.nullable(),
-});
-export type ContestConfig = z.infer<typeof ContestConfig>;
-
-export interface ContestEntry {
-  id: string;
-  title: string;
-  by: string;
-  track: string;
-  /** 本人参与的项目：不能给自己打分和投票 */
-  mine: boolean;
-}
-
-export interface ContestResult {
-  entry_id: string;
-  title: string;
-  by: string;
-  track: string;
-  /** 同一赛道内的名次；并列同名次。没有评委打分的不排名 */
-  rank: number | null;
-  /** 各评委总分的平均 */
-  score: number | null;
-  judged_by: number;
-  votes: number;
-}
-
-export interface ContestData {
-  entries: ContestEntry[];
-  is_judge: boolean;
-  /** 本人打过的分：项目 → 评分项 → 分数 */
-  my_scores: Record<string, Record<string, number>>;
-  my_votes: string[];
-  /** 公布时间；没公布是 null */
-  published_at: string | null;
-  /** 公布后所有人可见；公布前只有主办方能看到实时汇总 */
-  results: ContestResult[] | null;
-}
-
-export const TaskItem = z.object({
-  id: Uuid,
-  title: z.string().trim().min(1).max(40),
-  description: z.string().trim().max(200),
-  /** self：本人点完成；code：输入现场公布的口令；organizer：只能由主办方确认 */
-  verify: z.enum(["self", "code", "organizer"]),
-});
-export type TaskItem = z.infer<typeof TaskItem>;
-
-export const TasksConfig = z.object({
-  tasks: z.array(TaskItem).max(30),
-  closes_at: IsoDateTime.nullable(),
-});
-export type TasksConfig = z.infer<typeof TasksConfig>;
-
-export interface TasksData {
-  /** 本人完成的任务 → 完成时间 */
-  done: Record<string, string>;
-  /** 只有主办方能看到：口令任务的口令 */
-  codes?: Record<string, string>;
-  /** 只有主办方能看到：做过任务的成员 */
-  progress?: { user_id: string; name: string; done: string[] }[];
-}
-
-export const LotteryPrize = z.object({
-  id: Uuid,
-  name: z.string().trim().min(1).max(40),
-  count: z.int().min(1).max(100),
-});
-export type LotteryPrize = z.infer<typeof LotteryPrize>;
-
-export const LotteryConfig = z.object({
-  prizes: z.array(LotteryPrize).max(10),
-  /** 接了打卡任务时，至少完成几项才有资格 */
-  min_tasks: z.int().min(1).max(30),
-});
-export type LotteryConfig = z.infer<typeof LotteryConfig>;
-
-export interface LotteryData {
-  winners: { prize_id: string; user_id: string; name: string }[];
-  /** 本人现在是否在抽奖范围里 */
-  eligible: boolean;
-  /** 只有主办方能看到：还能抽中的人数 */
-  remaining?: number;
-}
+import type { RecordView, AutomationView } from "./records";
+import type { NativeView } from "./generated/extensions/forms";
+export * from "./generated/extensions/forms";
 
 export interface Person {
   user_id: string;
   display_name: string;
 }
 
-export interface TeamView {
-  id: string;
-  name: string;
-  recruiting: string;
-  leader_id: string;
-  members: Person[];
-  /** 只有队长和主办方能看到 */
-  applicants?: (Person & { note: string })[];
+/** 仅限本次入场同意在该海报署名的成员，缺少公开头像时用默认图。 */
+export interface PosterPerson extends Person {
+  avatar_url?: string | null;
 }
 
-export interface TeamData {
-  teams: TeamView[];
-  /** 本人所在的队伍 */
-  my_team_id: string | null;
-  /** 本人申请中的队伍 */
-  applied: string[];
-}
-
-export interface EntryView {
-  id: string;
-  title: string;
-  summary: string;
-  url: string;
-  /** 队伍项目是队名，个人项目是本人昵称 */
-  by: string;
-  team_id: string | null;
-  members: Person[];
-  updated_at: string;
-  mine: boolean;
-}
-
-export interface BoardData {
-  entries: EntryView[];
-  /** 接了组队板块时按队伍提交 */
-  by_team: boolean;
+/** 现场人员补签或确认任务时可选的本次入场者，不包含报名资料。 */
+export interface OnsitePeople {
+  /** 签到可选成员附本次入场的核对号，仅用来区分同名者。 */
+  items: (Person & { checkin_ref?: string })[];
+  self_id?: string;
 }
 
 const title = z.string().trim().min(1).max(30);
@@ -226,6 +51,8 @@ export const CreateActivity = z.object({
   title: title.optional(),
   config: z.unknown().optional(),
   links: links.optional(),
+  /** 主办方后台添加时显式关闭，旧调用者保留已有开关。 */
+  open: z.boolean().optional(),
 });
 export type CreateActivity = z.infer<typeof CreateActivity>;
 
@@ -247,25 +74,6 @@ export const ActivityAction = z.object({
 });
 export type ActivityAction = z.infer<typeof ActivityAction>;
 
-export interface ScheduleData {
-  /** 本人收藏的环节 */
-  favorites: string[];
-}
-
-export interface CheckinData {
-  /** 本人签到时间 */
-  checked_in_at: string | null;
-  /** 只有主办方能看到：已签到的成员和应到人数 */
-  present?: { user_id: string; at: string; by: "scan" | "organizer" }[];
-  expected?: number;
-}
-
-export interface CheckinCode {
-  token: string;
-  /** 多少秒后换一个新的 */
-  refresh_in: number;
-}
-
 interface ActivityBase {
   id: string;
   title: string;
@@ -274,17 +82,7 @@ interface ActivityBase {
   links: Record<string, string>;
 }
 
-export type ActivityView = ActivityBase &
-  (
-    | { kind: "schedule"; config: ScheduleConfig; data: ScheduleData }
-    | { kind: "checkin"; config: CheckinConfig; data: CheckinData }
-    | { kind: "team"; config: TeamConfig; data: TeamData }
-    | { kind: "board"; config: BoardConfig; data: BoardData }
-    | { kind: "contest"; config: ContestConfig; data: ContestData }
-    | { kind: "tasks"; config: TasksConfig; data: TasksData }
-    | { kind: "lottery"; config: LotteryConfig; data: LotteryData }
-  );
-
+export type ActivityView = ActivityBase & (NativeView | RecordView | AutomationView);
 export interface ActivityList {
   role: "organizer" | "member";
   /** 作为成员参加（管理员同时也参加） */

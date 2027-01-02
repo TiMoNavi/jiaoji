@@ -1,0 +1,38 @@
+{
+  "name": "@jiaoji/feature-event",
+  "version": "0.1.0",
+  "private": true,
+  "description": "活动、名单、广场和管理",
+  "type": "module",
+  "exports": {
+    "./api": "./src/api.ts",
+    "./app.css": "./src/app.css",
+    "./event-canvas": "./src/event-canvas.tsx",
+    "./event-home": "./src/event-home.tsx",
+    "./event.css": "./src/event.css",
+    "./member-home": "./src/member/index.tsx",
+    "./manage": "./src/manage.tsx",
+    "./moderation": "./src/moderation/index.tsx",
+    "./my-events": "./src/my-events.tsx",
+    "./people-orb": "./src/search-globe.tsx",
+    "./people.css": "./src/people.css",
+    "./plaza-api": "./src/plaza-api.ts",
+    "./plaza.css": "./src/plaza.css"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@jiaoji/api-client": "workspace:*",
+    "@jiaoji/schema": "workspace:*",
+    "@jiaoji/web-kit": "workspace:*",
+    "next": "16.5.1",
+    "react": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "typescript": "~6.0.3"
+  }
+}

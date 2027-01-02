@@ -1,0 +1,53 @@
+{
+  "id": "project",
+  "host": "project",
+  "title": "项目介绍",
+  "target": "submit_project",
+  "sources": ["idea", "linked_team"],
+  "fields": [
+    {
+      "key": "title",
+      "label": "项目名",
+      "length": 40,
+      "control": "line",
+      "policy": "suggest",
+      "required": true
+    },
+    {
+      "key": "tagline",
+      "label": "一句话介绍",
+      "length": 80,
+      "control": "line",
+      "policy": "suggest"
+    },
+    {
+      "key": "summary",
+      "label": "项目简介",
+      "length": 500,
+      "control": "text",
+      "policy": "suggest"
+    },
+    {
+      "key": "progress",
+      "label": "进展和效果",
+      "length": 200,
+      "control": "text",
+      "policy": "verbatim"
+    },
+    {
+      "key": "gaps",
+      "label": "还需要的支持",
+      "length": 247,
+      "control": "tags",
+      "policy": "verbatim"
+    }
+  ],
+  "questions": [
+    {
+      "key": "focus",
+      "label": "简介先说什么",
+      "options": ["解决的问题", "具体做法"]
+    }
+  ],
+  "next": "查看项目，制作项目海报"
+}

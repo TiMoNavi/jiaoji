@@ -1,0 +1,165 @@
+/* 以导航实际宽度计算可见项。在有侧栏的窗口里，视口宽度不等于主办台宽度。 */
+.organizer .ap-settings-nav {
+  container: organizer-nav / inline-size;
+  min-width: 0;
+  padding: 5px 6px;
+  gap: 4px;
+  background:
+    linear-gradient(to right, #fff 40%, transparent) left / 18px 100% local no-repeat,
+    linear-gradient(to left, #fff 40%, transparent) right / 18px 100% local no-repeat,
+    linear-gradient(to right, #6655ae2e, transparent) left / 9px 100% no-repeat,
+    linear-gradient(to left, #6655ae2e, transparent) right / 9px 100% no-repeat,
+    #fff;
+  box-shadow: 0 4px 18px #48318b0d;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: #c2b9f0 transparent;
+}
+.organizer .ap-settings-nav a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding-inline: 6px;
+  color: #473b7e;
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+  scroll-snap-align: start;
+}
+.organizer .ap-settings-nav a:is(:focus, :hover) {
+  background: var(--org-wash);
+  color: var(--org-violet);
+}
+@container organizer-nav (width < 930px) {
+  .organizer .ap-settings-nav a {
+    --visible: 8;
+    flex-basis: calc((100% + 4px) / var(--visible) - 4px);
+    padding-inline: 0;
+  }
+}
+@container organizer-nav (width < 580px) {
+  .organizer .ap-settings-nav a {
+    --visible: 6;
+  }
+}
+@container organizer-nav (width < 440px) {
+  .organizer .ap-settings-nav a {
+    --visible: 5;
+  }
+}
+@container organizer-nav (width < 356px) {
+  .organizer .ap-settings-nav a {
+    --visible: 4;
+  }
+}
+@container organizer-nav (width < 276px) {
+  .organizer .ap-settings-nav a {
+    --visible: 3;
+  }
+}
+@container organizer-nav (width < 204px) {
+  .organizer .ap-settings-nav a {
+    --visible: 2;
+  }
+}
+
+#event-invite,
+.organizer .org-poster {
+  container-type: inline-size;
+}
+/* 旧锚点在海报下方。横屏时海报随宽度变高，取视口长边，定位后仍从标题和关闭按钮开始。 */
+.console-sheet #event-invite {
+  scroll-margin-block-start: 100dvmax;
+}
+#event-invite .ap-share-code {
+  padding: 12px;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#event-invite .ap-share-code span {
+  font-size: clamp(18px, 8cqi, 24px);
+  letter-spacing: 0.09em;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+@container (width < 192px) {
+  #event-invite .ap-share-code span {
+    font-size: 9cqi;
+  }
+}
+@container (width < 230px) {
+  .organizer .org-poster > .org-stack > .ev-ghost {
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+  .organizer .org-poster strong {
+    font-size: clamp(11px, 6.2cqi, 14px);
+  }
+}
+#event-invite .ev-ghost {
+  flex: none;
+  padding-inline: 13px;
+  font-size: 14px;
+}
+#event-invite .ap-hint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+#event-invite .ap-share-reset {
+  color: var(--org-violet);
+}
+#event-invite button,
+#event-registration .ap-pill,
+#event-actions button {
+  min-height: 44px;
+  white-space: nowrap;
+}
+#event-registration .ap-inline {
+  flex-wrap: wrap;
+}
+#event-registration .ap-field-row {
+  grid-template-columns: minmax(0, 1fr);
+}
+#event-registration input[type="datetime-local"] {
+  flex-basis: 215px;
+  max-width: 100%;
+}
+
+#event-actions {
+  display: block;
+}
+#event-actions > :is(h2, ul) {
+  margin: 0;
+}
+#event-actions li {
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-block: 16px;
+}
+#event-actions li:last-child {
+  padding-bottom: 0;
+}
+#event-actions li > div:first-child {
+  flex: 1 1 24rem;
+  gap: 5px;
+}
+#event-actions li > :last-child {
+  flex: none;
+  max-width: 100%;
+  gap: 8px;
+}
+#event-actions .org-row {
+  display: flex;
+  gap: 8px;
+}
+#event-actions button {
+  min-width: 72px;
+}
+
+#event-members [data-state="removed"] .ap-member-actions {
+  max-width: 100%;
+}

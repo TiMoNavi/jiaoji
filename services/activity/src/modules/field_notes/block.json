@@ -1,0 +1,34 @@
+{
+  "kind": "field_notes",
+  "title": "活动总结",
+  "label": "活动总结",
+  "description": "仅主办方可用。AI 只根据你在这里填写的笔记起草，核对后可以复制，不会发布。",
+  "prop": "book",
+  "icon": "M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h5",
+  "engine": "automation",
+  "version": 1,
+  "order": 170,
+  "settings": [],
+  "actions": {},
+  "access": {
+    "member": "不可见",
+    "organizer": "手动开启，按自己填写的笔记起草，确认后在本机复制"
+  },
+  "provides": [],
+  "needs": {},
+  "home": { "detail": "仅在主办方后台使用" },
+  "pages": ["settings"],
+  "notifications": [],
+  "recommendation": [],
+  "columns": [],
+  "retention": { "period": "event", "erasure": "no_personal_data" },
+  "ai": [],
+  "automation": {
+    "operation": "summary",
+    "sources": ["organizer.notes"],
+    "actor": "organizer",
+    "audience": "organizer",
+    "maximumFen": 50,
+    "publish": "confirm"
+  }
+}

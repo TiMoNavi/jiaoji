@@ -1,0 +1,251 @@
+html:has(dialog.ev-ice[open]) {
+  overflow: hidden;
+}
+
+dialog.ev-ice {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  width: min(458px, 100% - 24px);
+  max-width: none;
+  max-height: calc(100vh - 28px);
+  max-height: calc(100dvh - 28px);
+  margin: auto;
+  padding: clamp(16px, 5vw, 28px);
+  color: #181530;
+  background: #fdfcff;
+  border: 1px solid #ffffffea;
+  border-radius: 30px;
+  box-shadow: 0 20px 92px #21145947;
+  font: inherit;
+  line-height: 1.55;
+  text-align: left;
+  overscroll-behavior: contain;
+}
+
+.ev-ice::backdrop {
+  background: rgba(24, 18, 53, 0.52);
+  backdrop-filter: blur(7px);
+}
+
+.ev-ice :is(p, h2, h3, button) {
+  margin: 0;
+  padding: 0;
+  font: inherit;
+}
+
+.ev-ice button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 99px;
+  background: #eeebff;
+  color: #492bd6;
+  font-size: 16px;
+  font-weight: 650;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.ev-ice button:focus-visible {
+  outline: 3px solid #4828c8;
+  outline-offset: 3px;
+}
+
+.ev-ice button:active {
+  filter: brightness(0.94);
+}
+
+.ev-ice-head,
+.ev-ice-topic {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ev-ice-head h2 {
+  font-size: clamp(22px, 6vw, 26px);
+  font-weight: 760;
+  letter-spacing: -0.025em;
+}
+
+.ev-ice-head button {
+  background: none;
+  font-size: 14px;
+  padding-inline: 8px;
+}
+
+.ev-ice .ev-ice-intro,
+.ev-ice-turn p {
+  font-size: 15px;
+  color: #534e69;
+}
+
+.ev-ice .ev-ice-intro {
+  margin: 6px 0 20px;
+  text-wrap: pretty;
+}
+
+.ev-ice-card {
+  position: relative;
+  overflow: hidden;
+  padding: 14px clamp(18px, 5vw, 26px) 28px;
+  border-radius: 24px;
+  color: var(--sky-ink);
+  box-shadow: var(--sky-shadow);
+}
+.ev-ice-topic span {
+  padding: 4px 12px;
+  border: 1px solid #ffffff52;
+  border-radius: 100px;
+  font-size: 14px;
+  background: var(--sky-lime);
+  font-weight: 800;
+}
+
+.ev-ice-faces {
+  width: clamp(90px, 26vw, 116px);
+  position: relative;
+}
+.ev-ice-faces .sky-cloud {
+  width: 100%;
+}
+.ev-ice-faces .sky-prop {
+  position: absolute;
+  right: -5%;
+  bottom: 0;
+  width: 40%;
+  height: auto;
+}
+
+.ev-ice-actions svg path {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke: currentColor;
+  stroke-width: 1.75;
+}
+
+.ev-ice-card h3 {
+  position: relative;
+  margin-top: 12px;
+  min-height: 2.9em;
+  font-size: clamp(22px, 6.6vw, 28px);
+  line-height: 1.45;
+  font-weight: 730;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.ev-ice-card h3 span {
+  display: block;
+}
+
+.ev-ice-turn {
+  margin: 24px 0 20px;
+}
+
+.ev-ice-turn strong {
+  font-size: 18px;
+  font-weight: 740;
+}
+
+.ev-ice-turn p {
+  margin-top: 4px;
+}
+
+.ev-ice-actions {
+  display: grid;
+  grid-template-columns: minmax(86px, 1fr) minmax(145px, 1.8fr);
+  gap: 10px;
+}
+
+.ev-ice-actions button {
+  min-height: 50px;
+  padding: 0 8px;
+}
+
+.ev-ice-actions button:last-child {
+  color: white;
+  background: var(--sky-action);
+  box-shadow: var(--sky-press);
+}
+
+.ev-ice .ev-ice-note {
+  color: #656078;
+  margin: 15px 0 0;
+  text-align: center;
+  font-size: 13px;
+}
+
+@media (min-width: 720px), (min-width: 620px) and (max-height: 570px) {
+  dialog.ev-ice[open] {
+    display: grid;
+    grid-template-columns: 1.08fr 1fr;
+    gap: 16px 24px;
+    width: min(786px, 100% - 28px);
+    padding: clamp(14px, 4vh, 28px);
+  }
+
+  .ev-ice-head {
+    grid-column: 1 / -1;
+  }
+
+  .ev-ice-live {
+    display: contents;
+  }
+
+  .ev-ice-card {
+    grid-column: 1;
+    grid-row: 2 / 6;
+    display: grid;
+    align-content: center;
+  }
+
+  .ev-ice .ev-ice-intro,
+  .ev-ice-turn,
+  .ev-ice .ev-ice-note,
+  .ev-ice-actions {
+    grid-column: 2;
+    margin: 0;
+  }
+
+  .ev-ice-card h3 {
+    font-size: clamp(21px, 3vw, 26px);
+  }
+}
+
+@media (min-width: 620px) and (max-height: 430px) {
+  dialog.ev-ice[open] {
+    gap: 10px 20px;
+  }
+
+  .ev-ice-faces {
+    width: 86px;
+  }
+}
+
+@media (hover: hover) {
+  .ev-ice button:hover {
+    filter: brightness(0.95);
+  }
+  .ev-ice-head button:hover {
+    background: #eeebff;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ev-ice-card {
+    animation: ev-ice-draw 220ms ease-out;
+  }
+}
+
+@keyframes ev-ice-draw {
+  from {
+    opacity: 0.6;
+    transform: translateY(5px) rotate(-1deg);
+  }
+}

@@ -49,22 +49,45 @@ export type S3StoreConfig = {
 /** 读对象时的上限，防止桶里被塞进大文件后一次读爆内存 */
 const MAX_READ_BYTES = 8 * 1024 * 1024;
 
+function createS3Client(config: S3StoreConfig) {
+  return new S3Client({
+    endpoint: config.endpoint,
+    region: config.region,
+    credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey },
+    // SeaweedFS、MinIO 这类自建服务用路径式寻址
+    forcePathStyle: true,
+    requestChecksumCalculation: "WHEN_REQUIRED",
+    responseChecksumValidation: "WHEN_REQUIRED",
+  });
+}
+
+async function readObject(s3: Pick<S3Client, "send">, config: S3StoreConfig, key: string) {
+  try {
+    const result = await s3.send(new GetObjectCommand({ Bucket: config.bucket, Key: key }));
+    if (!result.Body) return null;
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of result.Body as AsyncIterable<Uint8Array>) {
+      size += chunk.byteLength;
+      if (size > MAX_READ_BYTES) throw new Error("对象超过读取上限");
+      chunks.push(Buffer.from(chunk));
+    }
+    return {
+      bytes: new Uint8Array(Buffer.concat(chunks, size)),
+      contentType: result.ContentType ?? "application/octet-stream",
+    };
+  } catch (error) {
+    const name = (error as { name?: string }).name;
+    if (name === "NoSuchKey" || name === "NotFound") return null;
+    throw error;
+  }
+}
+
 export function createS3ObjectStore(
   config: S3StoreConfig,
   client?: Pick<S3Client, "send">,
 ): ObjectStore {
-  const s3 =
-    client ??
-    new S3Client({
-      endpoint: config.endpoint,
-      region: config.region,
-      credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey },
-      // SeaweedFS、MinIO 这类自建服务用路径式寻址
-      forcePathStyle: true,
-      requestChecksumCalculation: "WHEN_REQUIRED",
-      responseChecksumValidation: "WHEN_REQUIRED",
-    });
-
+  const s3 = client ?? createS3Client(config);
   return {
     async put(key, bytes, contentType) {
       await s3.send(
@@ -76,26 +99,8 @@ export function createS3ObjectStore(
         }),
       );
     },
-    async get(key) {
-      try {
-        const result = await s3.send(new GetObjectCommand({ Bucket: config.bucket, Key: key }));
-        if (!result.Body) return null;
-        const chunks: Buffer[] = [];
-        let size = 0;
-        for await (const chunk of result.Body as AsyncIterable<Uint8Array>) {
-          size += chunk.byteLength;
-          if (size > MAX_READ_BYTES) throw new Error("对象超过读取上限");
-          chunks.push(Buffer.from(chunk));
-        }
-        return {
-          bytes: new Uint8Array(Buffer.concat(chunks, size)),
-          contentType: result.ContentType ?? "application/octet-stream",
-        };
-      } catch (error) {
-        const name = (error as { name?: string }).name;
-        if (name === "NoSuchKey" || name === "NotFound") return null;
-        throw error;
-      }
+    get(key) {
+      return readObject(s3, config, key);
     },
     async delete(keys) {
       // 一次最多删 1000 个

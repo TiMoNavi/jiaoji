@@ -1,0 +1,197 @@
+{
+  "id": "custom",
+  "kind": "custom",
+  "order": 60,
+  "creation": {
+    "group": "blank",
+    "label": "其他活动",
+    "hint": "上面都不像",
+    "example": "周六见一面",
+    "order": 60,
+    "mark": "plus",
+    "colors": ["#3d3a57", "#8a63f0"],
+    "artwork": { "scene": "scene-other", "colors": ["#f2a3dc", "#fac9ea", "#fff0e4"] }
+  },
+  "name": "自定义活动",
+  "hint": "按活动需要开启板块。只用活动资料和公告也能办一场。",
+  "display": {
+    "title": "自定义",
+    "boards": "自选现场板块",
+    "prepare": "按需要开启日程、签到等板块，也可以先不开。",
+    "visibility": "成员可查看成员列表、在广场发帖。相册开启。"
+  },
+  "setup": {
+    "join": "open",
+    "visibility": "members",
+    "posting": "members",
+    "album": true,
+    "roster": "none",
+    "needs_visibility": "members"
+  },
+  "initial": [],
+  "lens": "pro",
+  "matchGoals": ["认识想认识的人"],
+  "facets": [],
+  "phases": [
+    {
+      "id": "pre",
+      "label": "报名",
+      "goal": "提前认识想见的人",
+      "prop": "form",
+      "period": "before",
+      "layout": "welcome",
+      "guide": {
+        "headline": "用画像介绍自己",
+        "steps": [
+          {
+            "label": "核对报名信息",
+            "target": "registration"
+          },
+          {
+            "label": "写下感兴趣的话题",
+            "target": "profile"
+          },
+          {
+            "label": "发布画像后认识同好",
+            "target": "recommend"
+          }
+        ],
+        "button": {
+          "label": "去做画像",
+          "target": "profile"
+        },
+        "focus": ["plaza"],
+        "via": "discover"
+      }
+    },
+    {
+      "id": "checkin",
+      "label": "集合",
+      "goal": "找到同行的人",
+      "prop": "map",
+      "period": "live",
+      "layout": "welcome",
+      "guide": {
+        "headline": "确认集合地点，和伙伴会合",
+        "steps": [
+          {
+            "label": "核对活动地点",
+            "target": "info"
+          },
+          {
+            "label": "查看广场上的集合说明",
+            "target": "plaza"
+          },
+          {
+            "label": "按说明和大家会合",
+            "target": "plaza"
+          }
+        ],
+        "button": {
+          "label": "看集合点",
+          "target": "plaza"
+        },
+        "focus": ["plaza"],
+        "via": "discover"
+      }
+    },
+    {
+      "id": "during",
+      "label": "同行",
+      "goal": "当面交流",
+      "prop": "hands",
+      "period": "live",
+      "layout": "workshop",
+      "guide": {
+        "headline": "跟着活动安排，记下新发现",
+        "steps": [
+          {
+            "label": "查看广场上的活动安排",
+            "target": "plaza"
+          },
+          {
+            "label": "核对接下来的环节",
+            "target": "info"
+          },
+          {
+            "label": "记下想和大家聊的发现",
+            "target": "plaza"
+          }
+        ],
+        "button": {
+          "label": "查看活动安排",
+          "target": "plaza"
+        },
+        "focus": ["plaza"],
+        "via": "talk"
+      }
+    },
+    {
+      "id": "wrap",
+      "label": "分享",
+      "goal": "交流途中见闻",
+      "prop": "mic",
+      "period": "live",
+      "layout": "showcase",
+      "guide": {
+        "headline": "分享今天的观察",
+        "steps": [
+          {
+            "label": "选一处发现",
+            "target": "plaza"
+          },
+          {
+            "label": "写下自己的观察",
+            "target": "plaza"
+          },
+          {
+            "label": "预览后发给同行伙伴",
+            "target": "plaza"
+          }
+        ],
+        "button": {
+          "label": "分享观察",
+          "target": "plaza"
+        },
+        "focus": ["plaza"],
+        "via": "discover"
+      },
+      "readOnlyFallback": {
+        "target": "plaza",
+        "label": "看广场"
+      }
+    },
+    {
+      "id": "after",
+      "label": "回顾",
+      "goal": "保持联系",
+      "prop": "camera",
+      "period": "after",
+      "layout": "review",
+      "guide": {
+        "headline": "回顾这次活动，看看大家的发现",
+        "steps": [
+          {
+            "label": "翻看活动记录",
+            "target": "plaza"
+          },
+          {
+            "label": "对照大家的发现",
+            "target": "plaza"
+          },
+          {
+            "label": "整理自己的活动笔记",
+            "target": "plaza"
+          }
+        ],
+        "button": {
+          "label": "看活动回顾",
+          "target": "plaza"
+        },
+        "focus": ["plaza"],
+        "via": "discover"
+      }
+    }
+  ],
+  "default": true
+}

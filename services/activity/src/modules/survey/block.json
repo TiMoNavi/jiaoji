@@ -1,0 +1,89 @@
+{
+  "kind": "survey",
+  "title": "问卷",
+  "label": "问卷",
+  "description": "收集大家的想法。答卷仅本人可见，主办方可查作答人数。",
+  "prop": "form",
+  "icon": "M5 4h14v17H5zM9 3h6v3H9zM8 10h8M8 14h8M8 18h4",
+  "order": 130,
+  "version": 1,
+  "engine": "records",
+  "settings": [
+    {
+      "key": "icon",
+      "control": "choice",
+      "label": "图标"
+    },
+    {
+      "key": "body",
+      "label": "问卷说明",
+      "control": "long_text",
+      "max": 3000,
+      "private": "omit"
+    },
+    {
+      "key": "questions",
+      "label": "题目",
+      "control": "items",
+      "private": "omit",
+      "required": true
+    },
+    {
+      "key": "opens_at",
+      "label": "开放时间",
+      "control": "time"
+    },
+    {
+      "key": "closes_at",
+      "label": "截止时间",
+      "control": "time"
+    },
+    {
+      "key": "notify",
+      "label": "开放时发站内通知",
+      "control": "toggle",
+      "default": false
+    }
+  ],
+  "actions": {
+    "submit": ["member", "organizer"],
+    "withdraw": ["member", "organizer"]
+  },
+  "access": {
+    "member": "提交、查看或撤回本人的答卷",
+    "organizer": "设置问题、查看每题作答人数，不能查看他人答卷"
+  },
+  "provides": [],
+  "needs": {},
+  "home": {
+    "detail": "填写问卷",
+    "results": "查看答卷"
+  },
+  "pages": ["member", "settings"],
+  "notifications": ["activity_update"],
+  "recommendation": [],
+  "columns": ["题目", "作答人数"],
+  "retention": {
+    "period": "event",
+    "erasure": "remove"
+  },
+  "ai": [
+    {
+      "capability": "activity.survey",
+      "tool": "activity.survey",
+      "label": "问卷进度",
+      "description": "只读取本次问卷的提交份数。",
+      "audience": "member",
+      "read": "totals",
+      "defaultEnabled": false,
+      "order": 130
+    }
+  ],
+  "collection": {
+    "cardinality": "one",
+    "visibility": "self",
+    "fields": "questions",
+    "submitLabel": "提交答卷",
+    "withdrawLabel": "撤回答卷"
+  }
+}

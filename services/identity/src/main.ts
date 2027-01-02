@@ -1,62 +1,65 @@
-/**
- * 账号服务的进程入口（13 第 3 节）：登录、注册、会话、授权记录和名片。它只读写自己的表；
- * 注册时带的邀请码请 event 处理。别的服务经内部接口问它“这是谁”。
- */
+/** 账号进程只负责装配。两个模块各管自己的表和公开函数。 */
 import { createDb, type Db } from "@jiaoji/db";
-import { IDENTITY_INTERNAL, SIGNUP_INTERNAL } from "@jiaoji/schema";
+import { createOnboardingModule } from "@jiaoji/onboarding";
+import { createOnboardingApi, eraseOnboarding } from "@jiaoji/onboarding/public";
+import { IDENTITY_INTERNAL, ONBOARDING_INTERNAL } from "@jiaoji/schema";
 import {
   createConsumer,
-  internalClient,
   internalHandler,
   internalGuard,
   runLoop,
   onShutdown,
   serviceAuth,
-  type CallerHashes,
+  type ServiceAuth,
 } from "@jiaoji/service-kit";
 import { Redis } from "ioredis";
 import { createIdentityApi, eraseIdentity, isDeleting } from "./account/public";
 import { createApp, serveService, requiredEnv } from "@jiaoji/server";
 import { createIdentityModuleFromEnv } from "./auth";
 
-export interface IdentityServiceOptions {
+export interface IdentityServiceOptions extends ServiceAuth {
   db: Db;
-  /** 会话和登录接口；测试里可以换掉 Logto */
   identity: NonNullable<ReturnType<typeof createIdentityModuleFromEnv>>;
-  signupUrl: string;
-  /** IDENTITY_HASH_KEY：名单核验要用同一把密钥换摘要 */
   hashKey?: string;
-  token: string;
-  callers?: CallerHashes;
-  fetch?: typeof fetch;
+  clock?: () => Date;
 }
 
 export function createIdentityServiceApp(options: IdentityServiceOptions) {
-  const { db, identity, signupUrl: url, token, fetch } = options;
-  const signups = internalClient("signup", SIGNUP_INTERNAL, { url, token, fetch });
-  identity.onInvite((userId, code) => signups.join({ user_id: userId, code }));
-  const { app } = createApp([identity.register]);
-  const api = internalHandler(
+  const { db, identity, clock } = options;
+  const onboarding = createOnboardingModule(db, identity.authenticate, identity.origin, clock);
+  const { app } = createApp([identity.register, onboarding.register]);
+  const accountApi = internalHandler(
     IDENTITY_INTERNAL,
     createIdentityApi(db, identity.authenticate, options.hashKey),
     internalGuard("identity", "api", options),
   );
-  app.post("/internal/identity/:method", (c) => api(c.req.param("method"), c.req.raw));
+  const onboardingApi = internalHandler(
+    ONBOARDING_INTERNAL,
+    createOnboardingApi(db, clock),
+    internalGuard("onboarding", "api", options),
+  );
+  app.post("/internal/identity/:method", (c) => accountApi(c.req.param("method"), c.req.raw));
+  app.post("/internal/onboarding/:method", (c) => onboardingApi(c.req.param("method"), c.req.raw));
   return app;
 }
 
-/** 注销删除里账号那一份，和 core 里同一个消费组名 */
-export function createIdentityEraser(db: Db, redis: Redis) {
-  return createConsumer({
-    db,
-    redis,
-    name: "identity-erase",
-    handlers: {
-      "account.deletion_requested": async ({ payload }, tx) => {
-        if (await isDeleting(tx, payload.user_id)) await eraseIdentity(tx, payload.user_id);
+// 保留已有的消费组和去重记录。升级时不会跳过先前尚未处理的资料清除请求。
+export function accountErasers(db: Db, redis: Redis) {
+  return [
+    { name: "identity-erase", erase: eraseIdentity },
+    { name: "onboarding-erase", erase: eraseOnboarding },
+  ].map(({ name, erase }) =>
+    createConsumer({
+      db,
+      redis,
+      name,
+      handlers: {
+        "account.deletion_requested": async ({ payload }, tx) => {
+          if (await isDeleting(tx, payload.user_id)) await erase(tx, payload.user_id);
+        },
       },
-    },
-  });
+    }),
+  );
 }
 
 async function main(env = process.env) {
@@ -67,23 +70,22 @@ async function main(env = process.env) {
   const app = createIdentityServiceApp({
     db,
     identity,
-    signupUrl: required("SIGNUP_SERVICE_URL"),
     hashKey: env.IDENTITY_HASH_KEY,
     ...serviceAuth(env, "identity"),
   });
-  const port = Number(env.IDENTITY_PORT ?? 4002);
   serveService({
     app,
     name: "identity",
-    port,
+    port: Number(env.IDENTITY_PORT ?? 4002),
     host: env.API_HOST,
     databaseUrl: env.DATABASE_URL,
     redisUrl: env.REDIS_URL,
   });
   if (env.EVENT_CONSUMERS_ENABLED === "1") {
-    const consumer = createIdentityEraser(db, new Redis(required("REDIS_URL")));
-    await consumer.ensureGroup();
-    onShutdown(runLoop("注销删除", () => consumer.poll(), 2_000));
+    for (const consumer of accountErasers(db, new Redis(required("REDIS_URL")))) {
+      await consumer.ensureGroup();
+      onShutdown(runLoop("注销删除", () => consumer.poll(), 2_000));
+    }
   }
 }
 

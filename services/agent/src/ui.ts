@@ -18,13 +18,14 @@ export function createUiTools(redis: Redis): AgentTool[] {
       description: contract.description,
       inputSchema: { ...toJsonSchema(contract.input, "input"), type: "object" as const },
     },
-    async run(owner, input) {
+    async run(owner, input, ctx) {
       const args = contract.input.parse(input);
       const directive = UiDirective.parse({
         directive_id: randomUUID(),
         tool: contract.name,
         args,
       });
+      if (ctx) return { directive_id: await ctx.emitUi(directive), delivered: true };
       await appendEvent(redis, owner.conversationId, { type: "ui.directive", data: directive });
       return { directive_id: directive.directive_id, delivered: true };
     },

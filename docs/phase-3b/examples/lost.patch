@@ -1,0 +1,73 @@
+diff --git a/services/activity/src/modules/lost_found/block.json b/services/activity/src/modules/lost_found/block.json
+new file mode 100644
+index 00000000..63cd2b0c
+--- /dev/null
++++ b/services/activity/src/modules/lost_found/block.json
+@@ -0,0 +1,67 @@
++{
++  "kind": "lost_found",
++  "title": "失物招领",
++  "label": "失物招领",
++  "icon": "M18 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0M16 15.5l5.5 5.5",
++  "description": "捡到物品后，登记发现场所和物品特征。本场成员都能看到，请勿填写姓名、联系方式、证件号码等隐私信息。",
++  "engine": "records",
++  "version": 1,
++  "order": 180,
++  "settings": [
++    { "key": "icon", "label": "入口图标", "control": "choice" },
++    {
++      "key": "body",
++      "label": "认领须知",
++      "control": "long_text",
++      "max": 3000,
++      "private": "omit",
++      "hint": "可写认领地点和时间，请勿填写联系方式或其他隐私信息。"
++    },
++    {
++      "key": "capacity",
++      "label": "最多登记件数",
++      "control": "number",
++      "min": 1,
++      "max": 5000,
++      "hint": "可以留空"
++    },
++    { "key": "opens_at", "label": "开放时间", "control": "time" },
++    { "key": "closes_at", "label": "截止时间", "control": "time" },
++    { "key": "notify", "label": "开放时发站内通知", "control": "toggle", "default": false }
++  ],
++  "actions": { "submit": ["member", "organizer"], "withdraw": ["member", "organizer"] },
++  "access": {
++    "member": "本场成员可查看和发布招领，物品归还后请撤回自己的登记。请勿填写联系方式或其他隐私信息。",
++    "organizer": "设置认领须知和开放时间，查看和导出本场招领记录。"
++  },
++  "provides": [],
++  "needs": {},
++  "home": { "detail": "查看或发布招领", "results": "查看招领记录" },
++  "pages": ["member", "settings"],
++  "notifications": ["activity_update"],
++  "recommendation": [],
++  "columns": ["发现场所", "物品描述"],
++  "retention": { "period": "event", "erasure": "remove" },
++  "ai": [],
++  "collection": {
++    "cardinality": "many",
++    "visibility": "members",
++    "fields": [
++      {
++        "id": "place",
++        "label": "发现场所（如星河厅入口，请勿填写私人住址）",
++        "type": "short",
++        "required": true
++      },
++      {
++        "id": "description",
++        "label": "物品描述（如蓝色折叠伞，禁填姓名、联系方式、证件号码等隐私信息）",
++        "type": "short",
++        "required": true
++      }
++    ],
++    "submitLabel": "发布招领",
++    "withdrawLabel": "撤回招领",
++    "exportFields": ["place", "description"]
++  }
++}

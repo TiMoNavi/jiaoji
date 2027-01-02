@@ -33,7 +33,7 @@ describe.each(Object.entries(samples))("样例 %s", (_name, input) => {
 
   it("访客视图仍是合法的 profileData，且不含本场内容", () => {
     const p = ProfileData.parse(input);
-    const v = filterProfile(p, { kind: "anyone" }, { ownerAgeBand: "adult", sharedEvent: false });
+    const v = filterProfile(p, { kind: "anyone" }, { sharedEvent: false });
     expect(ProfileData.safeParse(v).success).toBe(true);
     expect(v.facts.every((f) => f.eventId === null && f.audience === "public")).toBe(true);
   });
@@ -59,16 +59,8 @@ describe("Amber 样例", () => {
     }
   });
   it("同场成员通过活动入口能看到本场想找，访客看不到", () => {
-    const ev = filterProfile(
-      p,
-      { kind: "event", eventId: SAMPLE_EVENT_ID },
-      { ownerAgeBand: "adult", sharedEvent: true },
-    );
-    const anyone = filterProfile(
-      p,
-      { kind: "anyone" },
-      { ownerAgeBand: "adult", sharedEvent: false },
-    );
+    const ev = filterProfile(p, { kind: "event", eventId: SAMPLE_EVENT_ID }, { sharedEvent: true });
+    const anyone = filterProfile(p, { kind: "anyone" }, { sharedEvent: false });
     expect(ev.layout.blocks.some((b) => b.type === "seeking")).toBe(true);
     expect(anyone.layout.blocks.some((b) => b.type === "seeking")).toBe(false);
     // 只给登录用户看的“坐标”

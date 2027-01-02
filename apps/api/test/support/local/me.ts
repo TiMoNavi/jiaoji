@@ -2,10 +2,10 @@
  * 测试用：个人主页拼装和访谈头像，依赖换成同一个库里的实现。
  * 生产里 core 不连数据库，全部经内部接口（src/main.ts）。
  */
-import { createConversations } from "@jiaoji/agent/public";
+import { confirmAvatarTool, createConversations } from "@jiaoji/agent/public";
 import { createContactApi } from "@jiaoji/contact/public";
 import type { Db } from "@jiaoji/db";
-import { localSignups } from "./events";
+import { createEventApi, localSignups } from "./events";
 import { createIdentityApi } from "@jiaoji/identity/account/public";
 import { createMeModule as createModule } from "../../../src/me";
 import { createInterviewAvatar as createAvatar } from "../../../src/me/interview-avatar";
@@ -19,12 +19,21 @@ export function createMeModule(
   origin: string,
   { contactKey, ...options }: Options = {},
 ) {
+  const signups = localSignups(db, options.clock);
+  const identity = options.identity ?? createIdentityApi(db);
   return createModule(authenticate, origin, {
     ...options,
-    contacts: options.contacts ?? createContactApi(db, contactKey!),
+    contacts:
+      options.contacts ??
+      createContactApi(db, contactKey!, {
+        identity,
+        signups,
+        events: createEventApi(db),
+        clock: options.clock,
+      }),
     profiles: options.profiles ?? createProfileApi(db, { clock: options.clock }),
-    identity: options.identity ?? createIdentityApi(db),
-    signups: options.signups ?? localSignups(db, options.clock),
+    identity,
+    signups: options.signups ?? signups,
   });
 }
 
@@ -36,5 +45,8 @@ export function createInterviewAvatar(
   save: Parameters<typeof createAvatar>[3],
   chats: Parameters<typeof createAvatar>[4] = createConversations(db),
 ) {
-  return createAvatar(authenticate, origin, read, save, chats);
+  return {
+    ...createAvatar(authenticate, origin, read, save, chats),
+    tool: confirmAvatarTool(chats, read),
+  };
 }

@@ -1,8 +1,35 @@
 import type { RenderContext } from "../context";
-import type { PageModel } from "../model";
+import type { PageModel, Section } from "../model";
 import { Portrait } from "../parts";
 import { Glance } from "./glance";
 import { SectionView } from "./shared";
+
+function TopBar({ ctx, topLinks }: { ctx: RenderContext; topLinks: Section[] }) {
+  return (
+    <header className="jp-topbar">
+      <span className="jp-topbar-owner">
+        <Portrait
+          image={ctx.owner.avatar}
+          name={ctx.owner.displayName}
+          ctx={ctx}
+          className="jp-mini"
+        />
+        <span>
+          <strong>{ctx.owner.displayName}</strong>
+          <small>个人说明书</small>
+        </span>
+      </span>
+      <span className="jp-topbar-right">
+        {ctx.ownerView ? <span className="jp-viewbadge">本人视图</span> : null}
+        {topLinks.map((s) => (
+          <a key={s.node.id} href={`#${s.anchor}`}>
+            {s.title}
+          </a>
+        ))}
+      </span>
+    </header>
+  );
+}
 
 /**
  * manual（长页说明书）：Amber 的信息结构 + 首页的视觉。
@@ -18,28 +45,7 @@ export function ManualTemplate({ model, ctx }: { model: PageModel; ctx: RenderCo
   const toc = rest.filter((s) => s.node.type !== "gallery" || s.node.title);
   return (
     <div className="jp-manual">
-      <header className="jp-topbar">
-        <span className="jp-topbar-owner">
-          <Portrait
-            image={ctx.owner.avatar}
-            name={ctx.owner.displayName}
-            ctx={ctx}
-            className="jp-mini"
-          />
-          <span>
-            <strong>{ctx.owner.displayName}</strong>
-            <small>个人说明书</small>
-          </span>
-        </span>
-        <span className="jp-topbar-right">
-          {ctx.ownerView ? <span className="jp-viewbadge">本人视图</span> : null}
-          {topLinks.map((s) => (
-            <a key={s.node.id} href={`#${s.anchor}`}>
-              {s.title}
-            </a>
-          ))}
-        </span>
-      </header>
+      <TopBar ctx={ctx} topLinks={topLinks} />
       {/* 只有一两个栏目时目录没有用处，不出 */}
       {toc.length >= 3 ? (
         <nav className="jp-toc" aria-label="页面目录">

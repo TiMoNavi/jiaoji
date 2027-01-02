@@ -1,0 +1,35 @@
+{
+  "kind": "icebreaker",
+  "title": "破冰",
+  "label": "破冰",
+  "prop": "dice",
+  "icon": "M12 3l2 6 7 3-7 3-2 6-2-6-7-3 7-3z",
+  "description": "和身边的人轮流回答问题，认识彼此。",
+  "version": 1,
+  "order": 100,
+  "engine": "widget",
+  "settings": [],
+  "actions": {},
+  "access": {
+    "member": "在本机轮流玩，不收集回答",
+    "organizer": "可启用或关闭玩法"
+  },
+  "provides": [],
+  "needs": {},
+  "home": {
+    "detail": "开始破冰"
+  },
+  "pages": ["member", "settings"],
+  "columns": [],
+  "notifications": [],
+  "recommendation": [],
+  "retention": {
+    "period": "event",
+    "erasure": "no_personal_data"
+  },
+  "ai": [],
+  "integration": {
+    "initial": "guide",
+    "legacyId": "2d9501e0-fd72-43ac-94ee-1d977b2fd46f"
+  }
+}

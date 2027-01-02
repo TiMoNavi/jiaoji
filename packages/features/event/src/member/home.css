@@ -1,0 +1,223 @@
+html:has(.mh),
+body:has(.mh) {
+  height: auto;
+  overflow: visible;
+  background: var(--sky-page);
+  scroll-padding-block: 16px var(--sky-dock);
+}
+.ev.mh {
+  color-scheme: light;
+  --ink: var(--sky-ink);
+  --text: var(--sky-text);
+  --soft: var(--sky-soft);
+  --violet: var(--sky-violet);
+  --violet-deep: var(--sky-deep);
+  --lilac: var(--sky-wash);
+  --lime: var(--sky-lime);
+  --line: var(--sky-line);
+  color: var(--sky-ink);
+  background: var(--sky-page);
+  font:
+    15px/1.55 "PingFang SC",
+    "Microsoft YaHei",
+    "Noto Sans CJK SC",
+    "Noto Sans SC",
+    system-ui,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: anywhere;
+}
+.mh :focus-visible {
+  outline: 3px solid var(--sky-deep);
+  outline-offset: 2px;
+}
+.mh-tabs > :focus-visible {
+  outline-color: var(--sky-lime);
+}
+.mh-tabs > :is(a, button) > svg {
+  fill: currentColor;
+  fill-opacity: 0.22;
+}
+.mh-sr {
+  position: absolute;
+  clip-path: inset(50%);
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+}
+.mh-shell {
+  max-width: 860px;
+  margin-inline: auto;
+  padding-bottom: var(--sky-dock);
+}
+.mh-card {
+  min-width: 0;
+  padding: 18px;
+  border-radius: 26px;
+  background: white;
+  box-shadow: var(--sky-shadow);
+}
+.mh-wait {
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+.mh-wait .mh-card {
+  max-width: 450px;
+  padding: 32px;
+}
+.mh-wait .sky-state-copy {
+  display: grid;
+  gap: 16px;
+}
+.mh-wait h1 {
+  font-size: 22px;
+  font-weight: 900;
+  color: var(--sky-ink);
+}
+.mh-wait a:last-child {
+  display: grid;
+  place-content: center;
+  min-height: 44px;
+  color: var(--sky-deep);
+  font-weight: 700;
+}
+.mh-body {
+  position: relative;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: -46px;
+  padding-inline: 14px;
+}
+.mh-body > * {
+  grid-column: 1/-1;
+  min-width: 0;
+}
+.mh-body .mh-agenda,
+.mh-body .mh-news {
+  padding: 14px 18px;
+}
+.mh-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+.mh-heading h2 {
+  font-size: 19px;
+  font-weight: 900;
+}
+.mh-heading button,
+.mh-warning button {
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--sky-deep);
+  font-weight: 700;
+}
+.mh-row {
+  padding-block: 11px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--sky-soft);
+  font-size: 13.5px;
+}
+.mh-row + .mh-row {
+  border-top: 1px solid var(--sky-line);
+}
+.mh-row time {
+  flex: none;
+  min-width: 56px;
+  max-width: 36%;
+  font-size: 13px;
+  text-align: center;
+  font-weight: 800;
+  background: var(--sky-wash);
+  border-radius: 14px;
+  padding: 3px 8px;
+  color: var(--sky-ink);
+  font-variant-numeric: tabular-nums;
+}
+.mh-row time[data-now="true"] {
+  background: var(--sky-lime);
+}
+.mh-row b {
+  font-size: 15px;
+  color: var(--sky-ink);
+}
+.mh-more {
+  display: flex;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.mh-more button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-weight: 700;
+  color: var(--sky-text);
+  padding: 4px 14px;
+  background: white;
+  box-shadow: var(--sky-shadow);
+  border-radius: 22px;
+}
+.mh-more .sky-prop {
+  width: 26px;
+  height: 26px;
+}
+.mh-more button:is(:hover, :focus-visible) {
+  color: var(--sky-deep);
+  text-decoration: underline;
+}
+.mh-warning {
+  background: #fff4e3;
+  border-radius: 20px;
+}
+@media (min-width: 720px) {
+  .mh-shell {
+    padding: 16px 16px var(--sky-dock);
+  }
+}
+@media (min-width: 960px) {
+  html:has(.mh),
+  body:has(.mh) {
+    scroll-padding-bottom: 20px;
+  }
+  .mh-shell {
+    max-width: 1740px;
+    padding: 16px 16px 40px var(--sky-rail);
+  }
+  .mh-body {
+    grid-template-columns: minmax(0, 7fr) minmax(320px, 5fr);
+    gap: 18px;
+    padding-inline: 24px;
+    margin-top: -96px;
+  }
+  .mh-body .mh-features:has(+ .mh-tools),
+  .mh-body .mh-news {
+    grid-column: 1;
+  }
+  .mh-body .mh-features + .mh-tools,
+  .mh-body .mh-agenda {
+    grid-column: 2;
+  }
+  .mh-tabs.sky-nav .mh-account {
+    margin-top: auto;
+    padding-inline: 8px;
+    color: white;
+  }
+  .mh-tabs .mh-account::before {
+    content: "";
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--sky-wash) url("/avatars/default-rect.png") center top / cover;
+  }
+  .mh-tabs .mh-account > svg {
+    display: none;
+  }
+}

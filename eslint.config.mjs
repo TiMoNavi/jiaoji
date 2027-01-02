@@ -7,6 +7,7 @@ export default tseslint.config(
   {
     ignores: [
       "references/**",
+      "**/src/generated/extensions/**",
       ".claude/**",
       "**/node_modules/**",
       "**/dist/**",

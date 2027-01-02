@@ -17,6 +17,21 @@
           "exclusiveMinimum": 0,
           "maximum": 5000
         },
+        "template_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{1,31}$"
+        },
+        "phase_source": {
+          "type": "string",
+          "enum": [
+            "default",
+            "organizer"
+          ]
+        },
+        "time_zone": {
+          "type": "string",
+          "maxLength": 80
+        },
         "phases": {
           "minItems": 1,
           "maxItems": 12,
@@ -76,13 +91,7 @@
     },
     "EventKind": {
       "type": "string",
-      "enum": [
-        "hackathon",
-        "academic",
-        "casual",
-        "forum",
-        "custom"
-      ]
+      "pattern": "^[a-z][a-z0-9_]{1,31}$"
     },
     "EventPhase": {
       "type": "object",
@@ -94,6 +103,119 @@
         "label": {
           "type": "string",
           "maxLength": 20
+        },
+        "guide": {
+          "type": "object",
+          "properties": {
+            "headline": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "steps": {
+              "maxItems": 5,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32
+                  },
+                  "target": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{1,31}$"
+                  },
+                  "activity_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": [
+                  "label",
+                  "target"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "button": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                },
+                "target": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{1,31}$"
+                },
+                "activity_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                }
+              },
+              "required": [
+                "label",
+                "target"
+              ],
+              "additionalProperties": false
+            },
+            "focus": {
+              "maxItems": 32,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,31}$"
+              }
+            },
+            "focus_ids": {
+              "maxItems": 40,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            "via": {
+              "type": "string",
+              "enum": [
+                "discover",
+                "talk",
+                "team"
+              ]
+            }
+          },
+          "required": [
+            "headline",
+            "steps",
+            "button",
+            "focus",
+            "via"
+          ],
+          "additionalProperties": false
+        },
+        "period": {
+          "type": "string",
+          "enum": [
+            "before",
+            "live",
+            "after"
+          ]
+        },
+        "layout": {
+          "type": "string",
+          "enum": [
+            "welcome",
+            "recruiting",
+            "workshop",
+            "showcase",
+            "review"
+          ]
         },
         "goal": {
           "type": "string",

@@ -59,7 +59,6 @@ for (const e of EVENTS) {
     method: "POST",
     json: {
       display_name: "试跑看客",
-      birth_year: 1990,
       privacy_version: "local",
       terms_version: "local",
       invite_code: code,

@@ -1,0 +1,1 @@
+ALTER TABLE "profile"."builder_sessions" ADD COLUMN "first_step" jsonb;

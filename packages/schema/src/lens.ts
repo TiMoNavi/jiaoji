@@ -4,6 +4,8 @@
  * 镜头配置归活动模块所有（是活动档案的一部分）；画像模块通过 profile.get_context /
  * EventRead.context 读取。内置的 4 份镜头起始配置在 ./lenses/*.json，由任务 22 打磨。
  */
+import { PhasePeriod, PhaseLayout } from "./extension-contracts";
+import { PhaseGuide, EventTemplateId } from "./phase-guide";
 import { z } from "zod";
 import { ContactAudience, EventKind, IsoDateTime, LensKind, TemplateId, Uuid } from "./common";
 
@@ -59,6 +61,9 @@ export const EventPhase = z
   .object({
     id: z.string().regex(/^[a-z][a-z0-9_-]{0,30}$/),
     label: z.string().max(20),
+    guide: PhaseGuide.optional(),
+    period: PhasePeriod.optional(),
+    layout: PhaseLayout.optional(),
     /** 这个时段推荐追求的目标，例如“组队” */
     goal: z.string().max(60),
     starts_at: IsoDateTime.optional(),
@@ -73,6 +78,10 @@ export const EventProfile = z
     /** 目标人群的一句话描述 */
     audience: z.string().max(200),
     size: z.int().positive().max(5000),
+    /** 老活动先保留原时段，主办方确认升级后才有生成方式。 */
+    template_id: EventTemplateId.optional(),
+    phase_source: z.enum(["default", "organizer"]).optional(),
+    time_zone: z.string().max(80).optional(),
     phases: z.array(EventPhase).min(1).max(12),
     lens: LensConfig,
     match_goals: z.array(z.string().max(40)).max(10),
@@ -101,6 +110,9 @@ export const EventContext = z
     registered_count: z.int().nonnegative().optional(),
     /** 当前时段 id */
     current_phase: z.string().optional(),
+    phase_version: z.int().nonnegative().optional(),
+    phase_gap: z.boolean().optional(),
+    next_phase_at: IsoDateTime.optional(),
     profile: EventProfile,
   })
   .meta({ id: "EventContext" });

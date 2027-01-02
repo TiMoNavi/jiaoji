@@ -19,7 +19,7 @@ export interface MigrationUnit {
   migrationsTable?: string;
 }
 
-export function migrationUnits(): MigrationUnit[] {
+export function migrationUnits(required: readonly string[] = []): MigrationUnit[] {
   const unit = (name: string, folder: string): MigrationUnit => ({
     name,
     migrationsFolder: `${ROOT}${folder}`,
@@ -28,6 +28,9 @@ export function migrationUnits(): MigrationUnit[] {
   const services = readdirSync(`${ROOT}services`)
     .filter((name) => existsSync(`${ROOT}services/${name}/migrations/meta/_journal.json`))
     .sort();
+  const missing = required.filter((name) => !services.includes(name));
+  if (missing.length)
+    throw new Error(`缺少服务迁移：${missing.join("、")}。请核对迁移镜像的工作区依赖并重新构建。`);
   return [
     { name: "history", migrationsFolder: `${ROOT}packages/db/migrations` },
     unit("shared", "packages/db/changes"),

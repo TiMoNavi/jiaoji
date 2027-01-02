@@ -18,5 +18,11 @@
       "passThroughEnv": ["TEST_REDIS_URL", "CI"],
       "outputs": []
     }
-  }
+  },
+  "globalDependencies": [
+    "services/activity/src/modules/*/block.json",
+    "packages/schema/extensions/**/*",
+    "scripts/extensions/**",
+    "packages/features/activities/src/modules/*/index.tsx"
+  ]
 }
