@@ -22,8 +22,8 @@ describe("agent 对话存储", () => {
     const otherId = randomUUID();
     const conversationId = randomUUID();
     await db.insert(users).values([
-      { id: userId, displayName: "本人", ageBand: "adult" },
-      { id: otherId, displayName: "其他人", ageBand: "adult" },
+      { id: userId, displayName: "本人" },
+      { id: otherId, displayName: "其他人" },
     ]);
     await db.insert(conversations).values({ id: conversationId, userId, module: "event" });
 

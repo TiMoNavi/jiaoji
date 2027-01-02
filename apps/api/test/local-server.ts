@@ -41,7 +41,7 @@ import { internalClient } from "@jiaoji/service-kit";
 import { createMatchRuntime } from "@jiaoji/match/runtime";
 import { createContactModule } from "./support/local/contacts";
 import { createMeModule } from "./support/local/me";
-import { createProfileModule } from "./support/local/profile";
+import { createProfileApi, createProfileModule } from "./support/local/profile";
 import {
   createMaterialAgentTools,
   createMaterialModule,
@@ -50,8 +50,7 @@ import {
 import { createIdentityApi } from "@jiaoji/identity/account/public";
 import { createMaterialApi } from "@jiaoji/material/public";
 import { startMaterialWorker } from "../../worker/src/materials";
-import { AgeBand } from "@jiaoji/schema";
-import { users } from "@jiaoji/identity/db";
+import { REGISTRATION_VERSIONS } from "@jiaoji/schema";
 import { createEventApi, createEventModule, localSignups } from "./support/local/events";
 import { createDrafterFromEnv } from "@jiaoji/event";
 import { createMemoryObjectStore, createObjectStoreFromEnv } from "@jiaoji/server";
@@ -89,7 +88,7 @@ const identity = createIdentityModule(
     secure: origin.startsWith("https://"),
     activateWechat: false,
     wechatTargets: { mp: "wechat", open: "wechat-web" },
-    versions: { terms: "local", privacy: "local", match: "local" },
+    versions: { ...REGISTRATION_VERSIONS, match: "local" },
     registerPage: "/register",
   },
   testLogin,
@@ -143,19 +142,12 @@ const profile = createProfileModule(
 );
 
 // 材料（文件解析、外链）：配了 MATERIAL_PARSER_URL 才开；worker 在本进程里一起跑
-async function materialOwner(userId: string) {
-  const [row] = await db.select({ ageBand: users.ageBand }).from(users).where(eq(users.id, userId));
-  const ageBand = AgeBand.safeParse(row?.ageBand);
-  return { userId, ageBand: ageBand.success ? ageBand.data : undefined };
-}
 const materials =
   real && process.env.MATERIAL_PARSER_URL
     ? createMaterialRuntime(db, process.env, undefined, createIdentityApi(db))
     : undefined;
 const materialTools = materials
-  ? createMaterialAgentTools(
-      createMaterialApi(db, { service: materials.service, identity: createIdentityApi(db) }),
-    )
+  ? createMaterialAgentTools(createMaterialApi(db, { service: materials.service }))
   : [];
 if (materials) {
   startMaterialWorker(process.env);
@@ -265,9 +257,23 @@ const match = real
     })
   : undefined;
 const agentTools = [...events.tools, ...profile.tools, ...materialTools, ...(match?.tools ?? [])];
-const assistants = createAssistantService(db, { signups: localSignups(db), tools: agentTools });
+const profileApi = createProfileApi(db);
+const assistants = createAssistantService(db, {
+  signups: localSignups(db),
+  tools: agentTools,
+  profiles: profileApi,
+  activities: createActivityApi(db),
+});
 const agent = real
-  ? await createAgentRuntime(db, identity.authenticate, process.env, agentTools, assistants.api)
+  ? await createAgentRuntime(
+      db,
+      identity.authenticate,
+      process.env,
+      agentTools,
+      assistants.api,
+      undefined,
+      profileApi,
+    )
   : undefined;
 if (real && !agent) console.warn("没有配齐 REDIS_URL 和 LIBRECHAT_*，AI 对话不可用，只开活动接口");
 
@@ -277,7 +283,11 @@ const identityApi = createIdentityApi(
   identity.authenticate,
   "local-development-only-identity-key",
 );
-const contactApi = createContactApi(db, contactKey);
+const contactApi = createContactApi(db, contactKey, {
+  identity: identityApi,
+  signups: localSignups(db),
+  events: createEventApi(db),
+});
 const onboarding = createOnboarding(db);
 const publications = createPublicationReader(db);
 const roster = createRosterService(db, {
@@ -295,12 +305,10 @@ const reports = createReports(identity.authenticate, origin, {
   identity: identityApi,
   contacts: contactApi,
   profiles: {
-    publishedUserIds: async ({ ids }: { ids: string[] }) => ({
-      ids: [...(await publications.publishedUserIds(ids))],
-    }),
+    publishedUserIds: ({ ids }: { ids: string[] }) => publications.publicationList(ids),
   } as never,
   activities: createActivityApi(db),
-  rosters: createRosterApi(db),
+  rosters: createRosterApi(db, { events: createEventApi(db), signups: localSignups(db) }),
 });
 
 // 附件：没有对象存储和病毒扫描，字节放内存，上传下载地址指回本服务
@@ -327,6 +335,7 @@ const fileApp = createFileServiceApp({
     signUpload: async (key) => ({ url: storageUrl(key), fields: {} }),
     size: async (key) => stored.get(key)?.length ?? null,
     read: async (key) => stored.get(key)!,
+    saveVerified: async (key, bytes) => void stored.set(key, Buffer.from(bytes)),
     signDownload: async (key) => storageUrl(key),
     delete: async (key) => void stored.delete(key),
   },
@@ -356,7 +365,7 @@ const { app } = createApp([
     ? [
         createMaterialModule(materials.service, async (request) => {
           const userId = await identity.authenticate(request);
-          return userId ? materialOwner(userId) : null;
+          return userId ? { userId } : null;
         }),
       ]
     : []),

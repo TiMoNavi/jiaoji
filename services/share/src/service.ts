@@ -18,34 +18,22 @@ import { randomUUID } from "node:crypto";
 
 export type ShareEvents = Pick<
   InternalApi<typeof EVENT_INTERNAL>,
-  "invite" | "poster" | "setPoster"
+  "invite" | "poster" | "readPoster" | "setPoster"
 >;
 export type ShareSignups = Pick<InternalApi<typeof SIGNUP_INTERNAL>, "membership" | "counts">;
 
 const notFound = () => new AppError("not_found", "活动不存在");
 
-export function createShareService({
-  events,
-  signups,
-  objects,
-}: {
-  events: ShareEvents;
-  signups: ShareSignups;
-  objects?: ObjectStore;
-}) {
-  async function inviteOf(code: string) {
-    const { invite } = await events.invite({ code });
-    if (!invite) throw new AppError("not_found", "邀请码无效");
-    return invite;
-  }
+async function inviteOf(events: ShareEvents, code: string) {
+  const { invite } = await events.invite({ code });
+  if (!invite) throw new AppError("not_found", "邀请码无效");
+  return invite;
+}
 
-  const drop = async (eventId: string, posterId: string | null | undefined) => {
-    if (posterId) await objects?.delete([posterKey(eventId, posterId)]).catch(() => undefined);
-  };
-
+function invitationReader(events: ShareEvents, signups: ShareSignups) {
   return {
     async publicByCode(code: string, userId: string | null): Promise<PublicEvent> {
-      const { id, ...invite } = await inviteOf(code);
+      const { id, ...invite } = await inviteOf(events, code);
       const [{ items }, member] = await Promise.all([
         signups.counts({ event_ids: [id] }),
         userId ? signups.membership({ event_id: id, user_id: userId }).then((r) => r.member) : null,
@@ -65,7 +53,14 @@ export function createShareService({
           : null,
       };
     },
+  };
+}
 
+function posterWriter(events: ShareEvents, objects?: ObjectStore) {
+  const drop = async (eventId: string, posterId: string | null | undefined) => {
+    if (posterId) await objects?.delete([posterKey(eventId, posterId)]).catch(() => undefined);
+  };
+  return {
     /** 不给图片就是去掉海报 */
     async replacePoster(
       userId: string,
@@ -88,24 +83,52 @@ export function createShareService({
       await drop(eventId, result.old);
       return result.event;
     },
+  };
+}
 
-    /** 邀请页凭码读当前那张；主办方在草稿阶段凭身份读 */
-    async poster(id: string, source: { code: string } | { userId: string; eventId: string }) {
-      let eventId: string;
-      let current: string | null | undefined;
-      if ("code" in source) {
-        const invite = await inviteOf(source.code);
-        eventId = invite.id;
-        current = invite.settings.poster_id;
-      } else {
-        eventId = source.eventId;
-        current = (await events.poster({ user_id: source.userId, event_id: eventId })).poster_id;
-      }
-      if (current !== id) throw notFound();
-      const image = await objects?.get(posterKey(eventId, id));
+type PosterSource = { code: string } | { userId: string; eventId: string };
+
+async function currentPoster(events: ShareEvents, source: PosterSource, id: string) {
+  if ("code" in source) {
+    const invite = await inviteOf(events, source.code);
+    if (invite.settings.poster_id !== id) throw notFound();
+    return invite.id;
+  }
+  const { poster_id } = await events.readPoster({
+    user_id: source.userId,
+    event_id: source.eventId,
+  });
+  if (poster_id !== id) throw notFound();
+  return source.eventId;
+}
+
+function posterReader(events: ShareEvents, objects?: ObjectStore) {
+  return {
+    async poster(id: string, source: PosterSource) {
+      const eventId = await currentPoster(events, source, id);
+      if (!objects) throw new AppError("unavailable", "图片存储暂不可用，请稍后重试");
+      const image = await objects.get(posterKey(eventId, id));
       if (!image) throw notFound();
+      // 读取图片期间，入场资格、邀请码和当前海报都可能改变。
+      if ((await currentPoster(events, source, id)) !== eventId) throw notFound();
       return image;
     },
+  };
+}
+
+export function createShareService({
+  events,
+  signups,
+  objects,
+}: {
+  events: ShareEvents;
+  signups: ShareSignups;
+  objects?: ObjectStore;
+}) {
+  return {
+    ...invitationReader(events, signups),
+    ...posterWriter(events, objects),
+    ...posterReader(events, objects),
   };
 }
 

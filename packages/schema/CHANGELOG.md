@@ -1,5 +1,48 @@
 # @jiaoji/schema 变更记录
 
+## 2026-12-27 画像、活动主页、推荐与反馈（B19–B32）
+
+- `GET /api/events/:id/home` 按当前成员组装活动主页。`memberHome`、`home`、`matchEnabled` 只提供页面所需信息。板块内部的 `cards` 和 `teamContext` 重新核对可展示的队伍、作品、环节和任务。签到变化事件 `activity.checkin.changed` 只传活动编号。
+- 签到、作品、打卡、抽奖可设置 `opens_at`，不传保持旧行为。活动卡片按已发布且当前开放的板块、本人会场、日程和队伍状态给出操作，实际执行仍复核。
+- 本人用 `/api/me/profile/first-step` 读写第一步，选材料和照片按本人权限绑定。`publishedSummary` 只供页面汇总读取已发布名字等字段。推荐改用带读者、场次和发布版本的 `matchEvidence` 与 `matchPage`。移除旧的无读者远程接口 `publishedFacts` 和 `publishedPage`。`matchConsented` 增加本次授权标记。
+- `/api/match/events/:eventId/needs` 按本场管理需要。`GET /discover` 可选自己的需要号或 `interest`，`GET /teams/:board/:team/people` 可选当前缺口序号。`POST /recommendations/:id/reaction` 记录跳过、已认识或感兴趣。`GET /api/match/people/:id` 接受 `event_id`、`recommendation_id` 和 `conversation`，不接受重复或无效条件。`/api/match/exposure` 读写免打扰和本人上限。
+- 工具委派增加服务确认的 `eventId`，人物简卡增加 `recommendation_id`。旧 `about_me` 输入仍能解析，不用于解锁或推荐。`GET /api/conversations/:id/access` 复核所在活动、对话用途和当前访问。`sessionVisible`、`recommendationSource`、`feedbackSummary` 只允许对应的对话、联系或报表调用方操作。
+- 见面反馈与分享意愿归本人，活动评价单独匿名统计。签到与报名对账按当次入场编号关联。新的存储沿用现有数据库、请求和缓存客户端，不向旧版推荐会话回填缺失的授权。
+
+- 画像照片新增 `POST /api/materials/:id/review`，本人同源、无正文。可返回 `moderation` 的 `pass`、`pending`、`reject`。无审核器或服务异常为 503，未就绪或复审中为 409。原件处理失败仍用 `/complete`。访谈材料的读取需要建画像授权。
+- `event.brief` 可选 `admission: true`，入场流程核对创建者账号。`admissions_closed` 与普通暂停分开。`event.retentionDue` 只给推荐和对话服务读取。联系和名单的匿名总数仍走原统计接口。
+
+## 2026-12-27 现场活动、处置与通知（B10–B18）
+
+- 板块增加分场签到、补录、招募缺口与申请编号、作品附件、评委和评分要求、打卡核验方式和抽奖资格解释。附件下载经活动服务复核。缺入场编号的旧数据不推定成新入场记录。
+- `/api/events/:id/photos` 按广场权限返回相册。帖子举报在活动下的 `content-reports`，队伍和作品在 `activities/content-reports`。决定使用请求编号和版本，重复提交不重复处置。
+- `/api/events/:eventId/notifications` 读取本人可见的通知，`GET /:id/open` 复核目标，`POST /:id/read` 和 `POST /read-all` 设置已读。通知服务内部提供 `summary`。新增 `notification.requested` 事件，沿用 `event.phase.changed` 通知切段。活动、板块和联系服务各自提供 `notificationTarget` 复核，只对获准的调用方开放。
+
+## 2026-12-27 名单核对、报名题、当次职责与模板（B04–B08）
+
+- `RosterEntry.applications` 列出待核对申请。管理者按申请编号确认，单学号申请人只得到自己的 `reference`。继续支持已有的四种直接核验方式。
+- [报名题](src/registration-form.ts)提供三个题型、题版、草稿与提交编号。`/api/events/:id/roster/form` 管理题目，`/mine` 读本人资料，`/answers` 只供管理者。登记者在核对预填后明确提交 `confirm_prefill`。入场时缺答案返回 409 和 `registration_required`。名单内部提供 `beginRegistration` 与 `finishRegistration`，只交付可放行的编号，不转发回答。
+- 报名服务的内部 `roster` 增加当次 `admission_id`。旧数据缺失时不把角色或比赛任命猜成有效。批量放行超时上限 35 秒。
+- `EventCreate` 同时给 `template_id` 和 `request_id` 启用按模板建立草稿。活动下 `GET /setup` 和 `POST /setup/resume` 支持核对和续建。`POST /duplicate?request_id=…` 可重试。活动板块内部增加 `applyPreset`、`presetStatus`、`copyConfiguration`。名单服务只复制报名题配置。
+
+## 2026-12-27 活动进场和名单用途分开（B03，移植 #53）
+
+- `JoinPolicy` 增加 `roster`。`RosterImport.admits` 不填沿用，旧名单默认直通。`RosterSettings` 用于修改用途，概览和核验入口都返回实际设置。`RosterClaimResult.admitted` 告诉本人是否已经入场，与认领状态分开。
+- 活动内部简报增加发布状态、加入方式。名单内部 `enrollment` 只返回是否配置、是否直通和核验是否就绪。`beginRosterChange` 与 `finishRosterChange` 让同一场的名单修改、发布和切换规则错开。
+- `beginJoin` 返回本次普通报名所用的活动设置和一次编号，`finishJoin` 结束本次检查。切仅名单时如有进行中的申请或核对后已有新申请，要求刷新重试。编号不含用户、报名资料和名单内容。
+- 沿用 D74，移除一处旧名单注释和一处访谈指引中残留的年龄要求。
+
+## 2026-12-27 注册和个人主页按本人选择授权（D74）
+
+- 注册只使用昵称、协议版本和可选邀请码。移除 `AgeBand`、账号的 `age_band`、内部名片的 `ageBand`、`age_restricted` 错误及 `consent.changed` 的 `guardian` 选项。下文沿用旧规则的记录只供查阅。
+- `POST /me/profile/publish` 的 `public_page` 只授权本次发布，默认关闭。响应新增 `public_page` 和公开裁剪后的 `public_profile`，未公开时后者为 `null`。本人主页与访客摘要也返回 `public_page`，仅公开时提供 `share_path`。
+- 主页的非本人视图隐藏原始材料和访谈出处，只返回 `source: { kind: "withheld" }`。写入事实、画布和 AI 工具输入仍使用原有出处契约。展示端使用 `ProfileFact`，`DraftProfileData` 校验本人草稿时拒绝隐藏的来源。
+- 画像内部接口 `publishedAt` 增加 `public_page`，`publishedUserIds` 增加 `public_ids`。对外名单只显示本人明确公开发布的活动成员。主页、头像和联系渠道均以当前发布、读者关系及受众为准。
+
+## 2026-12-27 活动档案沿用原时段，新增时间表和切换接口
+
+在 `EventPhase` 增加可选主线 `guide`，档案可记录模板、时区和配置来源。`EventContext.current_phase` 使用原编号，配合 `phase_version`、`phase_gap` 和 `next_phase_at` 读同一时刻的状态。`PhaseSchedule` 提供只读视图，`SavePhaseSchedule`、`SwitchEventPhase` 以修订号防止覆盖。`event.phase.changed` 新消息带上版本，兼容旧消息。
+
 ## 2026-12-25 报名内部接口增加 `admitPending`
 
 活动改成“直接加入”后，`event` 请 `signup` 放行待审批的人。HTTP 接口不变；“拒绝”现在把成员记成 `left`（可重新申请），不再是 `removed`。
@@ -167,3 +210,7 @@
 ## 2026-12-20 · 发布画像页面快照
 
 数据库迁移 0010_published_profile_page 为 publications 增加可空 page_data，用于保存本人确认并发布的结构化画像页面与版式。读取时撤回事实和收紧受众立即生效，旧发布记录继续兼容原版式重建。
+
+## 2026-12-27 · 画像访谈选材
+
+对话服务通过 `PROFILE_INTERNAL.interviewSelection` 按本人编号核对当前勾选的文件和链接，只返回材料编号。未做第一步、跳过和取消勾选时返回空列表。照片仍由本人另行选择和确认。

@@ -92,16 +92,9 @@ function toc(data: AmberData, order: readonly AmberModule[]): TocEntry[] {
   return out;
 }
 
-export function AmberPage({
-  data,
-  mode = "page",
-  chrome = true,
-  order = DEFAULT_ORDER,
-  cloudMin = 3,
-  rootId = "amber-root",
-}: AmberPageProps) {
+function sectionRenderers(data: AmberData, cloudMin: number): Record<AmberModule, () => ReactNode> {
   const has = presence(data);
-  const render: Record<AmberModule, () => ReactNode> = {
+  return {
     opening: () => <Opening data={data} has={has} />,
     about: () => <About data={data} />,
     social: () => <Previews id="social" data={data} />,
@@ -120,44 +113,63 @@ export function AmberPage({
     contact: () => <Contact data={data} />,
     life: () => <Life data={data} />,
   };
+}
+
+function TopBar({ data }: { data: AmberData }) {
+  return (
+    <>
+      <a className="skip-link" href="#main-content">
+        跳到正文
+      </a>
+      <header className="topbar">
+        <div className="topbar-inner">
+          <a className="signature" href="#cover">
+            <span>
+              <strong title={data.name}>{data.name || "个人说明书"}</strong>
+              <small>个人说明书</small>
+            </span>
+          </a>
+          <nav className="topbar-links" aria-label="顶部导航">
+            {data.experience ? <a href="#experience">工作经历</a> : null}
+            {data.contact ? <a href="#contact">联系我</a> : null}
+          </nav>
+        </div>
+      </header>
+    </>
+  );
+}
+
+function TableOfContents({ entries }: { entries: TocEntry[] }) {
+  return (
+    <aside className="rail" id="sidebar">
+      <nav aria-label="章节目录" id="contents">
+        {entries.map((e) => (
+          <a key={e.id} href={`#${e.id}`} className={e.sub ? "rail-subsection" : undefined}>
+            {e.label}
+          </a>
+        ))}
+      </nav>
+    </aside>
+  );
+}
+
+export function AmberPage({
+  data,
+  mode = "page",
+  chrome = true,
+  order = DEFAULT_ORDER,
+  cloudMin = 3,
+  rootId = "amber-root",
+}: AmberPageProps) {
+  const render = sectionRenderers(data, cloudMin);
   const entries = toc(data, order);
   const showChrome = chrome && data.cover !== undefined;
   return (
     <div className="amber-fit">
       <div className="amber" id={rootId} data-mode={mode} data-template="manual">
-        {showChrome ? (
-          <>
-            <a className="skip-link" href="#main-content">
-              跳到正文
-            </a>
-            <header className="topbar">
-              <div className="topbar-inner">
-                <a className="signature" href="#cover">
-                  <span>
-                    <strong title={data.name}>{data.name || "个人说明书"}</strong>
-                    <small>个人说明书</small>
-                  </span>
-                </a>
-                <nav className="topbar-links" aria-label="顶部导航">
-                  {data.experience ? <a href="#experience">工作经历</a> : null}
-                  {data.contact ? <a href="#contact">联系我</a> : null}
-                </nav>
-              </div>
-            </header>
-          </>
-        ) : null}
+        {showChrome ? <TopBar data={data} /> : null}
         <div className="layout">
-          {showChrome ? (
-            <aside className="rail" id="sidebar">
-              <nav aria-label="章节目录" id="contents">
-                {entries.map((e) => (
-                  <a key={e.id} href={`#${e.id}`} className={e.sub ? "rail-subsection" : undefined}>
-                    {e.label}
-                  </a>
-                ))}
-              </nav>
-            </aside>
-          ) : null}
+          {showChrome ? <TableOfContents entries={entries} /> : null}
           <div className="amber-main" id="main-content" role="main" tabIndex={-1}>
             <Cover data={data} />
             {order.map((m) => (

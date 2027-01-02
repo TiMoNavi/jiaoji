@@ -13,8 +13,7 @@ export { AppError };
 /** 各模块注册自己的 /api 路由：(api) => { api.route("/drafts", drafts) } */
 export type ApiModule = (api: Hono) => void;
 
-export function createApp(modules: ApiModule[] = []) {
-  const app = new Hono();
+function registerRequestLog(app: Hono) {
   app.use("*", requestId());
   app.use("*", async (c, next) => {
     const started = Date.now();
@@ -30,15 +29,9 @@ export function createApp(modules: ApiModule[] = []) {
       });
     });
   });
-  // 存活：进程还在响应。依赖是否可用看 /readyz（serveService 注册）
-  app.get("/healthz", (c) => c.json({ ok: true }));
+}
 
-  const api = new Hono();
-  api.get("/health", (c) => c.json({ ok: true, service: "api" }));
-  for (const register of modules) register(api);
-  // 注意：Hono 在挂载时复制路由，模块必须在这之前注册
-  app.route(API_PREFIX, api);
-
+function registerErrors(app: Hono) {
   app.notFound((c) => {
     const e = apiError("not_found", "接口不存在");
     e.body.error.request_id = c.get("requestId");
@@ -60,6 +53,19 @@ export function createApp(modules: ApiModule[] = []) {
     e.body.error.request_id = c.get("requestId");
     return c.json(ApiError.parse(e.body), e.status as 400);
   });
+}
 
+export function createApp(modules: ApiModule[] = []) {
+  const app = new Hono();
+  registerRequestLog(app);
+  // 存活：进程还在响应。依赖是否可用看 /readyz（serveService 注册）
+  app.get("/healthz", (c) => c.json({ ok: true }));
+
+  const api = new Hono();
+  api.get("/health", (c) => c.json({ ok: true, service: "api" }));
+  for (const register of modules) register(api);
+  // 注意：Hono 在挂载时复制路由，模块必须在这之前注册
+  app.route(API_PREFIX, api);
+  registerErrors(app);
   return { app };
 }

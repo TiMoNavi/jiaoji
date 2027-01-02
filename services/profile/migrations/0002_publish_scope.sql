@@ -1,0 +1,1 @@
+ALTER TABLE "profile"."publications" ADD COLUMN "public_page" boolean DEFAULT false NOT NULL;

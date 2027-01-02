@@ -35,7 +35,7 @@ describe("介绍请求", () => {
 
   async function user(name: string) {
     const id = randomUUID();
-    await db.insert(users).values({ id, displayName: name, ageBand: "adult" });
+    await db.insert(users).values({ id, displayName: name });
     return id;
   }
 
@@ -47,11 +47,12 @@ describe("介绍请求", () => {
     await db.insert(events).values({
       id: eventId,
       createdBy: requester,
+      status: "published",
       info: { ...EMPTY_EVENT_INFO, title: "周末原型夜" },
     });
     await db.insert(eventMembers).values([
-      { eventId, userId: requester, state: "active" },
-      { eventId, userId: target, state: "active" },
+      { eventId, userId: requester, state: "active", joinedAt: new Date() },
+      { eventId, userId: target, state: "active", joinedAt: new Date() },
     ]);
     await db.insert(userAvatars).values({
       userId: requester,

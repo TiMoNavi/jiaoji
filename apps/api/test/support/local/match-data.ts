@@ -4,24 +4,24 @@ import { createActivityApi } from "./activity";
 import { localSignups } from "./events";
 import { createIdentityApi } from "./identity";
 import { createProfileApi } from "./profile";
-import { createMatchData } from "@jiaoji/match/member-data";
+import { createMatchData, type MatchSources } from "@jiaoji/match/member-data";
 import type { MatchData } from "@jiaoji/match/service";
 
 export function createDbMatchData(
   db: Db,
   /** 画像单独部署时传远程客户端 */
-  profiles: Parameters<typeof createMatchData>[0]["profiles"] = createProfileApi(db),
+  profiles: MatchSources["profiles"] = createProfileApi(db),
   /** 账号单独部署时传远程客户端 */
-  identity: Parameters<typeof createMatchData>[0]["identity"] = createIdentityApi(db),
+  identity: MatchSources["identity"] = createIdentityApi(db),
   /** 报名单独部署时传远程客户端 */
-  signups: Parameters<typeof createMatchData>[0]["signups"] = localSignups(db),
+  signups: MatchSources["signups"] = localSignups(db),
   /** 活动板块单独部署时传远程客户端 */
-  activities: Parameters<typeof createMatchData>[0]["activities"] = createActivityApi(db),
+  activities: MatchSources["activities"] = createActivityApi(db),
 ): MatchData {
   return createMatchData({
     identity,
     signups,
     activities,
-    profiles,
+    profiles: { matchEvidence: profiles.matchEvidence, matchPage: profiles.matchPage },
   });
 }

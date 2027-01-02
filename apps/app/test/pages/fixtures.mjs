@@ -1,0 +1,183 @@
+export const eventId = "234a7cc0-9c7f-4692-b6e0-5e6f89e75a8e";
+export const activityId = "8dfc075d-30b5-4d3d-a5ac-3e2b78853aae";
+export const requestId = "82687098-146a-4226-a91b-7d15d9d1e297";
+// 固定虚构数据。服务端邀请页与浏览器读取同一份活动，不接触开发数据库、账号或模型。
+export const date = "2031-01-18T02:15:00.000Z";
+export const info = {
+  title: "河岸创作夜",
+  subtitle: "让初来的人找到河岸",
+  keywords: ["设计", "地图"],
+  description: "和新朋友一起做一张步行地图。",
+  starts_at: "2031-01-18T00:00:00.000Z",
+  ends_at: "2031-01-18T10:00:00.000Z",
+  location: "创作工坊",
+  organizer_name: "河岸工作室",
+  capacity: 100,
+  fee: "免费",
+  highlights: [{ title: "沿河散步", text: "记录三个路口" }],
+  agenda: [{ time: "10:00", title: "绘图" }],
+  notes: ["请带一支笔"],
+};
+export const invite = {
+  code: "MAP234",
+  join_policy: "approval",
+  people_visibility: "members",
+  announcement: "东门集合",
+  settings: { plaza: { enabled: false, posting: "members" }, album: { enabled: false } },
+  registration: "open",
+  join_deadline: null,
+  info,
+  full: false,
+  viewer: { role: null, duties: [], state: null, event_id: null },
+};
+export const owned = {
+  ...invite,
+  id: eventId,
+  status: "published",
+  kind: "hackathon",
+  audience: "地图爱好者",
+  registration_paused: false,
+  member_count: 18,
+  pending_count: 2,
+  is_owner: true,
+};
+const joined = {
+  ...info,
+  id: owned.id,
+  status: "published",
+  code: invite.code,
+  role: "member",
+  state: "active",
+  member_count: 18,
+};
+export const me = {
+  id: "bfd3c668-59d0-4958-bf7c-84ed15b7c99a",
+  handle: "linhe",
+  display_name: "林禾",
+  status: "active",
+  created_at: date,
+  providers: [],
+  has_avatar: false,
+  avatar_version: null,
+  public_page: false,
+  share_path: null,
+  profile_published_at: null,
+};
+const guest = {
+  ...me,
+  id: "36111331-5181-4e6b-8257-19ed5c18a5fc",
+  handle: "shiori",
+  display_name: "知遥",
+  public_page: true,
+  published_at: date,
+  is_owner: false,
+  contacts: [],
+};
+const fact = {
+  id: "f_aBcDeFGh",
+  role: "identity",
+  block: "cover",
+  text: "用地图记录街巷",
+  data: { headline: "用地图记录街巷", greeting: "你好" },
+  status: "confirmed",
+  source: { kind: "user_edit" },
+  audience: "public",
+  aiUse: ["build"],
+  eventId: null,
+  rev: 1,
+};
+const cover = { id: "b_ABCDEF", type: "cover", factIds: [fact.id], props: {} };
+const page = (account) => ({
+  schemaVersion: 2,
+  owner: { displayName: account.display_name, handle: account.handle },
+  scope: "global",
+  layout: {
+    template: "manual",
+    theme: { name: "default", accent: "#5b3df5", cover: "grid" },
+    blocks: account === guest ? [cover] : [],
+  },
+  facts: account === guest ? [fact] : [],
+  meta: { updatedAt: date },
+});
+const checkin = {
+  id: activityId,
+  kind: "checkin",
+  title: "东门签到",
+  open: true,
+  version: 1,
+  links: {},
+  config: {},
+  data: { present: [{ user_id: me.id, at: date, by: "scan" }], expected: 18, checked_in_at: date },
+};
+const draft = {
+  profile: page(me),
+  draft_version: 0,
+  stage: "basic",
+  stages: [{ id: "basic", label: "关于我" }],
+  checklist: { entries: [], done: 0, total: 0, pending: 0 },
+  pending: [],
+  lens: "global",
+  event: { id: owned.id, title: info.title },
+  published_no: null,
+};
+const incoming = {
+  id: requestId,
+  requesterName: "知遥",
+  requesterHandle: guest.handle,
+  status: "pending",
+  message: "一起画路线图吗？",
+  createdAt: date,
+  avatar_url: null,
+};
+const registration = {
+  name: "",
+  return_to: "/events",
+  policy_versions: { terms: "t1", privacy: "p1", match: "m1" },
+};
+
+export const members = Array.from({ length: 20 }, (_, index) => ({
+  user_id: "ec4d51c4-697e-4b96-86a2-" + String(index + 1).padStart(12, "0"),
+  display_name: "体验者" + String(index + 1).padStart(2, "0"),
+  has_profile: false,
+  role: "member",
+  duties: [],
+  state: index < 18 ? "active" : "pending",
+  joined_at: index < 18 ? date : null,
+}));
+
+export function examples() {
+  return {
+    "/auth/registration": registration,
+    "/auth/register": { display_name: me.display_name, invite: null },
+    "/account/me": me,
+    "/account/consents": { consents: [], policy_versions: { match: "m1" } },
+    "/events": { organized: [], joined: [joined] },
+    "/me": me,
+    "/me/contacts": { items: [] },
+    "/me/onboarding": { profile: null, updated_at: null },
+    "/me/profile/draft": draft,
+    "/profiles/shiori": guest,
+    "/profiles/shiori/page": {
+      viewer: "event",
+      profile: { ...page(guest), meta: { view: "event", publishedNo: 1, updatedAt: date } },
+    },
+    "/profiles/linhe/page": { profile: page(me) },
+    "/contacts/inbox": { incoming: [incoming], outgoing: [], contacts: [] },
+    [`/contacts/requests/${requestId}`]: {},
+    "/invites/MAP234": invite,
+    "/invites/MAP234/join": { state: "pending" },
+    "/invites/MAP234/people": { visibility: "members", visible: true, items: [], total: 0 },
+    "/roster/lookup": { methods: [] },
+    [`/events/${eventId}`]: owned,
+    [`/events/${eventId}/roster`]: { total: 0, claimed: 0, awaiting: 0, methods: [], entries: [] },
+    [`/events/${eventId}/members`]: { items: members },
+    [`/events/${eventId}/activities`]: {
+      items: [checkin],
+      role: "organizer",
+      onsite: true,
+      participant: true,
+    },
+    [`/events/${eventId}/activities/${activityId}/code`]: { token: "entry", refresh_in: 60 },
+    [`/events/${eventId}/activities/${activityId}/actions`]: checkin,
+  };
+}

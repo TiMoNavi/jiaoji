@@ -1,0 +1,50 @@
+import { DiscoveryQuery, DiscoveryReaction, TeamSearch } from "@jiaoji/schema";
+import { AppError, httpGuards, jsonBody, uuidParam, type ApiModule } from "@jiaoji/server";
+import type { Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import type { z } from "zod";
+import type { DiscoveryService } from "./index";
+
+const root = "/match/events/:eventId";
+const discover = root + "/discover";
+const team = root + "/teams/:board/:team/people";
+const react = root + "/recommendations/:id/reaction";
+const id = (c: Context, field = "eventId") => uuidParam(c, field).toLowerCase();
+
+function query<T extends z.ZodType>(c: Context, schema: T) {
+  const single = Object.values(c.req.queries()).every((arr) => arr.length === 1);
+  const result = schema.safeParse(c.req.query());
+  if (!result.success || !single) throw new AppError("bad_request", "找人条件无效，请重新选择");
+  return result.data;
+}
+
+export function createDiscoveryModule(
+  service: DiscoveryService,
+  authenticate: (r: Request) => Promise<string | null>,
+  origin: string,
+): ApiModule {
+  const { writer, signedIn } = httpGuards(authenticate, origin, { sameHost: true });
+  return (api) => {
+    for (const path of [discover, team, react]) {
+      api.use(path, async (c, next) => {
+        c.header("Cache-Control", "private, no-store");
+        await next();
+      });
+    }
+    api.get(discover, async (c) => {
+      const actor = await signedIn(c);
+      return c.json(await service.discover(actor, id(c), query(c, DiscoveryQuery)));
+    });
+    api.get(team, async (c) => {
+      const actor = await signedIn(c);
+      return c.json(
+        await service.team(actor, id(c), id(c, "board"), id(c, "team"), query(c, TeamSearch)),
+      );
+    });
+    api.post(react, bodyLimit({ maxSize: 1024 }), async (c) => {
+      const actor = await writer(c);
+      const { reaction } = await jsonBody(c, DiscoveryReaction);
+      return c.json(await service.react(actor, id(c), id(c, "id"), reaction));
+    });
+  };
+}

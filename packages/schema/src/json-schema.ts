@@ -33,6 +33,39 @@ export interface ExportedSchemas {
   files: Record<string, unknown>;
 }
 
+function addBlockSchemas(files: ExportedSchemas["files"]) {
+  for (const def of listBlocks()) {
+    files[`blocks/${def.type}.schema.json`] = {
+      type: def.type,
+      label: def.label,
+      group: def.group,
+      priority: def.priority,
+      role: def.role,
+      cardinality: def.cardinality,
+      eventScoped: def.eventScoped ?? false,
+      variants: def.variants,
+      summary: def.summary,
+      fieldRoles: blockFieldRoles(def.type),
+      item: def.item ? toJsonSchema(def.item, "input") : null,
+      props: toJsonSchema(def.props, "input"),
+    };
+  }
+}
+
+function addToolSchemas(files: ExportedSchemas["files"]) {
+  for (const tool of ALL_TOOLS) {
+    files[`mcp/${tool.name}.json`] = {
+      name: tool.name,
+      namespace: tool.namespace,
+      status: tool.status,
+      sideEffect: tool.sideEffect,
+      description: tool.description,
+      inputSchema: toJsonSchema(tool.input, "input"),
+      outputSchema: toJsonSchema(tool.output, "output"),
+    };
+  }
+}
+
 export function exportAllJsonSchemas(): ExportedSchemas {
   const files: Record<string, unknown> = {};
   const core: Record<string, z.ZodType> = {
@@ -53,35 +86,8 @@ export function exportAllJsonSchemas(): ExportedSchemas {
     files[`${name}.schema.json`] = toJsonSchema(schema);
   }
 
-  for (const def of listBlocks()) {
-    files[`blocks/${def.type}.schema.json`] = {
-      type: def.type,
-      label: def.label,
-      group: def.group,
-      priority: def.priority,
-      role: def.role,
-      cardinality: def.cardinality,
-      eventScoped: def.eventScoped ?? false,
-      variants: def.variants,
-      summary: def.summary,
-      fieldRoles: blockFieldRoles(def.type),
-      item: def.item ? toJsonSchema(def.item, "input") : null,
-      props: toJsonSchema(def.props, "input"),
-    };
-  }
-
-  for (const tool of ALL_TOOLS) {
-    files[`mcp/${tool.name}.json`] = {
-      name: tool.name,
-      namespace: tool.namespace,
-      status: tool.status,
-      sideEffect: tool.sideEffect,
-      description: tool.description,
-      inputSchema: toJsonSchema(tool.input, "input"),
-      outputSchema: toJsonSchema(tool.output, "output"),
-    };
-  }
-
+  addBlockSchemas(files);
+  addToolSchemas(files);
   for (const [topic, schema] of Object.entries(DOMAIN_EVENTS)) {
     files[`events/${topic}.schema.json`] = toJsonSchema(schema);
   }

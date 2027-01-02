@@ -2,6 +2,37 @@
 
 import { useEffect } from "react";
 
+function observeSections(root: HTMLElement) {
+  const links = new Map<string, Element>();
+  root
+    .querySelectorAll<HTMLAnchorElement>("#contents a")
+    .forEach((a) => links.set(a.hash.slice(1), a));
+  const sections = [...links.keys()]
+    .map((id) => root.querySelector(`#${CSS.escape(id)}`))
+    .filter((n): n is Element => !!n);
+
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        links.forEach((a) => a.removeAttribute("aria-current"));
+        links.get(entry.target.id)?.setAttribute("aria-current", "location");
+      }
+    },
+    { rootMargin: "-18% 0px -55%" },
+  );
+  sections.forEach((n) => observer.observe(n));
+  return observer;
+}
+
+function positionSidebar(root: HTMLElement, sidebar: HTMLElement | null) {
+  if (!sidebar) return;
+  const zoom = Math.min(1, root.getBoundingClientRect().width / 1440) || 1;
+  const top = Math.max(64, 400 - window.scrollY / zoom);
+  sidebar.style.top = `${top}px`;
+  sidebar.style.maxHeight = `${Math.max(0, window.innerHeight / zoom - top)}px`;
+}
+
 /**
  * 整页模式下的浏览器端行为（template.js 末尾那几段）：
  * - 目录栏随滚动上移，高度不超过窗口；
@@ -13,33 +44,8 @@ export function AmberRuntime({ rootId }: { rootId: string }) {
     const root = document.getElementById(rootId);
     if (!root) return;
     const sidebar = root.querySelector<HTMLElement>("#sidebar");
-    const links = new Map<string, Element>();
-    root
-      .querySelectorAll<HTMLAnchorElement>("#contents a")
-      .forEach((a) => links.set(a.hash.slice(1), a));
-    const sections = [...links.keys()]
-      .map((id) => root.querySelector(`#${CSS.escape(id)}`))
-      .filter((n): n is Element => !!n);
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (!entry.isIntersecting) continue;
-          links.forEach((a) => a.removeAttribute("aria-current"));
-          links.get(entry.target.id)?.setAttribute("aria-current", "location");
-        }
-      },
-      { rootMargin: "-18% 0px -55%" },
-    );
-    sections.forEach((n) => observer.observe(n));
-
-    function position() {
-      if (!sidebar) return;
-      const zoom = Math.min(1, root!.getBoundingClientRect().width / 1440) || 1;
-      const top = Math.max(64, 400 - window.scrollY / zoom);
-      sidebar.style.top = `${top}px`;
-      sidebar.style.maxHeight = `${Math.max(0, window.innerHeight / zoom - top)}px`;
-    }
+    const observer = observeSections(root);
+    const position = () => positionSidebar(root, sidebar);
     position();
     window.addEventListener("scroll", position, { passive: true });
     window.addEventListener("resize", position, { passive: true });

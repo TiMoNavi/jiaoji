@@ -19,20 +19,41 @@ export interface DeepseekOptions {
   timeoutMs?: number;
 }
 
+function requestBody(req: ChatRequest) {
+  return JSON.stringify({
+    model: req.model,
+    messages: [
+      ...(req.system ? [{ role: "system", content: redactForModel(req.system) }] : []),
+      { role: "user", content: redactForModel(req.user) },
+    ],
+    thinking: { type: req.thinking === false ? "disabled" : "enabled" },
+    max_tokens: req.maxTokens ?? 8000,
+  });
+}
+async function readCompletion(response: Response, req: ChatRequest, options: DeepseekOptions) {
+  const json = (await response.json()) as {
+    choices?: { message?: { content?: string } }[];
+    usage?: { prompt_tokens?: number; completion_tokens?: number };
+  };
+  const content = json.choices?.[0]?.message?.content;
+  if (!response.ok || content === undefined) throw new Error(`模型返回 ${response.status}`);
+  options.onUsage?.({
+    label: req.label,
+    model: req.model,
+    prompt: json.usage?.prompt_tokens ?? 0,
+    completion: json.usage?.completion_tokens ?? 0,
+  });
+  return {
+    content,
+    usage: { prompt: json.usage?.prompt_tokens, completion: json.usage?.completion_tokens },
+  };
+}
 export function createDeepseekClient(options: DeepseekOptions): ChatFn {
   const base = (options.baseUrl ?? "https://api.deepseek.com/v1").replace(/\/$/u, "");
   const doFetch = options.fetch ?? fetch;
   const retries = options.retries ?? 4;
   return async function chat(req: ChatRequest) {
-    const body = JSON.stringify({
-      model: req.model,
-      messages: [
-        ...(req.system ? [{ role: "system", content: redactForModel(req.system) }] : []),
-        { role: "user", content: redactForModel(req.user) },
-      ],
-      thinking: { type: req.thinking === false ? "disabled" : "enabled" },
-      max_tokens: req.maxTokens ?? 8000,
-    });
+    const body = requestBody(req);
     let last = "";
     for (let attempt = 0; attempt <= retries; attempt += 1) {
       try {
@@ -48,19 +69,7 @@ export function createDeepseekClient(options: DeepseekOptions): ChatFn {
         if (response.status === 429 || response.status >= 500) {
           last = `HTTP ${response.status}`;
         } else {
-          const json = (await response.json()) as {
-            choices?: { message?: { content?: string } }[];
-            usage?: { prompt_tokens?: number; completion_tokens?: number };
-          };
-          const content = json.choices?.[0]?.message?.content;
-          if (!response.ok || content === undefined) throw new Error(`模型返回 ${response.status}`);
-          options.onUsage?.({
-            label: req.label,
-            model: req.model,
-            prompt: json.usage?.prompt_tokens ?? 0,
-            completion: json.usage?.completion_tokens ?? 0,
-          });
-          return { content };
+          return await readCompletion(response, req, options);
         }
       } catch (error) {
         if (error instanceof Error && error.message.startsWith("模型返回")) throw error;

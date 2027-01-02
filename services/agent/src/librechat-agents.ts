@@ -26,35 +26,31 @@ export function libreChatTool(name: string) {
   return `${toMcpToolName(name)}_mcp_jiaoji-${tool.namespace}`;
 }
 
-export function createLibreChatAgents(options: {
-  baseUrl: string;
-  email: string;
-  password: string;
-  store: RuntimeAgents;
-  provider?: string;
-  model?: string;
-  fetch?: typeof fetch;
-  now?: () => number;
-}) {
-  const { baseUrl, email, password, store, now = Date.now } = options;
-  const { provider = "DeepSeek 官方", model = "deepseek-flash", fetch: send = fetch } = options;
+function requestLibreChat(
+  baseUrl: string,
+  send: typeof fetch,
+  token: string | undefined,
+  method: string,
+  path: string,
+  body?: unknown,
+) {
+  return send(new URL(path, baseUrl), {
+    method,
+    redirect: "error",
+    headers: {
+      "User-Agent": USER_AGENT,
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(20_000),
+  });
+}
+
+function agentApi(baseUrl: string, email: string, password: string, send: typeof fetch) {
   let token: string | undefined;
-  let skills: { at: number; ids: Map<string, string> } | undefined;
-  const running = new Map<string, Promise<string>>();
-
   const raw = (method: string, path: string, body?: unknown) =>
-    send(new URL(path, baseUrl), {
-      method,
-      redirect: "error",
-      headers: {
-        "User-Agent": USER_AGENT,
-        "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(20_000),
-    });
-
+    requestLibreChat(baseUrl, send, token, method, path, body);
   async function login() {
     token = undefined;
     const response = await raw("POST", "/api/auth/login", { email, password });
@@ -75,8 +71,14 @@ export function createLibreChatAgents(options: {
     if (!response.ok) throw new Error(`LibreChat ${method} ${path} HTTP ${response.status}`);
     return (await response.json()) as T;
   }
+  return call;
+}
 
-  async function skillId(name: string) {
+type AgentCall = ReturnType<typeof agentApi>;
+
+function skillDirectory(call: AgentCall, now: () => number) {
+  let skills: { at: number; ids: Map<string, string> } | undefined;
+  return async function skillId(name: string) {
     // 初始化脚本重跑会换掉编号，所以只缓存一小会儿
     if (!skills || now() - skills.at > SKILL_TTL_MS) {
       const found = await call<{ skills?: { _id?: string; id?: string; name: string }[] }>(
@@ -91,58 +93,100 @@ export function createLibreChatAgents(options: {
     const id = skills.ids.get(name);
     if (!id) throw new Error(`LibreChat 里没有导入技能 ${name}`);
     return id;
-  }
+  };
+}
 
-  async function sync(assistant: ResolvedAssistant): Promise<string> {
-    const settings = {
-      name: `交集助手 ${assistant.ref}`,
-      provider,
-      model,
-      model_parameters: {},
-      tools: assistant.tools.map(libreChatTool),
-      instructions: assistant.instructions,
-      ...(assistant.skill
-        ? { skills_enabled: true, skills: [await skillId(assistant.skill)] }
-        : {}),
-    };
-    const fingerprint = createHash("sha256").update(JSON.stringify(settings)).digest("hex");
-    const known = await store.get(assistant.ref);
-    if (known?.fingerprint === fingerprint) return known.agentId;
+type Agent = { id?: string; tools?: string[] };
+function checked(agent: Agent, tools: string[]) {
+  // LibreChat 可能悄悄去掉它不认的工具；少了就当失败，不让助手缺着能力上线
+  if (!agent.id || !tools.every((tool) => agent.tools?.includes(tool)))
+    throw new Error("LibreChat 没有给助手配上全部工具");
+  return agent.id;
+}
 
-    type Agent = { id?: string; tools?: string[] };
-    const checked = (agent: Agent) => {
-      // LibreChat 可能悄悄去掉它不认的工具；少了就当失败，不让助手缺着能力上线
-      if (!agent.id || !settings.tools.every((tool) => agent.tools?.includes(tool)))
-        throw new Error("LibreChat 没有给助手配上全部工具");
-      return agent.id;
-    };
-    if (known) {
-      const updated = await call<Agent>("PATCH", `/api/agents/${known.agentId}`, settings);
-      if (updated) {
-        const id = checked(updated);
-        await store.update(assistant.ref, id, fingerprint);
-        return id;
-      }
-    }
-    const created = await call<Agent>("POST", "/api/agents", settings);
-    const id = checked(created ?? {});
-    if (known) {
-      // 原来那个在 LibreChat 里已经被删掉了
+interface AgentSync {
+  provider: string;
+  model: string;
+  store: RuntimeAgents;
+  call: AgentCall;
+  skillId: ReturnType<typeof skillDirectory>;
+}
+
+async function agentSettings(
+  { provider, model, skillId }: AgentSync,
+  assistant: ResolvedAssistant,
+) {
+  return {
+    name: `交集助手 ${assistant.ref}`,
+    provider,
+    model,
+    model_parameters: {},
+    tools: assistant.tools.map(libreChatTool),
+    instructions: assistant.instructions,
+    ...(assistant.skill ? { skills_enabled: true, skills: [await skillId(assistant.skill)] } : {}),
+  };
+}
+
+async function syncAgent(runtime: AgentSync, assistant: ResolvedAssistant): Promise<string> {
+  const { store, call } = runtime;
+  const settings = await agentSettings(runtime, assistant);
+  const fingerprint = createHash("sha256").update(JSON.stringify(settings)).digest("hex");
+  const known = await store.get(assistant.ref);
+  if (known?.fingerprint === fingerprint) return known.agentId;
+  if (known) {
+    const updated = await call<Agent>("PATCH", `/api/agents/${known.agentId}`, settings);
+    if (updated) {
+      const id = checked(updated, settings.tools);
       await store.update(assistant.ref, id, fingerprint);
       return id;
     }
-    const winner = await store.claim(assistant.ref, id, fingerprint);
-    if (winner !== id) await call("DELETE", `/api/agents/${id}`);
-    return winner;
   }
+  const created = await call<Agent>("POST", "/api/agents", settings);
+  const id = checked(created ?? {}, settings.tools);
+  if (known) {
+    // 原来那个在 LibreChat 里已经被删掉了
+    await store.update(assistant.ref, id, fingerprint);
+    return id;
+  }
+  const winner = await store.claim(assistant.ref, id, fingerprint);
+  if (winner !== id) await call("DELETE", `/api/agents/${id}`);
+  return winner;
+}
 
+/** 默认模板也可能因为本场板块不全而定制，普通问答与找人不能共用同一个运行时。 */
+function forRuntime(assistant: ResolvedAssistant) {
+  if (assistant.event_id && assistant.ref.startsWith("preset:")) {
+    return { ...assistant, ref: `${assistant.purpose ?? "people"}:preset:${assistant.event_id}` };
+  }
+  return assistant.purpose === "activity"
+    ? { ...assistant, ref: `activity:${assistant.ref}` }
+    : assistant;
+}
+
+export function createLibreChatAgents(options: {
+  baseUrl: string;
+  email: string;
+  password: string;
+  store: RuntimeAgents;
+  provider?: string;
+  model?: string;
+  fetch?: typeof fetch;
+  now?: () => number;
+}) {
+  const { baseUrl, email, password, store, now = Date.now } = options;
+  const { provider = "DeepSeek 官方", model = "deepseek-flash", fetch: send = fetch } = options;
+  const call = agentApi(baseUrl, email, password, send);
+  const skillId = skillDirectory(call, now);
+  const runtime = { provider, model, store, call, skillId };
+  const running = new Map<string, Promise<string>>();
   return {
     /** 返回这份配置对应的 Agent 编号；没有就建，变了就更新 */
-    ensure(assistant: ResolvedAssistant): Promise<string> {
+    ensure(config: ResolvedAssistant): Promise<string> {
+      const assistant = forRuntime(config);
       const current = running.get(assistant.ref);
       const next = (current ?? Promise.resolve(""))
         .catch(() => "")
-        .then(() => sync(assistant))
+        .then(() => syncAgent(runtime, assistant))
         .finally(() => {
           if (running.get(assistant.ref) === next) running.delete(assistant.ref);
         });

@@ -17,8 +17,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createIdentityApi } from "@jiaoji/identity/account/public";
 import { createApp } from "@jiaoji/server";
 import { createContactService } from "@jiaoji/contact/main";
-import { createSignupApi } from "./support/local/events";
-import { SIGNUP_INTERNAL, IDENTITY_INTERNAL } from "@jiaoji/schema";
+import { createEventApi, createSignupApi } from "./support/local/events";
+import { SIGNUP_INTERNAL, IDENTITY_INTERNAL, EVENT_INTERNAL } from "@jiaoji/schema";
 
 const origin = "https://jiaoji.test";
 const token = "t".repeat(32);
@@ -37,18 +37,23 @@ describe("联系方式服务单独部署", () => {
     [core, own] = await Promise.all([createTestDb(), createTestDb()]);
     for (const { db } of [core, own]) {
       await db.insert(users).values([
-        { id: alice, displayName: "甲", handle: "alice", ageBand: "adult" },
-        { id: bob, displayName: "乙", handle: "bob", ageBand: "adult" },
+        { id: alice, displayName: "甲", handle: "alice" },
+        { id: bob, displayName: "乙", handle: "bob" },
       ]);
     }
     const coreDb = core.db as unknown as Db;
     const [event] = await coreDb
       .insert(events)
-      .values({ info: EMPTY_EVENT_INFO, createdBy: alice })
+      .values({ info: EMPTY_EVENT_INFO, createdBy: alice, status: "published" })
       .returning();
-    await coreDb
-      .insert(eventMembers)
-      .values([alice, bob].map((userId) => ({ eventId: event!.id, userId, state: "active" })));
+    await coreDb.insert(eventMembers).values(
+      [alice, bob].map((userId) => ({
+        eventId: event!.id,
+        userId,
+        state: "active",
+        joinedAt: new Date(),
+      })),
+    );
     // 联系方式服务的库里故意没有活动成员：同场与否只能来自 core
     for (const statement of roleStatements) await own.pg.exec(statement);
     await own.pg.exec(`SET ROLE ${CONTACT_ROLE}`);
@@ -62,6 +67,8 @@ describe("联系方式服务单独部署", () => {
       }),
       token,
     );
+    const eventApi = internalHandler(EVENT_INTERNAL, createEventApi(coreDb), token);
+    coreApp.post("/internal/event/:method", (c) => eventApi(c.req.param("method"), c.req.raw));
     const signupApi = internalHandler(SIGNUP_INTERNAL, createSignupApi(coreDb), token);
     coreApp.post("/internal/identity/:method", (c) => identity(c.req.param("method"), c.req.raw));
     coreApp.post("/internal/signup/:method", (c) => signupApi(c.req.param("method"), c.req.raw));
@@ -74,6 +81,8 @@ describe("联系方式服务单独部署", () => {
       origin,
       identityUrl: "http://core",
       signupUrl: "http://core",
+      eventUrl: "http://core",
+      matchUrl: "http://match",
       token,
       fetch: via(coreApp),
     });

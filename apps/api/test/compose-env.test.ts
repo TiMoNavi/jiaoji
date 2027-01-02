@@ -28,13 +28,14 @@ const SERVICES = [
 const compose = read("infra/compose.yaml");
 
 const sources = (service: string) =>
-  readdirSync(`${ROOT}services/${service}/src`)
+  readdirSync(`${ROOT}services/${service}/src`, { recursive: true, encoding: "utf8" })
     .filter((file) => file.endsWith(".ts"))
     .map((file) => read(`services/${service}/src/${file}`))
     .join("\n");
 
 /** compose 里某个服务那一段 */
-const block = (service: string) => {
+const serviceBlock = (contents: string, service: string) => {
+  const compose = contents.replaceAll("\r\n", "\n");
   const own = compose
     .split(new RegExp(`\n  ${service}:\n`))[1]!
     .split(/\n {2}[\w-]+:\n|\n {2}# /)[0]!;
@@ -42,6 +43,7 @@ const block = (service: string) => {
   const urls = compose.split("\nx-service-urls: &urls\n")[1]!.split(/\n\n/)[0]!;
   return own.includes("<<: *urls") ? `${own}\n${urls}` : own;
 };
+const block = (service: string) => serviceBlock(compose, service);
 const gives = (service: string, name: string) =>
   new RegExp(`^ +${name}:( |$)`, "m").test(block(service));
 /** 端口有默认值；开发和评测用的开关不在容器里配 */
@@ -106,4 +108,12 @@ describe("对象存储地址", () => {
   it.each(["worker", "material", "event"])("%s 用容器里的端口连 storage", (service) => {
     expect(block(service)).toContain(`S3_ENDPOINT: http://storage:${port}`);
   });
+});
+
+it("Windows 和 Linux 的换行下读到相同的服务配置与公共地址", () => {
+  const lf = compose.replaceAll("\r\n", "\n");
+  const crlf = lf.replaceAll("\n", "\r\n");
+  for (const service of ["gateway", "migrate", "api", "worker", ...SERVICES]) {
+    expect(serviceBlock(crlf, service)).toBe(serviceBlock(lf, service));
+  }
 });

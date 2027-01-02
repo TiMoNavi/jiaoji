@@ -774,6 +774,11 @@
     "PersonBrief": {
       "type": "object",
       "properties": {
+        "recommendation_id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
         "id": {
           "type": "string",
           "format": "uuid",
@@ -811,7 +816,7 @@
         },
         "reason": {
           "type": "string",
-          "maxLength": 200
+          "maxLength": 300
         },
         "evidence": {
           "type": "string",
@@ -869,7 +874,7 @@
           "maxItems": 500,
           "type": "array",
           "items": {
-            "$ref": "#/$defs/Fact"
+            "$ref": "#/$defs/ProfileFact"
           }
         },
         "meta": {
@@ -1105,7 +1110,7 @@
       "pattern": "^f_[23456789A-HJ-NP-Za-km-np-z]{8}$",
       "description": "事实短 ID：f_ + 8 位（去掉易混淆字符），例如 f_7Kx2mP9q"
     },
-    "Fact": {
+    "ProfileFact": {
       "type": "object",
       "properties": {
         "id": {
@@ -1161,7 +1166,24 @@
           ]
         },
         "source": {
-          "$ref": "#/$defs/SourceRef"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceRef"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "withheld"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            }
+          ]
         },
         "status": {
           "default": "draft",

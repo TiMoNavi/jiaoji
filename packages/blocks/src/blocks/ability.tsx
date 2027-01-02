@@ -2,6 +2,7 @@ import { dataOf } from "../model";
 import { DraftMark, Img, Rich, Scene, hostOf } from "../parts";
 import type {
   BlockProps,
+  Fact,
   ExperienceItem,
   ExperienceProps,
   FeaturedItem,
@@ -28,6 +29,50 @@ const STAGE: Record<string, string> = {
   archived: "已归档",
 };
 
+function ExperienceHeading({ item, draft }: { item: ExperienceItem; draft: boolean }) {
+  const when = item.period ?? [item.start, item.end].filter(Boolean).join(" – ");
+  return (
+    <>
+      {when || item.location ? (
+        <p className="jp-xp-meta">
+          {when ? <time>{when}</time> : null}
+          {when && item.location ? " · " : null}
+          {item.location}
+        </p>
+      ) : null}
+      <h3 className="jp-xp-title">
+        {item.title}
+        {item.contribution ? (
+          <span className="jp-xp-contrib">{CONTRIBUTION[item.contribution]}</span>
+        ) : null}
+        <DraftMark show={draft} />
+      </h3>
+    </>
+  );
+}
+
+function ExperienceDetails({ item, label }: { item: ExperienceItem; label: string }) {
+  return (
+    <>
+      {item.details.length > 0 ? (
+        <ul className="jp-xp-details">
+          {item.details.map((line, i) => (
+            <li key={i}>
+              <Rich line={line} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {item.resources ? (
+        <p className="jp-resources">
+          <strong>{label}</strong>
+          {item.resources}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 /**
  * 经历：时间轴。每段是“时间地点 / 角色 / 要点 / 核心资源”，有配图时图在右侧（占 40%），
  * 没有配图文字占满整行——时间轴本身就是结构，不需要图来撑。
@@ -44,41 +89,13 @@ export function Experience({ section, ctx, variant, props }: BlockProps) {
       data-media={section.media.mode}
     >
       {section.facts.map((f) => {
-        const d = dataOf<ExperienceItem>(f);
-        const when = d.period ?? [d.start, d.end].filter(Boolean).join(" – ");
-        const image = compact ? undefined : d.image;
+        const item = dataOf<ExperienceItem>(f);
+        const image = compact ? undefined : item.image;
         return (
           <li key={f.id} className={`jp-xp ${image ? "jp-xp-with-image" : ""}`}>
             <div className="jp-xp-copy">
-              {when || d.location ? (
-                <p className="jp-xp-meta">
-                  {when ? <time>{when}</time> : null}
-                  {when && d.location ? " · " : null}
-                  {d.location}
-                </p>
-              ) : null}
-              <h3 className="jp-xp-title">
-                {d.title}
-                {d.contribution ? (
-                  <span className="jp-xp-contrib">{CONTRIBUTION[d.contribution]}</span>
-                ) : null}
-                <DraftMark show={ctx.ownerView && f.status === "draft"} />
-              </h3>
-              {!compact && d.details.length > 0 ? (
-                <ul className="jp-xp-details">
-                  {d.details.map((line, i) => (
-                    <li key={i}>
-                      <Rich line={line} />
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              {!compact && d.resources ? (
-                <p className="jp-resources">
-                  <strong>{label}</strong>
-                  {d.resources}
-                </p>
-              ) : null}
+              <ExperienceHeading item={item} draft={ctx.ownerView && f.status === "draft"} />
+              {!compact ? <ExperienceDetails item={item} label={label} /> : null}
             </div>
             {image ? (
               <figure className="jp-xp-image">
@@ -110,6 +127,79 @@ function Wrap({
   );
 }
 
+type Project = { fact: Fact; item: ProjectItem };
+
+function ProjectList({ items }: { items: Project[] }) {
+  return (
+    <ul className="jp-plist">
+      {items.map(({ fact, item }) => (
+        <li key={fact.id}>
+          <Wrap href={item.href} className="jp-plist-row">
+            <span className="jp-plist-title">{item.title}</span>
+            {item.note ? <span className="jp-plist-note">{item.note}</span> : null}
+          </Wrap>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ProjectDescription({ item, variant }: { item: ProjectItem; variant: string }) {
+  const meta = [
+    item.stage ? STAGE[item.stage] : null,
+    item.contribution ? CONTRIBUTION[item.contribution] : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <div className="jp-pj-copy">
+      {item.note ? <p className="jp-pj-note">{item.note}</p> : null}
+      {meta ? <p className="jp-pj-meta">{meta}</p> : null}
+      {variant !== "product" && item.description ? (
+        <p className="jp-pj-desc">{item.description}</p>
+      ) : null}
+      {item.stack && item.stack.length > 0 ? (
+        <ul className="jp-tags">
+          {item.stack.map((t, k) => (
+            <li key={`${t}-${k}`}>{t}</li>
+          ))}
+        </ul>
+      ) : null}
+      {item.href ? <p className="jp-pj-host">{hostOf(item.href)} ↗</p> : null}
+    </div>
+  );
+}
+
+function ProjectTile({
+  project,
+  ctx,
+  variant,
+}: {
+  project: Project;
+  ctx: BlockProps["ctx"];
+  variant: string;
+}) {
+  const { fact, item } = project;
+  return (
+    <li className="jp-pj">
+      <Wrap href={item.href} className="jp-pj-link">
+        <figure className="jp-pj-image">
+          {item.image ? (
+            <Img image={item.image} ctx={ctx} />
+          ) : (
+            <Scene seed={item.title} icon={item.title} />
+          )}
+        </figure>
+        <h3 className="jp-pj-title">
+          {item.title}
+          <DraftMark show={ctx.ownerView && fact.status === "draft"} />
+        </h3>
+        <ProjectDescription item={item} variant={variant} />
+      </Wrap>
+    </li>
+  );
+}
+
 /**
  * 作品与案例。按条数和照片情况换版式：
  * - 有照片：图在上（案例用竖图比例，缩略图用 5:4），标题、一句话、说明在下，居中对齐；
@@ -118,25 +208,12 @@ function Wrap({
  * 变体：cards（默认）、case（竖图案例）、product（缩略图墙）、list（列表）。
  */
 export function Projects({ section, ctx, variant }: BlockProps) {
-  const items = section.facts.map((f) => ({ f, d: dataOf<ProjectItem>(f) }));
-  if (variant === "list") {
-    return (
-      <ul className="jp-plist">
-        {items.map(({ f, d }) => (
-          <li key={f.id}>
-            <Wrap href={d.href} className="jp-plist-row">
-              <span className="jp-plist-title">{d.title}</span>
-              {d.note ? <span className="jp-plist-note">{d.note}</span> : null}
-            </Wrap>
-          </li>
-        ))}
-      </ul>
-    );
-  }
+  const items = section.facts.map((fact) => ({ fact, item: dataOf<ProjectItem>(fact) }));
+  if (variant === "list") return <ProjectList items={items} />;
   const one = items.length === 1;
   // 文字长的时候改成“左图右文”的行式排法，避免窄栏把文字压得又细又长
   const long = items.some(
-    ({ d }) => (d.description?.length ?? 0) > 46 || (d.note?.length ?? 0) > 30,
+    ({ item }) => (item.description?.length ?? 0) > 46 || (item.note?.length ?? 0) > 30,
   );
   const layout = one || long ? "rows" : "cols";
   return (
@@ -145,47 +222,57 @@ export function Projects({ section, ctx, variant }: BlockProps) {
       data-n={Math.min(items.length, 3)}
       data-media={section.media.mode}
     >
-      {items.map(({ f, d }) => {
-        const meta = [
-          d.stage ? STAGE[d.stage] : null,
-          d.contribution ? CONTRIBUTION[d.contribution] : null,
-        ]
-          .filter(Boolean)
-          .join(" · ");
-        return (
-          <li key={f.id} className="jp-pj">
-            <Wrap href={d.href} className="jp-pj-link">
-              <figure className="jp-pj-image">
-                {d.image ? (
-                  <Img image={d.image} ctx={ctx} />
-                ) : (
-                  <Scene seed={d.title} icon={d.title} />
-                )}
-              </figure>
-              <h3 className="jp-pj-title">
-                {d.title}
-                <DraftMark show={ctx.ownerView && f.status === "draft"} />
-              </h3>
-              <div className="jp-pj-copy">
-                {d.note ? <p className="jp-pj-note">{d.note}</p> : null}
-                {meta ? <p className="jp-pj-meta">{meta}</p> : null}
-                {variant !== "product" && d.description ? (
-                  <p className="jp-pj-desc">{d.description}</p>
-                ) : null}
-                {d.stack && d.stack.length > 0 ? (
-                  <ul className="jp-tags">
-                    {d.stack.map((t, k) => (
-                      <li key={`${t}-${k}`}>{t}</li>
-                    ))}
-                  </ul>
-                ) : null}
-                {d.href ? <p className="jp-pj-host">{hostOf(d.href)} ↗</p> : null}
-              </div>
-            </Wrap>
-          </li>
-        );
-      })}
+      {items.map((project) => (
+        <ProjectTile key={project.fact.id} project={project} ctx={ctx} variant={variant} />
+      ))}
     </ul>
+  );
+}
+
+function FeaturedStats({ item }: { item: FeaturedItem }) {
+  return item.stats.length > 0 ? (
+    <dl className="jp-stats">
+      {item.stats.map((s, i) => (
+        <div key={i} className="jp-stat">
+          <dt className="jp-stat-value">{s.value}</dt>
+          <dd className="jp-stat-label">{s.label}</dd>
+          {s.basis ? <dd className="jp-stat-basis">{s.basis}</dd> : null}
+        </div>
+      ))}
+    </dl>
+  ) : null;
+}
+
+function FeaturedDescription({ item, draft }: { item: FeaturedItem; draft: boolean }) {
+  return (
+    <div className="jp-featured-copy">
+      <h3 className="jp-featured-name">
+        {item.name}
+        <DraftMark show={draft} />
+      </h3>
+      {item.lead ? <p className="jp-featured-lead">{item.lead}</p> : null}
+      <p className="jp-featured-role">
+        {[item.position, item.stage ? STAGE[item.stage] : null].filter(Boolean).join(" · ")}
+      </p>
+      <p className="jp-featured-desc">{item.description}</p>
+      <FeaturedStats item={item} />
+      {item.resources ? (
+        <p className="jp-resources">
+          <strong>核心资源</strong>
+          {item.resources}
+        </p>
+      ) : null}
+      {item.href ? (
+        <a
+          className="jp-link-out"
+          href={item.href}
+          target="_blank"
+          rel="noopener noreferrer nofollow"
+        >
+          {hostOf(item.href)} ↗
+        </a>
+      ) : null}
+    </div>
   );
 }
 
@@ -197,51 +284,16 @@ export function Featured({ section, ctx, variant }: BlockProps) {
   return (
     <div className="jp-featured-list">
       {section.facts.map((f) => {
-        const d = dataOf<FeaturedItem>(f);
-        const stats =
-          d.stats.length > 0 ? (
-            <dl className="jp-stats">
-              {d.stats.map((s, i) => (
-                <div key={i} className="jp-stat">
-                  <dt className="jp-stat-value">{s.value}</dt>
-                  <dd className="jp-stat-label">{s.label}</dd>
-                  {s.basis ? <dd className="jp-stat-basis">{s.basis}</dd> : null}
-                </div>
-              ))}
-            </dl>
-          ) : null;
+        const item = dataOf<FeaturedItem>(f);
         return (
           <article key={f.id} className={`jp-featured jp-featured-${variant} jp-featured-photo`}>
-            <div className="jp-featured-copy">
-              <h3 className="jp-featured-name">
-                {d.name}
-                <DraftMark show={ctx.ownerView && f.status === "draft"} />
-              </h3>
-              {d.lead ? <p className="jp-featured-lead">{d.lead}</p> : null}
-              <p className="jp-featured-role">
-                {[d.position, d.stage ? STAGE[d.stage] : null].filter(Boolean).join(" · ")}
-              </p>
-              <p className="jp-featured-desc">{d.description}</p>
-              {stats}
-              {d.resources ? (
-                <p className="jp-resources">
-                  <strong>核心资源</strong>
-                  {d.resources}
-                </p>
-              ) : null}
-              {d.href ? (
-                <a
-                  className="jp-link-out"
-                  href={d.href}
-                  target="_blank"
-                  rel="noopener noreferrer nofollow"
-                >
-                  {hostOf(d.href)} ↗
-                </a>
-              ) : null}
-            </div>
+            <FeaturedDescription item={item} draft={ctx.ownerView && f.status === "draft"} />
             <figure className="jp-featured-image">
-              {d.image ? <Img image={d.image} ctx={ctx} /> : <Scene seed={d.name} icon={d.name} />}
+              {item.image ? (
+                <Img image={item.image} ctx={ctx} />
+              ) : (
+                <Scene seed={item.name} icon={item.name} />
+              )}
             </figure>
           </article>
         );

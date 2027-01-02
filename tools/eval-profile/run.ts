@@ -41,7 +41,6 @@ function statementData(statement: Statement, ids: string[]) {
 
 function view(profile: ProfileData, viewer: Viewer) {
   return filterProfile(profile, viewer, {
-    ownerAgeBand: "adult",
     sharedEvent: viewer.kind === "event",
   });
 }
@@ -180,8 +179,8 @@ for (const sample of cases) {
     assert(publicView.facts.length < eventView.facts.length);
     assert(eventView.facts.length < ownerView.facts.length);
   }
-  const use = { matchConsent: true, eventId, ownerAgeBand: "adult" } as const;
-  const viewContext = { ownerAgeBand: "adult", sharedEvent: true } as const;
+  const use = { matchConsent: true, eventId } as const;
+  const viewContext = { sharedEvent: true } as const;
   const reader = { kind: "event", eventId } as const;
   const match = facts
     .filter(

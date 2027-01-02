@@ -76,7 +76,9 @@ describe("网关", () => {
     expect(new TextDecoder().decode(first.value)).toBe("data: 1\n\n");
     await reader.cancel();
   });
+});
 
+describe("网关的入口与错误处理", () => {
   it("只对外开放 /api，/mcp 和内部接口是 404", async () => {
     for (const path of ["/mcp/profile", "/internal/cards"]) {
       expect((await gateway().request(path, { method: "POST" })).status).toBe(404);
@@ -96,14 +98,26 @@ describe("网关", () => {
       UPSTREAM_EVENT: "http://event:4002/",
     });
     expect(upstreamFor("/api/events/1", upstreams)).toBe("http://event:4002");
+    expect(upstreamFor("/api/events/1/home", upstreams)).toBe("http://core:4000");
+    expect(upstreamFor("/api/events/1/home/other", upstreams)).toBe("http://event:4002");
+    expect(upstreamFor("/api/events/1/homes", upstreams)).toBe("http://event:4002");
     expect(upstreamFor("/api/invites/abc", upstreams)).toBe("http://core:4000");
     expect(upstreamFor("/api/events-export", upstreams)).toBe("http://core:4000");
     expect(upstreamFor("/api/me", upstreams)).toBe("http://core:4000");
   });
 });
 
-describe("画像服务的路由", () => {
-  const upstreams = { core: "http://core", services: { profile: "http://profile" } };
+describe("活动服务的路由", () => {
+  it("站内信及本人已读操作走通知服务，不截断相邻活动路径", () => {
+    const targets = {
+      core: "http://core",
+      services: { event: "http://event", notify: "http://notify" },
+    };
+    for (const suffix of ["", "/a/open", "/a/read", "/read-all"]) {
+      expect(upstreamFor("/api/events/1/notifications" + suffix, targets)).toBe("http://notify");
+    }
+    expect(upstreamFor("/api/events/1/notifications-other", targets)).toBe("http://event");
+  });
   it("报名和成员的路径转给 signup，活动本身和邀请页仍归 event", () => {
     const upstreams = {
       core: "http://core",
@@ -123,7 +137,10 @@ describe("画像服务的路由", () => {
       expect(upstreamFor(path, upstreams)).toBe("http://share");
     }
   });
+});
 
+describe("画像服务的路由", () => {
+  const upstreams = { core: "http://core", services: { profile: "http://profile" } };
   it("只有画像自己的子路径转给它", () => {
     for (const path of ["/api/me/profile/draft", "/api/profiles/alice/page"]) {
       expect(upstreamFor(path, upstreams)).toBe("http://profile");

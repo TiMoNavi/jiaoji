@@ -16,26 +16,11 @@ type IllustratedAvatarProps = Omit<ComponentProps<"span">, "children" | "aria-la
   label?: string;
 };
 
-export function IllustratedAvatar({
-  portrait = 0,
-  label,
-  className,
-  style,
-  ...props
-}: IllustratedAvatarProps) {
-  const subject = illustratedPortraits[portrait] ?? illustratedPortraits[0];
+type Portrait = (typeof illustratedPortraits)[number];
+
+function PortraitDetails({ subject }: { subject: Portrait }) {
   return (
-    <span
-      {...props}
-      aria-hidden={label ? undefined : true}
-      aria-label={label}
-      role={label ? "img" : undefined}
-      className={cn(
-        "relative isolate inline-block size-12 shrink-0 overflow-hidden rounded-full",
-        className,
-      )}
-      style={{ background: subject.background, ...style } satisfies CSSProperties}
-    >
+    <>
       <span
         className="absolute top-[19%] left-[28%] h-[49%] w-[45%] rounded-t-[60%] rounded-b-[40%]"
         style={{ background: subject.hair }}
@@ -70,6 +55,31 @@ export function IllustratedAvatar({
         className="absolute top-[69%] left-[13%] h-[53%] w-[74%] rounded-[45%_45%_0_0]"
         style={{ background: subject.shirt }}
       />
+    </>
+  );
+}
+
+export function IllustratedAvatar({
+  portrait = 0,
+  label,
+  className,
+  style,
+  ...props
+}: IllustratedAvatarProps) {
+  const subject = illustratedPortraits[portrait] ?? illustratedPortraits[0];
+  return (
+    <span
+      {...props}
+      aria-hidden={label ? undefined : true}
+      aria-label={label}
+      role={label ? "img" : undefined}
+      className={cn(
+        "relative isolate inline-block size-12 shrink-0 overflow-hidden rounded-full",
+        className,
+      )}
+      style={{ background: subject.background, ...style } satisfies CSSProperties}
+    >
+      <PortraitDetails subject={subject} />
     </span>
   );
 }

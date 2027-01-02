@@ -39,10 +39,6 @@ export const VIEWER_KINDS = ["anyone", "member", "event", "connected", "owner"] 
 export const ViewerKind = z.enum(VIEWER_KINDS).meta({ id: "ViewerKind" });
 export type ViewerKind = z.infer<typeof ViewerKind>;
 
-/** 年龄段（D5）：只存年龄段，不存出生年份 */
-export const AgeBand = z.enum(["under14", "14to17", "adult", "unknown"]).meta({ id: "AgeBand" });
-export type AgeBand = z.infer<typeof AgeBand>;
-
 /** 活动类型（11 第 2 节） */
 export const EventKind = z
   .enum(["hackathon", "academic", "casual", "forum", "custom"])

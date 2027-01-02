@@ -6,7 +6,9 @@ import { and, eq, gt, lte, sql } from "drizzle-orm";
 const opaqueToken = () => randomBytes(32).toString("base64url");
 const fingerprint = (value: string) => createHash("sha256").update(value).digest("hex");
 
-export function createAuthStore(db: Db, clock = () => new Date()) {
+function flowStore(db: Db, clock: () => Date) {
+  const validFlow = (token: string) =>
+    and(eq(identityFlows.tokenHash, fingerprint(token)), gt(identityFlows.expiresAt, clock()));
   return {
     async issueFlow<T>(payload: T, lifetime: number) {
       const token = opaqueToken();
@@ -25,26 +27,21 @@ export function createAuthStore(db: Db, clock = () => new Date()) {
       const [row] = await db
         .select({ payload: identityFlows.payload })
         .from(identityFlows)
-        .where(
-          and(
-            eq(identityFlows.tokenHash, fingerprint(token)),
-            gt(identityFlows.expiresAt, clock()),
-          ),
-        );
+        .where(validFlow(token));
       return row ? (JSON.parse(row.payload) as T) : null;
     },
     async consumeFlow<T>(token: string) {
       const [row] = await db
         .delete(identityFlows)
-        .where(
-          and(
-            eq(identityFlows.tokenHash, fingerprint(token)),
-            gt(identityFlows.expiresAt, clock()),
-          ),
-        )
+        .where(validFlow(token))
         .returning({ payload: identityFlows.payload });
       return row ? (JSON.parse(row.payload) as T) : null;
     },
+  };
+}
+
+function sessionStore(db: Db, clock: () => Date) {
+  return {
     async issueSession(userId: string, lifetime: number) {
       const token = opaqueToken();
       const now = clock();
@@ -75,6 +72,13 @@ export function createAuthStore(db: Db, clock = () => new Date()) {
     async revokeSession(token: string) {
       await db.delete(identitySessions).where(eq(identitySessions.tokenHash, fingerprint(token)));
     },
+  };
+}
+
+export function createAuthStore(db: Db, clock = () => new Date()) {
+  return {
+    ...flowStore(db, clock),
+    ...sessionStore(db, clock),
     async allow(key: string, max: number, window: number) {
       const now = clock();
       const expiresAt = new Date(now.getTime() + window);

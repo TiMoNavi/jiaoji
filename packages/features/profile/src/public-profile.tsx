@@ -1,0 +1,131 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import type { ContactChannel } from "@jiaoji/blocks";
+import type { PublicProfile, ProfileData } from "@jiaoji/schema";
+import { PublishedPaper, type usePublishedProfile } from "@jiaoji/web-kit/profile/profile-paper";
+import { api, ApiFailure, errorText } from "@jiaoji/api-client";
+import { publicationFor } from "./publication";
+import { CopyButton } from "@jiaoji/web-kit/event/copy-button";
+
+/** 联系方式面板：只用本人设了、这位访客看得到的（服务端已筛过），不进画像数据 */
+function channelsOf(profile: PublicProfile | null): ContactChannel[] {
+  return (profile?.contacts ?? []).map((contact, i) => ({
+    id: `c${i}`,
+    kind: contact.kind === "wechat_id" ? "wechat" : contact.kind,
+    label: contact.label,
+    value: contact.value,
+  }));
+}
+
+type Snapshot = {
+  home: PublicProfile | null;
+  page: ReturnType<typeof usePublishedProfile>["page"];
+};
+
+type PageReply = { profile: ProfileData; viewer: string };
+const unavailable = (): Snapshot => ({ home: null, page: { status: "missing" } });
+
+async function memberSnapshot(
+  base: string,
+  profile: ProfileData,
+  signal: AbortSignal,
+): Promise<Snapshot> {
+  const home = await api<PublicProfile>(base, "GET", undefined, signal);
+  // 登录后的联系方式来自独立服务，只拼接同一人、同一次发布的结果。
+  if (
+    !home.published_at ||
+    !profile.meta.updatedAt ||
+    home.handle !== profile.owner.handle ||
+    Date.parse(home.published_at) !== Date.parse(profile.meta.updatedAt)
+  )
+    return { home: null, page: { status: "error", message: "画像刚刚更新，请重新加载" } };
+  return { home, page: { status: "ready", profile } };
+}
+
+async function readSnapshot(id: string, signal: AbortSignal): Promise<Snapshot> {
+  const base = "/profiles/" + encodeURIComponent(id);
+  try {
+    const { profile, viewer } = await api<PageReply>(base + "/page", "GET", undefined, signal);
+    if (profile.owner.handle !== id || profile.meta.view !== viewer) return unavailable();
+    if (viewer === "anyone") {
+      const current = publicationFor(profile);
+      return current
+        ? { home: null, page: { status: "ready", profile: current.profile } }
+        : unavailable();
+    }
+    if (!["member", "event", "connected", "owner"].includes(viewer)) return unavailable();
+    return await memberSnapshot(base, profile, signal);
+  } catch (error) {
+    if (error instanceof ApiFailure && ["forbidden", "not_found"].includes(error.code))
+      return unavailable();
+    return { home: null, page: { status: "error", message: errorText(error) } };
+  }
+}
+
+type Loaded = Snapshot & { url: string; key: string };
+
+function initialSnapshot(key: string, profile?: ProfileData | null): Loaded | undefined {
+  if (profile) return { page: { status: "ready", profile }, home: null, url: "", key };
+  if (profile === null) return { ...unavailable(), url: "", key };
+}
+
+function usePublicProfile(id: string, initial?: ProfileData | null) {
+  const [attempt, retry] = useState(0);
+  const key = JSON.stringify([id, attempt]);
+  const [loaded, setLoaded] = useState(() => initialSnapshot(key, initial));
+  useEffect(() => {
+    if (id === "me") {
+      window.location.replace("/me");
+      return;
+    }
+    const controller = new AbortController();
+    const url = new URL("/p/" + encodeURIComponent(id), window.location.origin).href;
+    void readSnapshot(id, AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)])).then(
+      (result) => {
+        if (!controller.signal.aborted) setLoaded({ ...result, url, key });
+      },
+    );
+    const refresh = () => retry((n) => n + 1);
+    const resume = (event: PageTransitionEvent) => {
+      if (event.persisted) refresh();
+    };
+    window.addEventListener("pageshow", resume);
+    window.addEventListener("jiaoji-account", refresh);
+    return () => {
+      controller.abort();
+      window.removeEventListener("pageshow", resume);
+      window.removeEventListener("jiaoji-account", refresh);
+    };
+  }, [id, key]);
+  const current = loaded?.key === key ? loaded : null;
+  const page: Snapshot["page"] = current?.page ?? { status: "loading" };
+  return {
+    home: current?.home ?? null,
+    url: current?.url ?? "",
+    source: { page, retry: () => retry((n) => n + 1) },
+  };
+}
+
+/** 公开首屏与分享预览同版。访客不读账户摘要；已登录的读者按本人授权追加联系渠道。 */
+export function PublicProfileView({ id, initial }: { id: string; initial?: ProfileData | null }) {
+  const { home, url, source } = usePublicProfile(id, initial);
+  return (
+    <main className="paper-public">
+      <div>
+        <header className="paper-toolbar">
+          <strong>
+            {source.page.status === "ready" ? source.page.profile.owner.displayName : null}
+          </strong>
+          {source.page.status === "ready" &&
+            (home?.public_page || source.page.profile.meta.view === "anyone") &&
+            url && <CopyButton value={url} label="复制链接" />}
+          <a href={home?.is_owner ? "/chat" : "/start"}>
+            {home?.is_owner ? "编辑我的画像" : "制作我的画像"}
+          </a>
+        </header>
+        <PublishedPaper source={source} channels={channelsOf(home)} />
+      </div>
+    </main>
+  );
+}

@@ -5,7 +5,6 @@ export interface UserCard {
   id: string;
   displayName: string;
   handle: string | null;
-  ageBand: string;
   status: string;
   avatarUpdatedAt: Date | null;
 }

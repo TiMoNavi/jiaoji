@@ -35,6 +35,7 @@ const PORTS = {
   onboarding: 4013,
   signup: 4014,
   share: 4015,
+  notify: 4016,
   gateway: 4200,
 };
 const url = (name) => `http://127.0.0.1:${PORTS[name]}`;

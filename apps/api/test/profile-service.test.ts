@@ -35,7 +35,7 @@ describe("画像服务单独部署", () => {
     for (const target of [core, own]) {
       await (target.db as unknown as Db)
         .insert(users)
-        .values({ id: alice, displayName: "甲", handle: "alice", ageBand: "adult" });
+        .values({ id: alice, displayName: "甲", handle: "alice" });
     }
     for (const statement of roleStatements) await own.pg.exec(statement);
     await own.pg.exec(`SET ROLE ${PROFILE_ROLE}`);
@@ -90,8 +90,11 @@ describe("画像服务单独部署", () => {
 
   it("别的服务经内部接口读发布状态", async () => {
     const profiles = api();
-    expect(await profiles.publishedUserIds({ ids: [alice] })).toEqual({ ids: [] });
-    expect(await profiles.publishedAt({ user_id: alice })).toEqual({ at: null });
+    expect(await profiles.publishedUserIds({ ids: [alice] })).toEqual({ ids: [], public_ids: [] });
+    expect(await profiles.publishedAt({ user_id: alice })).toEqual({
+      at: null,
+      public_page: false,
+    });
     await profiles.unpublish({ user_id: alice });
   });
 });

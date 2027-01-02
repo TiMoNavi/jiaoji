@@ -5,9 +5,11 @@
 import { createDb, type Db } from "@jiaoji/db";
 import {
   AGENT_INTERNAL,
+  ACTIVITY_INTERNAL,
   EVENT_INTERNAL,
   IDENTITY_INTERNAL,
   SIGNUP_INTERNAL,
+  ROSTER_INTERNAL,
   TOOL_INTERNAL,
 } from "@jiaoji/schema";
 import {
@@ -26,6 +28,8 @@ import { cardReader, remoteSession, serveService, requiredEnv } from "@jiaoji/se
 import { remoteConversations } from "@jiaoji/server";
 import { createApp } from "@jiaoji/server";
 import { createDrafterFromEnv, createEventModule, DRAFT_RULE } from "./index";
+import { advanceDuePhases } from "./phases/advance";
+import { sendRetentionReminders } from "./retention";
 import { createEventApi, eraseEventContent } from "./public";
 import { createToolApi } from "@jiaoji/server";
 import { createObjectStoreFromEnv, type ObjectStore } from "@jiaoji/server";
@@ -36,6 +40,8 @@ export interface EventServiceOptions {
   identityUrl: string;
   agentUrl: string;
   signupUrl: string;
+  rosterUrl: string;
+  activityUrl: string;
   token: string;
   callers?: CallerHashes;
   objects?: ObjectStore;
@@ -44,31 +50,43 @@ export interface EventServiceOptions {
   drafts?: Parameters<typeof createEventModule>[3]["drafts"];
 }
 
-function clients({ identityUrl, agentUrl, signupUrl, token, fetch }: EventServiceOptions) {
+function clients({
+  identityUrl,
+  agentUrl,
+  signupUrl,
+  rosterUrl,
+  activityUrl,
+  token,
+  fetch,
+}: EventServiceOptions) {
   const at = (url: string) => ({ url, token, fetch });
   return {
     identity: internalClient("identity", IDENTITY_INTERNAL, at(identityUrl)),
     agent: internalClient("agent", AGENT_INTERNAL, at(agentUrl)),
+    activities: internalClient("activity", ACTIVITY_INTERNAL, at(activityUrl)),
+    rosters: internalClient("roster", ROSTER_INTERNAL, at(rosterUrl)),
     signups: internalClient("signup", SIGNUP_INTERNAL, at(signupUrl)),
   };
 }
 
 export function createEventServiceApp(options: EventServiceOptions) {
   const { db, origin, objects, drafter } = options;
-  const { identity, agent, signups } = clients(options);
+  const { identity, agent, signups, rosters, activities } = clients(options);
   const cards = cardReader(identity);
   const events = createEventModule(db, remoteSession(identity), origin, {
     drafter,
     objects,
     conversations: remoteConversations(agent),
     signups,
+    rosters,
+    activities,
     cards,
     drafts: options.drafts,
   });
   const { app } = createApp([events.register]);
   const api = internalHandler(
     EVENT_INTERNAL,
-    createEventApi(events.service),
+    createEventApi(events.service, events.plaza),
     internalGuard("event", "api", options),
   );
   app.post("/internal/event/:method", (c) => api(c.req.param("method"), c.req.raw));
@@ -105,6 +123,8 @@ async function main(env = process.env) {
     identityUrl: required("IDENTITY_SERVICE_URL"),
     agentUrl: required("AGENT_SERVICE_URL"),
     signupUrl: required("SIGNUP_SERVICE_URL"),
+    rosterUrl: required("ROSTER_SERVICE_URL"),
+    activityUrl: required("ACTIVITY_SERVICE_URL"),
     ...serviceAuth(env, "event"),
     objects: createObjectStoreFromEnv(env),
     drafter: createDrafterFromEnv(env),
@@ -123,6 +143,8 @@ async function main(env = process.env) {
     databaseUrl: env.DATABASE_URL,
     redisUrl: env.REDIS_URL,
   });
+  onShutdown(runLoop("时段切换", () => advanceDuePhases(options.db), 5_000));
+  onShutdown(runLoop("资料导出提醒", () => sendRetentionReminders(options.db), 60_000));
   if (env.EVENT_CONSUMERS_ENABLED === "1") {
     const consumer = createEventEraser(options, new Redis(required("REDIS_URL")));
     await consumer.ensureGroup();

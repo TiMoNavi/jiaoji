@@ -41,7 +41,8 @@
         "type": "string",
         "enum": [
           "open",
-          "approval"
+          "approval",
+          "roster"
         ]
       },
       "info": {

@@ -41,27 +41,12 @@ export function normalizePhone(value: string): string | null {
   return /^\+[1-9]\d{6,14}$/.test(full) ? full : null;
 }
 
-export function verifiedIdentities(
+function wechatIdentities(
   claims: UpstreamClaims,
-  settings: Pick<OidcSettings, "issuer" | "identityKey" | "activateWechat" | "wechatTargets">,
+  settings: Pick<OidcSettings, "activateWechat" | "wechatTargets">,
+  hash: (type: string, value: string) => string,
 ) {
-  const hash = (type: string, value: string) => identifierDigest(settings.identityKey, type, value);
-  const result: Identity[] = [
-    { provider: "logto", subject: hash("logto", `${settings.issuer}:${claims.sub}`) },
-  ];
-  const phone =
-    typeof claims.phone_number === "string" ? claims.phone_number.replace(/[\s()-]/g, "") : "";
-  const e164 = phone.startsWith("+") ? phone : `+${phone}`;
-  if (claims.phone_number_verified === true && /^\+[1-9]\d{6,14}$/.test(e164)) {
-    result.push({ provider: "phone", subject: hash("phone", e164) });
-  }
-  if (
-    claims.email_verified === true &&
-    typeof claims.email === "string" &&
-    claims.email.includes("@")
-  ) {
-    result.push({ provider: "email", subject: hash("email", claims.email.trim().toLowerCase()) });
-  }
+  const result: Identity[] = [];
   if (settings.activateWechat && claims.identities && typeof claims.identities === "object") {
     const social = claims.identities as Record<
       string,
@@ -84,7 +69,32 @@ export function verifiedIdentities(
   return result;
 }
 
-export function createLogto(settings: OidcSettings) {
+export function verifiedIdentities(
+  claims: UpstreamClaims,
+  settings: Pick<OidcSettings, "issuer" | "identityKey" | "activateWechat" | "wechatTargets">,
+) {
+  const hash = (type: string, value: string) => identifierDigest(settings.identityKey, type, value);
+  const result: Identity[] = [
+    { provider: "logto", subject: hash("logto", `${settings.issuer}:${claims.sub}`) },
+  ];
+  const phone =
+    typeof claims.phone_number === "string" ? claims.phone_number.replace(/[\s()-]/g, "") : "";
+  const e164 = phone.startsWith("+") ? phone : `+${phone}`;
+  if (claims.phone_number_verified === true && /^\+[1-9]\d{6,14}$/.test(e164)) {
+    result.push({ provider: "phone", subject: hash("phone", e164) });
+  }
+  if (
+    claims.email_verified === true &&
+    typeof claims.email === "string" &&
+    claims.email.includes("@")
+  ) {
+    result.push({ provider: "email", subject: hash("email", claims.email.trim().toLowerCase()) });
+  }
+  result.push(...wechatIdentities(claims, settings, hash));
+  return result;
+}
+
+function configurationLoader(settings: OidcSettings) {
   let config: Promise<oidc.Configuration> | undefined;
   const load = () => {
     config ??= oidc
@@ -110,7 +120,10 @@ export function createLogto(settings: OidcSettings) {
       });
     return config;
   };
+  return load;
+}
 
+function loginStart(settings: OidcSettings, load: ReturnType<typeof configurationLoader>) {
   return {
     async start(returnTo: string, loginHint?: string) {
       const flow: LoginFlow = {
@@ -139,6 +152,13 @@ export function createLogto(settings: OidcSettings) {
       });
       return { flow, url };
     },
+  };
+}
+
+export function createLogto(settings: OidcSettings) {
+  const load = configurationLoader(settings);
+  return {
+    ...loginStart(settings, load),
     async finish(query: string, flow: LoginFlow) {
       try {
         const endpoint = await load();

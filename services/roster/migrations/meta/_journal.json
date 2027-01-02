@@ -8,6 +8,55 @@
       "when": 1798180332479,
       "tag": "0000_nifty_moonstone",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798222331761,
+      "tag": "0001_roster_admits",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798312478598,
+      "tag": "0002_claim_reservations",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798313543939,
+      "tag": "0003_student_applications",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798314782605,
+      "tag": "0004_registration_forms",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798316232284,
+      "tag": "0005_registration_checks",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798320141477,
+      "tag": "0006_roster_class_name",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798337961133,
+      "tag": "0007_roster_totals",
+      "breakpoints": true
     }
   ]
 }

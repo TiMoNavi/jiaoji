@@ -54,7 +54,21 @@ export const ScheduleConfig = z.object({
 });
 export type ScheduleConfig = z.infer<typeof ScheduleConfig>;
 
+/** 空或旧场未填时随板块开关开放。 */
+const opening = IsoDateTime.nullable().optional();
+
+function orderedWindow({
+  opens_at,
+  closes_at,
+}: {
+  opens_at?: string | null;
+  closes_at: string | null;
+}) {
+  return !opens_at || !closes_at || Date.parse(opens_at) < Date.parse(closes_at);
+}
+
 export const CheckinConfig = z.object({
+  opens_at: opening,
   /** 分场签到时指向接入的日程里的一个环节 */
   item_id: Uuid.nullable(),
 });
@@ -70,10 +84,13 @@ export const TeamConfig = z.object({
 });
 export type TeamConfig = z.infer<typeof TeamConfig>;
 
-export const BoardConfig = z.object({
-  /** 提交截止时间；空表示不设 */
-  closes_at: IsoDateTime.nullable(),
-});
+export const BoardConfig = z
+  .object({
+    opens_at: opening,
+    /** 提交截止时间；空表示不设 */
+    closes_at: IsoDateTime.nullable(),
+  })
+  .refine(orderedWindow, { message: "项目提交截止时间要晚于开放时间", path: ["closes_at"] });
 export type BoardConfig = z.infer<typeof BoardConfig>;
 
 export const ContestCriterion = z.object({
@@ -83,17 +100,24 @@ export const ContestCriterion = z.object({
 });
 export type ContestCriterion = z.infer<typeof ContestCriterion>;
 
-export const ContestConfig = z.object({
-  /** 赛道名；空表示不分赛道 */
-  tracks: z.array(z.string().trim().min(1).max(20)).max(8),
-  criteria: z.array(ContestCriterion).min(1).max(8),
-  /** 评委的账号 */
-  judges: z.array(Uuid).max(30),
-  /** 每个成员能投几票；0 表示不开观众投票 */
-  audience_votes: z.int().min(0).max(10),
-  /** 打分和投票截止时间；空表示不设 */
-  closes_at: IsoDateTime.nullable(),
-});
+export const ContestConfig = z
+  .object({
+    /** 赛道名；空表示不分赛道 */
+    tracks: z.array(z.string().trim().min(1).max(20)).max(8),
+    criteria: z.array(ContestCriterion).min(1).max(8),
+    /** 评委的账号 */
+    judges: z.array(Uuid).max(30),
+    /** 每个成员能投几票；0 表示不开观众投票 */
+    audience_votes: z.int().min(0).max(10),
+    /** 评分和投票按自己的开放时间执行，活动切换时段不会提前开放。 */
+    opens_at: opening,
+    /** 打分和投票截止时间；空表示不设 */
+    closes_at: IsoDateTime.nullable(),
+  })
+  .refine(orderedWindow, {
+    message: "比赛截止时间要晚于开放时间",
+    path: ["closes_at"],
+  });
 export type ContestConfig = z.infer<typeof ContestConfig>;
 
 export interface ContestEntry {
@@ -134,23 +158,26 @@ export const TaskItem = z.object({
   id: Uuid,
   title: z.string().trim().min(1).max(40),
   description: z.string().trim().max(200),
-  /** self：本人点完成；code：输入现场公布的口令；organizer：只能由主办方确认 */
+  /** self：本人点完成；code：输入现场公布的口令；organizer：由管理者或现场工作人员确认 */
   verify: z.enum(["self", "code", "organizer"]),
 });
 export type TaskItem = z.infer<typeof TaskItem>;
 
-export const TasksConfig = z.object({
-  tasks: z.array(TaskItem).max(30),
-  closes_at: IsoDateTime.nullable(),
-});
+export const TasksConfig = z
+  .object({
+    tasks: z.array(TaskItem).max(30),
+    opens_at: opening,
+    closes_at: IsoDateTime.nullable(),
+  })
+  .refine(orderedWindow, { message: "打卡截止时间要晚于开放时间", path: ["closes_at"] });
 export type TasksConfig = z.infer<typeof TasksConfig>;
 
 export interface TasksData {
   /** 本人完成的任务 → 完成时间 */
   done: Record<string, string>;
-  /** 只有主办方能看到：口令任务的口令 */
+  /** 管理者或现场工作人员可在开放期间查看口令 */
   codes?: Record<string, string>;
-  /** 只有主办方能看到：做过任务的成员 */
+  /** 管理者或现场工作人员可查看做过任务的成员 */
   progress?: { user_id: string; name: string; done: string[] }[];
 }
 
@@ -162,6 +189,7 @@ export const LotteryPrize = z.object({
 export type LotteryPrize = z.infer<typeof LotteryPrize>;
 
 export const LotteryConfig = z.object({
+  opens_at: opening,
   prizes: z.array(LotteryPrize).max(10),
   /** 接了打卡任务时，至少完成几项才有资格 */
   min_tasks: z.int().min(1).max(30),
@@ -172,7 +200,11 @@ export interface LotteryData {
   winners: { prize_id: string; user_id: string; name: string }[];
   /** 本人现在是否在抽奖范围里 */
   eligible: boolean;
-  /** 只有主办方能看到：还能抽中的人数 */
+  /** 本人还未达标的条件或不能再参加的原因，符合条件时为空 */
+  eligibility_reasons: string[];
+  /** 尚有名额且无人可抽时的说明 */
+  empty_reason?: string;
+  /** 只有管理者能看到还能抽中的人数 */
   remaining?: number;
 }
 
@@ -181,14 +213,27 @@ export interface Person {
   display_name: string;
 }
 
+export interface TeamApplication {
+  id: string;
+  status: "pending" | "accepted" | "rejected";
+}
+
 export interface TeamView {
+  /** 被撤下的招募仅向队员留退出入口。不得展示或编辑原文，也不能再申请、审批。 */
+  hidden?: boolean;
   id: string;
   name: string;
   recruiting: string;
+  /** 仍在招募的方向，队长可在停招后继续查看已保存的内容。 */
+  gaps: string[];
+  remaining: number;
+  recruitment_open: boolean;
   leader_id: string;
   members: Person[];
   /** 只有队长和主办方能看到 */
-  applicants?: (Person & { note: string })[];
+  applicants?: (Person & { note: string; application_id?: string })[];
+  /** 仅本人可见，用于打开自己的申请结果。 */
+  my_application?: TeamApplication;
 }
 
 export interface TeamData {
@@ -203,6 +248,8 @@ export interface EntryView {
   id: string;
   title: string;
   summary: string;
+  /** 作者写的项目缺口。旧作品按空数组展示。 */
+  gaps: string[];
   url: string;
   /** 队伍项目是队名，个人项目是本人昵称 */
   by: string;
@@ -250,13 +297,20 @@ export type ActivityAction = z.infer<typeof ActivityAction>;
 export interface ScheduleData {
   /** 本人收藏的环节 */
   favorites: string[];
+  /** 与本人其他收藏时间重叠的环节编号，不阻止收藏 */
+  conflicts?: string[];
 }
+
+/** 旧补签没有记录职责，按 manual 处理，不推断操作者身份。 */
+export type CheckinSource = "scan" | "owner" | "admin" | "staff" | "manual";
 
 export interface CheckinData {
   /** 本人签到时间 */
   checked_in_at: string | null;
-  /** 只有主办方能看到：已签到的成员和应到人数 */
-  present?: { user_id: string; at: string; by: "scan" | "organizer" }[];
+  /** 本人的签到来源，不包含补签人资料 */
+  source?: CheckinSource | null;
+  /** 管理者和现场工作人员可见，by 保留扫码与补签的既有分类 */
+  present?: { user_id: string; at: string; by: "scan" | "organizer"; source?: CheckinSource }[];
   expected?: number;
 }
 

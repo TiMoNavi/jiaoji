@@ -31,6 +31,19 @@
         "maxLength": 80,
         "x-role": "offer"
       },
+      "category": {
+        "type": "string",
+        "enum": [
+          "skill",
+          "time",
+          "funding",
+          "network",
+          "equipment",
+          "data",
+          "job",
+          "experience"
+        ]
+      },
       "description": {
         "type": "string",
         "minLength": 1,

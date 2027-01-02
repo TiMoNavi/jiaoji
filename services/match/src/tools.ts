@@ -53,6 +53,14 @@ function forAgent({ page: _page, ...brief }: PersonBrief) {
 
 export function createMatchTools(service: MatchService): AgentTool[] {
   return [
+    ...discoveryTools(service),
+    ...questionTools(service),
+    ...cardTools(service),
+    ...viewTools(service),
+  ];
+}
+function discoveryTools(service: MatchService): AgentTool[] {
+  return [
     agentTool(matchEventInfo, (owner) => guarded(() => service.eventInfo(owner))),
     agentTool(matchFind, (owner, input, ctx) =>
       guarded(async () => {
@@ -83,6 +91,10 @@ export function createMatchTools(service: MatchService): AgentTool[] {
         return { brief: forAgent(brief), facts, coverage };
       }),
     ),
+  ];
+}
+function questionTools(service: MatchService): AgentTool[] {
+  return [
     agentTool(matchAskAbout, (owner, input) =>
       guarded(() => {
         const args = MatchAskAboutArgs.parse(input);
@@ -109,6 +121,10 @@ export function createMatchTools(service: MatchService): AgentTool[] {
         return { draft_id: draft.id, note: draft.note, status: "draft" as const };
       }),
     ),
+  ];
+}
+function cardTools(service: MatchService): AgentTool[] {
+  return [
     agentTool(uiShowPeople, (owner, input, ctx) =>
       guarded(async () => {
         const args = UiShowPeopleArgs.parse(input);
@@ -131,6 +147,10 @@ export function createMatchTools(service: MatchService): AgentTool[] {
         return { directive_id, delivered: true };
       }),
     ),
+  ];
+}
+function viewTools(service: MatchService): AgentTool[] {
+  return [
     agentTool(uiComparePeople, (owner, input, ctx) =>
       guarded(async () => {
         const args = UiComparePeopleArgs.parse(input);

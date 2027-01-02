@@ -9,6 +9,8 @@ import { createTestDb } from "@jiaoji/db/testing";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "@jiaoji/server";
+import { publishProfile } from "./support/local/publication";
+import { createProfileApi } from "./support/local/profile";
 import { createMeModule } from "./support/local/me";
 
 const origin = "https://jiaoji.test";
@@ -40,9 +42,9 @@ describe("个人主页", () => {
   }, 60_000);
   afterAll(async () => testDb?.pg.close());
 
-  async function person(name: string, handle: string, ageBand = "adult") {
+  async function person(name: string, handle: string) {
     const id = randomUUID();
-    await db.insert(users).values({ id, displayName: name, handle, ageBand });
+    await db.insert(users).values({ id, displayName: name, handle });
     return id;
   }
   function call(
@@ -128,8 +130,11 @@ describe("个人主页", () => {
     const saved = await call(id, "PUT", "/me/avatar", undefined, jpeg);
     expect(saved.status).toBe(200);
     expect((await saved.json()).has_avatar).toBe(true);
+    expect((await call(null, "GET", "/avatars/ayi-2")).status).toBe(404);
+    await publishProfile(db, id, true);
     const shown = await call(null, "GET", "/avatars/ayi-2");
     expect(shown.status).toBe(200);
+    expect(shown.headers.get("Cache-Control")).toContain("no-store");
     expect(shown.headers.get("Content-Type")).toBe("image/jpeg");
     expect((await call(id, "DELETE", "/me/avatar")).status).toBe(200);
     const fallback = await call(id, "GET", "/avatars/ayi-2");
@@ -199,6 +204,44 @@ describe("个人主页", () => {
     expect((await (await call(id, "GET", "/me/contacts")).json()).items).toHaveLength(0);
   });
 
+  it("发布状态暂时无法核实，访客看不到头像和联系渠道，本人仍能维护账号", async () => {
+    const id = await person("镜湖", "jinghu-12");
+    await publishProfile(db, id, true);
+    await call(id, "PUT", "/me/avatar", undefined, jpeg);
+    const unavailable = async () => {
+      throw new Error("模拟画像服务中断");
+    };
+    const me = createMeModule(db, async (req) => req.headers.get("X-Test-User"), origin, {
+      contactKey: "test-contact-key-0123456789-0123456789",
+      profiles: {
+        ...createProfileApi(db),
+        publishedAt: unavailable,
+        publishedSummary: unavailable,
+      },
+    });
+    const degraded = createApp([me.register]).app;
+    for (const path of ["profiles", "avatars"]) {
+      const response = await degraded.request(`${origin}/api/${path}/jinghu-12`);
+      expect(response.status).toBe(404);
+      expect(await response.text()).not.toContain("镜湖");
+    }
+    const own = await degraded.request(`${origin}/api/me`, { headers: { "X-Test-User": id } });
+    expect(await own.json()).toMatchObject({
+      display_name: "镜湖",
+      public_page: false,
+      share_path: null,
+    });
+  });
+
+  async function joinSameEvent(owner: string, mate: string) {
+    const [event] = await db
+      .insert(events)
+      .values({ info: {} as never, createdBy: owner })
+      .returning();
+    for (const user of [owner, mate])
+      await db.insert(eventMembers).values({ eventId: event!.id, userId: user, state: "active" });
+  }
+
   it("联系方式按受众给别人看：公开的人人可见，同场活动的才看得到 event，owner 谁也看不到", async () => {
     const owner = await person("主人", "zhuren-5");
     const mate = await person("同场", "tongchang-6");
@@ -218,13 +261,12 @@ describe("个人主页", () => {
       value: "13800138000",
       audience: "owner",
     });
-    const [event] = await db
-      .insert(events)
-      .values({ info: {} as never, createdBy: owner })
-      .returning();
-    for (const user of [owner, mate])
-      await db.insert(eventMembers).values({ eventId: event!.id, userId: user, state: "active" });
+    await joinSameEvent(owner, mate);
 
+    await publishProfile(db, owner, true);
+    const me = await (await call(owner, "GET", "/me")).json();
+    expect(me).toMatchObject({ public_page: true, share_path: "/p/zhuren-5" });
+    expect(me).not.toHaveProperty("age_band");
     const kinds = async (viewer: string | null) =>
       (await (await call(viewer, "GET", "/profiles/zhuren-5")).json()).contacts
         .map((c: { kind: string }) => c.kind)
@@ -233,49 +275,50 @@ describe("个人主页", () => {
     expect(await kinds(stranger)).toEqual(["email"]);
     expect(await kinds(mate)).toEqual(["email", "wechat_id"]);
     expect(await kinds(owner)).toEqual(["email", "phone", "wechat_id"]);
+    const saved = await call(owner, "DELETE", "/me/profile");
+    expect(await saved.json()).toMatchObject({ public_page: false, share_path: null });
+    expect((await call(null, "GET", "/profiles/zhuren-5")).status).toBe(404);
+    expect((await call(mate, "GET", "/profiles/zhuren-5")).status).toBe(404);
   });
 
-  it("未成年人：不能设所有人可见；头像和主页只对同场活动的人开放", async () => {
-    const kid = await person("小朋友", "xiaopy-8", "14to17");
-    const mate = await person("同场大人", "dr-9");
-    const stranger = await person("路过", "lg-10");
-    expect(
-      (
-        await call(kid, "POST", "/me/contacts", {
-          kind: "email",
-          value: "kid@example.com",
-          audience: "public",
-        })
-      ).status,
-    ).toBe(403);
-    expect(
-      (
-        await call(kid, "POST", "/me/contacts", {
-          kind: "email",
-          value: "kid@example.com",
-          audience: "event",
-        })
-      ).status,
-    ).toBe(201);
-    await call(kid, "PUT", "/me/avatar", undefined, jpeg);
-    const [event] = await db
-      .insert(events)
-      .values({ info: {} as never, createdBy: kid })
-      .returning();
-    for (const user of [kid, mate])
-      await db.insert(eventMembers).values({ eventId: event!.id, userId: user, state: "active" });
-    expect((await call(null, "GET", "/profiles/xiaopy-8")).status).toBe(404);
-    expect((await call(stranger, "GET", "/profiles/xiaopy-8")).status).toBe(404);
-    expect((await call(stranger, "GET", "/avatars/xiaopy-8")).status).toBe(404);
-    expect((await call(mate, "GET", "/profiles/xiaopy-8")).status).toBe(200);
-    expect((await call(mate, "GET", "/avatars/xiaopy-8")).status).toBe(200);
+  it("主页、头像、联系渠道均以发布、同场和明确的场外公开选择为准", async () => {
+    const owner = await person("临风", "linfeng-8");
+    const mate = await person("同场", "mate-9");
+    const stranger = await person("路过", "visitor-10");
+    const contact = { kind: "email", value: "linfeng@example.com", audience: "public" };
+    expect((await call(owner, "POST", "/me/contacts", contact)).status).toBe(201);
+    await call(owner, "PUT", "/me/avatar", undefined, jpeg);
+    await joinSameEvent(owner, mate);
+
+    const check = async (viewer: string | null, status: number) => {
+      expect((await call(viewer, "GET", "/profiles/linfeng-8")).status).toBe(status);
+      expect((await call(viewer, "GET", "/avatars/linfeng-8")).status).toBe(status);
+    };
+    await check(owner, 200);
+    await check(mate, 404);
+    await publishProfile(db, owner);
+    await check(null, 404);
+    await check(stranger, 404);
+    await check(mate, 200);
+    expect(await (await call(mate, "GET", "/profiles/linfeng-8")).json()).toMatchObject({
+      public_page: false,
+      contacts: [{ value: contact.value }],
+    });
+    expect(await (await call(owner, "GET", "/me")).json()).toMatchObject({
+      public_page: false,
+      share_path: null,
+    });
+    expect((await call(owner, "DELETE", "/me/profile")).status).toBe(200);
+    await check(mate, 404);
   });
 
-  it("取消发布对没发布过的人也成功，主页只给账号信息和联系方式", async () => {
+  it("未发布的人可取消发布，只有本人能查看账号和联系渠道", async () => {
     const id = await person("发布者", "fabu-11");
     expect((await call(id, "DELETE", "/me/profile")).status).toBe(200);
-    const seen = await (await call(null, "GET", "/profiles/fabu-11")).json();
+    expect((await call(null, "GET", "/profiles/fabu-11")).status).toBe(404);
+    const seen = await (await call(id, "GET", "/profiles/fabu-11")).json();
     expect(seen.published_at).toBeNull();
+    expect(seen.public_page).toBe(false);
     expect(seen).not.toHaveProperty("profile");
   });
 });

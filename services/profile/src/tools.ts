@@ -75,11 +75,7 @@ function wrap(
   };
 }
 
-export function createProfileTools(
-  db: Db,
-  service: ProfileService,
-  chats: Conversations,
-): AgentTool[] {
+function profileToolContext(service: ProfileService, chats: Conversations) {
   /** 只有画像对话能用这些工具；对话行里指定了活动的话，镜头跟着活动走 */
   async function guard(owner: Delegation) {
     const conversation = await chats.find(owner.userId, owner.conversationId, "profile");
@@ -87,7 +83,11 @@ export function createProfileTools(
     if (conversation.eventId) await service.bindEvent(owner.userId, conversation.eventId);
     return service.conversationReader(owner.conversationId);
   }
+  return { service, guard };
+}
+type ProfileToolContext = ReturnType<typeof profileToolContext>;
 
+function draftTools({ service, guard }: ProfileToolContext) {
   return [
     wrap(profileGetContext, async (owner) => {
       await guard(owner);
@@ -111,15 +111,27 @@ export function createProfileTools(
         },
       });
     }),
+  ];
+}
+
+function questionTool({ service, guard }: ProfileToolContext) {
+  return [
     wrap(uiAsk, async (owner, raw, ctx) => {
-      await guard(owner);
+      const reader = await guard(owner);
       const input = uiAsk.input.parse(raw);
       try {
         service.validateWrites(input.questions);
       } catch (error) {
         return { ok: false, error: error instanceof Error ? error.message : String(error) };
       }
-      const card = await service.addCard(owner.userId, "ask", { questions: input.questions });
+      const review = {
+        conversationId: owner.conversationId,
+        previousMessages: (await reader.userTexts()).length,
+      };
+      const card = await service.addCard(owner.userId, "ask", {
+        questions: input.questions,
+        review,
+      });
       const directive_id = await ctx.emitUi({
         tool: "ui.ask",
         args: {
@@ -139,8 +151,13 @@ export function createProfileTools(
         next: "对方的选择会作为下一条消息发回来；他点的选项已由服务端直接写进页面，不用再 pick",
       };
     }),
+  ];
+}
+
+function confirmationTool({ service, guard }: ProfileToolContext) {
+  return [
     wrap(uiConfirmFacts, async (owner, raw, ctx) => {
-      await guard(owner);
+      const reader = await guard(owner);
       const input = uiConfirmFacts.input.parse(raw);
       let items;
       try {
@@ -151,10 +168,19 @@ export function createProfileTools(
       const card = await service.addCard(owner.userId, "confirm", {
         facts: input.facts,
         prompt: input.prompt,
+        review: {
+          conversationId: owner.conversationId,
+          previousMessages: (await reader.userTexts()).length,
+          revisions: Object.fromEntries(items.map((item) => [item.fact, item.revision])),
+        },
       });
       const directive_id = await ctx.emitUi({
         tool: "ui.confirm_facts",
-        args: { card_id: card.id, prompt: input.prompt, items },
+        args: {
+          card_id: card.id,
+          prompt: input.prompt,
+          items: items.map(({ revision: _revision, ...item }) => item),
+        },
       });
       return {
         directive_id,
@@ -163,6 +189,11 @@ export function createProfileTools(
         next: "他点“对”由服务端直接确认；点“改一下”或“不要”的结果会作为下一条消息回来",
       };
     }),
+  ];
+}
+
+function previewTool({ service, guard }: ProfileToolContext) {
+  return [
     wrap(uiShowPreview, async (owner, raw, ctx) => {
       await guard(owner);
       const input = uiShowPreview.input.parse(raw);
@@ -187,6 +218,11 @@ export function createProfileTools(
       });
       return { directive_id, delivered: true };
     }),
+  ];
+}
+
+function stageTools({ service, guard }: ProfileToolContext) {
+  return [
     wrap(uiSetStage, async (owner, raw, ctx) => {
       await guard(owner);
       const input = uiSetStage.input.parse(raw);
@@ -217,5 +253,20 @@ export function createProfileTools(
       const directive_id = await ctx.emitUi({ tool: "ui.open_contact_settings", args: input });
       return { directive_id, delivered: true };
     }),
+  ];
+}
+
+export function createProfileTools(
+  db: Db,
+  service: ProfileService,
+  chats: Conversations,
+): AgentTool[] {
+  const context = profileToolContext(service, chats);
+  return [
+    ...draftTools(context),
+    ...questionTool(context),
+    ...confirmationTool(context),
+    ...previewTool(context),
+    ...stageTools(context),
   ];
 }
