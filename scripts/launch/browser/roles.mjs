@@ -97,7 +97,10 @@ function authentication(c, config) {
   async function register(role) {
     insist(role !== "guest", "访客应保持未登录");
     const page = await c.page(role);
-    if (await selectAccount(page, config, role)) await signup(c, page, role);
+    if (await selectAccount(page, config, role)) {
+      insist(!config.existingOnly, "选样只能用已经在本轮登记的身份");
+      await signup(c, page, role);
+    }
     const user = await c.read(role, "/api/account/me");
     insist(user.display_name === names[role], "请核对本轮虚构账号与网页注册姓名");
     signedIn.add(role);
