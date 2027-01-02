@@ -27,6 +27,9 @@ async function sendOnce(c, page, chat) {
     button(chat, "发送").click(),
   ]);
   assert.equal(request.postDataJSON().text, prompt);
+  const response = await request.response();
+  assert.ok(response?.ok(), "本轮提问未获对话服务接收，不能按助手无回应记录");
+  assert.match(response.headers()["content-type"] ?? "", /^text\/event-stream\b/iu);
   const mine = chat.locator('.tp-msg[data-from="me"]').last();
   await text(mine, prompt).waitFor();
   return started;
@@ -58,7 +61,7 @@ async function record(c, chat, started) {
   await capture(c, "host", id, note, feedback);
   await c.issue({ id, prompt, reply, note, ms });
   assert.ok(failure && reply.trim(), "没有复现 AI 无回应");
-  assert.doesNotMatch(reply, /登录.*过期|无权|过于频繁/u);
+  assert.doesNotMatch(reply, /登录.*过期|无权|频繁|请求过多/u);
   return reply;
 }
 
