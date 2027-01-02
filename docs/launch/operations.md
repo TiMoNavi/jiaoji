@@ -80,6 +80,7 @@ node scripts/launch/ops/main.mjs status
 | --- | --- | --- |
 | 业务库，包括头像、联系二维码和加密字段 | [身份](../../services/identity/src/db.ts)、[联系方式](../../services/contact/src/db.ts)等业务表 | PostgreSQL 导出和逐表读取使用同一快照，逐表比较行数、排序后整行内容的 SHA-256，另比序列值与是否用过 |
 | 广场图片、自传海报、项目附件、简历、照片各尺寸和链接材料 | [广场](../../services/event/src/plaza/media.ts)、[海报](../../services/share/src/service.ts)、[附件](../../services/file/src/storage.ts)、[材料](../../services/material/src/files.ts)共用私有桶 | 全桶分页读取，不限文件前缀。核对必需的数据库引用，恢复后重新下载每个对象，比较键、字节数、SHA-256、类型和随文件保存的元数据 |
+| 可选的 LibreChat 对话、消息和助手设置 | [容器配置](../../infra/compose.yaml)中的 MongoDB，按 [对话库备份工具](../../scripts/launch/ops/mongo.mjs) 整库导出 | 导出前后和恢复后各查一次，按集合比较名称、文档数和按 `_id` 排序后的扩展 JSON 内容摘要（SHA-256） |
 
 用独立本机业务库和私有 S3 服务。源和目标都由本次演练独占。不要填内存存储或空占位地址。把所需凭据仅放入本机 `infra/.env`，或由本机启动器从该文件注入当前进程。工具不会把连接串、对象名、账号和口令打印出来。
 
@@ -91,8 +92,15 @@ node scripts/launch/ops/main.mjs status
 | `S3_ENDPOINT`、`S3_BUCKET`、`S3_REGION` | 宿主能访问的本机 HTTP 端口，例如 `http://127.0.0.1:9000`，源私有桶名和地区。地区默认 `us-east-1` |
 | `S3_ACCESS_KEY_ID`、`S3_SECRET_ACCESS_KEY` | 只用本次隔离实例的凭据。读源桶、列清单、写入并读回目标桶 |
 | `OPS_RESTORE_BUCKET` | 同一端点上的另一个全新空私有桶，事先建好。不能与源桶同名 |
+| `OPS_MONGO_CONTAINER`、`OPS_MONGO_DATABASE` | 备份对话时一同设置，恢复时也要提供。前者填本机 MongoDB 容器名，后者填这批 LibreChat 实际使用的源库名，须包含 `conversations` 和 `messages` 集合 |
+| `OPS_RESTORE_MONGO_DATABASE` | 恢复对话时另取未使用过的库名，例如 `JiaojiLaunch_restore_01`，不预建。源和目标都用字母开头，最多 63 位字母、数字、下划线或短横线。不能用系统库、`test` 或仅大小写不同的同名库 |
+| `OPS_DOCKER` | 可选。填本机 Docker 客户端可执行文件的绝对路径，默认从 PATH 查找 |
 
-等上传、删除和扫描结束，暂停这些写入。第一次立即备份，以后每轮完成后等指定秒数再做。下面的 86400 秒代表一天，终端要保持运行。不带秒数只做一次。命令不安装系统任务。
+**要带上对话**，请在本机 MongoDB 7 容器中备好 `mongosh`、`mongodump`、`mongorestore` 和 `timeout`。工具用 `docker exec` 直接访问容器内回环端口 27017，无需在宿主机开放端口。只适用于本轮隔离环境里无需另传 MongoDB 凭据的普通集合。每条容器命令限时 9 分钟，Docker 客户端限时 10 分钟。工具不沿用 Docker 上下文或代理。默认连接本机命名管道或 Unix 套接字。使用本机回环 TCP 端口时，进程要已有 `DOCKER_HOST`、`DOCKER_TLS_VERIFY=1` 和 `DOCKER_CERT_PATH`，证书目录用本机绝对路径。不要连接远程引擎。
+
+三项 MongoDB 变量全不填时，仍只备份和恢复业务库与文件。带对话库的备份要用新版工具恢复。恢复旧备份请在未设置这三项变量的终端执行。
+
+**每轮备份前暂停写入**，包括业务、对话、后台任务、上传和删除，等待在途请求和扫描完成。工具不会代为暂停。第一次立即备份，以后每轮完成后等指定秒数再做。下面的 86400 秒代表一天，终端要保持运行。不带秒数只做一次。命令不安装系统任务。
 
 ```powershell
 node --env-file=infra/.env scripts/launch/ops/main.mjs backup 86400
@@ -106,8 +114,9 @@ node --env-file=infra/.env scripts/launch/ops/main.mjs restore $backupId
 ```
 
 - 核对 `verified=true`，并对照两次的 `tables`、`rows`、`sequences`、`files`、`bytes`、`references`。再用隔离的读取进程指向新库、新桶，抽看一张图和一份已检查的附件，沿用原授权和加密配置。不要把文件本身放进报告。
-- 私有桶与数据库不能共用一个事务。工具在导出前后分别读取全桶，文件发生变化会拒绝这一轮。写入频繁时应安排安静时段。数据库恢复在单个事务内完成，只向新空桶写文件。若恢复中断，保留现场，换新的空库和空桶再试，不在已有内容上重跑。
-- 备份目录含私有明文数据，只存本机受限目录，不进 Git、不上传。演练仅涵盖单个 PostgreSQL 业务库和私有桶当前对象。没有备份密钥、数据库实例角色、Logto 库、LibreChat 使用的 MongoDB、Redis 队列或存储服务的桶权限。正式使用还要另定密钥保管、独立副本、保留期和上述服务的恢复办法。
+- 带对话库时还要比对 `mongoCollections`（集合数）、`mongoDocuments`（文档总数）、`mongoBytes`（归档字节数）。写入前先核对归档大小、SHA-256、源库名和目标空闲状态。导入时再次确认新库名未被占用，只把源库的集合改名导入新库。确认 `verified=true` 后才算全部核对完成。不会切换 LibreChat 的连接。
+- 两个数据库和私有桶不能共用一个事务。工具发现前后两次读取的文件或对话内容变化，会拒绝这一轮。只有 PostgreSQL 恢复在单个事务内完成。始终独占恢复目标，避免其他进程抢先写入。若中途失败，保留现场，换新的空库、空桶和对话库名再试，不在已有内容上重跑。
+- 备份目录含私有明文数据，包括对话归档，只存本机受限目录，不进 Git、不上传。演练不含部署密钥、数据库实例角色、Logto 库、Redis 队列、桶权限及其他外部服务。正式使用还要另定密钥保管、独立副本、保留期和上述服务的恢复办法。
 - 同一目录的备份与恢复互斥。拿不到锁的备份会发提醒，在下一次完整备份前请核对失败时间。异常退出后，先确认进程及子进程已结束，核对 `archive.lock` 或 `switch.lock` 里的进程号，再把遗留锁另名保存。不要删除备份、库或卷。
 
 ## 4. 四类提醒怎样收

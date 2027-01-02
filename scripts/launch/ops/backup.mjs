@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { notify } from "./alerts.mjs";
 import { attempt, exclusive, readState, requireThat, writeNew, writeState } from "./local.mjs";
+import { dumpMongo, prepareMongoRestore } from "./mongo.mjs";
 import {
   assertEmptyBucket,
   hashFile,
@@ -17,7 +18,7 @@ import { dumpDatabase, restoreDatabase } from "./postgres.mjs";
 
 const keys = (objects) => new Set(objects.map((item) => item.key));
 
-function summary(command, { id, database, objects }) {
+function summary(command, { id, database, objects, mongo }) {
   const { results, references } = database.content;
   const tables = results.filter((entry) => entry.kind !== "S");
   return {
@@ -29,6 +30,11 @@ function summary(command, { id, database, objects }) {
     files: objects.length,
     bytes: objects.reduce((count, item) => count + item.content.size, 0),
     references,
+    ...(mongo && {
+      mongoCollections: mongo.collections.length,
+      mongoDocuments: mongo.collections.reduce((count, item) => count + item.documents, 0),
+      mongoBytes: mongo.archive.size,
+    }),
   };
 }
 
@@ -36,11 +42,21 @@ async function archive(folder, id, store) {
   const dump = join(folder, "database.dump");
   const objects = await saveObjects(store, folder);
   const database = await dumpDatabase(dump, keys(objects));
+  const mongo = await dumpMongo(folder);
   await verifyObjects(store, objects);
   await verifyFiles(folder, objects);
   const content = await hashFile(dump);
   requireThat(content.size > 0, "数据库导出为空，请检查导出工具。");
-  const manifest = { format: 1, id, database, content, bucket: store.bucket, objects };
+  // 旧工具不认识对话库，不能让它把部分恢复误报为全部完成。
+  const manifest = {
+    format: mongo ? 2 : 1,
+    id,
+    database,
+    content,
+    bucket: store.bucket,
+    objects,
+    mongo,
+  };
   const path = join(folder, "manifest.json");
   await writeNew(path, JSON.stringify(manifest));
   await writeNew(join(folder, "complete.json"), JSON.stringify(await hashFile(path)));
@@ -84,7 +100,10 @@ async function checkArchive(folder, id) {
   const digest = await hashFile(join(folder, "manifest.json"));
   requireThat(isDeepStrictEqual(complete, digest), "备份未完成或清单损坏。");
   const manifest = await readState(folder, "manifest.json");
-  requireThat(manifest?.format === 1 && manifest.id === id, "备份格式或编号不符。");
+  const supported =
+    (manifest?.format === 1 && manifest.mongo === undefined) ||
+    (manifest?.format === 2 && manifest.mongo);
+  requireThat(supported && manifest.id === id, "备份格式或编号不符。");
   const content = await hashFile(join(folder, "database.dump"));
   requireThat(isDeepStrictEqual(content, manifest.content), "数据库备份损坏，请改用其他完整备份。");
   await verifyFiles(folder, manifest.objects);
@@ -96,6 +115,7 @@ export async function restore(home, id) {
   return exclusive(home, "archive", async () => {
     const folder = join(home, id);
     const manifest = await attempt("备份不完整，请改用完整备份。", () => checkArchive(folder, id));
+    const restoreMongo = await prepareMongoRestore(folder, manifest.mongo);
     await withBucket("OPS_RESTORE_BUCKET", async (store) => {
       await assertEmptyBucket(store, manifest.bucket);
       await restoreDatabase(
@@ -105,6 +125,7 @@ export async function restore(home, id) {
       );
       await assertEmptyBucket(store, manifest.bucket);
       await restoreObjects(store, folder, manifest.objects);
+      await restoreMongo?.();
     });
     console.info(JSON.stringify({ ...summary("restore", manifest), verified: true }));
   });
