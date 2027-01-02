@@ -1,0 +1,227 @@
+/* 步骤用原来的顺序和完成态。只替换装饰，不改变每一步的点击目标。 */
+html[data-sample="home"] {
+  & .mh-card.mh-guide {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    padding: 0;
+    align-items: center;
+  }
+  & :is(.mh-phases, .mh-single) {
+    --mh-thread: 18px;
+    --stop-size: 36px;
+    padding: 2px 0 4px;
+    counter-reset: stop;
+  }
+  & .mh-phases li,
+  & .mh-single {
+    flex: 1 0 62px;
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 650;
+    color: var(--paint-muted);
+    counter-increment: stop;
+  }
+  & .mh-phases li + li::before {
+    top: var(--mh-thread);
+    border-top: 2px solid var(--paint-border);
+  }
+  & .mh-phases .mh-past + li::before {
+    border-color: var(--paint-primary);
+  }
+  & :is(.mh-phases, .mh-single) button {
+    border-radius: 5px;
+    padding: 0 2px;
+    gap: 5px;
+  }
+  & :is(.mh-phases, .mh-single) .mh-isle {
+    display: grid;
+    place-items: center;
+    width: var(--stop-size);
+    height: var(--stop-size);
+    background: var(--paint-paper);
+    border-radius: 50%;
+    font:
+      750 16px/1 system-ui,
+      sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  & .mh-isle > img {
+    display: none;
+  }
+  & :is(.mh-soon, .mh-here) .mh-isle::before {
+    content: counter(stop, decimal-leading-zero);
+  }
+  & .mh-isle .mh-dot {
+    position: static;
+    width: 25px;
+    height: 25px;
+    border: 0;
+    color: var(--paint-primary);
+    background: var(--paint-tint);
+  }
+  & .mh-isle .mh-dot > svg {
+    width: 17px;
+    height: 17px;
+  }
+  & .mh-phases .mh-here,
+  & .mh-single.mh-here {
+    color: var(--paint-primary);
+    font-weight: 850;
+  }
+  & .mh-here .mh-isle {
+    color: white;
+    background: var(--paint-primary);
+  }
+  & .mh-quest {
+    padding: 0;
+    border: 0;
+  }
+  & .mh-quest-top {
+    color: var(--paint-muted);
+  }
+  & .mh-quest-top b {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--paint-primary);
+    font-size: 14px;
+    letter-spacing: 0.05em;
+    padding: 0;
+    background: none;
+  }
+  & .mh-quest-top b::before {
+    content: "";
+    width: 12px;
+    height: 12px;
+    background: var(--paint-marker);
+    clip-path: polygon(50% 0, 61% 36%, 100% 50%, 61% 64%, 50% 100%, 39% 64%, 0 50%, 39% 36%);
+  }
+  & .mh-guide h2 {
+    position: relative;
+    isolation: isolate;
+    width: fit-content;
+    font-size: clamp(23px, 4.2vw, 29px);
+    font-weight: 900;
+    margin: 6px 0 0;
+    line-height: 1.35;
+  }
+  & .mh-guide h2::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    right: 0;
+    bottom: 1px;
+    width: 2.5em;
+    height: 8px;
+    background: var(--paint-highlight);
+    transform: rotate(-3deg);
+    clip-path: polygon(2% 13%, 97% 0, 100% 89%, 24% 78%, 0 100%);
+  }
+  & .mh-steps button {
+    min-height: 34px;
+    font-size: 16px;
+    gap: 11px;
+    font-weight: 500;
+  }
+  & .mh-steps .mh-dot {
+    border-color: var(--paint-muted);
+    background: none;
+    width: 18px;
+    height: 18px;
+  }
+  & .mh-steps .mh-past .mh-dot {
+    color: white;
+    background: var(--paint-primary);
+    border-color: var(--paint-primary);
+  }
+  & .mh-steps .mh-here .mh-dot {
+    border: 5px solid var(--paint-primary);
+  }
+  & .mh-steps .mh-here button {
+    font-weight: 750;
+  }
+  & .mh-guide .mh-action {
+    min-height: 50px;
+    margin-top: 14px;
+    padding: 10px 22px;
+    background: var(--paint-primary);
+    border-radius: 10px;
+    font-weight: 800;
+    letter-spacing: 0.025em;
+    box-shadow: none;
+    gap: 12px;
+  }
+  & .mh-guide .mh-action::after {
+    content: "";
+    width: 18px;
+    height: 16px;
+    background: currentColor;
+    clip-path: polygon(0 43%, 75% 43%, 45% 10%, 55% 0, 100% 50%, 55% 100%, 45% 90%, 75% 57%, 0 57%);
+  }
+}
+@media (min-width: 960px) {
+  html[data-sample="home"] {
+    & .mh-card.mh-guide {
+      gap: 26px;
+      padding-bottom: 30px;
+      border-bottom: 1px solid var(--paint-border);
+    }
+    & :is(.mh-phases, .mh-single) {
+      --mh-thread: 24px;
+      --stop-size: 48px;
+    }
+    & .mh-phases li,
+    & .mh-single {
+      flex-basis: 130px;
+      font-size: 16px;
+    }
+    & :is(.mh-phases, .mh-single) button {
+      flex-direction: row;
+      justify-content: center;
+      width: fit-content;
+      max-width: 100%;
+      margin: 0 auto;
+      padding-inline: 12px;
+      background: var(--paint-paper);
+      gap: 8px;
+      line-height: 1.4;
+    }
+    & :is(.mh-phases, .mh-single) .mh-isle {
+      font-size: 19px;
+    }
+    & .mh-isle .mh-dot {
+      width: 33px;
+      height: 33px;
+    }
+    & .mh-quest {
+      display: grid;
+      grid-template-columns: minmax(218px, 1fr) minmax(0, 1fr) auto;
+      grid-template-rows: 1fr 1fr;
+      column-gap: clamp(28px, 5vw, 92px);
+    }
+    & .mh-quest-top {
+      align-self: end;
+      justify-content: start;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+    & .mh-guide h2 {
+      grid-column: 1;
+      align-self: start;
+    }
+    & .mh-steps {
+      grid-area: 1 / 2 / span 2;
+      margin: 0;
+      align-self: center;
+    }
+    & .mh-guide .mh-action {
+      grid-area: 1 / 3 / span 2;
+      align-self: center;
+      margin-top: 0;
+      width: fit-content;
+      max-width: 12em;
+      min-width: 166px;
+    }
+  }
+}
