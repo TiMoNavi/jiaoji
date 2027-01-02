@@ -88,8 +88,8 @@ async function sendRecap(c, event) {
 async function seeRecap(c, event) {
   const notice = await waitNotice(c, "walker", event, "announcement");
   const page = await c.go("walker", event.home);
-  const phase = guide(page, event).locator('[aria-current="step"]').filter({ hasText: "回顾" });
-  await capture(c, "walker", "07-after", "活动已进入回顾，仍可浏览相册", phase);
+  const ended = guide(page, event).locator(".mh-quest-top span").filter({ hasText: "活动已结束" });
+  await capture(c, "walker", "07-after", "手动结束的散步局显示已结束，从通知查看回顾", ended);
   await button(page, "全部通知").click();
   const item = page.locator(".mh-news-item").filter({ hasText: notice.title }).first();
   await capture(c, "walker", "07-notice", "从全部通知里找到主办方的新公告", item);
