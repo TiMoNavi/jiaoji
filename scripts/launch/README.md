@@ -25,6 +25,37 @@
 | 17 | 08 | trouble | 独立临时事故场次，双击提交、活动取消。AI 无回应单独演练，不能替换回答 |
 | 18 | 08 | silence | 在本机暂停本轮对话依赖期间，核对无回应时的反馈和出路 |
 
+## 第一次运行和断点续跑
+
+1. 按[本机演练手册](../../docs/launch/operations.md)启动真实业务、任务进程、身份入口、文件服务和 LibreChat。仅网页业务走查用 [OIDC 本机替身](../e2e/mock-oidc.mjs) 登录，不能用正式身份库。保证演练域名、二维码基址、站点地址相同。准备带 Playwright 的仓库依赖、本机 Chrome 或 Chromium，以及装有 Pillow 和 zxing-cpp 的独立 Python 环境。
+2. 在仓库根目录设置下面的环境变量。若本机端口不同，一并改成实际回环地址。每轮专用输出目录应在仓库外，不要共用已有浏览器的登录资料。一个目录同一时间只能有一个网页步骤运行。
+3. 先执行第 1 到 7 步。将下例的最后一行换成表中步骤名就可以逐段跑。当前一场已有未完成的录制时，复用原目录，失败在哪一步就核对哪一步。不要删掉已有状态、继续重复提交或重复花钱。新一轮从新数据库、全新的目录开始，避免账号和已有状态串场。
+
+```powershell
+$env:LAUNCH_ORIGIN = 'http://127.0.0.1:23546'
+$env:LAUNCH_OIDC = 'http://localhost:24000/oidc/auth'
+$env:LAUNCH_STORAGE = 'http://127.0.0.1:23545'
+$env:LAUNCH_DIR = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'jiaoji-demo\walk-01'
+$env:LAUNCH_CHROME = Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'
+$env:LAUNCH_QR_PYTHON = (Get-Command python -CommandType Application | Select-Object -First 1).Source
+$env:LAUNCH_WIDTH = '390'
+node scripts/launch/run.mjs publish
+```
+
+各角色在网页上登录。多步可以分开排队，同一活动的阶段只往前走，结束后不能回到比赛中。
+
+- 第 8 步可拆成 `writePeers`（三位同伴手填）、`interview`（林禾交资料、对话、中断与继续）、`portrait`（选图）、`publishMaker`（确认发布）。先手填同伴也可以。第 9 步可拆成 `exportProfile`、`checkGuest`、`withdrawShare`。
+- 第 10 步顺序是 `swipe`、`askPeople`、`applyFriend`、`becomeFriends`、`applyLater`、`leavePending`、`stopDiscovery`。第 11 和 12 步只需前面已入场，可以穿插。做第 13 步前完成本场所有互动和选样。第 16 和 17 步使用独立活动。
+- 访谈、选图审核、对话找人或申请理由可能调用模型。只有负责人获得本轮确认、核对发给模型的数据并设好费用上限后，才在单次进程内传入 `LAUNCH_PAID=confirmed`。这个开关本身不计费也不限制开支。不能把密钥放进脚本参数、走查目录或浏览器。遇到模型没有回答，记录原话与耗时，保留原草稿并按页面提示手填。
+- 第 18 步只暂停本轮独立 LibreChat，保留网页和业务服务，禁止对外模型调用。经确认后为该次进程同时传入 `LAUNCH_SILENCE_READY=1` 和上述授权标志。看到错误后点击“直接填表”，随后恢复本轮依赖并核对健康状态。
+- 查看输出目录的 `state.json` 断点、`shots.jsonl` 图注和 `shots/` 图片。`failure-步骤名.png` 是故障发生时的画面，修好后也会保留，不能据此判定仍在失败。核对 `issues.jsonl` 和 `downloads/` 中的原文、导出物。只有筛过的虚构内容能用于评审。
+
+## 在四个真实页面上看样子
+
+使用原来的走查目录，另起一个没有付费开关的终端。活动仍开放，至少有一支队伍，评选时已有作品，林禾收件箱里有收到的申请。分别在 `LAUNCH_WIDTH=390` 和 `1440` 下执行 `node scripts/launch/preview/take.mjs home team contest inbox`。用 390 宽另执行一次 `node scripts/launch/preview/take.mjs characters`。输出仍在 `shots/`，用宽度、页面和配色标识，带 `detail` 的图记录下半屏。选样只在当前浏览器中临时叠加样式和原创插画，刷新回到原样。
+
+## 编写入口时的约定
+
 共用参数 `c` 由主代理提供。每个角色有独立的浏览器上下文，无预置登录。不要将用户身份、密钥、Cookie 或隐私内容写入状态文件。
 
 - `c.origin` 本机站点。相对链接的基准也是它。`c.names[role]` 是本轮虚构姓名。`c.state` 是仅含本轮业务标识、链接、步骤等的普通对象。`await c.save()` 在关键动作之后保存，以便断点重跑。
