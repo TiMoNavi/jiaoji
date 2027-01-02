@@ -16,6 +16,7 @@ export type WalkProps = {
   flow?: {
     label: string;
     title?: string;
+    reapplyHint?: string;
     approval?: boolean;
     mode?: "roster" | "pending";
     onExit?: () => void;
@@ -29,7 +30,8 @@ function useCursor({ sheet, flow, mine }: WalkProps) {
   const { plan } = sheet;
   const welcome = !mine.correction_of && (!!flow || plan.prompts.length < plan.active.length);
   const first = welcome ? -1 : 0;
-  const [position, go] = useState(plan.resume ? plan.start : first);
+  const initial = plan.resume ? plan.start : first;
+  const [position, go] = useState(initial);
   const [editing, edit] = useState<RegistrationQuestion>();
   const question = editing ?? plan.prompts[position];
   const total = plan.prompts.length + 1 - first;
@@ -38,7 +40,10 @@ function useCursor({ sheet, flow, mine }: WalkProps) {
     if (editing) edit(undefined);
     else go((current) => current + delta);
   }
-  return { question, editing, edit, index, total, move, start: position === -1 && !editing };
+  const start = position === -1 && !editing;
+  const reapplyHint =
+    !editing && position === initial && !mine.correction_of ? flow?.reapplyHint : undefined;
+  return { question, editing, edit, index, total, move, start, reapplyHint };
 }
 
 export function useStep(props: WalkProps) {

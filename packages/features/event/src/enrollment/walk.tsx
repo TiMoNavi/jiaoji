@@ -84,6 +84,7 @@ function StepPage({ step, props }: View) {
   return (
     <div className="en-walk-page" tabIndex={-1} aria-label={"第 " + step.index + " 步"}>
       <Cloud pose="write" className="en-mobile-cloud sky-float" />
+      {step.reapplyHint && <p className="en-muted">{step.reapplyHint}</p>}
       {sheet.plan.resume && <p className="en-eyebrow">接着上次的草稿填写</p>}
       <StepContent step={step} props={props} />
       {step.start && mine.complete && flow && (

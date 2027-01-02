@@ -22,6 +22,7 @@ type Flow = Actions & {
   eventId?: string;
   label: string;
   title?: string;
+  reapplyHint?: string;
   approval?: boolean;
   mode?: "roster" | "pending";
   onExit?: () => void;
