@@ -1,0 +1,63 @@
+{
+  "kind": "checkin",
+  "title": "签到",
+  "label": "签到",
+  "icon": "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 12.5l3 3l5.5-6",
+  "description": "按整场或单独的日程记录到场。",
+  "version": 1,
+  "order": 20,
+  "engine": "native",
+  "settings": [
+    {
+      "key": "opens_at",
+      "label": "开放时间",
+      "control": "time"
+    },
+    {
+      "key": "item_id",
+      "label": "签到环节",
+      "control": "choice"
+    }
+  ],
+  "actions": {
+    "scan": ["member"],
+    "mark": ["organizer", "onsite"]
+  },
+  "access": {
+    "member": "自己的签到记录",
+    "organizer": "现场人数和补签记录"
+  },
+  "provides": ["attendees"],
+  "needs": {
+    "sessions": "sessions"
+  },
+  "home": {
+    "detail": "去扫码",
+    "checkInDesk": true,
+    "sourceCaption": "去签到"
+  },
+  "pages": ["member", "settings"],
+  "notifications": [],
+  "recommendation": [],
+  "columns": ["姓名", "签到时间", "方式", "到场状态"],
+  "retention": {
+    "period": "event",
+    "erasure": "remove"
+  },
+  "ai": [
+    {
+      "capability": "activity.mine",
+      "tool": "activity.mine",
+      "label": "本人的进度",
+      "description": "提问的人自己的签到、队伍、项目和任务",
+      "read": "own_progress",
+      "audience": "member",
+      "order": 70,
+      "defaultEnabled": true
+    }
+  ],
+  "reportSummary": {
+    "title": "签到汇总",
+    "columns": ["明细文件", "会场与环节", "签到人次", "到场人数（去重）"]
+  }
+}

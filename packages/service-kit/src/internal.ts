@@ -5,7 +5,7 @@
  */
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { ApiErrorCode, InternalApi, InternalContract } from "@jiaoji/schema";
-import { allowedCallers, type ServiceName } from "./callers";
+import { allowedCallers, permitted, type ServiceName } from "./callers";
 import { AppError } from "./errors";
 import { currentRequestId } from "./runtime";
 
@@ -43,7 +43,7 @@ export function serviceAuth(
   return { token: `${self}.${secret}`, callers };
 }
 
-export type Verify = (authorization: string) => boolean;
+export type Verify = (authorization: string, method?: string) => boolean;
 
 function equal(left: string, right: string) {
   const a = Buffer.from(left);
@@ -51,17 +51,50 @@ function equal(left: string, right: string) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+const requiresNamedCaller: Partial<Record<ServiceName, readonly string[]>> = {
+  roster: ["cleanup"],
+  signup: ["join", "people", "members"],
+  contact: [
+    "pendingIntroductions",
+    "pending",
+    "meetingSource",
+    "incomingSource",
+    "introductionSource",
+    "contactSection",
+    "contactImage",
+    "qrSettings",
+    "setQrAudience",
+    "confirmRead",
+    "submitIntroduction",
+    "availableIntroductions",
+    "notificationTarget",
+  ],
+  notify: ["summary", "targets", "settleDelivery", "deliveryCandidate", "page", "open"],
+  activity: ["publicationTargets", "cards", "teamContext", "creationSource", "automationAccess"],
+  profile: ["publishedSummary", "interviewSelection", "storySources", "ownDraftExcerpt"],
+  match: ["applicationFacts", "skillChart", "recommendationSource"],
+  agent: ["unbindEvent"],
+  event: ["retentionDue", "chatAccess", "createChatDraft", "chat"],
+};
+
 /** 这个服务的业务接口或工具接口接受谁 */
 export function internalGuard(
   self: ServiceName,
   kind: "api" | "tools",
   { token, callers }: ServiceAuth,
 ): string | Verify {
-  if (!callers) return token;
+  if (!callers) {
+    if (kind !== "api") return token;
+    const restricted = requiresNamedCaller[self];
+    if (!restricted) return token;
+    return (header, method) =>
+      (!method || !restricted.includes(method)) && equal(header, "Bearer " + token);
+  }
   const allowed: string[] = allowedCallers(self, kind);
-  return (authorization) => {
+  return (authorization, method) => {
     const [, name, secret] = /^Bearer ([a-z]+)\.(.+)$/.exec(authorization) ?? [];
     if (!name || !secret || !allowed.includes(name) || !callers[name]) return false;
+    if (kind === "api" && !permitted(self, name as ServiceName, method)) return false;
     return equal(createHash("sha256").update(secret).digest("hex"), callers[name]);
   };
 }
@@ -75,7 +108,7 @@ export function internalHandler<C extends InternalContract>(
   const authorized: Verify =
     typeof auth === "string" ? (header) => equal(header, `Bearer ${auth}`) : auth;
   return async (name: string, request: Request): Promise<Response> => {
-    if (!authorized(request.headers.get("authorization") ?? "")) {
+    if (!authorized(request.headers.get("authorization") ?? "", name)) {
       return Response.json({ error: "未授权" }, { status: 401 });
     }
     if (!Object.hasOwn(contract, name)) {
@@ -97,6 +130,44 @@ export function internalHandler<C extends InternalContract>(
 /** 对方连不上、超时或没有正常回应。API 层据此回 503，而不是当成自己的故障 */
 export class InternalCallError extends Error {
   override name = "InternalCallError";
+}
+
+type AttemptResult =
+  { response: Response; cause: undefined } | { response: undefined; cause: unknown };
+
+async function requestWithRetry(
+  call: string,
+  attempt: () => Promise<AttemptResult>,
+  retry?: boolean,
+) {
+  // 只重试只读方法，且只在连不上或对方暂时不在时；超时不重试，免得把等待翻倍
+  let result = await attempt();
+  const transient = result.response
+    ? TRANSIENT.includes(result.response.status)
+    : (result.cause as Error | undefined)?.name !== "TimeoutError";
+  if (retry && transient) {
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+    result = await attempt();
+  }
+  const { response } = result;
+  if (!response) throw new InternalCallError(`${call} 连不上`, { cause: result.cause });
+  return response;
+}
+
+async function parseResponse(
+  call: string,
+  response: Response,
+  output: InternalContract[string]["output"],
+) {
+  // 422 是对方给出的业务结论（找不到、不允许等），照原样抛给调用方
+  if (response.status === 422) {
+    const { error } = (await response.json()) as {
+      error: { code: ApiErrorCode; message: string; details?: unknown };
+    };
+    throw new AppError(error.code, error.message, error.details);
+  }
+  if (!response.ok) throw new InternalCallError(`${call} 返回 ${response.status}`);
+  return output.parse(await response.json());
 }
 
 /** 调用方：和本地实现同一个类型。出错和超时都抛异常，由调用处决定怎么降级 */
@@ -128,26 +199,8 @@ export function internalClient<C extends InternalContract>(
             (response) => ({ response, cause: undefined }),
             (cause: unknown) => ({ response: undefined, cause }),
           );
-        // 只重试只读方法，且只在连不上或对方暂时不在时；超时不重试，免得把等待翻倍
-        let result = await attempt();
-        const transient = result.response
-          ? TRANSIENT.includes(result.response.status)
-          : (result.cause as Error | undefined)?.name !== "TimeoutError";
-        if (retry && transient) {
-          await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
-          result = await attempt();
-        }
-        const { response } = result;
-        if (!response) throw new InternalCallError(`${call} 连不上`, { cause: result.cause });
-        // 422 是对方给出的业务结论（找不到、不允许等），照原样抛给调用方
-        if (response.status === 422) {
-          const { error } = (await response.json()) as {
-            error: { code: ApiErrorCode; message: string; details?: unknown };
-          };
-          throw new AppError(error.code, error.message, error.details);
-        }
-        if (!response.ok) throw new InternalCallError(`${call} 返回 ${response.status}`);
-        return output.parse(await response.json());
+        const response = await requestWithRetry(call, attempt, retry);
+        return parseResponse(call, response, output);
       },
     ]),
   ) as InternalApi<C>;

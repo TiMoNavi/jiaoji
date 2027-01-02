@@ -1,9 +1,11 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { SERVICE_HOSTS, type ServiceHost } from "@jiaoji/schema";
+import { registrationInviteHeader } from "@jiaoji/server";
 import { memoryRateLimiter } from "@jiaoji/service-kit";
 import { createGateway } from "../src/app";
-import { upstreamFor, upstreamsFromEnv } from "../src/routes";
+import { routeFor } from "../src/routes";
 
 let server: Server;
 let origin: string;
@@ -42,7 +44,17 @@ afterAll(() => {
   server.close();
 });
 
-const gateway = () => createGateway({ upstreams: { core: origin } });
+function targets(url = origin) {
+  return {
+    urls: Object.fromEntries(SERVICE_HOSTS.map((host) => [host, url])) as Record<
+      ServiceHost,
+      string
+    >,
+    local: async (request: Request) => Response.json({ path: new URL(request.url).pathname }),
+    join: vi.fn(async () => ({ state: "active" })),
+  };
+}
+const gateway = () => createGateway(targets());
 
 describe("网关", () => {
   it("请求体、查询串、Cookie 和 Origin 原样转给上游，去掉内部头", async () => {
@@ -76,60 +88,178 @@ describe("网关", () => {
     expect(new TextDecoder().decode(first.value)).toBe("data: 1\n\n");
     await reader.cancel();
   });
+});
 
+describe("网关的入口与错误处理", () => {
   it("只对外开放 /api，/mcp 和内部接口是 404", async () => {
-    for (const path of ["/mcp/profile", "/internal/cards"]) {
+    for (const path of [
+      "/mcp/profile",
+      "/mcp/material",
+      "/internal/cards",
+      "/internal/tools/run",
+    ]) {
       expect((await gateway().request(path, { method: "POST" })).status).toBe(404);
     }
   });
 
   it("上游连不上时返回 502 和统一错误格式", async () => {
-    const app = createGateway({ upstreams: { core: "http://127.0.0.1:1" } });
-    const response = await app.request("/api/health");
+    const app = createGateway(targets("http://127.0.0.1:1"));
+    const response = await app.request("/api/events/1");
     expect(response.status).toBe(502);
     expect(await response.json()).toMatchObject({ error: { code: "internal" } });
   });
 
-  it("按前缀切到独立服务，相似的前缀和拼装接口仍走 core", () => {
-    const upstreams = upstreamsFromEnv({
-      UPSTREAM_CORE: "http://core:4000",
-      UPSTREAM_EVENT: "http://event:4002/",
-    });
-    expect(upstreamFor("/api/events/1", upstreams)).toBe("http://event:4002");
-    expect(upstreamFor("/api/invites/abc", upstreams)).toBe("http://core:4000");
-    expect(upstreamFor("/api/events-export", upstreams)).toBe("http://core:4000");
-    expect(upstreamFor("/api/me", upstreams)).toBe("http://core:4000");
+  it("按前缀切到业务模块，相似的前缀和拼装接口仍在本地", () => {
+    expect(routeFor("/api/events/1")).toBe("event");
+    expect(routeFor("/api/events/1/home")).toBeUndefined();
+    expect(routeFor("/api/events/1/home/other")).toBe("event");
+    expect(routeFor("/api/events/1/homes")).toBe("event");
+    expect(routeFor("/api/invites/abc")).toBe("share");
+    expect(routeFor("/api/events-export")).toBeUndefined();
+    expect(routeFor("/api/me")).toBeUndefined();
   });
 });
 
-describe("画像服务的路由", () => {
-  const upstreams = { core: "http://core", services: { profile: "http://profile" } };
-  it("报名和成员的路径转给 signup，活动本身和邀请页仍归 event", () => {
-    const upstreams = {
-      core: "http://core",
-      services: { event: "http://event", signup: "http://signup", share: "http://share" },
-    };
+it("入口内拼装保留查询、来源、会话和请求体，过滤外部传入的内部头，不调用 HTTP", async () => {
+  const local = vi.fn(async (request: Request) => Response.json(await request.json()));
+  const fetch = vi.fn<typeof globalThis.fetch>();
+  const app = createGateway({ ...targets(), local, fetch });
+  const result = await app.request("/api/me/avatar/material?view=full", {
+    method: "POST",
+    headers: {
+      origin: "https://site.test",
+      cookie: "test=1",
+      "x-internal-user": "ignored",
+      "x-request-id": "not-ours",
+      [registrationInviteHeader]: "invalid",
+    },
+    body: JSON.stringify({ material_id: "sample" }),
+  });
+  expect(await result.json()).toEqual({ material_id: "sample" });
+  const [request] = local.mock.calls[0]!;
+  expect(new URL(request.url).search).toBe("?view=full");
+  expect(request.method).toBe("POST");
+  expect(request.headers.get("cookie")).toBe("test=1");
+  expect(request.headers.get("origin")).toBe("https://site.test");
+  expect(request.headers.get("x-request-id")).not.toBe("not-ours");
+  expect(request.headers.has("x-internal-user")).toBe(false);
+  expect(request.headers.has(registrationInviteHeader)).toBe(false);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["/auth/register", "GET"],
+  ["/auth/register/other", "POST"],
+  ["/events/1", "POST"],
+  ["/me", "POST"],
+])("非注册成功路径 %s %s 不采纳也不传递交接头", async (suffix, method) => {
+  const id = crypto.randomUUID();
+  const headers = { [registrationInviteHeader]: id + ".TEST88" };
+  const answer = async () => Response.json({ id }, { headers, status: 201 });
+  const options = targets();
+  const app = createGateway({ ...options, local: answer, fetch: answer });
+  const response = await app.request("/api" + suffix, { method });
+  expect(response.headers.has(registrationInviteHeader)).toBe(false);
+  expect(await response.json()).toEqual({ id });
+  expect(options.join).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["/account/me", "identity"],
+  ["/me/onboarding", "identity"],
+  ["/materials", "file"],
+  ["/events/1", "event"],
+  ["/events/1/activities", "event"],
+  ["/events/1/roster", "event"],
+  ["/events/1/notifications/a/read", "event"],
+  ["/invites/code", "event"],
+  ["/invites/code/join", "event"],
+  ["/conversations", "agent"],
+  ["/assistants", "agent"],
+  ["/match", "match"],
+  ["/contacts", "contact"],
+  ["/profiles/paper/page", "profile"],
+])("浏览器原路径 %s 只交给 %s 进程", async (path, host) => {
+  const options = targets();
+  for (const key of SERVICE_HOSTS) options.urls[key] = "http://" + key;
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 204 }));
+  const app = createGateway({ ...options, fetch });
+  expect((await app.request("/api" + path)).status).toBe(204);
+  expect(fetch).toHaveBeenCalledExactlyOnceWith(
+    "http://" + host + "/api" + path,
+    expect.anything(),
+  );
+});
+
+describe("活动服务的路由", () => {
+  it("站内信读取由入口复核，本人已读操作仍走通知模块，不截断相邻路径", () => {
+    for (const suffix of ["", "/a/open"])
+      expect(routeFor("/api/events/1/notifications" + suffix)).toBeUndefined();
+    for (const suffix of ["/a/read", "/read-all"])
+      expect(routeFor("/api/events/1/notifications" + suffix, "POST")).toBe("notify");
+    expect(routeFor("/api/events/1/notifications-other")).toBe("event");
+  });
+  it("准备交付名单时由入口复核，报名和成员操作仍交给 signup", () => {
     for (const path of [
       "/api/events/1/leave",
-      "/api/events/1/members",
       "/api/events/1/members/2/duties",
       "/api/invites/abc/join",
-      "/api/invites/abc/people",
     ]) {
-      expect(upstreamFor(path, upstreams)).toBe("http://signup");
+      expect(routeFor(path)).toBe("signup");
     }
-    expect(upstreamFor("/api/events/1", upstreams)).toBe("http://event");
+    for (const path of ["/api/events/1/members", "/api/invites/abc/people"]) {
+      expect(routeFor(path)).toBeUndefined();
+      expect(routeFor(path, "HEAD")).toBeUndefined();
+    }
+    expect(routeFor("/api/events/1")).toBe("event");
     for (const path of ["/api/invites/abc", "/api/invites/abc/poster/2", "/api/events/1/poster"]) {
-      expect(upstreamFor(path, upstreams)).toBe("http://share");
+      expect(routeFor(path)).toBe("share");
     }
   });
+});
 
+it.each([
+  ["GET", "/events/by-conversation/second", "agent"],
+  ["POST", "/events/first/conversation", "agent"],
+  ["POST", "/events/first/conversation/second/review", "agent"],
+  ["GET", "/events/first/conversations", "event"],
+  ["POST", "/events/first/conversation/second/other", "event"],
+  ["GET", "/events/first/notifications", "local"],
+  ["GET", "/events/first/notifications/second/open", "local"],
+  ["POST", "/events/first/notifications/second/read", "event"],
+  ["POST", "/events/first/notifications/read-all", "event"],
+  ["GET", "/contacts/requests", "contact"],
+  ["POST", "/contacts/requests", "local"],
+  ["PATCH", "/contacts/requests/first", "contact"],
+  ["GET", "/invites/sample/people", "local"],
+  ["GET", "/events/first/members", "local"],
+  ["PATCH", "/events/first/members/second", "event"],
+])("%s %s 保留旧地址并交给 %s", async (method, path, host) => {
+  const options = targets();
+  for (const key of SERVICE_HOSTS) options.urls[key] = "http://" + key;
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 204 }));
+  const local = vi.fn(options.local);
+  const app = createGateway({ ...options, local, fetch });
+  const response = await app.request("/api" + path + "?trace=1", { method });
+  if (host === "local") {
+    expect(await response.json()).toEqual({ path: "/api" + path });
+    expect(fetch).not.toHaveBeenCalled();
+    return;
+  }
+  expect(local).not.toHaveBeenCalled();
+  expect(fetch).toHaveBeenCalledExactlyOnceWith(
+    "http://" + host + "/api" + path + "?trace=1",
+    expect.objectContaining({ method }),
+  );
+});
+
+describe("画像服务的路由", () => {
   it("只有画像自己的子路径转给它", () => {
     for (const path of ["/api/me/profile/draft", "/api/profiles/alice/page"]) {
-      expect(upstreamFor(path, upstreams)).toBe("http://profile");
+      expect(routeFor(path)).toBe("profile");
     }
     for (const path of ["/api/me/profile", "/api/profiles/alice", "/api/me"]) {
-      expect(upstreamFor(path, upstreams)).toBe("http://core");
+      expect(routeFor(path)).toBeUndefined();
     }
   });
 });
@@ -137,7 +267,7 @@ describe("画像服务的路由", () => {
 describe("限流", () => {
   const gateway = () =>
     createGateway({
-      upstreams: { core: origin },
+      ...targets(),
       limits: {
         session: memoryRateLimiter({ limit: 2, windowMs: 60_000 }),
         address: memoryRateLimiter({ limit: 4, windowMs: 60_000 }),

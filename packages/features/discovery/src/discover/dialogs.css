@@ -1,0 +1,166 @@
+.jd-dialog {
+  width: min(490px, calc(100% - 24px));
+  max-height: min(90dvh, 840px);
+  margin: auto;
+  padding: 20px 18px 22px;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: 22px;
+  background: #fff;
+  color: var(--jd-ink);
+  box-shadow: 0 20px 80px -30px #16102e87;
+}
+.jd-dialog::backdrop {
+  background: #17132b57;
+  backdrop-filter: blur(3px);
+}
+.jd-dialog header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.jd-dialog header h2 {
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+.jd-dialog header button {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  background: #f7f5fb;
+}
+.jd-dialog header button:last-child {
+  margin-left: auto;
+}
+.jd-dialog fieldset,
+.jd-dialog legend {
+  border: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.jd-dialog legend {
+  margin-bottom: 8px;
+}
+.jd-stack,
+.jd-fields,
+.jd-needs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 15px;
+}
+.jd-dialog label,
+.jd-dialog legend {
+  font-weight: 600;
+  font-size: 14px;
+  display: block;
+  min-width: 0;
+}
+.jd-dialog small,
+.jd-dialog p {
+  color: var(--jd-muted);
+  line-height: 1.6;
+}
+.jd-dialog small {
+  font-size: 13px;
+  display: block;
+}
+.jd-dialog label + small {
+  margin-top: -8px;
+}
+.jd-choice {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  border-radius: 14px;
+  padding: 4px;
+  background: #f5f3fb;
+  margin-bottom: 6px;
+}
+.jd-choice button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 500;
+  min-height: 43px;
+  color: var(--jd-muted);
+  border-radius: 11px;
+}
+.jd-choice button[aria-pressed="true"] {
+  color: var(--jd-purple);
+  background: white;
+  font-weight: 650;
+  box-shadow: 0 1px 5px #5143921c;
+}
+.jd-dialog textarea,
+.jd-dialog input:not([type="checkbox"]),
+.jd-dialog select {
+  appearance: auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 45px;
+  border: 1px solid #d0cbe1;
+  background: #fff;
+  color: var(--jd-ink);
+  border-radius: 12px;
+  margin-top: 7px;
+  padding: 9px 11px;
+  font: 400 16px/1.5 var(--sans);
+}
+.jd-dialog textarea {
+  resize: vertical;
+  display: block;
+}
+.jd-dialog label.jd-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.jd-switch input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--jd-purple);
+  margin: 0 0 0 auto;
+}
+.jd-dialog .jd-primary {
+  width: 100%;
+}
+.jd-needs {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.jd-needs li {
+  display: grid;
+  gap: 5px;
+  border-top: 1px solid var(--jd-line);
+  padding-top: 13px;
+}
+.jd-needs strong {
+  font-size: 16px;
+  font-weight: 550;
+  white-space: pre-line;
+}
+.jd-needs .jd-actions {
+  margin-top: 6px;
+}
+@media (min-width: 520px) {
+  .jd-dialog {
+    padding: 24px;
+  }
+  .jd-fields {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr);
+  }
+}
+@media (max-width: 365px) {
+  .jd-choice button {
+    font-size: 13px;
+  }
+  .jd-choice svg {
+    display: none;
+  }
+}

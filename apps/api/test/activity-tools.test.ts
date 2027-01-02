@@ -79,7 +79,7 @@ describe("activity.* 工具：助手查活动现场", { timeout: 30_000 }, () =>
     ] as const) {
       who[key] = randomUUID();
       const handle = `u${who[key].slice(0, 8)}`;
-      await db.insert(users).values({ id: who[key], displayName: name, handle, ageBand: "adult" });
+      await db.insert(users).values({ id: who[key], displayName: name, handle });
     }
     events = createEventModule(db, async (r) => r.headers.get("X-Test-User"), origin, {
       clock: () => now,

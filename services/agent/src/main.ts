@@ -1,14 +1,12 @@
-/**
- * 对话服务的进程入口（13 第 3 节）：对话、LibreChat 代理、给 LibreChat 的 /mcp 和用量。
- * 它只读写自己的表；认人问 identity，别的模块的 AI 工具经 /internal/tools 调用。
- * LibreChat 的 MCP 地址要指到这个进程（JIAOJI_MCP_AUTHORITY）。
- */
-import { createDb, type Db } from "@jiaoji/db";
+/** 对话进程装配 LibreChat、MCP 和本场助手。两个模块各自管理自己的表。 */
+import { createAssistantModule, type AssistantService } from "@jiaoji/assistant";
+import { createDb } from "@jiaoji/db";
 import {
   AGENT_INTERNAL,
+  EVENT_INTERNAL,
   ASSISTANT_INTERNAL,
   IDENTITY_INTERNAL,
-  TOOL_INTERNAL,
+  MATERIAL_INTERNAL,
 } from "@jiaoji/schema";
 import {
   createConsumer,
@@ -21,73 +19,127 @@ import {
   type CallerHashes,
 } from "@jiaoji/service-kit";
 import { Redis } from "ioredis";
-import { createApp, serveService, requiredEnv } from "@jiaoji/server";
+import { AppError, createApp, remoteSession, serveService, requiredEnv } from "@jiaoji/server";
+import { createDialogueServices, type DialogueOptions } from "./compose";
+import { eventChatRoutes } from "./event-chat";
 import { createAgentRuntime } from "./index";
-import { createAgentApi, eraseConversations } from "./public";
-import { remoteTools } from "@jiaoji/server";
+import { draftRoutes } from "./drafts";
+import { creationRoutes } from "./creation-draft";
+import { retireCache } from "./retention/cache";
+import { retention } from "./retention";
+import { historyCheck } from "./retention/history";
+import { createAgentApi, createConversations, eraseConversations } from "./public";
+import { confirmAvatarTool } from "./interview-avatar";
 
-export interface AgentServiceOptions {
-  db: Db;
+export interface AgentServiceOptions extends DialogueOptions {
+  origin: string;
   identityUrl: string;
-  assistantUrl: string;
-  /** 提供 AI 工具的进程（含 core：访谈里确认头像的工具在那里） */
-  toolUrls: string[];
-  token: string;
+  fileUrl: string;
   callers?: CallerHashes;
   env?: NodeJS.ProcessEnv;
-  fetch?: typeof fetch;
 }
 
 export function identityClient({ identityUrl: url, token, fetch }: AgentServiceOptions) {
   return internalClient("identity", IDENTITY_INTERNAL, { url, token, fetch });
 }
 
-export async function createAgentServiceApp(options: AgentServiceOptions) {
-  const { db, token, env = process.env, fetch } = options;
-  const identity = identityClient(options);
-  const authenticate = async (request: Request) => {
-    const cookie = request.headers.get("Cookie") ?? "";
-    return cookie ? (await identity.authenticate({ cookie })).user_id : null;
-  };
-  const tools = remoteTools(
-    options.toolUrls.map((url) => internalClient("tools", TOOL_INTERNAL, { url, token, fetch })),
-  );
-  const assistants = internalClient("assistant", ASSISTANT_INTERNAL, {
-    url: options.assistantUrl,
-    token,
-    fetch,
+function localAvatar(options: AgentServiceOptions, identity: ReturnType<typeof identityClient>) {
+  const { db, fileUrl: url, token, fetch } = options;
+  const materials = internalClient("material", MATERIAL_INTERNAL, { url, token, fetch });
+  return confirmAvatarTool(createConversations(db), async (user_id, id) => {
+    if ((await identity.isDeleting({ user_id })).deleting)
+      throw new AppError("forbidden", "账号正在注销，无法预览照片");
+    return materials.avatarImage({ user_id, id });
   });
-  const agent = await createAgentRuntime(db, authenticate, env, tools, assistants);
+}
+
+function internalRoutes(
+  app: ReturnType<typeof createApp>["app"],
+  options: AgentServiceOptions,
+  assistant: AssistantService,
+) {
+  const internal = internalHandler(
+    AGENT_INTERNAL,
+    createAgentApi(options.db),
+    internalGuard("agent", "api", options),
+  );
+  const home = internalHandler(
+    { matchEnabled: ASSISTANT_INTERNAL.matchEnabled },
+    { matchEnabled: assistant.api.matchEnabled },
+    internalGuard("assistant", "api", options),
+  );
+  app.post("/internal/agent/find", (c) => internal("find", c.req.raw));
+  app.post("/internal/assistant/matchEnabled", (c) => home("matchEnabled", c.req.raw));
+}
+
+export async function createAgentServiceApp(options: AgentServiceOptions) {
+  const { db, env = process.env } = options;
+  const identity = identityClient(options);
+  const authenticate = remoteSession(identity);
+  const avatar = localAvatar(options, identity);
+  const services = createDialogueServices(options);
+  const { tools, assistant, matches, profiles, events } = services;
+  const provided = async () =>
+    (await tools()).filter((tool) => tool.definition.name !== avatar.definition.name);
+  const agent = await createAgentRuntime(
+    db,
+    authenticate,
+    env,
+    async () => [avatar, ...(await provided())],
+    assistant.api,
+    matches,
+    profiles,
+  );
   if (!agent) {
     throw new Error(
       "对话服务缺配置：LIBRECHAT_URL、LIBRECHAT_API_KEY、LIBRECHAT_ECHO_AGENT_ID、MCP_SERVICE_KEY、REDIS_URL",
     );
   }
-  const { app } = createApp([agent.register]);
+  const shared = { authenticate, profiles, env, fetch: options.fetch, redis: agent.redis };
+  const drafts = draftRoutes({ ...shared, matches });
+  const creation = creationRoutes({
+    ...shared,
+    activities: services.activities,
+    signups: services.signups,
+    origin: options.origin,
+  });
+  const settings = createAssistantModule(assistant, authenticate, options.origin);
+  const chats = eventChatRoutes(createConversations(db), events, authenticate, options.origin);
+  const { app } = createApp([agent.register, drafts, creation, settings, chats]);
   app.route("/mcp", agent.gateway);
-  const internal = internalHandler(
-    AGENT_INTERNAL,
-    createAgentApi(db),
-    internalGuard("agent", "api", options),
-  );
-  app.post("/internal/agent/:method", (c) => internal(c.req.param("method"), c.req.raw));
+  internalRoutes(app, options, assistant);
   return { app, close: agent.close };
 }
 
-/** 注销删除里对话那一份，和 core 里同一个消费组名 */
-export function createAgentEraser(options: AgentServiceOptions, redis: Redis) {
+/** 注销删除里对话那一份，保留原消费组和去重记录 */
+export function createAgentEraser(
+  options: AgentServiceOptions,
+  redis: Redis,
+  clock = () => new Date(),
+) {
   const identity = identityClient(options);
-  return createConsumer({
-    db: options.db,
+  const { db, eventUrl: url, fetch, token, callers } = options;
+  const events = callers
+    ? internalClient("event", EVENT_INTERNAL, { url, fetch, token })
+    : undefined;
+  const retire = retireCache(redis);
+  const cleanup = retention({ db, events, clock, retire });
+  const consumer = createConsumer({
+    db,
     redis,
     name: "agent-erase",
     handlers: {
       "account.deletion_requested": async ({ payload }, tx) => {
         const { deleting } = await identity.isDeleting({ user_id: payload.user_id });
-        if (deleting) await eraseConversations(tx, payload.user_id);
+        if (deleting) await eraseConversations(tx, payload.user_id, retire, !!callers);
+      },
+      "event.deleted": async ({ payload }, tx) => {
+        if (callers) await cleanup.deleted(tx, payload.event_id);
       },
     },
   });
+  const backfill = callers ? historyCheck({ db, identity, retire }, clock) : async () => 0;
+  return { ...consumer, sweep: cleanup.sweep, backfill };
 }
 
 async function main(env = process.env) {
@@ -95,14 +147,20 @@ async function main(env = process.env) {
   const options: AgentServiceOptions = {
     db: createDb(required("DATABASE_URL")).db,
     identityUrl: required("IDENTITY_SERVICE_URL"),
-    assistantUrl: required("ASSISTANT_SERVICE_URL"),
+    eventUrl: required("EVENT_SERVICE_URL"),
+    fileUrl: required("FILE_SERVICE_URL"),
+    origin: new URL(required("AUTH_PUBLIC_ORIGIN")).origin,
+    matchUrl: required("MATCH_SERVICE_URL"),
+    profileUrl: required("PROFILE_SERVICE_URL"),
     toolUrls: required("TOOL_SERVICE_URLS")
       .split(",")
       .map((url) => url.trim())
       .filter(Boolean),
     ...serviceAuth(env, "agent"),
   };
-  const { app } = await createAgentServiceApp(options);
+  const redis = new Redis(required("REDIS_URL"), { commandTimeout: 5000 });
+  const consumer = createAgentEraser(options, redis);
+  const { app, close } = await createAgentServiceApp(options);
   const port = Number(env.AGENT_PORT ?? 4006);
   serveService({
     app,
@@ -113,10 +171,13 @@ async function main(env = process.env) {
     redisUrl: env.REDIS_URL,
   });
   if (env.EVENT_CONSUMERS_ENABLED === "1") {
-    const consumer = createAgentEraser(options, new Redis(required("REDIS_URL")));
     await consumer.ensureGroup();
     onShutdown(runLoop("注销删除", () => consumer.poll(), 2_000));
+    onShutdown(runLoop("清理到期找人对话", consumer.sweep, 300_000));
+    onShutdown(runLoop("清理历史注销关联", consumer.backfill, 300_000));
   }
+  onShutdown(close);
+  onShutdown(() => redis.disconnect());
 }
 
 if (process.argv[1]?.endsWith("agent/src/main.ts")) await main();

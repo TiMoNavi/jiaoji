@@ -1,0 +1,181 @@
+// 只对本机 dev:local 的内存测试登录运行，不使用预设回复或模拟页面接口。
+// API_PORT=14771 AUTH_PUBLIC_ORIGIN=http://127.0.0.1:14772，不加载第三方配置。
+// node --import tsx apps/app/test/pages/phase3/hand-entry.mjs <仓库外目录> [390|1440|both]
+import assert from "node:assert/strict";
+import { register } from "./local-account.mjs";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { chromium } from "playwright";
+import { origin } from "./backend.mjs";
+import { outputFolder, ready, reviewPage, shot, viewports } from "./capture.mjs";
+import { handFill, previewPanel } from "./wizard.mjs";
+import {
+  checkBrandedHeight,
+  emptyVisitorContact,
+  openSharePaper,
+  savePlainImage,
+} from "./share-image.mjs";
+
+const button = (target, name) => target.getByRole("button", { name, exact: true });
+const headline = "我喜欢把城市里的小路画成散步地图。";
+const offer = "帮你把社区散步路线画成一张折页";
+const interest = "我喜欢周末沿着河岸画写生地图。";
+const examples = [
+  { nickname: "江舟", prefix: "hand", headline, offer, facts: [headline, offer] },
+  { nickname: "周禾", prefix: "hand-interest", interest, facts: [interest] },
+];
+
+function observe(page, checks, sample) {
+  const body = {};
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path === "/api/me/profile/first-step" && request.method() === "PUT") {
+      Object.assign(body, request.postDataJSON());
+      checks.saved =
+        body.headline === sample.headline &&
+        body.offer?.text === sample.offer &&
+        (body.interest ?? undefined) === sample.interest;
+    }
+    if (path === "/api/me/profile/publish" && request.method() === "POST") checks.posts++;
+  });
+  page.on("response", (response) => {
+    if (response.status() < 400) return;
+    const path = new URL(response.url()).pathname;
+    if (path.startsWith("/api/")) checks.status.push([response.status(), path.split("/")[2]]);
+  });
+}
+
+async function draft(page, take, sample) {
+  await page.goto(origin + "/chat");
+  await handFill(page, sample, take);
+  const rows = page.locator(".iv-facts li[data-draft]");
+  await rows.filter({ hasText: sample.facts[0] }).waitFor();
+  assert.equal(await rows.count(), sample.facts.length);
+  await take("manual", rows.first());
+  for (const text of sample.facts) {
+    const row = rows.filter({ hasText: text });
+    await button(row, "确认").click();
+    await row.waitFor({ state: "detached" });
+  }
+  const current = page.locator(".iv-facts li");
+  assert.equal(await current.filter({ hasText: "已确认" }).count(), sample.facts.length);
+  await take("confirmed", current.first());
+}
+
+async function exportPage(page, receipt, sample) {
+  const download = await savePlainImage(page, button(receipt, "保存长图"));
+  const path = join(folder, sample.prefix + "-export-" + page.viewportSize().width + ".png");
+  await download.saveAs(path);
+  assert.equal(await download.failure(), null);
+  assert.equal(download.suggestedFilename(), "交集-" + sample.nickname + ".png");
+  const bytes = await readFile(path);
+  assert.equal(bytes.readUInt32BE(16), 1080);
+  const height = bytes.readUInt32BE(20);
+  assert(height > 1080);
+  return height;
+}
+
+async function publish(page, take, sample) {
+  const panel = await previewPanel(page);
+  const allow = panel.getByRole("checkbox", { name: /本次发布允许未登录访客/ });
+  await allow.waitFor();
+  assert(!(await allow.isChecked()));
+  await allow.check();
+  await take("preview", allow);
+  await button(panel, "确认并发布").click();
+  const receipt = page.getByRole("dialog", { name: "发布好了" });
+  await button(receipt, "复制链接").waitFor();
+  await take("done", receipt);
+  const account = await page.request.get(origin + "/api/me", { timeout: 12000 });
+  assert(account.ok());
+  const { handle, profile_published_at, share_path } = await account.json();
+  assert(profile_published_at && share_path === "/p/" + handle);
+  return { path: share_path, height: await exportPage(page, receipt, sample) };
+}
+
+async function visitor(browser, viewport, address, sample) {
+  const { page, errors } = await reviewPage(browser, viewport);
+  try {
+    await page.goto(origin + address.path);
+    await emptyVisitorContact(page);
+    const profile = page.locator(".profile-document").first();
+    await profile.getByText(sample.nickname, { exact: true }).first().waitFor();
+    for (const fact of sample.facts)
+      await profile.getByText(fact, { exact: false }).first().waitFor();
+    const text = await profile.innerText();
+    assert(!text.includes("我需要") && !text.includes("联系方式"));
+    assert.equal(await profile.locator("#cover").count(), sample.headline ? 1 : 0);
+    assert.equal(await profile.locator("#offers").count(), sample.offer ? 1 : 0);
+    assert.equal(await profile.locator("#life").count(), sample.interest ? 1 : 0);
+    assert.equal(await profile.locator('img[src="/avatars/default-rect.png"]').count(), 1);
+    await shot(page, folder, sample.prefix + "-visitor");
+    if (viewport.width === 390) {
+      await openSharePaper(page, origin + address.path);
+      for (const fact of sample.facts)
+        await profile.getByText(fact, { exact: false }).first().waitFor();
+      await ready(page);
+      const box = await profile.boundingBox();
+      assert.equal(box.width, 390);
+      checkBrandedHeight(box.height, address.height);
+    }
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+}
+
+async function takeStep(page, sample, checks, step, target) {
+  checks.step = step;
+  await target.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+  await page.mouse.move(1, 1);
+  await shot(page, folder, sample.prefix + "-" + step);
+}
+
+async function verify(browser, viewport, sample) {
+  const { page, errors } = await reviewPage(browser, viewport);
+  const checks = { step: "register", status: [], posts: 0, saved: false, conversations: 0 };
+  try {
+    observe(page, checks, sample);
+    await page.route("**/api/conversations**", (route) => {
+      checks.conversations++;
+      return route.abort();
+    });
+    const take = (step, target) => takeStep(page, sample, checks, step, target);
+    await register(page, sample.nickname);
+    checks.step = "first";
+    await draft(page, take, sample);
+    assert(checks.saved, "手填时只提交本人填写的内容");
+    const address = await publish(page, take, sample);
+    assert.equal(checks.posts, 1);
+    assert.equal(checks.conversations, 0);
+    assert(!errors.length, "手填不应引起页面错误");
+    checks.step = "visitor";
+    await visitor(browser, viewport, address, sample);
+    console.info(
+      "本机手填通过",
+      viewport.width,
+      sample.prefix,
+      address.height,
+      sample.facts.length,
+      "条确认、1 次发布、0 次对话、未登录读取",
+    );
+  } catch (error) {
+    console.error("本机手填", viewport.width, checks, error.name);
+    throw error;
+  } finally {
+    await page.close();
+  }
+}
+
+const [directory, width = "both"] = process.argv.slice(2);
+assert.equal(origin, "http://127.0.0.1:14772");
+assert(["390", "1440", "both"].includes(width));
+const folder = await outputFolder(directory);
+const browser = await chromium.launch({ channel: "chrome" });
+try {
+  for (const view of viewports)
+    if (width === "both" || String(view.width) === width)
+      for (const sample of examples) await verify(browser, view, sample);
+} finally {
+  await browser.close();
+}

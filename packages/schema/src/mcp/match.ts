@@ -5,14 +5,16 @@
  * - `match.find` 在服务端运行整条流水线，并**由服务端**把结果以卡片的形式推到对话里（`ui.show_people`），
  *   Agent 不能改卡片上的内容；返回给 Agent 的是同一批人的摘要，用来接着聊；
  * - 追问和比较（`match.ask_about`、`match.compare`）的回答同样由服务端写好并核对过，Agent 转述，不自己编；
- * - 发布、交换联系方式、发出介绍请求只能由人在界面上点击，这里没有对应的 AI 工具：
- *   `match.introduce` 只生成草稿，用户在详情里点“发送介绍请求”才发出（任务 24）。
+ * - 发布画像、发送和同意好友申请都由本人操作。
+ *   `match.introduce` 只打开申请窗，独立助手起草理由，本人点“发送申请”才发出。
  *
  * 联系方式不会出现在任何输入或输出里。
  */
 import { z } from "zod";
 import { Uuid } from "../common";
+import { EventTemplateId } from "../phase-guide";
 import { FactRole } from "../fact";
+import { MatchPersonCard } from "../match-card";
 import { ProfileData } from "../profile-data";
 import { defineTool } from "./define";
 
@@ -26,6 +28,7 @@ export type MatchFit = z.infer<typeof MatchFit>;
  */
 export const PersonBrief = z
   .object({
+    recommendation_id: Uuid.optional(),
     id: Uuid,
     name: z.string().min(1).max(40),
     handle: z.string().max(40).optional(),
@@ -36,7 +39,7 @@ export const PersonBrief = z
     angle: z.string().max(30).optional(),
     fit: MatchFit.optional(),
     /** 一句话：为什么值得聊 */
-    reason: z.string().max(200).optional(),
+    reason: z.string().max(300).optional(),
     /** 一条 TA 自己写的原文，逐字摘录 */
     evidence: z.string().max(200).optional(),
     /** 一句话提醒：先说长处，再说一处聊了才知道的地方 */
@@ -73,7 +76,9 @@ export type PersonFact = z.infer<typeof PersonFact>;
 export const PersonDetail = z
   .object({
     brief: PersonBrief,
-    /** 发布的画像页面，供详情抽屉与介绍请求复用。 */
+    /** 同场读者看到的卡片，包含此刻仍允许本场成员查看的需要。 */
+    card: MatchPersonCard.optional(),
+    /** 发布的画像页面，供详情抽屉与好友申请复用。 */
     page: ProfileData.optional(),
     facts: z.array(PersonFact).max(60),
     /** 来自这次找人的结果；浏览或没有找过时没有 */
@@ -146,13 +151,13 @@ export const ShortlistView = z
 export type ShortlistView = z.infer<typeof ShortlistView>;
 
 // 仅界面可以读取发布页，模型工具结果的契约也排除它。
-const AgentBrief = PersonBrief.omit({ page: true });
-const AgentDetail = PersonDetail.omit({ page: true }).extend({ brief: AgentBrief });
+const AgentBrief = PersonBrief.omit({ page: true, handle: true });
+const AgentDetail = PersonDetail.omit({ page: true, card: true }).extend({ brief: AgentBrief });
 
 export const MatchFindArgs = z.object({
   /** 用户此刻想找什么样的人，用用户自己的话；联系方式会被服务端遮蔽 */
   query: z.string().min(1).max(300),
-  /** 用户自己没有已发布画像时，可以带上一两句自我介绍，用来判断“和你互补、相似” */
+  /** 兼容旧请求。不能替代本人已发布的资料，也不用于推荐。 */
   about_me: z.string().max(300).optional(),
   /** 从哪些人里找。只在用户明确要求时才限定 */
   scope: z
@@ -160,7 +165,30 @@ export const MatchFindArgs = z.object({
     .default("all")
     .describe("all 全场；checked_in 只找已签到、人在现场的；no_team 只找还没有队伍的"),
 });
+const phase = {
+  template_id: EventTemplateId.optional(),
+  current_phase: z.string().optional(),
+  phase_label: z.string().optional(),
+  phase_goal: z.string().optional(),
+  phase_gap: z.boolean().optional(),
+  phase_version: z.int().nonnegative().optional(),
+};
+const event = z
+  .object({
+    title: z.string(),
+    description: z.string(),
+    starts_at: z.string().optional(),
+    ends_at: z.string().optional(),
+    audience: z.string(),
+    match_goals: z.array(z.string()),
+    ...phase,
+  })
+  .nullish();
+
 export const MatchFindOutput = z.object({
+  event,
+  empty_reason: z.string().optional(),
+  matchable_profile_count: z.int().nonnegative().optional(),
   status: z.enum(["ok", "empty", "clarify"]),
   /** status = clarify 时，需要问用户的一个具体问题 */
   question: z.string().optional(),
@@ -173,6 +201,7 @@ export const MatchFindOutput = z.object({
 });
 
 export const MatchEventInfoOutput = z.object({
+  ...phase,
   title: z.string().max(80),
   description: z.string().max(2000),
   /** 写好的北京时间，直接转述 */
@@ -182,7 +211,8 @@ export const MatchEventInfoOutput = z.object({
   /** 已入场成员数，不含待审批申请 */
   registered_count: z.int().nonnegative(),
   /** 已发布且允许向当前用户推荐的画像数 */
-  discoverable_count: z.int().nonnegative(),
+  /** 本场关闭找人时不查画像，也不把未查询写成零。 */
+  discoverable_count: z.int().nonnegative().optional(),
 });
 
 export const MatchBrowseArgs = z.object({
@@ -192,6 +222,8 @@ export const MatchBrowseArgs = z.object({
   offset: z.int().min(0).default(0),
 });
 export const MatchBrowseOutput = z.object({
+  event,
+  meaning: z.string().optional(),
   total: z.int().nonnegative(),
   people: z.array(AgentBrief).max(12),
 });
@@ -226,7 +258,7 @@ export const MatchFeedbackArgs = z.object({
   /** 针对哪几位；没有就针对这一批 */
   ids: z.array(Uuid).max(4).optional(),
 });
-export const MatchIntroduceArgs = z.object({ id: Uuid, note: z.string().min(1).max(300) });
+export const MatchIntroduceArgs = z.strictObject({ id: Uuid });
 
 export const matchFind = defineTool({
   name: "match.find",
@@ -293,7 +325,7 @@ export const matchFeedback = defineTool({
   status: "stable",
   sideEffect: "draft",
   description:
-    "记录用户的反馈：swap 换一批、too_shallow 太浅了、wrong_direction 方向不对、known 已经认识、interested 想认识。记录后再调用 match.find 重新找。",
+    "记录反馈。swap 换一批、too_shallow 太浅了、wrong_direction 方向不对、known 已经认识。只有明确要求标记感兴趣或加入候选夹时才用 interested。只有要求重新找人时才继续 match.find。用户想认识某位时，只用 match.introduce 打开申请窗。",
   input: MatchFeedbackArgs,
   output: z.object({ ok: z.boolean() }),
 });
@@ -303,9 +335,9 @@ export const matchIntroduce = defineTool({
   status: "stable",
   sideEffect: "ui",
   description:
-    "为用户想认识的人起草一段开场介绍并打开 TA 的详情。只是草稿：发送由用户在界面上点“发送介绍请求”，对方本人确认后才会交换联系方式。你不能发送，也不要说已经发送。",
+    "打开申请窗，理由由独立助手起草。你不写理由，也不能代发。只有本人点「发送申请」才会发出，不要声称已发送。",
   input: MatchIntroduceArgs,
-  output: z.object({ draft_id: Uuid, note: z.string(), status: z.literal("draft") }),
+  output: z.strictObject({ status: z.literal("opened") }),
 });
 
 export const MATCH_TOOLS = [

@@ -1,0 +1,36 @@
+{
+  "kind": "album",
+  "title": "相册",
+  "label": "相册",
+  "icon": "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 8h1",
+  "description": "集中看本场广场中已公开的照片。",
+  "version": 1,
+  "order": 90,
+  "engine": "widget",
+  "settings": [],
+  "actions": {},
+  "access": {
+    "member": "只能看有权访问的广场图片",
+    "organizer": "可控制是否展示相册"
+  },
+  "provides": [],
+  "needs": {},
+  "home": {
+    "detail": "看照片"
+  },
+  "pages": ["member", "settings"],
+  "columns": [],
+  "notifications": [],
+  "recommendation": [],
+  "retention": {
+    "period": "event",
+    "erasure": "remove"
+  },
+  "ai": [],
+  "integration": {
+    "initial": "linked",
+    "photos": true,
+    "dependsOn": "plaza",
+    "legacyId": "30b6a508-83ae-4342-bde5-ace1ebd9ba2e"
+  }
+}

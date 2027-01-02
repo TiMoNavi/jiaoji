@@ -1,0 +1,204 @@
+.host-surface .attendee-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+  container: attendee-panel / inline-size;
+  color: var(--host-ink);
+  overflow-wrap: anywhere;
+}
+
+.host-surface .attendee-list > p,
+.attendee-excerpt p,
+.attendee-tools p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.host-surface .attendee-list small,
+.host-surface .attendee-list > p:not(.ev-error) {
+  color: var(--host-mute);
+}
+.attendee-list .attendee-empty {
+  padding: 36px 0;
+  text-align: center;
+}
+
+.attendee-table {
+  width: 100%;
+  border: 1px solid var(--host-line);
+  border-radius: 18px;
+  border-spacing: 0;
+  background: #fff;
+}
+.attendee-table :is(td, th) {
+  padding: 12px 10px;
+  text-align: left;
+  vertical-align: middle;
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 400;
+}
+.attendee-table thead th {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--host-mute);
+}
+.attendee-table tbody :is(th, td) {
+  border-top: 1px solid var(--host-line);
+}
+.attendee-table tbody tr:has(:checked) {
+  background: var(--host-paper);
+}
+.attendee-table tbody th {
+  min-width: 145px;
+}
+.attendee-select {
+  width: 42px;
+}
+.attendee-select input {
+  width: 19px;
+  height: 19px;
+  appearance: auto;
+  accent-color: var(--host-v);
+  cursor: pointer;
+  vertical-align: middle;
+}
+.attendee-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.attendee-identity > span {
+  min-width: 0;
+}
+.attendee-identity b {
+  font-size: 16px;
+}
+.attendee-identity small,
+.attendee-excerpt small,
+.attendee-receipt small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.attendee-table .attendee-excerpt {
+  max-width: 27em;
+}
+.attendee-excerpt p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+  white-space: pre-wrap;
+}
+.attendee-table th:last-child {
+  text-align: right;
+}
+.attendee-actions,
+.attendee-duties {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+.attendee-review {
+  display: flex;
+  gap: 8px;
+}
+
+/* 电脑收窄或拉宽侧栏时保留表格和多选，特别窄时只滚动表格。 */
+@media (min-width: 901px) {
+  @container attendee-panel (width < 650px) {
+    .attendee-table-frame {
+      overflow-x: auto;
+    }
+    .attendee-table {
+      min-width: 420px;
+    }
+    .attendee-table :is(td, th) {
+      padding-inline: 6px;
+    }
+    .attendee-table tbody th {
+      min-width: 132px;
+    }
+    .attendee-identity {
+      gap: 8px;
+    }
+    .attendee-select {
+      width: 32px;
+    }
+    .attendee-table .attendee-excerpt {
+      min-width: 86px;
+    }
+  }
+}
+
+@media (max-width: 900px) {
+  @container attendee-panel (width < 650px) {
+    .attendee-list .attendee-table {
+      display: block;
+      background: transparent;
+      border: 0;
+    }
+    .attendee-table thead,
+    .attendee-table .attendee-select,
+    .attendee-list .attendee-select-note,
+    .attendee-list .attendee-bulk {
+      display: none;
+    }
+    .attendee-table tbody {
+      display: grid;
+      gap: 10px;
+    }
+    .attendee-table tbody tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 10px;
+      padding: 14px;
+      border: 1px solid var(--host-line);
+      border-radius: 20px;
+      background: #fff;
+    }
+    .attendee-table tbody :is(th, td) {
+      display: block;
+      border: 0;
+      padding: 0;
+      min-width: 0;
+      max-width: none;
+    }
+    .attendee-table tbody th {
+      grid-row: 1;
+      grid-column: 1;
+    }
+    .attendee-table .attendee-excerpt {
+      display: contents;
+    }
+    .attendee-table .attendee-excerpt > .ap-pill {
+      grid-row: 1;
+      grid-column: 2;
+    }
+    .attendee-table .attendee-excerpt p {
+      grid-column: 1 / -1;
+      font-size: 15px;
+    }
+    .attendee-table td:has(> .attendee-actions) {
+      grid-column: 1 / -1;
+    }
+    .attendee-review {
+      width: 100%;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    }
+    .attendee-review button:only-child {
+      grid-column: 1 / -1;
+    }
+    .attendee-duties {
+      justify-content: flex-start;
+      width: 100%;
+    }
+  }
+}

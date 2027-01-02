@@ -26,7 +26,7 @@ export type AssistantConfig = z.infer<typeof AssistantConfig>;
 export const EventAssistants = z.object({
   event_id: Uuid,
   assistants: z.array(AssistantConfig),
-  /** 能勾选的能力。available 为 false 表示这个环境没有部署提供它的服务 */
+  /** 只有本场已开相应板块且所需工具均可用时才能勾选。 */
   capabilities: z.array(
     z.object({
       name: z.string(),
@@ -35,6 +35,8 @@ export const EventAssistants = z.object({
       audience: z.enum(["member", "organizer"]),
       effect: z.enum(["read", "draft"]),
       available: z.boolean(),
+      /** 由服务按本场可用来源返回，不能跟随客户端保存。 */
+      requiresAny: z.array(z.string().max(60)).max(50).optional(),
     }),
   ),
 });

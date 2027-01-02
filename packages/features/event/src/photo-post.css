@@ -1,0 +1,73 @@
+.ev-lightbox:has(.pz-photo-post) .ev-lightbox-count {
+  top: 20px;
+  bottom: auto;
+  margin: 0;
+}
+
+.ev-lightbox:has(.pz-photo-post) img {
+  max-height: max(38dvh, calc(100dvh - 215px));
+  margin-bottom: 72px;
+}
+
+.ev-lightbox:has(.pz-photo-post) .ev-lightbox-nav {
+  background: rgb(39 36 61 / 70%);
+  border: 1px solid rgb(255 255 255 / 40%);
+}
+
+.pz-photo-post {
+  position: absolute;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: min(620px, calc(100vw - 32px));
+  padding: 10px 14px;
+  border-radius: 20px;
+  background: #27243d;
+  color: white;
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.pz-photo-post div {
+  min-width: 0;
+}
+
+.pz-photo-post strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pz-photo-post p {
+  max-height: 12dvh;
+  margin: 2px 0 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  color: #e3dfef;
+}
+
+.pz-photo-post button {
+  flex: none;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 99px;
+  background: #f0edff;
+  color: #442593;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.pz-photo-post button[aria-pressed="true"] {
+  background: #ffd9e8;
+  color: #861244;
+}
+
+.pz-photo-post button:disabled {
+  opacity: 0.68;
+  cursor: wait;
+}

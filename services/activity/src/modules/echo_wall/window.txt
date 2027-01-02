@@ -1,0 +1,20 @@
+const greeting = input.self?.nickname ? input.self.nickname + "，" : "";
+const place = input.event?.title ? "在「" + input.event.title + "」" : "今天";
+const note = input.records?.[0]?.note;
+const questions = [
+  place + "，哪个瞬间让你眼前一亮？",
+  "下次见面，想带来什么新鲜事？",
+  "今天听到的哪句话，你想再听一遍？"
+];
+if (note) {
+  return {
+    title: step % 2 ? "给下一次见面" : "你的回声",
+    text: step % 2 ? greeting + "下次回来时，看看这句话带来了什么改变。" : note,
+    button: step % 2 ? "再看我的回声" : "读一张小纸条"
+  };
+}
+return {
+  title: "留住今天",
+  text: greeting + questions[step % questions.length],
+  button: "换个问题"
+};

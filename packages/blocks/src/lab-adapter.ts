@@ -124,93 +124,92 @@ function toSchemaShape(f: LabFact): { block: string; data: Record<string, unknow
   };
 }
 
-export function labDraftToProfile(
-  state: LabState,
-  opts: { lens?: LabLens; displayName?: string } = {},
-): LabConversion {
-  const lens = opts.lens ?? "pro";
+type ConvertedFact = { fact: FactInput } | { reason: string };
+
+function convertFact(
+  source: LabFact,
+  fixId: (id: string) => string,
+  coverTaken: boolean,
+): ConvertedFact {
+  const shaped = toSchemaShape(source);
+  const block = shaped.block;
+  const data = Array.isArray(shaped.data.backedBy)
+    ? { ...shaped.data, backedBy: (shaped.data.backedBy as string[]).map(fixId) }
+    : shaped.data;
+  const def = getBlock(block);
+  const item = def?.item;
+  if (!item) return { reason: `schema 里没有积木 ${block}` };
+  const parsed = item.safeParse(data);
+  if (!parsed.success) {
+    const reason = parsed.error.issues
+      .map((i) => `${i.path.join(".") || "(根)"}：${i.message}`)
+      .join("；");
+    return { reason };
+  }
+  // 只保留按原顺序通过校验的第一条封面。
+  if (block === "cover" && coverTaken) return { reason: "封面只能有一条，已有更早的" };
+  const role =
+    block === "about"
+      ? (ABOUT_ROLE[String((data as { kind?: string }).kind)] ?? "identity")
+      : (ROLE[source.block] ?? "none");
+  return {
+    fact: {
+      id: fixId(source.id),
+      role,
+      block,
+      text: source.text.slice(0, 500) || block,
+      data,
+      source: { kind: "interview" },
+      status: source.confirmed ? "confirmed" : "draft",
+    },
+  };
+}
+
+function collectLabFacts(sources: LabFact[]) {
   const skipped: SkippedFact[] = [];
   const counts: LabConversion["counts"] = {};
-  const bump = (block: string, used: boolean) => {
-    const c = (counts[block] ??= { received: 0, used: 0 });
-    c.received += 1;
-    if (used) c.used += 1;
-  };
-
-  const idMap = legacyIdMap(state.facts ?? []);
+  const idMap = legacyIdMap(sources);
   const fixId = (id: string) => idMap.get(id) ?? id;
 
   const facts: FactInput[] = [];
   const byBlock = new Map<string, string[]>();
-  let coverTaken = false;
-
-  for (const f of state.facts ?? []) {
-    const shaped = toSchemaShape(f);
-    const block = shaped.block;
-    const data = Array.isArray(shaped.data.backedBy)
-      ? { ...shaped.data, backedBy: (shaped.data.backedBy as string[]).map(fixId) }
-      : shaped.data;
-    const def = getBlock(block);
-    const item = def?.item;
-    if (!item) {
-      skipped.push({ id: f.id, block: f.block, reason: `schema 里没有积木 ${block}` });
-      bump(f.block, false);
+  for (const source of sources) {
+    const { block, id } = source;
+    const converted = convertFact(source, fixId, byBlock.has("cover"));
+    const count = (counts[block] ??= { received: 0, used: 0 });
+    count.received += 1;
+    if ("reason" in converted) {
+      skipped.push({ id, block, reason: converted.reason });
       continue;
     }
-    const parsed = item.safeParse(data);
-    if (!parsed.success) {
-      const why = parsed.error.issues
-        .map((i) => `${i.path.join(".") || "(根)"}：${i.message}`)
-        .join("；");
-      skipped.push({ id: f.id, block: f.block, reason: why });
-      bump(f.block, false);
-      continue;
-    }
-    if (block === "cover") {
-      // cover 只挂一条：优先已确认的，后来的丢掉
-      if (coverTaken) {
-        skipped.push({ id: f.id, block: f.block, reason: "封面只能有一条，已有更早的" });
-        bump(f.block, false);
-        continue;
-      }
-      coverTaken = true;
-    }
-    const role =
-      block === "about"
-        ? (ABOUT_ROLE[String((data as { kind?: string }).kind)] ?? "identity")
-        : (ROLE[f.block] ?? "none");
-    facts.push({
-      id: fixId(f.id),
-      role,
-      block,
-      text: f.text.slice(0, 500) || block,
-      data: data,
-      source: { kind: "interview" },
-      status: f.confirmed ? "confirmed" : "draft",
-    });
-    const key = f.block;
-    byBlock.set(key, [...(byBlock.get(key) ?? []), fixId(f.id)]);
-    bump(f.block, true);
+    facts.push(converted.fact);
+    byBlock.set(block, [...(byBlock.get(block) ?? []), converted.fact.id]);
+    count.used += 1;
   }
+  return { skipped, counts, facts, byBlock };
+}
 
-  // 名字：取自“怎么叫我”一类的基本信息；没有就用占位
-  let displayName = opts.displayName;
+// 名字：取自“怎么叫我”一类的基本信息；没有就用占位
+function ownerName(sources: LabFact[], displayName?: string) {
   if (!displayName) {
-    for (const f of state.facts ?? []) {
-      const v = f.value as { kind?: string; label?: string; value?: string };
+    for (const source of sources) {
+      const details = source.value as { kind?: string; label?: string; value?: string };
       if (
-        f.block === "about" &&
-        v.kind === "info" &&
-        v.label &&
-        NAME_LABELS.has(v.label) &&
-        v.value
+        source.block === "about" &&
+        details.kind === "info" &&
+        details.label &&
+        NAME_LABELS.has(details.label) &&
+        details.value
       ) {
-        displayName = v.value.slice(0, 40);
+        displayName = details.value.slice(0, 40);
         break;
       }
     }
   }
+  return displayName ?? UNNAMED_OWNER;
+}
 
+function layoutBlocks(byBlock: Map<string, string[]>, lens: LabLens) {
   const blocks: LayoutNode[] = [];
   let i = 0;
   for (const type of ORDER) {
@@ -233,11 +232,22 @@ export function labDraftToProfile(
     factIds: [],
     props: {},
   } as unknown as LayoutNode);
+  return blocks;
+}
 
+export function labDraftToProfile(
+  state: LabState,
+  opts: { lens?: LabLens; displayName?: string } = {},
+): LabConversion {
+  const lens = opts.lens ?? "pro";
+  const sources = state.facts ?? [];
+  const { skipped, counts, facts, byBlock } = collectLabFacts(sources);
+  const displayName = ownerName(sources, opts.displayName);
+  const blocks = layoutBlocks(byBlock, lens);
   const template: TemplateId = lens === "casual" ? "card" : "manual";
   const input: ProfileDataInput = {
     schemaVersion: 2,
-    owner: { displayName: displayName ?? UNNAMED_OWNER },
+    owner: { displayName },
     scope: "global",
     lens,
     layout: {

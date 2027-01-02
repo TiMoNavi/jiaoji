@@ -1,0 +1,53 @@
+{
+  "id": "team",
+  "host": "team",
+  "title": "团队招募",
+  "target": "create_team",
+  "sources": ["idea", "event_brief", "own_publication"],
+  "fields": [
+    {
+      "key": "name",
+      "label": "队名",
+      "length": 30,
+      "control": "line",
+      "policy": "suggest",
+      "required": true
+    },
+    {
+      "key": "idea",
+      "label": "想做什么",
+      "length": 200,
+      "control": "text",
+      "policy": "suggest"
+    },
+    {
+      "key": "recruiting",
+      "label": "招募介绍",
+      "length": 200,
+      "control": "text",
+      "policy": "suggest"
+    },
+    {
+      "key": "progress",
+      "label": "做到哪了",
+      "length": 200,
+      "control": "text",
+      "policy": "verbatim"
+    },
+    {
+      "key": "gaps",
+      "label": "还缺谁",
+      "length": 247,
+      "control": "tags",
+      "policy": "verbatim"
+    }
+  ],
+  "questions": [
+    {
+      "key": "focus",
+      "label": "先介绍什么",
+      "options": ["想做的事", "希望的合作方式"]
+    }
+  ],
+  "next": "查看队伍，制作招募海报"
+}

@@ -1,0 +1,155 @@
+/* 以阅读区作断点，抽屉和访谈侧栏可以独立于浏览器窗口切换纸面。 */
+@container paper (width < 600px) {
+  .profile-paper .amber-fit > .amber[data-mode="embedded"] {
+    --sheet-width: 456px;
+    --paper-left: 20px;
+    --paper-width: 416px;
+  }
+  .profile-paper .amber #cover {
+    min-height: 182px;
+    padding-block: 36px 28px;
+    overflow-clip-margin: var(--paper-left);
+  }
+  .profile-paper .amber .cover-copy {
+    margin-inline-start: 0;
+    max-width: 236px;
+  }
+  .profile-paper .amber .cover-mesh {
+    width: 242px;
+    height: 142px;
+    right: -28px;
+    top: 24px;
+  }
+  .profile-paper .amber .greeting {
+    font-size: 46px;
+  }
+  .profile-paper .amber .cover-intro {
+    margin-top: 10px;
+    font-size: 17px;
+    line-height: 1.5;
+  }
+  .profile-paper .amber .section {
+    padding-block: 22px 24px;
+  }
+  .profile-paper .amber .section-heading h2,
+  .profile-paper .amber .heading h2,
+  .profile-paper .amber :is(#life, #experience, #contact, #featured-project) .section-heading h2 {
+    font-size: 21px;
+  }
+  .profile-paper .amber #opening .section-heading h2 {
+    font-size: 27px;
+  }
+  .profile-paper .amber .opening-copy {
+    margin-block: 20px;
+  }
+  .profile-paper .amber .shortcut-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 8px;
+  }
+  .profile-paper .amber .shortcut-grid:has(> :nth-child(2):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .profile-paper .amber .shortcut-title {
+    font-size: 20px;
+  }
+  .profile-paper .amber #about.about-portrait[data-portrait] {
+    --portrait: 136px;
+    padding-block: 24px 16px;
+  }
+  .profile-paper .amber #about.about-portrait .bio-layout.has-portrait {
+    grid-template-columns: var(--portrait) minmax(0, 1fr);
+    gap: 20px;
+  }
+  .profile-paper .amber #about.about-portrait .portrait {
+    width: var(--portrait);
+    max-height: calc(var(--portrait) * 4 / 3);
+    object-fit: cover;
+  }
+  .profile-paper .amber .bio-facts div,
+  .profile-paper .amber .current-work p:not(.role) {
+    padding-left: 17px;
+  }
+  .profile-paper .amber .cloud-block {
+    grid-template-columns: 104px minmax(0, 1fr);
+    column-gap: 8px;
+  }
+  .profile-paper .amber .cloud-block h2 {
+    font-size: 19px;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .profile-paper .amber .cloud-block .ui-icon {
+    width: 19px;
+    height: 19px;
+  }
+  .profile-paper .amber .word-cloud[class] .tile {
+    font-size: 16px;
+    padding: 2px 3px;
+  }
+  .profile-paper .amber #experience .timeline-copy h3 {
+    font-size: 20px;
+  }
+  .profile-paper .amber .timeline-node {
+    padding-inline-start: 24px;
+  }
+  .profile-paper .amber .timeline-entry:has(.timeline-media) {
+    gap: 16px;
+  }
+  .profile-paper .amber .project.has-image {
+    grid-template-columns: minmax(0, 1fr) 40%;
+    gap: 16px;
+  }
+  .profile-paper .amber .project h3,
+  .profile-paper .amber #quote .quote {
+    font-size: 24px;
+  }
+  .profile-paper .amber .stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .profile-paper .amber .stat {
+    padding: 10px;
+  }
+  .profile-paper .amber .stat b {
+    font-size: 24px;
+  }
+  .profile-paper .amber .interest-list h3,
+  .profile-paper .amber .current-work h3 {
+    font-size: 18px;
+  }
+  .profile-paper .amber .contact-intro.has-avatar {
+    grid-template-columns: minmax(0, 1fr) 116px;
+    gap: 16px;
+  }
+  .profile-paper .amber #contact .contact-portrait {
+    width: 116px;
+    height: 116px;
+  }
+  .profile-paper .amber #contact .contact-intro .contact-headline {
+    font-size: 27px;
+  }
+  .profile-paper .amber #contact .contact-card-body:has(.qr-list) {
+    display: block;
+  }
+  .profile-paper .amber #contact .contact-card-body .qr-list {
+    display: grid;
+    margin-top: 16px;
+  }
+  .profile-paper
+    .amber
+    :is(
+      .role,
+      .about-motto,
+      .text-link,
+      .tags li,
+      .timeline-meta,
+      .timeline-resources,
+      .stat span,
+      .stat .stat-basis,
+      .project-role,
+      .project-stats dd,
+      .opening-updated
+    ),
+  .profile-paper .amber #contact .contact-intro .contact-topics {
+    font-size: 16px;
+  }
+}

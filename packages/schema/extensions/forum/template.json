@@ -1,0 +1,202 @@
+{
+  "id": "forum",
+  "kind": "forum",
+  "order": 40,
+  "creation": {
+    "group": "forum",
+    "label": "会议论坛",
+    "hint": "行业会、学术会",
+    "example": "低碳出行论坛",
+    "order": 40,
+    "mark": "columns",
+    "colors": ["#24357a", "#7a4ff0"],
+    "variant": "行业"
+  },
+  "name": "企业论坛",
+  "hint": "审核普通报名，核对嘉宾名单，按需开放助手能力。",
+  "display": {
+    "title": "论坛",
+    "boards": "日程、签到",
+    "prepare": "添加日程。受邀嘉宾可通过名单核验入场。",
+    "visibility": "成员可查看成员列表，只有管理者能发帖。相册关闭。“我需要”默认只用于推荐。"
+  },
+  "setup": {
+    "join": "approval",
+    "visibility": "members",
+    "posting": "organizer",
+    "album": false,
+    "roster": "admit",
+    "needs_visibility": "private"
+  },
+  "initial": [
+    {
+      "kind": "schedule"
+    },
+    {
+      "kind": "checkin"
+    }
+  ],
+  "lens": "pro",
+  "omitCommercialIntent": true,
+  "matchGoals": ["业务合作", "招聘", "投资"],
+  "facets": ["company", "resources"],
+  "phases": [
+    {
+      "id": "pre",
+      "label": "报名",
+      "goal": "认识关注相同议题的人",
+      "period": "before",
+      "layout": "welcome",
+      "guide": {
+        "headline": "准备一份交流画像",
+        "steps": [
+          {
+            "label": "核对入场信息",
+            "target": "registration"
+          },
+          {
+            "label": "写清能分享的经验",
+            "target": "profile"
+          },
+          {
+            "label": "发布画像后认识同行",
+            "target": "recommend"
+          }
+        ],
+        "button": {
+          "label": "去做画像",
+          "target": "profile"
+        },
+        "focus": ["schedule"],
+        "via": "discover"
+      }
+    },
+    {
+      "id": "talk",
+      "label": "演讲",
+      "goal": "找到关心同一问题的人",
+      "period": "live",
+      "layout": "workshop",
+      "guide": {
+        "headline": "挑一场演讲，记下问题",
+        "steps": [
+          {
+            "label": "到场签到",
+            "target": "checkin"
+          },
+          {
+            "label": "对照议程听分享",
+            "target": "schedule"
+          },
+          {
+            "label": "记下感兴趣的案例",
+            "target": "schedule"
+          }
+        ],
+        "button": {
+          "label": "查看演讲",
+          "target": "schedule"
+        },
+        "focus": ["schedule"],
+        "via": "discover"
+      }
+    },
+    {
+      "id": "panel",
+      "label": "圆桌",
+      "goal": "交换观点",
+      "period": "live",
+      "layout": "workshop",
+      "guide": {
+        "headline": "带着问题参加圆桌",
+        "steps": [
+          {
+            "label": "选定主题",
+            "target": "schedule"
+          },
+          {
+            "label": "找到对应桌号",
+            "target": "schedule"
+          },
+          {
+            "label": "围绕议题交流一个实际难题",
+            "target": "plaza"
+          }
+        ],
+        "button": {
+          "label": "找圆桌",
+          "target": "schedule"
+        },
+        "focus": ["schedule"],
+        "via": "talk"
+      }
+    },
+    {
+      "id": "expo",
+      "label": "展区",
+      "goal": "业务合作与招聘",
+      "period": "live",
+      "layout": "showcase",
+      "guide": {
+        "headline": "找到感兴趣的展位",
+        "steps": [
+          {
+            "label": "查看展区开放安排",
+            "target": "schedule"
+          },
+          {
+            "label": "按展位图找到展台",
+            "target": "plaza"
+          },
+          {
+            "label": "根据展示内容和参展方交流",
+            "target": "plaza"
+          }
+        ],
+        "button": {
+          "label": "看展位图",
+          "target": "plaza"
+        },
+        "focus": ["plaza"],
+        "via": "discover"
+      }
+    },
+    {
+      "id": "after",
+      "label": "回顾",
+      "goal": "跟进聊过的合作",
+      "period": "after",
+      "layout": "review",
+      "guide": {
+        "headline": "带走公开的案例资料",
+        "steps": [
+          {
+            "label": "回看演讲",
+            "target": "schedule"
+          },
+          {
+            "label": "打开公开的案例汇总",
+            "target": "plaza"
+          },
+          {
+            "label": "在已连接记录里填写见面反馈",
+            "target": "connections"
+          }
+        ],
+        "button": {
+          "label": "查看案例",
+          "target": "plaza"
+        },
+        "focus": ["plaza"],
+        "via": "discover"
+      },
+      "legacySteps": [
+        {
+          "index": 2,
+          "target": "feedback",
+          "label": "说说交流是否有用"
+        }
+      ]
+    }
+  ]
+}

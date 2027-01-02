@@ -1,0 +1,83 @@
+{
+  "kind": "team",
+  "title": "组队",
+  "label": "组队",
+  "icon": "M9 11a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7zM3 20c.4-4 2.8-6 6-6s5.6 2 6 6M16 4.5a3.5 3.5 0 0 1 0 6.5M17.5 14.5c2 .8 3.2 2.6 3.5 5.5",
+  "description": "发布招募，提交申请或邀请队友。",
+  "version": 1,
+  "order": 30,
+  "engine": "native",
+  "settings": [
+    {
+      "key": "max_size",
+      "label": "人数上限",
+      "control": "number"
+    },
+    {
+      "key": "closes_at",
+      "label": "组队截止时间",
+      "control": "time"
+    }
+  ],
+  "actions": {
+    "create": ["organizer", "member"],
+    "update": ["organizer", "member"],
+    "poster": ["organizer", "member"],
+    "apply": ["organizer", "member"],
+    "withdraw": ["organizer", "member"],
+    "accept": ["organizer", "member"],
+    "reject": ["organizer", "member"],
+    "leave": ["organizer", "member"],
+    "remove": ["organizer", "member"],
+    "disband": ["organizer", "member"]
+  },
+  "access": {
+    "member": "队伍招募、成员和本人申请",
+    "organizer": "查看队伍与申请情况"
+  },
+  "provides": ["teams"],
+  "needs": {},
+  "home": {
+    "detail": "看队伍"
+  },
+  "pages": ["member", "settings"],
+  "notifications": ["team_request", "team_result"],
+  "recommendation": ["team"],
+  "columns": [],
+  "retention": {
+    "period": "event",
+    "erasure": "remove"
+  },
+  "ai": [
+    {
+      "capability": "activity.teams",
+      "tool": "activity.teams",
+      "label": "队伍和招募",
+      "description": "有哪些队伍、缺什么人、还能不能加入",
+      "read": "published",
+      "audience": "member",
+      "order": 30,
+      "defaultEnabled": true
+    },
+    {
+      "capability": "activity.mine",
+      "tool": "activity.mine",
+      "label": "本人的进度",
+      "description": "提问的人自己的签到、队伍、项目和任务",
+      "read": "own_progress",
+      "audience": "member",
+      "order": 70,
+      "defaultEnabled": true
+    },
+    {
+      "capability": "people.activity",
+      "tool": "activity.person",
+      "label": "某人的活动轨迹",
+      "description": "某个人在本场公开的队伍、项目、名次和奖项",
+      "read": "published",
+      "audience": "member",
+      "order": 80,
+      "defaultEnabled": true
+    }
+  ]
+}

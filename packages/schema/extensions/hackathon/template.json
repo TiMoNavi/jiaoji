@@ -1,0 +1,345 @@
+{
+  "id": "hackathon",
+  "kind": "hackathon",
+  "order": 10,
+  "creation": {
+    "group": "match",
+    "label": "比赛",
+    "hint": "黑客松、球赛",
+    "example": "智能硬件挑战赛",
+    "order": 20,
+    "mark": "cup",
+    "colors": ["#5b3df5", "#1f9bd1"],
+    "competition": true
+  },
+  "name": "黑客松",
+  "hint": "核对组队、作品和比赛的连接，再安排提交截止和评审。",
+  "display": {
+    "title": "黑客松",
+    "boards": "日程、签到、组队 → 项目看板 → 比赛",
+    "prepare": "添加日程，从本场成员中指定评委。需要打卡或抽奖时可以另开。",
+    "visibility": "成员可查看成员列表、在广场发帖。相册开启。"
+  },
+  "setup": {
+    "join": "approval",
+    "visibility": "members",
+    "posting": "members",
+    "album": true,
+    "roster": "admit",
+    "needs_visibility": "members"
+  },
+  "initial": [
+    {
+      "kind": "schedule"
+    },
+    {
+      "kind": "checkin"
+    },
+    {
+      "kind": "team",
+      "by_entry": {
+        "individual": {
+          "omit": true
+        }
+      }
+    },
+    {
+      "kind": "board",
+      "links": {
+        "teams": "team"
+      },
+      "by_entry": {
+        "individual": {
+          "links": {}
+        },
+        "either": {
+          "config": {
+            "allow_solo": true
+          }
+        }
+      }
+    },
+    {
+      "kind": "contest",
+      "links": {
+        "entries": "board"
+      }
+    }
+  ],
+  "lens": "hackathon",
+  "matchGoals": ["角色互补", "技术求助"],
+  "facets": ["stack", "team"],
+  "phases": [
+    {
+      "id": "signup",
+      "label": "报名",
+      "goal": "认识参赛者",
+      "period": "before",
+      "layout": "welcome",
+      "guide": {
+        "headline": "先把你的画像做好",
+        "steps": [
+          {
+            "label": "核对报名信息",
+            "target": "registration"
+          },
+          {
+            "label": "交资料、聊几轮、传照片",
+            "target": "profile"
+          },
+          {
+            "label": "发布画像后，认识同方向的伙伴",
+            "target": "recommend"
+          }
+        ],
+        "button": {
+          "label": "去做画像",
+          "target": "profile"
+        },
+        "focus": ["schedule"],
+        "via": "discover"
+      }
+    },
+    {
+      "id": "team",
+      "label": "组队",
+      "goal": "找到角色互补的队友",
+      "period": "live",
+      "layout": "recruiting",
+      "guide": {
+        "headline": "找到你的队友",
+        "steps": [
+          {
+            "label": "到场签到",
+            "target": "checkin"
+          },
+          {
+            "label": "加入或创建一支队伍",
+            "target": "team"
+          },
+          {
+            "label": "和队友定下方向",
+            "target": "team"
+          }
+        ],
+        "button": {
+          "label": "去组队",
+          "target": "team"
+        },
+        "focus": ["team"],
+        "via": "team"
+      }
+    },
+    {
+      "id": "build",
+      "label": "开发",
+      "goal": "技术求助与交流",
+      "period": "live",
+      "layout": "workshop",
+      "guide": {
+        "headline": "做出能演示的原型",
+        "steps": [
+          {
+            "label": "确认队伍和分工",
+            "target": "team"
+          },
+          {
+            "label": "做出能演示的原型",
+            "target": "board"
+          },
+          {
+            "label": "核对截止时间，提交作品",
+            "target": "board"
+          }
+        ],
+        "button": {
+          "label": "提交作品",
+          "target": "board"
+        },
+        "focus": ["board"],
+        "via": "talk"
+      }
+    },
+    {
+      "id": "demo",
+      "label": "路演",
+      "goal": "看项目、找合作",
+      "period": "live",
+      "layout": "showcase",
+      "guide": {
+        "headline": "看路演，为喜欢的作品投票",
+        "steps": [
+          {
+            "label": "核对作品提交情况",
+            "target": "board"
+          },
+          {
+            "label": "为喜欢的作品投票",
+            "target": "contest"
+          },
+          {
+            "label": "公布后查看投票结果",
+            "target": "contest"
+          }
+        ],
+        "button": {
+          "label": "去投票",
+          "target": "contest"
+        },
+        "focus": ["contest"],
+        "via": "discover"
+      }
+    },
+    {
+      "id": "after",
+      "label": "回顾",
+      "goal": "长期合作",
+      "period": "after",
+      "layout": "review",
+      "guide": {
+        "headline": "留住这次认识的人",
+        "steps": [
+          {
+            "label": "回看作品",
+            "target": "board"
+          },
+          {
+            "label": "回应想认识你的人",
+            "target": "inbox"
+          },
+          {
+            "label": "在已连接记录里填写见面反馈",
+            "target": "connections"
+          }
+        ],
+        "button": {
+          "label": "处理请求",
+          "target": "inbox"
+        },
+        "focus": ["plaza"],
+        "via": "discover"
+      },
+      "legacySteps": [
+        {
+          "index": 2,
+          "target": "feedback",
+          "label": "说说哪些交流对你有用"
+        }
+      ]
+    }
+  ],
+  "competitionPlan": {
+    "matchGoals": ["认识同场参赛的人", "交流参赛经验", "赛后保持联系"],
+    "phases": [
+      {
+        "id": "signup",
+        "label": "报名",
+        "goal": "认识对比赛感兴趣的伙伴",
+        "period": "before",
+        "layout": "welcome",
+        "guide": {
+          "headline": "赛前先看看参赛安排",
+          "steps": [
+            { "label": "核对报名信息", "target": "registration" },
+            { "label": "确认比赛时间和地点", "target": "info" },
+            { "label": "认识其他参赛者", "target": "recommend" }
+          ],
+          "button": { "label": "查看比赛介绍", "target": "info" },
+          "focus": [],
+          "via": "discover"
+        }
+      },
+      {
+        "id": "checkin",
+        "label": "签到",
+        "goal": "认识身边的参赛者",
+        "period": "live",
+        "layout": "welcome",
+        "guide": {
+          "headline": "到场后先签到",
+          "steps": [
+            { "label": "确认比赛地点", "target": "info" },
+            { "label": "扫码签到", "target": "checkin" },
+            { "label": "看看接下来的安排", "target": "schedule" }
+          ],
+          "button": { "label": "去签到", "target": "checkin" },
+          "focus": ["checkin"],
+          "via": "discover"
+        }
+      },
+      {
+        "id": "competing",
+        "label": "比赛进行",
+        "goal": "找有相关经验的人交流",
+        "period": "live",
+        "layout": "workshop",
+        "guide": {
+          "headline": "按本场安排参加比赛",
+          "steps": [
+            { "label": "查看比赛说明", "target": "info" },
+            { "label": "确认比赛时间", "target": "schedule" },
+            { "label": "需要交作品时，在这里提交", "target": "board" }
+          ],
+          "button": { "label": "查看比赛说明", "target": "info" },
+          "focus": ["board"],
+          "via": "talk"
+        }
+      },
+      {
+        "id": "judging",
+        "label": "评选",
+        "goal": "和其他参赛者交流比赛心得",
+        "period": "live",
+        "layout": "showcase",
+        "guide": {
+          "headline": "了解本场如何评选",
+          "steps": [
+            { "label": "查看评选规则", "target": "contest" },
+            { "label": "留意结果公布时间", "target": "schedule" },
+            { "label": "交流参赛心得", "target": "plaza" }
+          ],
+          "button": { "label": "查看评选规则", "target": "contest" },
+          "focus": ["contest"],
+          "via": "discover"
+        }
+      },
+      {
+        "id": "awards",
+        "label": "颁奖",
+        "goal": "认识想进一步交流的参赛者",
+        "period": "live",
+        "layout": "showcase",
+        "guide": {
+          "headline": "留意颁奖安排和比赛结果",
+          "steps": [
+            { "label": "查看颁奖安排", "target": "schedule" },
+            { "label": "公布后查看名次", "target": "contest" },
+            { "label": "认识想交流的参赛者", "target": "recommend" }
+          ],
+          "button": { "label": "查看比赛结果", "target": "contest" },
+          "focus": ["contest"],
+          "via": "discover"
+        }
+      },
+      {
+        "id": "after",
+        "label": "回顾",
+        "goal": "与这次认识的人保持联系",
+        "period": "after",
+        "layout": "review",
+        "guide": {
+          "headline": "回顾这场比赛，和新朋友保持联系",
+          "steps": [
+            { "label": "回看大家的分享", "target": "plaza" },
+            { "label": "回应想认识你的人", "target": "inbox" },
+            { "label": "与新朋友保持联系", "target": "connections" }
+          ],
+          "button": { "label": "回看大家的分享", "target": "plaza" },
+          "focus": ["plaza"],
+          "via": "discover"
+        }
+      }
+    ]
+  },
+  "evidenceByLayout": true
+}

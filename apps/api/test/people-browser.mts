@@ -75,9 +75,7 @@ const me = accounts[0]!,
 const browser = await chromium.launch();
 try {
   for (const a of accounts) {
-    await db
-      .insert(users)
-      .values({ id: a.id, displayName: a.name, handle: a.handle, ageBand: "adult" });
+    await db.insert(users).values({ id: a.id, displayName: a.name, handle: a.handle });
     await db.insert(contactChannels).values({
       userId: a.id,
       kind: "wechat_id",
@@ -151,7 +149,7 @@ try {
             id: a.id,
             display_name: a.name,
             handle: a.handle,
-            age_band: "adult",
+
             status: "active",
           },
         });

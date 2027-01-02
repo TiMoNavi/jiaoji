@@ -84,17 +84,42 @@ function shapePath(p: Shape, t: number) {
   );
 }
 
-export function GradientFloor({
-  children,
-  colors = ["var(--lime)", "var(--secondary)", "var(--primary)"],
-  speed = 3,
-  className,
-}: GradientFloorProps) {
-  const id = "ui-gf" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
+type PathRef = { current: SVGPathElement | null };
+
+function animateFloor(el: HTMLDivElement, color: PathRef, light: PathRef, speed: number) {
+  const morph = speed > 0;
+  let frame = 0;
+  let drawn = 0;
+  const tick = (now: number) => {
+    frame = requestAnimationFrame(tick);
+    // The shapes move slowly and sit under a heavy blur – 30 redraws a second look the same as 60
+    if (now - drawn < 32) return;
+    drawn = now;
+    const t = (now / (speed * 1000)) * Math.PI * 2;
+    color.current?.setAttribute("d", shapePath(COLOR, t));
+    light.current?.setAttribute("d", shapePath(LIGHT, t));
+  };
+  if (typeof IntersectionObserver === "undefined") {
+    if (morph) frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }
+  const io = new IntersectionObserver(([e]) => {
+    if (!e) return;
+    cancelAnimationFrame(frame);
+    el.toggleAttribute("data-paused", !e.isIntersecting);
+    if (e.isIntersecting && morph) frame = requestAnimationFrame(tick);
+  });
+  io.observe(el);
+  return () => {
+    io.disconnect();
+    cancelAnimationFrame(frame);
+  };
+}
+
+function useGradientLayers(paused: boolean, speed: number) {
   const root = useRef<HTMLDivElement>(null);
   const color = useRef<SVGPathElement>(null);
   const light = useRef<SVGPathElement>(null);
-  const { paused } = useMotionPreference();
 
   // Morphs the shapes while the floor is on screen; off screen every loop pauses
   useEffect(() => {
@@ -105,35 +130,46 @@ export function GradientFloor({
       light.current?.setAttribute("d", shapePath(LIGHT, 0));
       return;
     }
-    const morph = speed > 0;
-    let frame = 0;
-    let drawn = 0;
-    const tick = (now: number) => {
-      frame = requestAnimationFrame(tick);
-      // The shapes move slowly and sit under a heavy blur – 30 redraws a second look the same as 60
-      if (now - drawn < 32) return;
-      drawn = now;
-      const t = (now / (speed * 1000)) * Math.PI * 2;
-      color.current?.setAttribute("d", shapePath(COLOR, t));
-      light.current?.setAttribute("d", shapePath(LIGHT, t));
-    };
-    if (typeof IntersectionObserver === "undefined") {
-      if (morph) frame = requestAnimationFrame(tick);
-      return () => cancelAnimationFrame(frame);
-    }
-    const io = new IntersectionObserver(([e]) => {
-      if (!e) return;
-      cancelAnimationFrame(frame);
-      el.toggleAttribute("data-paused", !e.isIntersecting);
-      if (e.isIntersecting && morph) frame = requestAnimationFrame(tick);
-    });
-    io.observe(el);
-    return () => {
-      io.disconnect();
-      cancelAnimationFrame(frame);
-    };
+    return animateFloor(el, color, light, speed);
   }, [paused, speed]);
+  return { root, color, light };
+}
 
+function colorLayer(id: string, color: PathRef, colors: NonNullable<GradientFloorProps["colors"]>) {
+  return (
+    <div className="ui-gf-layer ui-gf-layer--color" aria-hidden="true">
+      <div className="ui-gf-bleed">
+        <svg viewBox="0 0 3447.1 1514.1" preserveAspectRatio="none">
+          <defs>
+            <linearGradient
+              id={`${id}-fill`}
+              x1="1723.8"
+              y1="423.3"
+              x2="1723.8"
+              y2="894.3"
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop stopColor={colors[0]} />
+              <stop offset="0.302885" stopColor={colors[1]} />
+              <stop offset="0.673077" stopColor={colors[2]} />
+            </linearGradient>
+          </defs>
+          <path ref={color} d={shapePath(COLOR, 0)} fill={`url(#${id}-fill)`} />
+        </svg>
+      </div>
+    </div>
+  );
+}
+
+export function GradientFloor({
+  children,
+  colors = ["var(--lime)", "var(--secondary)", "var(--primary)"],
+  speed = 3,
+  className,
+}: GradientFloorProps) {
+  const id = "ui-gf" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const { paused } = useMotionPreference();
+  const { root, color, light } = useGradientLayers(paused, speed);
   return (
     <div
       ref={root}
@@ -144,27 +180,7 @@ export function GradientFloor({
       <style href="ui-gradient-floor" precedence="default">
         {css}
       </style>
-      <div className="ui-gf-layer ui-gf-layer--color" aria-hidden="true">
-        <div className="ui-gf-bleed">
-          <svg viewBox="0 0 3447.1 1514.1" preserveAspectRatio="none">
-            <defs>
-              <linearGradient
-                id={`${id}-fill`}
-                x1="1723.8"
-                y1="423.3"
-                x2="1723.8"
-                y2="894.3"
-                gradientUnits="userSpaceOnUse"
-              >
-                <stop stopColor={colors[0]} />
-                <stop offset="0.302885" stopColor={colors[1]} />
-                <stop offset="0.673077" stopColor={colors[2]} />
-              </linearGradient>
-            </defs>
-            <path ref={color} d={shapePath(COLOR, 0)} fill={`url(#${id}-fill)`} />
-          </svg>
-        </div>
-      </div>
+      {colorLayer(id, color, colors)}
       <div className="ui-gf-layer ui-gf-layer--light" aria-hidden="true">
         <div className="ui-gf-bleed">
           <svg viewBox="0 0 2904.96 1275.97" preserveAspectRatio="none">

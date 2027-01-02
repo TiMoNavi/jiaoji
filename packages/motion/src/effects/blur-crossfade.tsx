@@ -34,7 +34,172 @@ export type BlurCrossfadeProps = {
   style?: CSSProperties;
 };
 
-type Exit = { id: string | number; node: ReactNode; n: number; w: number; h: number };
+type LayerSize = { width: number; height: number };
+type Exit = LayerSize & { id: BlurCrossfadeProps["id"]; node: ReactNode; sequence: number };
+type Morph = NonNullable<BlurCrossfadeProps["morph"]>;
+type Swap = {
+  lastId: BlurCrossfadeProps["id"];
+  lastNode: ReactNode;
+  size: LayerSize;
+  busy: boolean;
+  timer: number;
+  counter: number;
+};
+type SetExit = (exit: Exit | null) => void;
+
+function clearSwap(root: HTMLElement, state: Swap) {
+  root.style.height = root.style.width = root.style.transition = "";
+  root.removeAttribute("data-busy");
+  state.busy = false;
+}
+
+function glideTo(
+  root: HTMLElement,
+  morph: Morph,
+  duration: number,
+  from: LayerSize,
+  to: LayerSize,
+) {
+  if (morph !== "none") {
+    root.style.transition = "none";
+    root.style.height = `${from.height}px`;
+    if (morph === "both") root.style.width = `${from.width}px`;
+    void root.offsetHeight;
+    const timing = `${duration}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+    root.style.transition =
+      morph === "both" ? `height ${timing}, width ${timing}` : `height ${timing}`;
+    root.style.height = `${to.height}px`;
+    if (morph === "both") root.style.width = `${to.width}px`;
+  }
+}
+
+function startSwap(
+  root: HTMLElement,
+  state: Swap,
+  from: LayerSize,
+  to: LayerSize,
+  duration: number,
+  morph: Morph,
+  setExit: SetExit,
+) {
+  state.size = to;
+  state.busy = true;
+  root.setAttribute("data-busy", "");
+  glideTo(root, morph, duration, from, to);
+  state.timer = window.setTimeout(() => {
+    clearSwap(root, state);
+    setExit(null);
+  }, duration + 30);
+}
+
+type LayerOptions = {
+  id: BlurCrossfadeProps["id"];
+  children: ReactNode;
+  paused: boolean;
+  duration: number;
+  morph: Morph;
+};
+
+function updateLayers(
+  root: HTMLElement,
+  state: Swap,
+  to: LayerSize,
+  options: LayerOptions,
+  setExit: SetExit,
+) {
+  const { id, children, paused, duration, morph } = options;
+
+  // Also finish an in-flight swap when the user pauses without changing id.
+  if (paused || duration <= 0) {
+    state.lastId = id;
+    state.lastNode = children;
+    window.clearTimeout(state.timer);
+    if (state.busy) {
+      // Remove the measured outgoing layer before paint to avoid a stale overlay flash.
+      setExit(null);
+    }
+    clearSwap(root, state);
+    state.size = to;
+    return;
+  }
+  if (id === state.lastId) {
+    state.lastNode = children;
+    return;
+  }
+  const leavingId = state.lastId;
+  state.lastId = id;
+  const leaving = state.lastNode;
+  state.lastNode = children;
+  window.clearTimeout(state.timer);
+
+  // Mid-swap the box is already animating – start from where it is right now
+  const bounds = root.getBoundingClientRect();
+  const from = state.busy ? { width: bounds.width, height: bounds.height } : state.size;
+  // Mount the measured outgoing snapshot before paint to prevent a new-content flash.
+  setExit({ id: leavingId, node: leaving, sequence: ++state.counter, ...state.size });
+  startSwap(root, state, from, to, duration, morph, setExit);
+}
+
+// Keep the resting size current when the content changes on its own
+function observeLayer(layer: HTMLElement | null, state: Swap) {
+  if (!layer || typeof ResizeObserver === "undefined") return;
+  const observer = new ResizeObserver(() => {
+    if (!state.busy) state.size = { width: layer.offsetWidth, height: layer.offsetHeight };
+  });
+  observer.observe(layer);
+  state.size = { width: layer.offsetWidth, height: layer.offsetHeight };
+  return () => observer.disconnect();
+}
+
+function useLayers(
+  id: BlurCrossfadeProps["id"],
+  children: ReactNode,
+  duration: number,
+  morph: Morph,
+) {
+  const rootRef = useRef<HTMLElement>(null);
+  const layerRef = useRef<HTMLElement>(null);
+  const { paused } = useMotionPreference();
+  const [exit, setExit] = useState<Exit | null>(null);
+  const swap = useRef<Swap>({
+    lastId: id,
+    lastNode: children,
+    size: { width: 0, height: 0 },
+    busy: false,
+    timer: 0,
+    counter: 0,
+  });
+
+  useLayoutEffect(() => {
+    const state = swap.current;
+    const root = rootRef.current;
+    const layer = layerRef.current;
+    if (!root || !layer) {
+      state.lastNode = children;
+      return;
+    }
+    const to = { width: layer.offsetWidth, height: layer.offsetHeight };
+    updateLayers(root, state, to, { id, children, paused, duration, morph }, setExit);
+  }, [id, children, duration, morph, paused]);
+
+  useEffect(() => observeLayer(layerRef.current, swap.current), [id]);
+  useEffect(() => () => window.clearTimeout(swap.current.timer), []);
+  return { rootRef, layerRef, paused, exit };
+}
+
+function outgoingLayer(Layer: "div" | "span", exit: Exit) {
+  return (
+    <Layer
+      key={`x-${exit.id}-${exit.sequence}`}
+      className="ui-bx__layer ui-bx__layer--out"
+      aria-hidden="true"
+      inert
+      style={{ width: exit.width || undefined }}
+    >
+      {exit.node}
+    </Layer>
+  );
+}
 
 export function BlurCrossfade({
   id,
@@ -46,105 +211,12 @@ export function BlurCrossfade({
   className,
   style,
 }: BlurCrossfadeProps) {
-  const rootRef = useRef<HTMLElement>(null);
-  const curRef = useRef<HTMLElement>(null);
-  const { paused } = useMotionPreference();
-  const [exit, setExit] = useState<Exit | null>(null);
-  const lastId = useRef(id);
-  // Children and size of what is on screen, kept for the moment it has to leave
-  const lastNode = useRef<ReactNode>(children);
-  const size = useRef({ w: 0, h: 0 });
-  const busy = useRef(false);
-  const timer = useRef(0);
-  const counter = useRef(0);
-
-  useLayoutEffect(() => {
-    const root = rootRef.current;
-    const layer = curRef.current;
-    if (!root || !layer) {
-      lastNode.current = children;
-      return;
-    }
-    const to = { w: layer.offsetWidth, h: layer.offsetHeight };
-    // Also finish an in-flight swap when the user pauses without changing id.
-    if (paused || duration <= 0) {
-      lastId.current = id;
-      lastNode.current = children;
-      window.clearTimeout(timer.current);
-      if (busy.current) {
-        // Remove the measured outgoing layer before paint to avoid a stale overlay flash.
-        setExit(null);
-      }
-      root.style.height = root.style.width = root.style.transition = "";
-      root.removeAttribute("data-busy");
-      busy.current = false;
-      size.current = to;
-      return;
-    }
-    if (id === lastId.current) {
-      lastNode.current = children;
-      return;
-    }
-    const leavingId = lastId.current;
-    lastId.current = id;
-    const leaving = lastNode.current;
-    lastNode.current = children;
-    window.clearTimeout(timer.current);
-
-    // Mid-swap the box is already animating – start from where it is right now
-    const r = root.getBoundingClientRect();
-    const from = busy.current ? { w: r.width, h: r.height } : size.current;
-    // Mount the measured outgoing snapshot before paint to prevent a new-content flash.
-    setExit({
-      id: leavingId,
-      node: leaving,
-      n: ++counter.current,
-      w: size.current.w,
-      h: size.current.h,
-    });
-    size.current = to;
-    busy.current = true;
-    root.setAttribute("data-busy", "");
-
-    if (morph !== "none") {
-      root.style.transition = "none";
-      root.style.height = `${from.h}px`;
-      if (morph === "both") root.style.width = `${from.w}px`;
-      void root.offsetHeight;
-      const t = `${duration}ms cubic-bezier(0.22, 1, 0.36, 1)`;
-      root.style.transition = morph === "both" ? `height ${t}, width ${t}` : `height ${t}`;
-      root.style.height = `${to.h}px`;
-      if (morph === "both") root.style.width = `${to.w}px`;
-    }
-
-    timer.current = window.setTimeout(() => {
-      root.style.height = root.style.width = root.style.transition = "";
-      root.removeAttribute("data-busy");
-      busy.current = false;
-      setExit(null);
-    }, duration + 30);
-  }, [id, children, duration, morph, paused]);
-
-  // Keep the resting size current when the content changes on its own
-  useEffect(() => {
-    const layer = curRef.current;
-    if (!layer || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => {
-      if (!busy.current) size.current = { w: layer.offsetWidth, h: layer.offsetHeight };
-    });
-    ro.observe(layer);
-    size.current = { w: layer.offsetWidth, h: layer.offsetHeight };
-    return () => ro.disconnect();
-  }, [id]);
-
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-
+  const { rootRef, layerRef, paused, exit } = useLayers(id, children, duration, morph);
   const vars = {
     "--ui-bx-duration": `${duration}ms`,
     "--ui-bx-blur": `${blur}px`,
     ...style,
   } as CSSProperties;
-
   const Layer = Tag;
   return (
     <>
@@ -159,22 +231,12 @@ export function BlurCrossfade({
       >
         <Layer
           key={`c-${id}`}
-          ref={curRef as never}
+          ref={layerRef as never}
           className={`ui-bx__layer${exit ? " ui-bx__layer--in" : ""}`}
         >
           {children}
         </Layer>
-        {exit && (
-          <Layer
-            key={`x-${exit.id}-${exit.n}`}
-            className="ui-bx__layer ui-bx__layer--out"
-            aria-hidden="true"
-            inert
-            style={{ width: exit.w || undefined }}
-          >
-            {exit.node}
-          </Layer>
-        )}
+        {exit && outgoingLayer(Layer, exit)}
       </Tag>
     </>
   );

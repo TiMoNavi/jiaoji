@@ -1,10 +1,12 @@
 /**
- * 数据库账号的权限隔离（13 第 6 节）。每个服务一个 schema、一个角色，角色只碰自己的 schema，
+ * 数据库账号的权限隔离（13 第 6 节）。每个模块一个 schema、一个角色，进程只继承所负责的角色，
  * 外加 `shared` 里的两张事件表。跨服务读数据在数据库这一层就会被拒绝，不依赖代码自觉。
  *
  * 角色本身不能登录；部署时建一个登录用户并 GRANT 给它（roles 脚本可按环境变量代建）。
  * 每次迁移后重跑一遍（幂等）。
  */
+import { SERVICE_GROUPS, SERVICE_HOSTS, type ServiceHost } from "@jiaoji/schema/service-groups";
+
 export const CONTACT_ROLE = "jiaoji_contact";
 export const MATERIAL_ROLE = "jiaoji_material";
 export const AGENT_ROLE = "jiaoji_agent";
@@ -30,16 +32,18 @@ export const CONTACT_TABLES = [
 export const SERVICE_ROLES = [
   { role: "jiaoji_file", schema: "file", emits: false },
   { role: "jiaoji_onboarding", schema: "onboarding", emits: false },
-  { role: "jiaoji_roster", schema: "roster", emits: false },
+  { role: "jiaoji_roster", schema: "roster", emits: true },
+  { role: "jiaoji_notify", schema: "notify", emits: false },
+  { role: "jiaoji_match", schema: "match", emits: false },
   { role: SIGNUP_ROLE, schema: "signup", emits: true },
-  { role: CONTACT_ROLE, schema: "contact", emits: false },
+  { role: CONTACT_ROLE, schema: "contact", emits: true },
   { role: MATERIAL_ROLE, schema: "material", emits: true },
   { role: AGENT_ROLE, schema: "agent", emits: false },
   { role: PROFILE_ROLE, schema: "profile", emits: true },
   { role: IDENTITY_ROLE, schema: "identity", emits: true },
   { role: EVENT_ROLE, schema: "event", emits: true },
   { role: ASSISTANT_ROLE, schema: "assistant", emits: false },
-  { role: ACTIVITY_ROLE, schema: "activity", emits: false },
+  { role: ACTIVITY_ROLE, schema: "activity", emits: true },
 ] as const;
 
 const createRole = (role: string) => `DO $$ BEGIN
@@ -67,6 +71,20 @@ const serviceStatements = ({ role, schema, emits }: (typeof SERVICE_ROLES)[numbe
     : []),
 ];
 
+/** 原模块角色和旧表保持隔离。组合进程另用组角色，单模块沿用原角色。 */
+export function hostRole(host: ServiceHost) {
+  return "jiaoji_" + host + (SERVICE_GROUPS[host].length > 1 ? "_host" : "");
+}
+function groupStatements(host: ServiceHost) {
+  const modules: readonly string[] = SERVICE_GROUPS[host];
+  if (modules.length === 1) return [];
+  const group = hostRole(host);
+  const roles = SERVICE_ROLES.filter((entry) => modules.includes(entry.schema)).map(
+    (entry) => entry.role,
+  );
+  return [createRole(group), "GRANT " + roles.join(", ") + " TO " + group];
+}
+
 export const roleStatements: string[] = [
   createRole(NO_CONTACTS_ROLE),
   ...[
@@ -83,6 +101,9 @@ export const roleStatements: string[] = [
   ].flatMap((schema) => ownSchema(NO_CONTACTS_ROLE, schema)),
   `REVOKE ALL ON material.material_redactions FROM ${NO_CONTACTS_ROLE}`,
   ...SERVICE_ROLES.flatMap(serviceStatements),
+  // 阶段 3B 的账号样板曾直接授予模块角色。升级该中间版本时把权限收回到进程。
+  "REVOKE jiaoji_onboarding FROM jiaoji_identity",
+  ...SERVICE_HOSTS.flatMap(groupStatements),
 ];
 
 /**
@@ -90,7 +111,8 @@ export const roleStatements: string[] = [
  * 密码拼进 SQL，所以只收字母、数字、下划线和连字符。
  */
 export function loginStatements(env: Record<string, string | undefined>): string[] {
-  return SERVICE_ROLES.map((entry) => entry.role).flatMap((role) => {
+  return SERVICE_HOSTS.flatMap((host) => {
+    const role = "jiaoji_" + host;
     const variable = `DB_PASSWORD_${role.replace("jiaoji_", "").toUpperCase()}`;
     const password = env[variable];
     if (!password) return [];
@@ -101,7 +123,7 @@ export function loginStatements(env: Record<string, string | undefined>): string
     return [
       createRole(login),
       `ALTER ROLE ${login} LOGIN PASSWORD '${password}'`,
-      `GRANT ${role} TO ${login}`,
+      `GRANT ${hostRole(host)} TO ${login}`,
     ];
   });
 }

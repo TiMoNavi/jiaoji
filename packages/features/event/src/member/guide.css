@@ -1,0 +1,192 @@
+.mh-guide {
+  padding: 8px 16px 16px;
+  box-shadow: 0 18px 40px -26px rgba(60, 40, 150, 0.5);
+}
+.mh-phases {
+  display: grid;
+  grid-template-columns: repeat(var(--mh-count), minmax(56px, 1fr));
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.mh-phases button {
+  position: relative;
+  min-height: 58px;
+  color: var(--soft);
+  font-weight: 500;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.mh-phases button::before,
+.mh-phases button::after {
+  content: "";
+  position: absolute;
+  top: 19px;
+  width: 50%;
+  height: 3px;
+  background: var(--line);
+}
+.mh-phases button::before {
+  left: 0;
+}
+.mh-phases button::after {
+  right: 0;
+}
+.mh-phases .mh-past {
+  color: var(--ink);
+}
+.mh-phases .mh-past::before,
+.mh-phases .mh-past::after,
+.mh-phases .mh-here::before {
+  background: var(--violet);
+}
+.mh-phases li:first-child button::before,
+.mh-phases li:last-child button::after {
+  background: transparent;
+}
+.mh-phases li {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mh-phases .mh-here {
+  color: var(--violet);
+  font-weight: 900;
+}
+.mh-dot {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid var(--line);
+  display: grid;
+  place-items: center;
+}
+.mh-past .mh-dot {
+  background: var(--violet);
+  border: 0;
+  color: #fff;
+}
+.mh-here .mh-dot {
+  background: var(--lime);
+  border: 5px solid var(--violet);
+}
+.mh-dot svg {
+  display: none;
+  stroke-width: 4;
+}
+.mh-past .mh-dot svg {
+  display: block;
+}
+.mh-quest-top {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--soft);
+}
+.mh-quest-top b {
+  padding: 2px 10px;
+  border-radius: 12px;
+  background: var(--lime);
+  color: var(--ink);
+}
+.mh-guide h2 {
+  margin-top: 8px;
+  font-size: 23px;
+  line-height: 1.35;
+  font-weight: 900;
+}
+.mh-steps {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mh-steps li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  color: var(--soft);
+}
+.mh-steps .mh-here {
+  color: var(--ink);
+  font-weight: 700;
+}
+.mh-steps li:not(.mh-here, .mh-past) .mh-dot {
+  border: 2px solid #b9b2d6;
+}
+.mh-action {
+  margin-top: 14px;
+  width: 100%;
+  height: 50px;
+  border-radius: 25px;
+  background: var(--violet);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+}
+.mh-phases button {
+  justify-content: flex-start;
+  padding-top: 10px;
+}
+.mh-phases button:focus-visible {
+  outline-offset: -3px;
+}
+.mh-guide .mh-steps li {
+  position: relative;
+}
+.mh-steps button {
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+.mh-steps button:after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+.mh-steps button:is(:hover, :focus-visible) {
+  color: var(--violet);
+}
+.mh-guide .mh-action {
+  padding: 10px 16px;
+  height: auto;
+  min-height: 50px;
+}
+.mh-guide .mh-action:hover {
+  background: var(--violet-deep);
+}
+.mh-phase-info {
+  padding: 22px;
+  max-width: min(360px, 90vw);
+  color: var(--ink);
+  border: 0;
+  border-radius: 24px;
+  margin: auto;
+}
+.mh-phase-info::backdrop {
+  background: #17142e66;
+}
+.mh-phase-info p {
+  margin-top: 10px;
+}
+.mh-phase-info button {
+  border-radius: 24px;
+  background: var(--violet);
+  color: white;
+  margin-top: 18px;
+  padding: 12px;
+  width: 100%;
+}

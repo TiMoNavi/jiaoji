@@ -1,0 +1,128 @@
+/* 封面装饰可伸进留白，不能把纸面撑出横向滚动条。 */
+.profile-paper .amber .cover {
+  overflow: clip;
+  overflow-clip-margin: 24px;
+}
+/* 正文沿用 Amber，移除摘要行数限制，长文和草稿标记不相互遮挡。 */
+.profile-paper
+  .amber
+  :is(
+    .shortcut-title,
+    .shortcut-note,
+    .preview-title,
+    .preview-note,
+    .interest-title,
+    .interest-list .role,
+    .interest-description,
+    .products-grid .product-title,
+    .products-grid .product-note,
+    .products-grid .product-description
+  ) {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+}
+.profile-paper .amber .section-heading .draft-badge {
+  position: static;
+  margin-top: 4px;
+}
+.profile-paper .amber :is(.section-heading, .heading, .cloud-block h2) {
+  flex-wrap: wrap;
+}
+.profile-paper
+  .amber
+  :is(
+    .bio-layout,
+    .bio,
+    .project-copy,
+    .timeline-copy,
+    .preview-body,
+    .interest-list > li,
+    .item-with-icon > a,
+    .stat,
+    .heading-with-icon
+  ) {
+  min-width: 0;
+}
+.profile-paper .amber .preview-note {
+  white-space: pre-line;
+}
+.profile-paper .amber .paper-photo-error {
+  display: grid;
+  place-content: center;
+  width: 100%;
+  min-height: 72px;
+  padding: 8px;
+  text-align: center;
+  color: var(--accent-ink);
+  background: #f4f1fb;
+  font-size: 16px;
+  line-height: 1.5;
+  outline-offset: -3px;
+}
+.profile-paper .amber .contact-portrait img {
+  object-fit: contain;
+}
+.profile-paper .amber .word-cloud {
+  grid-template-rows: repeat(3, minmax(38px, auto));
+}
+.profile-paper .amber .word-cloud[class] .tile {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.profile-paper .amber .life-gallery figure figcaption {
+  position: static;
+  max-width: none;
+  font-size: 16px;
+  font-weight: 400;
+  padding: 6px 0;
+  line-height: 1.55;
+  color: var(--secondary);
+}
+.profile-paper .amber .life-gallery:has(> :nth-child(4):last-child):not(:has(.long-caption)) {
+  grid-template-rows: auto auto;
+}
+.profile-paper .amber #life .life-gallery figure img {
+  height: auto;
+  max-height: 360px;
+  object-fit: contain;
+}
+
+/* 每一栏都停在模板的最终位置，不因是否进入视口而偏移。 */
+.profile-paper .amber .section,
+.profile-paper .amber .word-cloud .tile {
+  animation: none;
+}
+.profile-paper
+  .amber
+  :is(.life-gallery figure, .preview-item, .product-item, .timeline-media):hover
+  img {
+  transform: none;
+}
+.profile-paper .amber .mesh-still {
+  display: none;
+}
+.profile-paper .amber .cover-mesh .speck {
+  fill: #8753e7;
+  opacity: 0.5;
+}
+@media (prefers-reduced-motion: reduce) {
+  .profile-paper .amber .mesh-live {
+    display: none;
+  }
+  .profile-paper .amber .mesh-still {
+    display: block;
+  }
+}
+[data-motion="paused"] .profile-paper .amber .mesh-live {
+  display: none;
+}
+[data-motion="paused"] .profile-paper .amber .mesh-still {
+  display: block;
+}
+[data-motion="paused"] .profile-paper *,
+[data-motion="paused"] .profile-paper *::before,
+[data-motion="paused"] .profile-paper *::after {
+  animation: none !important;
+  transition: none !important;
+}

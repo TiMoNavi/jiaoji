@@ -1,0 +1,350 @@
+.find-transition {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  padding: 0 8px 8px;
+  background: var(--field-2), var(--field), var(--base);
+  animation: find-arrive 240ms ease-out both;
+}
+@keyframes find-arrive {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 与侧栏按钮共用一行，保留手机侧栏入口。 */
+.tp-app .ui-as-app[data-header]:has(.find-planet) > .ui-as-main {
+  grid-row: 1 / 3;
+}
+.tp-app .ui-as-app:has(.find-planet) > .ui-as-bar--main {
+  display: none;
+}
+
+.find-stage {
+  box-sizing: border-box;
+  height: min(100%, var(--find-height, 100dvh));
+  padding-top: var(--find-inset, 0px);
+  width: 100%;
+  min-width: 0;
+  container: find-stage / size;
+  color: #302949;
+}
+
+.find-stage .tp-chat-top {
+  flex: none;
+  min-height: 54px;
+  padding: 6px 16px;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.find-stage .tp-chat-top .tp-ghost {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 44px;
+  text-decoration: none;
+  white-space: nowrap;
+  color: #543c99;
+  font-size: 14px;
+  padding: 0 12px;
+}
+
+.find-stage :is(a, button):focus-visible {
+  outline: 2px solid #5639ca;
+  outline-offset: -2px;
+}
+
+.find-stage .find-toolbar {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 4px 16px;
+  white-space: nowrap;
+}
+
+.find-stage .find-toolbar h1 {
+  flex: none;
+  display: block;
+  font-size: 17px;
+}
+
+.find-toolbar .find-switch {
+  margin-left: 0;
+  border: 0;
+}
+.find-toolbar :is(.find-direction, div) {
+  flex: 1;
+  min-width: 0;
+}
+.find-toolbar .find-direction {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 0;
+  color: #534973;
+  font-size: 14px;
+  overflow: hidden;
+}
+.find-toolbar .find-direction :is(strong, p, small, span) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: inherit;
+}
+.find-toolbar .find-direction p {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  max-width: 55%;
+  gap: 8px;
+}
+.find-toolbar .find-direction p span {
+  flex-shrink: 0;
+  max-width: 100%;
+  background: #efeaff;
+  color: #5237bf;
+  border-radius: 12px;
+  padding: 3px 9px;
+}
+
+.find-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-evenly;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  padding: 0 16px max(14px, env(safe-area-inset-bottom));
+  margin: 0 auto;
+  max-width: 1180px;
+}
+
+.find-sky {
+  width: 100%;
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  min-height: 0;
+  max-height: 560px;
+  transition: max-height 0.36s ease;
+}
+
+.find-orbit {
+  position: absolute;
+  inset: 0;
+  container: orbit / size;
+  transition: scale 0.36s ease;
+}
+
+.find-sky .ev-orb-core {
+  width: min(39cqmin, 166px);
+}
+
+.find-sky .ev-orb-ring {
+  width: min(93cqmin, 480px);
+}
+.find-sky .ev-orb-ring-2 {
+  width: min(76cqmin, 384px);
+}
+
+.find-sky .ev-orb-dot {
+  width: clamp(5px, 3cqmin, 14px);
+  height: auto;
+  aspect-ratio: 1;
+}
+.find-sky .ev-orb-dot:nth-child(3n) {
+  background: radial-gradient(circle at 35% 30%, white, #f7a6e4 45%, #ed51b6);
+  box-shadow: 0 0 12px 2px #d557b642;
+}
+.find-sky .ev-orb-dot:nth-child(4n) {
+  background: radial-gradient(circle at 35% 30%, white, #77ead3 45%, #3973ee);
+  box-shadow: 0 0 12px 2px #57c9ef42;
+}
+
+.find-sky .find-star {
+  display: inline-flex;
+  padding: 4px 10px 4px 4px;
+  max-width: min(32cqw, 9em);
+  cursor: pointer;
+  color: #2f215e;
+  background: #ffffffef;
+  font-size: 14px;
+}
+.find-sky .find-star img {
+  border-radius: 50%;
+  object-fit: cover;
+  flex: none;
+}
+.find-sky .find-star[data-back]:not(:focus-visible, :hover) {
+  padding-right: 4px;
+  max-width: none;
+  font-size: 0;
+}
+.find-sky .find-star[data-back]:not(:focus-visible, :hover) span {
+  display: none;
+}
+.find-sky .find-star:is(:focus-visible, :hover) {
+  opacity: 1 !important;
+  z-index: 110 !important;
+  background: white;
+}
+.find-planet[data-compact="true"] .find-orbit .find-star {
+  padding: 2px;
+  max-width: none;
+}
+.find-planet[data-compact="true"] .find-star img {
+  width: min(10cqmin, 26px);
+  height: min(10cqmin, 26px);
+}
+.find-planet[data-compact="true"] .find-star span {
+  display: none;
+}
+
+.find-expand {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  cursor: zoom-in;
+  background: none;
+}
+
+.find-prompt {
+  position: relative;
+  display: grid;
+  width: min(100%, 550px);
+  grid-template-columns: minmax(0, 1fr);
+  flex: none;
+  gap: 14px;
+}
+
+.find-caption {
+  min-height: 1.5em;
+  font-size: 13px;
+  color: #5a4d78;
+  line-height: 1.5;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.find-hello {
+  align-items: center;
+  max-width: 36em;
+}
+
+.find-hello .tp-avatar {
+  margin: -2px 0 0 -3px;
+}
+
+.find-hello .tp-say {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 8px 22px 22px;
+  border: 1px solid #ffffffdf;
+  background: #ffffffdb;
+  color: #342c50;
+  font-weight: 500;
+  line-height: 1.6;
+  text-wrap: pretty;
+  white-space: normal;
+  box-shadow: 0 8px 26px -18px #7851aa85;
+}
+
+.find-hello [role="status"] {
+  color: #665278;
+  font-size: 14px;
+  margin: 6px 4px 0;
+}
+
+.find-prompts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 7px;
+}
+
+.find-prompts button {
+  border-radius: 99px;
+  min-height: 40px;
+  padding: 6px 13px;
+  font-size: 14px;
+  background: #efeaff;
+  border: 1px solid #e2d9ff;
+  color: #5036a4;
+  white-space: nowrap;
+}
+
+.find-prompts button:hover {
+  background: #dfd5ff;
+}
+
+.find-question {
+  display: flex;
+  align-items: center;
+  padding: 6px 7px 6px 18px;
+  border: 1px solid #e5defa;
+  border-radius: 30px;
+  gap: 6px;
+  background: #fff;
+  box-shadow: 0 10px 34px -18px #633ea88c;
+}
+
+.find-question:focus-within {
+  border-color: #937bfe;
+  box-shadow: 0 0 0 3px #7c60ff20;
+}
+
+.find-question input {
+  min-width: 0;
+  flex: 1;
+  height: 44px;
+  padding: 0;
+  font-size: 16px;
+  color: #221d31;
+  border: none;
+  outline: none;
+}
+
+.find-question button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background: #603ae1;
+  font-weight: 600;
+  color: white;
+  border-radius: 24px;
+  padding: 0 16px;
+  min-height: 44px;
+  flex: none;
+}
+
+.find-question input:disabled {
+  opacity: 1;
+  background: transparent;
+}
+
+.find-question button:disabled {
+  color: #766d95;
+  background: #ebe7f6;
+}
+
+.find-stage[data-mode="leaving"] .find-orbit {
+  animation: find-away 0.42s both;
+}
+
+@keyframes find-away {
+  to {
+    opacity: 0;
+    scale: 0.83;
+    translate: 0 -12%;
+  }
+}

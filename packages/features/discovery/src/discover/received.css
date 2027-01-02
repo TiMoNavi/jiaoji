@@ -1,0 +1,61 @@
+.jd-arrival .jd-summary {
+  container-type: inline-size;
+}
+.jd-arrival .person-sheet > .amber[data-mode] {
+  padding-bottom: 127px;
+}
+.jd-arrival .jd-arrival-note {
+  position: absolute;
+  inset: auto 5.5% 3%;
+  display: grid;
+  gap: 1.5cqw;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: 4.05cqw;
+  line-height: 1.48;
+  color: #2d2442;
+  padding: 2.2cqw 3cqw;
+  border: 1px solid #dcd3ff;
+  border-radius: 4cqw;
+  background: #f8f6ff;
+}
+.jd-arrival .jd-inbound {
+  position: static;
+  justify-self: start;
+  color: #4024a7;
+  font-size: 3.7cqw;
+  padding: 0;
+  background: transparent;
+}
+.jd-arrival .jd-inbound svg {
+  width: 4.2cqw;
+  height: 4.2cqw;
+}
+.jd-arrival .jd-arrival-note > span:last-child {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.jd-arrival-actions .jj-agreement {
+  text-align: center;
+  text-wrap: balance;
+}
+.jd-arrival-actions .jd-instructions strong {
+  overflow-wrap: anywhere;
+}
+.jd-live .jd-table[data-leaving] > .jd-face {
+  transform: translateX(110vw) rotate(15deg);
+  opacity: 0;
+  transition:
+    transform 220ms ease-in,
+    opacity 190ms ease-in;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .jd-live .jd-table[data-leaving] > .jd-face {
+    transition: none;
+    transform: none;
+  }
+}

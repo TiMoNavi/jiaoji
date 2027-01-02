@@ -1,0 +1,277 @@
+@import "./people-dialog.css";
+
+/*
+ * 对话里的找人界面（任务 43）。产品页没有 Tailwind，这里全用自己的 pp- 前缀和产品页的颜色变量。
+ * 变量带兜底值，/dev 预览页没有产品的 :root 也能看。
+ */
+.pp {
+  --pp-ink: var(--ink, #13111c);
+  --pp-violet: var(--violet, #5b3df5);
+  --pp-soft: var(--violet-soft, #eeeaff);
+  --pp-muted: #6e6c7e;
+  --pp-line: rgba(19, 17, 28, 0.1);
+  color: var(--pp-ink);
+}
+.pp-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 304px));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (max-width: 760px) {
+  .pp-list {
+    display: flex;
+    overflow-x: auto;
+    gap: 12px;
+    margin: 0 -16px;
+    padding: 2px 16px 12px;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+  }
+  .pp-list > li {
+    flex: 0 0 min(100%, 304px);
+    scroll-snap-align: start;
+  }
+}
+@media (min-width: 761px) and (max-width: 1040px) {
+  .pp-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.pp-title {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pp-muted);
+}
+
+.pp-strip {
+  container: strip / inline-size;
+  min-width: 0;
+}
+.pp-strip-bar,
+.pp-strip-bar > div,
+.pp-identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pp-strip-bar {
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.pp-strip-bar .pp-title {
+  margin: 0;
+}
+.pp-strip-bar button {
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  background: white;
+  border: 1px solid var(--pp-line);
+  color: var(--pp-ink);
+  border-radius: 50%;
+}
+.pp-strip-bar button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.pp-strip-bar button:enabled:hover {
+  background: var(--pp-soft);
+}
+.pp-track {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  margin: 0;
+  padding: 2px 0 10px;
+  list-style: none;
+}
+.pp-track:focus-visible,
+.pp-track button:focus-visible,
+.pp-strip-bar button:focus-visible {
+  outline: 2px solid var(--pp-violet);
+  outline-offset: -2px;
+}
+.pp-track button {
+  min-height: 44px;
+}
+.pp-track::-webkit-scrollbar {
+  display: none;
+}
+.pp-track > li {
+  flex: 0 0 min(100%, 304px);
+  min-width: 0;
+  scroll-snap-align: start;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pp-track {
+    scroll-behavior: smooth;
+  }
+}
+.pp-preview {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  border: 1px solid #e4e0f1;
+  border-radius: 18px;
+  background: radial-gradient(ellipse at 94% -12%, #ede8ff 0, transparent 50%), #fff;
+  box-shadow: 0 5px 12px -9px #392a7426;
+}
+.pp-profile-tile {
+  width: min(100%, 304px);
+  aspect-ratio: 16 / 9;
+  min-width: 0;
+  border-radius: 18px;
+  box-shadow: 0 5px 12px -6px #392a7430;
+}
+.pp-profile-tile:has(.pp-open-profile:hover),
+.pp-profile-tile:focus-within {
+  box-shadow: 0 0 0 1px #b8a6ef;
+}
+.pp-open-profile,
+.pp-compare-open {
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  border: none;
+  cursor: pointer;
+  border-radius: inherit;
+}
+.pp-open-profile {
+  display: block;
+  width: 100%;
+  padding: 0;
+}
+.pp-compare-open {
+  display: flex;
+  min-height: 44px;
+  padding: 0;
+  align-items: center;
+}
+.pp-compare-open:hover {
+  color: var(--pp-violet);
+}
+.pp-identity {
+  font-size: 16px;
+  line-height: 1.35;
+  gap: 10px;
+}
+.pp-identity strong,
+.pp-identity span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pp-identity strong {
+  font-weight: 650;
+}
+.pp-identity span {
+  margin-left: auto;
+  max-width: 45%;
+  flex: none;
+  font-size: 12px;
+  color: #634cba;
+  font-weight: 500;
+}
+.pp-tile-avatar {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  object-fit: cover;
+  border-radius: 50%;
+  background: #f1eff9;
+}
+.pp-preview > span:not(.pp-identity) {
+  font-size: 14px;
+  color: #545165;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.pp-reason {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+  color: #302949;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: #f5f2ff;
+}
+.pp-reason strong {
+  font-size: 13px;
+  font-weight: 650;
+  color: #5534c7;
+}
+.pp-strip > .pp-reason {
+  display: block;
+  background: none;
+  margin: 6px 0 0;
+  padding: 0 4px;
+  max-width: 34em;
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.pp-strip > .pp-reason b {
+  color: #5233c7;
+}
+.pp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 2px;
+}
+
+.pp-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 99px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--pp-line);
+  color: var(--pp-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.pp-btn:hover {
+  background: var(--pp-soft);
+}
+.pp-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.pp-btn-primary {
+  background: var(--pp-violet);
+  box-shadow: none;
+  color: #fff;
+}
+.pp-btn-primary:hover {
+  background: #4a2fd6;
+}
+.pp-btn svg {
+  width: 14px;
+  height: 14px;
+}
+.pp :focus-visible {
+  outline: 2px solid var(--pp-violet);
+  outline-offset: 2px;
+}

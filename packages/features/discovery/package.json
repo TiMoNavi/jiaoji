@@ -1,0 +1,32 @@
+{
+  "name": "@jiaoji/feature-discovery",
+  "version": "0.1.0",
+  "private": true,
+  "description": "理解需求和人物推荐",
+  "type": "module",
+  "exports": {
+    "./people-cards": "./src/people-cards.tsx",
+    "./find-handoff": "./src/find-handoff.ts",
+    "./needs": "./src/discover/needs.ts",
+    "./discover": "./src/discover/index.tsx",
+    "./directive-view": "./src/directive-view.tsx",
+    "./fetch-detail": "./src/fetch-detail.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@jiaoji/api-client": "workspace:*",
+    "@jiaoji/blocks": "workspace:*",
+    "@jiaoji/schema": "workspace:*",
+    "@jiaoji/web-kit": "workspace:*",
+    "lucide-react": "^0.577",
+    "react": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "typescript": "~6.0.3"
+  }
+}

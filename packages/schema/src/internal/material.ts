@@ -1,6 +1,7 @@
 /** 材料（material）的内部接口。改这里只影响它的提供方和调用方。 */
 import { z } from "zod";
 import { Uuid } from "../common";
+import { PhotoPurpose } from "./file";
 import { method, query } from "./common";
 
 const MaterialDigest = z.object({
@@ -34,10 +35,12 @@ export const MATERIAL_INTERNAL = {
     z.object({ output: z.unknown() }),
     90_000,
   ),
-  /** 可用作头像的照片（不超过 256KB） */
+  /** 本人访谈可预览待审图。指定主页用途时只取审核通过的 WebP。 */
   avatarImage: query(
-    z.object({ user_id: Uuid, id: Uuid }),
+    z.strictObject({ user_id: Uuid, id: Uuid, purpose: PhotoPurpose.optional() }),
     z.object({
+      /** 无此回执只允许本人核对，兼容尚未支持分用途审核的服务。 */
+      approved_for: PhotoPurpose.optional(),
       base64: z.string(),
       content_type: z.literal("image/webp"),
       filename: z.string().optional(),

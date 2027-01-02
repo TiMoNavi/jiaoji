@@ -3,7 +3,7 @@
   "namespace": "match",
   "status": "stable",
   "sideEffect": "ui",
-  "description": "为用户想认识的人起草一段开场介绍并打开 TA 的详情。只是草稿：发送由用户在界面上点“发送介绍请求”，对方本人确认后才会交换联系方式。你不能发送，也不要说已经发送。",
+  "description": "打开申请窗，理由由独立助手起草。你不写理由，也不能代发。只有本人点「发送申请」才会发出，不要声称已发送。",
   "inputSchema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
@@ -12,38 +12,23 @@
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-      },
-      "note": {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 300
       }
     },
     "required": [
-      "id",
-      "note"
-    ]
+      "id"
+    ],
+    "additionalProperties": false
   },
   "outputSchema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "properties": {
-      "draft_id": {
-        "type": "string",
-        "format": "uuid",
-        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-      },
-      "note": {
-        "type": "string"
-      },
       "status": {
         "type": "string",
-        "const": "draft"
+        "const": "opened"
       }
     },
     "required": [
-      "draft_id",
-      "note",
       "status"
     ],
     "additionalProperties": false

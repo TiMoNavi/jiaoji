@@ -1,0 +1,123 @@
+.mh-subpage {
+  max-width: 860px;
+  margin: auto;
+  padding: 8px 12px;
+}
+.mh-subpage > header {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding-block: 12px;
+}
+.mh-subpage > header button {
+  min-height: 44px;
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  font-weight: 700;
+  border-radius: 22px;
+  padding: 0 14px;
+  background: #fff;
+  color: var(--violet);
+  flex: none;
+}
+.mh-subpage h1 {
+  font-size: 22px;
+  font-weight: 900;
+}
+.mh-subpage h1:focus {
+  outline: none;
+}
+.mh-subpage > .mh-card {
+  padding: clamp(14px, 2.5vw, 30px);
+}
+.mh-details {
+  display: grid;
+  gap: 18px;
+}
+.mh-details > * {
+  min-width: 0;
+}
+.mh-details h2,
+.mh-feedback legend {
+  font-size: 18px;
+  font-weight: 800;
+}
+.mh-details p,
+.mh-copy {
+  white-space: pre-line;
+  font-size: 16px;
+  line-height: 1.7;
+}
+.mh-feedback {
+  display: grid;
+  gap: 22px;
+}
+.mh-feedback fieldset {
+  min-width: 0;
+}
+.mh-feedback fieldset fieldset + fieldset {
+  margin-top: 16px;
+}
+.mh-feedback label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding-right: 18px;
+  font-size: 16px;
+  cursor: pointer;
+}
+.mh-feedback input {
+  accent-color: var(--violet);
+  width: 18px;
+  height: 18px;
+}
+.mh-feedback [role="alert"] {
+  color: #983551;
+}
+.mh-feedback [role="alert"] button {
+  text-decoration: underline;
+}
+@media (min-width: 1024px) {
+  .mh-subpage h1 {
+    font-size: 28px;
+  }
+  .mh-subpage > header {
+    padding-bottom: 24px;
+  }
+}
+
+.mh-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  font-size: 15px;
+}
+.mh-facts dt {
+  color: var(--soft);
+}
+.mh-facts dd {
+  font-weight: 600;
+}
+.mh-details .mh-announcement {
+  padding: 12px 14px;
+  background: #f4f1ff;
+  border-radius: 14px;
+  color: var(--ink);
+}
+.mh-announcement b {
+  color: var(--violet-deep);
+  font-size: 14px;
+}
+.mh-feedback label {
+  width: 50%;
+  padding-right: 4px;
+}
+.mh-subpage .act-card h2 {
+  font-size: 18px;
+  font-weight: 800;
+}
+.mh-feedback button.ev-primary {
+  background: var(--violet);
+}

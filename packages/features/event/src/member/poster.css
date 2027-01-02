@@ -1,0 +1,182 @@
+.mh-poster {
+  position: relative;
+  overflow: hidden;
+  padding: 14px 16px 76px;
+  background:
+    radial-gradient(75% 52% at 100% 0%, rgba(255, 155, 210, 0.85), transparent 74%),
+    radial-gradient(75% 52% at 0% 0%, rgba(135, 195, 255, 0.85), transparent 74%),
+    radial-gradient(80% 50% at 62% 42%, rgba(184, 160, 255, 0.62), transparent 74%),
+    radial-gradient(70% 46% at 104% 88%, rgba(255, 208, 160, 0.66), transparent 72%),
+    radial-gradient(70% 46% at -4% 100%, rgba(176, 240, 212, 0.8), transparent 72%), #fff;
+}
+.mh-deco {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.mh-poster-bar,
+.mh-poster-text {
+  position: relative;
+}
+.mh-poster-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.mh-glass {
+  height: 44px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.78);
+}
+.mh-switch {
+  padding: 0 14px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mh-bell {
+  position: relative;
+  width: 44px;
+  display: grid;
+  place-items: center;
+}
+.mh-bell b {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: #d6246e;
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+}
+.mh-poster-text {
+  margin-top: 76px;
+}
+.mh-poster h1 {
+  line-height: 1.14;
+  font-weight: 900;
+}
+.mh-poster h1 span:last-child {
+  display: block;
+  width: fit-content;
+  background: linear-gradient(100deg, #5b3df5 0%, #a445e8 55%, #e0408c 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.mh-sub {
+  margin-top: 6px;
+  font-size: 16px;
+  font-weight: 500;
+}
+.mh-when {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 700;
+  line-height: 1.55;
+}
+.mh-full {
+  flex: none;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 22px;
+  background: #fff;
+  color: var(--violet);
+  font-weight: 700;
+}
+.mh-poster {
+  isolation: isolate;
+}
+.mh-poster-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.33;
+}
+.mh-poster h1 {
+  font-size: min(var(--mh-size), 13vw);
+  overflow-wrap: anywhere;
+}
+.mh-poster h1 strong {
+  display: block;
+  font-weight: inherit;
+}
+.mh-poster h1 span:last-child {
+  max-width: 100%;
+}
+.mh-switch {
+  text-decoration: none;
+  color: inherit;
+}
+.mh-bell b {
+  padding: 0 4px;
+}
+.mh-when > a {
+  text-decoration: none;
+  color: inherit;
+}
+.mh-when > a:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+.mh-when .mh-full {
+  color: var(--violet);
+}
+.mh-poster .ev-poster-dialog {
+  color: var(--ink);
+}
+@media (forced-colors: active) {
+  .mh-poster h1 span {
+    color: CanvasText;
+  }
+}
+@media (min-width: 720px) {
+  .mh-poster {
+    border-radius: 32px;
+  }
+  .mh-deco {
+    width: min(540px, 100%);
+    inset: 0 0 0 auto;
+    object-fit: cover;
+  }
+}
+@media (min-width: 1024px) {
+  .mh-poster {
+    padding: 22px 28px 74px;
+  }
+  .mh-poster-text {
+    margin-top: 28px;
+  }
+  .mh-when {
+    justify-content: flex-start;
+    gap: 26px;
+  }
+  .mh-when > a {
+    display: flex;
+    gap: 24px;
+    align-items: center;
+  }
+  .mh-when br {
+    display: none;
+  }
+  .mh-poster h1 {
+    font-size: clamp(36px, 4vw, 62px);
+    max-width: 70%;
+  }
+  .mh-poster h1 strong,
+  .mh-poster h1 span:last-child {
+    display: inline;
+  }
+  .mh-sub {
+    font-size: 18px;
+  }
+}

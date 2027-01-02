@@ -8,7 +8,7 @@ import type {
   CanvasOp,
   DraftDigest,
   Fact,
-  ProfileData,
+  DraftProfileData,
   ProfileDataInput,
   ProposeInput,
   ProposeResult,
@@ -16,7 +16,7 @@ import type {
 import {
   AUDIENCE_RANK,
   FACT_DEFAULTS,
-  ProfileData as ProfileDataSchema,
+  DraftProfileData as ProfileDataSchema,
   ProposeInput as ProposeInputSchema,
   applyCanvasOps,
   getBlock,
@@ -28,7 +28,7 @@ import {
 export interface DraftRecord {
   draftId: string;
   version: number;
-  profile: ProfileData;
+  profile: DraftProfileData;
   /** 自上次 get_draft 以来用户的手动修改摘要 */
   userChanges: string[];
 }

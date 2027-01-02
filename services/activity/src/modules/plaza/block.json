@@ -1,0 +1,39 @@
+{
+  "kind": "plaza",
+  "title": "广场",
+  "label": "广场",
+  "icon": "M4 5h16v11H11l-5 4v-4H4zM8.5 10.5h7",
+  "description": "交流本场见闻，回应其他人的分享。",
+  "version": 1,
+  "order": 80,
+  "engine": "widget",
+  "settings": [],
+  "actions": {
+    "publish": ["member", "organizer"],
+    "comment": ["member", "organizer"],
+    "like": ["member", "organizer"]
+  },
+  "access": {
+    "member": "能看公开帖子，发帖须获许可",
+    "organizer": "可管理帖子和发帖范围"
+  },
+  "provides": [],
+  "needs": {},
+  "home": {
+    "detail": "看动态"
+  },
+  "pages": ["member", "settings"],
+  "columns": [],
+  "notifications": [],
+  "recommendation": [],
+  "retention": {
+    "period": "event",
+    "erasure": "remove"
+  },
+  "ai": [],
+  "integration": {
+    "initial": "always",
+    "legacyId": "2a29023a-c231-42d8-945e-c3d092d08a5d",
+    "posting": true
+  }
+}

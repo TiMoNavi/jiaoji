@@ -1,0 +1,134 @@
+.console .console-flow {
+  list-style: none;
+  padding: 4px 6px;
+}
+.console-flow li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 50px;
+  padding: 3px 12px;
+}
+.console-flow li + li {
+  border-top: 1px solid var(--host-line);
+}
+.console-flow li[aria-current] {
+  background: var(--host-wash);
+  border-radius: 14px;
+  border-color: transparent;
+}
+.console-flow li > span {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 14px;
+  font-weight: 650;
+  background: var(--host-line);
+}
+.console-flow li[aria-current] > span {
+  background: var(--host-v);
+  color: #fff;
+}
+.console-flow li > div {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+}
+.console-flow b {
+  font-weight: 650;
+}
+.console .console-flow small {
+  display: block;
+  line-height: 1.4;
+}
+.console-flow li > small,
+.console-flow li > button {
+  flex: none;
+}
+.console-flow li > button {
+  margin: 0;
+  min-height: 44px;
+}
+.console .console-room,
+.console-room .console-column {
+  gap: 12px;
+}
+.console-room .console-step-plan {
+  gap: 2px;
+}
+.console-step-plan .console-rows > p {
+  padding: 12px 14px;
+}
+.console-step-tools {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.console-step-tools .ap-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0;
+}
+.console-step-tools details {
+  flex: 1;
+  min-width: 0;
+}
+.console-step-tools summary {
+  width: fit-content;
+  margin-inline-start: auto;
+  padding-inline: 4px;
+  color: var(--host-vd);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 44px;
+}
+.console-step-tools .org-row {
+  justify-content: flex-end;
+  gap: 4px;
+}
+.console-step-tools .ap-select {
+  flex: 1 1 118px;
+  max-width: 18rem;
+}
+.desk-feed {
+  list-style: none;
+  font-size: 14px;
+}
+.desk-feed li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+.desk-feed time {
+  font-size: 13px;
+  color: var(--host-mute);
+  flex: none;
+}
+.desk-feed span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@container organizer (min-width:850px) {
+  .console .console-room {
+    grid-template-columns: minmax(260px, 0.9fr) minmax(0, 1.55fr);
+    gap: 22px;
+    align-items: start;
+  }
+  .console-room:has(.ec-panel) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .console-room:has(.ec-panel) .console-flow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .console-room:has(.ec-panel) .console-flow li {
+    flex: 1 1 45%;
+    border: 0;
+  }
+}

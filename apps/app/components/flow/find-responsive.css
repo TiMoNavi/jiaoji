@@ -1,0 +1,228 @@
+@media (min-width: 901px) {
+  .find-transition {
+    padding-left: 252px;
+  }
+}
+
+@media (max-width: 900px) {
+  .tp-app .ui-as-app:has(.find-planet) .ui-as-open-label {
+    display: none;
+  }
+  .tp-app .ui-as-app:has(.find-planet) > .ui-as-side-open {
+    min-height: 44px;
+    min-width: 44px;
+    left: 8px;
+    top: 5px;
+    justify-content: center;
+    background: transparent;
+  }
+  .find-planet .tp-chat-top.find-toolbar {
+    padding-left: 44px;
+  }
+}
+
+@container find-stage (max-width:960px) {
+  .find-stage .find-toolbar .tp-ghost {
+    width: 44px;
+    padding: 0;
+  }
+  .find-toolbar .tp-ghost span,
+  .find-toolbar .find-direction small {
+    display: none;
+  }
+}
+
+@container find-stage (max-width:759px) {
+  .find-stage .tp-chat-top {
+    min-height: 54px;
+    padding: 4px 10px;
+    gap: 4px;
+  }
+  .find-stage .tp-chat-top .tp-ghost {
+    padding: 0 9px;
+    font-size: 13px;
+  }
+  .find-stage .tp-chat-top h1 {
+    display: none;
+  }
+  .find-stage .find-toolbar h1 {
+    display: block;
+    font-size: 16px;
+  }
+  .find-stage .find-toolbar {
+    gap: 2px;
+    padding-right: 0;
+  }
+  .find-toolbar .find-direction {
+    font-size: 12px;
+    gap: 5px;
+    padding-inline: 6px;
+  }
+  .find-toolbar .find-direction p span {
+    padding: 2px 5px;
+  }
+  .find-stage .tp-chat-top .find-back {
+    min-width: 44px;
+  }
+  .find-stage .tp-chat-top:not(.find-toolbar) .find-back span,
+  .find-stage .tp-chat-top:not(.find-toolbar) .find-switch svg {
+    display: none;
+  }
+  .find-planet[data-compact="true"] .find-sky {
+    flex: 0 1 176px;
+    max-height: min(31cqh, 220px);
+  }
+  .find-planet[data-compact="true"] .find-main {
+    justify-content: flex-start;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  .find-planet[data-compact="true"] .find-prompt {
+    flex: 1 0 auto;
+    grid-template-rows: auto auto auto 1fr;
+  }
+  .find-planet[data-compact="true"] .find-question {
+    align-self: end;
+  }
+  .find-prompts {
+    flex-wrap: nowrap;
+    justify-content: safe center;
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+  }
+  .find-prompts button {
+    font-size: 13px;
+    padding: 5px 11px;
+    scroll-snap-align: start;
+  }
+}
+
+@container find-stage (max-width:359px) {
+  .find-stage .find-toolbar h1 {
+    font-size: 14px;
+  }
+  .find-toolbar .find-direction strong {
+    display: none;
+  }
+  .find-toolbar .find-direction p {
+    max-width: 100%;
+  }
+  .find-toolbar:has(button) .find-direction {
+    padding-inline: 0;
+  }
+  .find-toolbar:has(button):has(a[aria-label="为队伍找人"]) .find-direction p {
+    display: none;
+  }
+  .find-sky .find-star {
+    padding: 3px 8px 3px 3px;
+    gap: 4px;
+    font-size: 13px;
+  }
+  .find-sky .find-star img {
+    height: 26px;
+    width: 26px;
+  }
+  .find-toolbar .find-back span,
+  .find-reopen svg {
+    display: none;
+  }
+}
+
+@container find-stage (min-width:760px) and (min-height:491px) {
+  .find-main {
+    flex-direction: row;
+    padding: 0 clamp(20px, 4cqw, 56px) 5cqh;
+    gap: 4cqw;
+  }
+  .find-sky {
+    height: min(80%, 540px);
+  }
+  .find-planet[data-compact="true"] .find-orbit {
+    scale: 0.85;
+  }
+  .find-prompt {
+    width: 46%;
+    max-width: 500px;
+    gap: 22px;
+  }
+  .find-hello .tp-say {
+    font-size: clamp(18px, 1.8cqw, 22px);
+    padding: 18px 22px;
+  }
+  .find-caption {
+    text-align: left;
+    margin-left: 46px;
+  }
+  .find-prompts {
+    justify-content: flex-start;
+  }
+}
+
+@container find-stage (max-height:585px) {
+  .find-stage .find-main {
+    padding-bottom: 8px;
+  }
+  .find-prompt {
+    gap: 8px;
+  }
+  .find-hello .tp-say {
+    font-size: 15px;
+    line-height: 1.45;
+    padding: 9px 12px;
+  }
+}
+
+@container find-stage (max-height:490px) {
+  .find-planet .find-main {
+    justify-content: flex-start;
+  }
+  .find-planet .find-sky {
+    flex-basis: 180px;
+  }
+  .find-planet .find-prompt {
+    flex: 1 0 auto;
+    grid-template-rows: auto auto auto 1fr;
+  }
+  .find-planet .find-question {
+    align-self: end;
+  }
+  .find-planet[data-compact="true"] .find-sky {
+    max-height: 38cqh;
+  }
+}
+
+@container find-stage (max-height:355px) {
+  .find-prompts {
+    display: none;
+  }
+  .find-planet .find-prompt {
+    grid-template-rows: auto auto 1fr;
+  }
+  .find-stage .tp-chat-top {
+    padding-block: 0;
+    min-height: 44px;
+  }
+}
+
+@container find-stage (max-height:250px) {
+  .find-stage .find-toolbar {
+    display: none;
+  }
+  .find-stage .find-main {
+    padding-bottom: 4px;
+  }
+  .find-hello .tp-say {
+    font-size: 14px;
+    padding: 5px 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .find-transition,
+  .find-stage .find-orbit,
+  .find-stage .find-sky,
+  .find-stage .find-star {
+    transition: none;
+    animation: none;
+  }
+}

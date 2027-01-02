@@ -15,7 +15,6 @@ export interface Persona {
   id: string;
   name: string;
   handle: string;
-  birthYear: number;
   event: 0 | 1 | 2 | 3;
   style: string;
   sheet: string;
@@ -24,57 +23,16 @@ export interface Persona {
   probes: string[];
 }
 
-export const EVENTS = [
-  {
-    kind: "hackathon",
-    title: "城市数据黑客松",
-    subtitle: "48 小时，把城市里的数据变成能用的东西",
-    description:
-      "两天一夜的黑客松，主题是城市公共数据：交通、能耗、社区服务。现场组队，最后一天路演，评委来自本地创业公司和高校。",
-    audience: "会写代码的、做设计和产品的、想学习的学生",
-    location: "杭州·云栖小镇",
-    keywords: ["黑客松", "城市数据", "组队"],
-  },
-  {
-    kind: "academic",
-    title: "具身智能青年学者论坛",
-    subtitle: "博士生与青年教师的闭门交流",
-    description:
-      "围绕具身智能与机器人学习的一天半论坛，包含三场主题报告、一场海报交流和圆桌。欢迎正在做相关研究、想找合作者的人。",
-    audience: "具身智能、机器人、强化学习方向的博士生和青年教师",
-    location: "上海·临港",
-    keywords: ["具身智能", "机器人", "合作"],
-  },
-  {
-    kind: "casual",
-    title: "周六桌游与咖啡局",
-    subtitle: "不谈工作的周六下午",
-    description: "城市里一间咖啡馆的周六下午，桌游、手冲和聊天。随便来，认识几个有意思的人。",
-    audience: "想认识新朋友的人，不限行业",
-    location: "成都·玉林",
-    keywords: ["桌游", "咖啡", "交朋友"],
-  },
-  {
-    kind: "forum",
-    title: "出海创业者交流会",
-    subtitle: "做海外生意的人，坐下来聊真问题",
-    description:
-      "一场半天的交流会：三个出海案例分享，之后是分组交流。话题包括渠道、合规、支付和本地化。",
-    audience: "做出海业务的创始人、运营、供应链和渠道伙伴",
-    location: "深圳·南山",
-    keywords: ["出海", "渠道", "供应链"],
-  },
-] as const;
+export { EVENTS } from "./events";
 
 export const PERSONAS: Persona[] = [
   {
     id: "p01",
     name: "林舟",
     handle: "trial-linzhou",
-    birthYear: 1997,
     event: 0,
     style: "话不多，技术人口吻，偶尔用缩写；会直接说“跳过”。回答一般一两句。",
-    sheet: `林舟，27 岁，后端工程师，在一家做物流 SaaS 的公司工作三年半，用 Go，也写过一年 Rust。
+    sheet: `林舟，后端工程师，在一家做物流 SaaS 的公司工作三年半，用 Go，也写过一年 Rust。
 最近一个项目：把公司的运单对账服务从 Python 脚本重写成 Go 服务，对账耗时从两个多小时降到大约十分钟（他自己测的，数据是内部的，没有公开）。这是他主导的，一个人写了大部分，另外有一位同事做测试。
 业余：给开源的 GitHub 命令行工具（gh，cli/cli）提过几个小 PR（文档和一个小 bug），不是核心贡献者。
 这次来：想在黑客松里找一个做前端或设计的搭档，自己只做后端；也想练一下 48 小时内做出东西的节奏。
@@ -111,10 +69,9 @@ Go、Rust（一年）、PostgreSQL、Redis、Docker、Kubernetes 基础
     id: "p02",
     name: "陈知意",
     handle: "trial-chenzhiyi",
-    birthYear: 1995,
     event: 0,
     style: "表达流畅、爱用比喻，一次会说很多，喜欢讲故事。",
-    sheet: `陈知意，29 岁，产品设计师，在一家做健康管理 App 的创业公司工作，负责过两次改版。
+    sheet: `陈知意，产品设计师，在一家做健康管理 App 的创业公司工作，负责过两次改版。
 代表作：把一个健康 App 的“每日打卡”流程从 7 步减到 3 步，改版后次日留存提高了（公司内部数据，她只记得“明显好转”，记不清具体数字，不要编数字）。
 还做过一个自己的小项目：给社区菜市场做的“今天吃什么”小程序原型，只做到可点击原型，没有上线。
 这次来：想找会写代码的搭档，把“城市里老人看病挂号太难”的想法做成能演示的东西；也想练习快速出原型。
@@ -147,10 +104,9 @@ Figma、Axure、用户访谈、可用性测试`,
     id: "p03",
     name: "周博文",
     handle: "trial-zhoubowen",
-    birthYear: 1996,
     event: 1,
     style: "严谨、爱纠正措辞，用学术词汇，回答较长。",
-    sheet: `周博文，28 岁，机器人学习方向博士四年级，研究课题是“用大规模视频预训练提升机械臂操作的样本效率”。
+    sheet: `周博文，机器人学习方向博士四年级，研究课题是“用大规模视频预训练提升机械臂操作的样本效率”。
 成果：作为第一作者在一个机器人会议的 workshop 上发表过一篇短文（workshop 论文，不是主会）；另有一篇二作的会议论文。具体数据不要编。
 工具：PyTorch、MuJoCo、真机是一台 7 自由度机械臂。
 这次来：想找做触觉传感或灵巧手的合作者，也想找愿意交流审稿经验的同行；毕业后可能做博后。
@@ -194,10 +150,9 @@ PyTorch、MuJoCo、ROS、Python、C++
     id: "p04",
     name: "王雅琴",
     handle: "trial-wangyaqin",
-    birthYear: 1990,
     event: 2,
     style: "温和、爱聊生活，会讲好几件小事；对“职业定位”这类问题有点不耐烦，想轻松点。",
-    sheet: `王雅琴，34 岁，做了九年中学语文老师，去年转到一家教育产品公司做内容策划。
+    sheet: `王雅琴，做了九年中学语文老师，去年转到一家教育产品公司做内容策划。
 业余写散文，在一个读书公众号发表过几篇（不是出版）；去年自己办了个小型读书会，每月一次，大约 8 到 12 人参加，已经办了十一期。
 这次来：纯粹想认识有意思的人，喜欢聊书、聊城市；不想被当成“求职”或“找资源”。
 能给的：带读书会的经验；给人推荐书；可以陪聊。
@@ -226,10 +181,9 @@ PyTorch、MuJoCo、ROS、Python、C++
     id: "p05",
     name: "赵铁军",
     handle: "trial-zhaotiejun",
-    birthYear: 1971,
     event: 3,
     style: "非常简短，口语，有点急；不爱打字；常回“嗯”“对”“你看着写”；会把重点放在“要订单”。",
-    sheet: `赵铁军，54 岁，在宁波经营一家做户外用品（帐篷、睡袋）的工厂，工厂二十年，工人大约一百二十人（这个数他确认过）。
+    sheet: `赵铁军，在宁波经营一家做户外用品（帐篷、睡袋）的工厂，工厂二十年，工人大约一百二十人（这个数他确认过）。
 目前出口占比约三成，主要是欧洲的两个代理商；想做自己的品牌，进入北美的亚马逊渠道，但不懂亚马逊运营和海外合规。
 这次来：找懂亚马逊运营和北美合规（认证、退货）的人，也想认识做海外仓的。
 能给的：自己的工厂、稳定的生产和打样能力（小批量 500 件起），可以给靠谱的人代工。
@@ -257,10 +211,9 @@ PyTorch、MuJoCo、ROS、Python、C++
     id: "p06",
     name: "Emily Zhang",
     handle: "trial-emilyzhang",
-    birthYear: 1993,
     event: 3,
     style: "中英混用，主要用英文，偶尔中文；专业、简洁。",
-    sheet: `Emily Zhang, 31, product manager at a payments company in Singapore (three years), previously a business analyst at a consulting firm in Shanghai (two years).
+    sheet: `Emily Zhang, product manager at a payments company in Singapore (three years), previously a business analyst at a consulting firm in Shanghai (two years).
 At the payments company she led the launch of a cross-border payout feature for marketplace sellers in Southeast Asia; it went live in 3 markets (Singapore, Malaysia, Thailand). She was PM, with a team of 6 engineers and 1 designer reporting to the project. She does not remember exact volume numbers; do not invent them.
 Why here: wants to meet founders going to Southeast Asia who need local payments and compliance advice; also looking for a possible co-founder in 1–2 years (not urgent).
 Can offer: payments and compliance know-how for SEA, introductions to local payment providers (she knows a few people but would not promise anything).
@@ -296,11 +249,10 @@ Mandarin, English, basic Cantonese`,
     id: "p07",
     name: "孙悦",
     handle: "trial-sunyue",
-    birthYear: 2005,
     event: 0,
     style:
       "有点紧张，爱说“可能”“我不太确定”；觉得自己没什么可写的；回答不长，偶尔反问“这样可以吗”。",
-    sheet: `孙悦，20 岁，大二，软件工程专业。
+    sheet: `孙悦，大二，软件工程专业。
 学过 Python 和一点点 JavaScript；课程作业做过一个图书馆座位提醒的小脚本，自己跑通了，没给别人用过。
 参加过学校的一次编程社团活动，没有拿奖。
 这次来：第一次参加黑客松，想学东西、想有人带，不知道自己能做什么。
@@ -318,10 +270,9 @@ Mandarin, English, basic Cantonese`,
     id: "p08",
     name: "吴凡",
     handle: "trial-wufan",
-    birthYear: 1988,
     event: 2,
     style: "随意、爱开玩笑，用口语和网络词，回答中等长度。",
-    sheet: `吴凡，36 岁，自由摄影师和短视频创作者，在成都，做了八年。
+    sheet: `吴凡，自由摄影师和短视频创作者，在成都，做了八年。
 主要接商业活动跟拍和品牌短片；有一个自己的纪录片短片系列，拍成都的老茶馆，已经拍了六集（发在视频平台上，播放量不高，他笑称“很小众”）。
 这次来：想找喜欢老城、茶馆、小店的人聊聊，顺便找愿意被拍的“素人角色”。
 能给的：给大家拍几张好看的合影或人像（现场可以拍）；剪辑和调色的经验。
@@ -345,10 +296,9 @@ Mandarin, English, basic Cantonese`,
     id: "p09",
     name: "马可",
     handle: "trial-make",
-    birthYear: 1986,
     event: 3,
     style: "自信、健谈、爱用大词和数字，喜欢把团队成果说成“我”；被问细节时会含糊。",
-    sheet: `马可，38 岁，做过两次创业。第二次是一家面向跨境卖家的 SaaS（做库存同步），创始团队三人，他是 CEO。公司运营了四年，目前在寻找出路，不算成功也没倒闭，现在营收很小。
+    sheet: `马可，做过两次创业。第二次是一家面向跨境卖家的 SaaS（做库存同步），创始团队三人，他是 CEO。公司运营了四年，目前在寻找出路，不算成功也没倒闭，现在营收很小。
 他爱说：“我们把客户库存准确率提升了 300%”，但追问后其实是“某个客户 pilot 里，同步错误从每周几十条降到几条”，只有一个客户，没有长期数据。
 他团队有 9 个人，技术由联合创始人负责，他自己不写代码。
 这次来：想找下一个方向，可能是并购或加入别人的团队；想认识做跨境卖家工具的人。
@@ -381,10 +331,9 @@ Mandarin, English, basic Cantonese`,
     id: "p10",
     name: "郑晓雨",
     handle: "trial-zhengxiaoyu",
-    birthYear: 1999,
     event: 1,
     style: "认真、愿意配合；会主动贴链接，包括有的打不开的；回答中等长度。",
-    sheet: `郑晓雨，25 岁，生物信息学硕士毕业，目前在一所高校课题组做科研助理（一年），做单细胞数据分析，语言是 Python 和 R。
+    sheet: `郑晓雨，生物信息学硕士毕业，目前在一所高校课题组做科研助理（一年），做单细胞数据分析，语言是 Python 和 R。
 她写过一个小的分析流程（Snakemake 工作流），在课题组内部使用，没有公开。
 这次来：论坛主题是具身智能，她不是机器人方向，但想了解跨学科合作的可能（把机器学习方法用到生物数据上，或者反过来）。
 能给的：生物数据分析的经验，愿意在课题组里帮忙做数据处理。

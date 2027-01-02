@@ -27,6 +27,7 @@ import {
   waitMaterials,
 } from "./run";
 import { STORY } from "./story-persona";
+import { chosenAnswers, confirmation, confirmationMessage, describeCards } from "./cards";
 
 const OUT = new URL("./.local/out-story/", import.meta.url).pathname;
 const DOCS = new URL("./.local/docs/", import.meta.url).pathname;
@@ -34,7 +35,7 @@ await mkdir(OUT, { recursive: true });
 
 const p = { ...STORY, handle: `${STORY.handle}-${Date.now() % 100000}` };
 const codes = await createEvents();
-const { s } = await signUp(p.name, p.birthYear, codes[p.event]);
+const { s } = await signUp(p.name, codes[p.event]);
 await addContact(s, "story");
 await s.json("/account/handle", { method: "PATCH", json: { handle: p.handle } });
 
@@ -47,7 +48,6 @@ const say = (line: string) => console.info(`[s01] ${line}`);
 
 /** 发一句话，收一轮，按卡片替“本人”点选/确认。text 为空就让模拟的“本人”自己说 */
 async function round(text: string | null, style?: string) {
-  let lastCards = "";
   const persona = style ? { ...p, style } : p;
   const events = await turn(s, conversationId, text ?? "好的，继续");
   turnNo++;
@@ -71,20 +71,7 @@ async function round(text: string | null, style?: string) {
   const directives = events.filter((e) => e.type === "ui.directive").map((e) => e.data);
   const asks = directives.filter((d: any) => d.tool === "ui.ask");
   const confirms = directives.filter((d: any) => d.tool === "ui.confirm_facts");
-  lastCards = [
-    ...asks.map((d: any) =>
-      d.args.questions
-        .map(
-          (q: any, i: number) =>
-            `选项卡 问题${i + 1}：${q.question}（${q.multi ? "可多选" : "单选"}）选项：${q.options.map((o: any) => `「${o.label}」${o.description ? "—" + o.description : ""}`).join("、")}`,
-        )
-        .join("\n"),
-    ),
-    ...confirms.map(
-      (d: any) =>
-        `确认卡「${d.args.prompt ?? "请确认"}」：\n${d.args.items.map((it: any, i: number) => `${i + 1}. ${it.text}`).join("\n")}`,
-    ),
-  ].join("\n");
+  const lastCards = describeCards(asks, confirms, false);
   return { events, aiText, asks, confirms, cards: lastCards, persona };
 }
 
@@ -93,20 +80,8 @@ async function answer(r: Awaited<ReturnType<typeof round>>) {
   const sim = await simulate(r.persona, transcript.slice(-16).join("\n"), r.cards, turnNo);
   const parts: string[] = [];
   for (const d of r.asks) {
-    const chosen: string[] = [];
-    for (const [qi, q] of d.args.questions.entries()) {
-      const said =
-        (sim.ask ?? []).find((a: any) => a.question === q.question) ?? (sim.ask ?? [])[qi];
-      const labels = (said?.labels ?? []).filter((l: string) =>
-        q.options.some((o: any) => o.label === l),
-      );
-      if (labels.length) {
-        chosen.push(
-          ...labels.filter((l: string) => q.options.find((o: any) => o.label === l)?.writes_text),
-        );
-        parts.push(`${q.header ?? q.question}：${labels.join("、")}`);
-      }
-    }
+    const { chosen, parts: answers } = chosenAnswers(d, sim);
+    parts.push(...answers);
     if (chosen.length)
       await s
         .json(`/me/profile/cards/${d.args.card_id}/pick`, {
@@ -116,12 +91,7 @@ async function answer(r: Awaited<ReturnType<typeof round>>) {
         .catch((e) => say(`点选失败 ${String(e).slice(0, 100)}`));
   }
   for (const d of r.confirms) {
-    const n = d.args.items.length;
-    const drop = new Set<number>((sim.confirm?.drop ?? []).map(Number));
-    const keepAll = sim.confirm?.keep === "all" || !sim.confirm?.keep;
-    const keep = keepAll
-      ? [...Array(n).keys()].map((i) => i + 1).filter((i) => !drop.has(i))
-      : (sim.confirm.keep as unknown[]).map(Number).filter((i) => !drop.has(i));
+    const { keep, drop } = confirmation(d, sim);
     if (keep.length)
       await s
         .json("/me/profile/facts/confirm", {
@@ -136,11 +106,7 @@ async function answer(r: Awaited<ReturnType<typeof round>>) {
           json: { facts: [...drop].map((i) => d.args.items[i - 1]?.fact).filter(Boolean) },
         })
         .catch(() => {});
-    parts.push(
-      drop.size
-        ? `确认了 ${keep.length} 条，这几条不要：${[...drop].map((i) => d.args.items[i - 1]?.text).join("；")}`
-        : `这 ${keep.length} 条都对`,
-    );
+    parts.push(confirmationMessage(d, keep, drop));
   }
   if (sim.message?.trim()) parts.push(sim.message.trim());
   return parts.join("；") || "好的，继续";

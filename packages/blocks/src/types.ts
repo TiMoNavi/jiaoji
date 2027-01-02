@@ -19,7 +19,7 @@ import type {
   seekingBlock,
   textBlock,
   contactBlock,
-  Fact,
+  ProfileFact as Fact,
   LayoutNode,
 } from "@jiaoji/schema";
 import type { RenderContext } from "./context";

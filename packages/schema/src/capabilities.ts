@@ -4,6 +4,8 @@
  *
  * 归进能力的工具只能经助手服务调用。没有归进来的（画像访谈、办活动、通用选项卡）照旧。
  */
+import { ACTIVITY_BLOCKS, type BlockDescription } from "./extensions";
+import type { ActivityKind } from "./activity";
 import { toMcpToolName, type ToolDefinition } from "./mcp/define";
 import { ALL_TOOLS } from "./mcp";
 
@@ -18,6 +20,44 @@ export interface Capability {
   effect: "read" | "draft";
   /** 契约里的工具名，例如 match.find */
   tools: readonly string[];
+  /** 一项能力可以有多个来源。旧场保留原开关，新来源不自动得到授权。 */
+  sources?: readonly ActivityKind[];
+  defaultEnabled?: boolean;
+}
+
+export function blockCapabilities(descriptions: readonly BlockDescription[]): Capability[] {
+  const directory = new Map<string, Capability>();
+  const displayOrder = new Map<string, number>();
+  for (const block of descriptions) {
+    if (block.engine === "widget") continue;
+    for (const entry of block.ai) {
+      const { capability: name, tool, label, description, audience } = entry;
+      const earlier = directory.get(name);
+      displayOrder.set(name, entry.order ?? Number.MAX_SAFE_INTEGER);
+      if (
+        earlier &&
+        (earlier.audience !== audience ||
+          earlier.label !== label ||
+          earlier.description !== description)
+      )
+        throw new Error("同一助手能力的名称、可见范围和说明必须一致 " + name);
+      const tools = [...new Set([...(earlier?.tools ?? []), tool])];
+      const sources = [...new Set([...(earlier?.sources ?? []), block.kind as ActivityKind])];
+      directory.set(name, {
+        name,
+        label,
+        description,
+        audience,
+        effect: "read",
+        tools,
+        sources,
+        defaultEnabled: entry.defaultEnabled === true,
+      });
+    }
+  }
+  return [...directory.values()].sort(
+    (a, b) => displayOrder.get(a.name)! - displayOrder.get(b.name)!,
+  );
 }
 
 export const CAPABILITIES: readonly Capability[] = [
@@ -37,62 +77,7 @@ export const CAPABILITIES: readonly Capability[] = [
     effect: "read",
     tools: ["activity.organizer"],
   },
-  {
-    name: "activity.schedule",
-    label: "日程",
-    description: "现在、接下来和收藏的环节",
-    audience: "member",
-    effect: "read",
-    tools: ["activity.schedule"],
-  },
-  {
-    name: "activity.teams",
-    label: "队伍和招募",
-    description: "有哪些队伍、缺什么人、还能不能加入",
-    audience: "member",
-    effect: "read",
-    tools: ["activity.teams"],
-  },
-  {
-    name: "activity.projects",
-    label: "项目看板",
-    description: "已经提交的项目和做项目的人",
-    audience: "member",
-    effect: "read",
-    tools: ["activity.projects"],
-  },
-  {
-    name: "activity.contest",
-    label: "比赛和名次",
-    description: "赛道、评分项、截止时间和已公布的名次",
-    audience: "member",
-    effect: "read",
-    tools: ["activity.contest"],
-  },
-  {
-    name: "activity.games",
-    label: "打卡和抽奖",
-    description: "任务怎么完成、有什么奖、谁中了奖",
-    audience: "member",
-    effect: "read",
-    tools: ["activity.games"],
-  },
-  {
-    name: "activity.mine",
-    label: "本人的进度",
-    description: "提问的人自己的签到、队伍、项目和任务",
-    audience: "member",
-    effect: "read",
-    tools: ["activity.mine"],
-  },
-  {
-    name: "people.activity",
-    label: "某人的活动轨迹",
-    description: "某个人在本场公开的队伍、项目、名次和奖项",
-    audience: "member",
-    effect: "read",
-    tools: ["activity.person"],
-  },
+  ...blockCapabilities(ACTIVITY_BLOCKS),
   {
     name: "people.find",
     label: "搜索合适的人",
@@ -116,12 +101,12 @@ export const CAPABILITIES: readonly Capability[] = [
     description: "打开某个人的详情和画像，回答关于 TA 的追问",
     audience: "member",
     effect: "read",
-    tools: ["match.get_person", "match.ask_about", "ui.open_person"],
+    tools: ["match.get_person", "match.ask_about", "ui.open_person", "ui.show_skills"],
   },
   {
     name: "people.introduce",
-    label: "起草介绍",
-    description: "替本人写一段开场介绍；发送仍由本人点击",
+    label: "打开好友申请",
+    description: "打开申请窗，由独立助手起草理由。只有本人可以发送",
     audience: "member",
     effect: "draft",
     tools: ["match.introduce"],

@@ -44,7 +44,7 @@
         "gone",
         "payload_too_large",
         "rate_limited",
-        "age_restricted",
+        "resend_limit_reached",
         "internal",
         "upstream_failed",
         "unavailable"

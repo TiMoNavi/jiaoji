@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import {
   check,
   index,
+  uniqueIndex,
   boolean,
   integer,
   jsonb,
@@ -107,14 +108,20 @@ export const publications = profileSchema.table(
     userId: uuid("user_id").notNull(),
     scope: text("scope").notNull(),
     pubNo: integer("pub_no").notNull(),
+    requestId: uuid("request_id"),
     layoutRev: integer("layout_rev").notNull(),
     /** {"f_7Kx2mP9q": 3, ...} */
     factRevs: jsonb("fact_revs").notNull(),
     /** 发布时独立保存的页面数据，旧版本按修订号还原。 */
     pageData: jsonb("page_data"),
+    /** 仅本次发布允许场外查看。旧版和未明确授权的发布均不公开。 */
+    publicPage: boolean("public_page").notNull().default(false),
     publishedAt: timestamp("published_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.scope, t.pubNo] })],
+  (t) => [
+    primaryKey({ columns: [t.userId, t.scope, t.pubNo] }),
+    uniqueIndex("profile_publish_request").on(t.userId, t.scope, t.requestId),
+  ],
 );
 
 /** 当前草稿和已发布版本的指针 */
@@ -128,6 +135,16 @@ export const profileHeads = profileSchema.table(
   },
   (t) => [primaryKey({ columns: [t.userId, t.scope] })],
 );
+
+/** 快填只保存材料和事实的引用，正文、权限、确认状态仍以本人事实为准。 */
+export type FirstStepRecord = {
+  materialIds: string[];
+  displayName?: string;
+  madeId?: string;
+  partId?: string;
+  offerId?: string;
+  interestId?: string;
+};
 
 /**
  * 画像访谈的会话状态（21）：当前阶段、发过的卡片（点选时据此写入）、联系方式面板有没有打开过。
@@ -143,6 +160,7 @@ export const builderSessions = profileSchema.table("builder_sessions", {
   cards: jsonb("cards")
     .notNull()
     .default(sql`'[]'::jsonb`),
+  firstStep: jsonb("first_step").$type<FirstStepRecord>(),
   contactOpened: boolean("contact_opened").notNull().default(false),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

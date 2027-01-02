@@ -1,0 +1,235 @@
+.host-editor {
+  container: host / inline-size;
+  min-width: 0;
+  color: #221d40;
+  overflow-wrap: anywhere;
+}
+.host-editor .host-steps {
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 2cqi, 18px);
+  list-style: none;
+  color: #5b5775;
+  font-size: clamp(12px, 3.5cqi, 14px);
+}
+.host-steps li {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  white-space: nowrap;
+}
+.host-steps li + li::before {
+  content: "";
+  width: clamp(6px, 3cqi, 28px);
+  height: 1px;
+  background: #c5bfdb;
+  margin-right: 3px;
+}
+.host-steps b {
+  display: grid;
+  place-items: center;
+  width: 1.7em;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #f1eefb;
+}
+.host-steps [aria-current] {
+  color: #4e30d6;
+  font-weight: 700;
+}
+.host-steps [aria-current] b {
+  background: #5b3df5;
+  color: white;
+}
+.host-editor .host-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+.host-editor :is(.host-fields, .host-templates, .host-group, .ap-rows) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 14px;
+}
+.host-editor .host-fields {
+  gap: 22px;
+  margin: 0;
+  padding: clamp(14px, 3cqi, 26px);
+}
+.host-editor .host-templates {
+  padding: 0;
+  border: 0;
+}
+.host-templates legend,
+.host-group h2 {
+  color: #221d40;
+  font-size: 17px;
+  font-weight: 750;
+}
+.host-editor .host-group h2 {
+  margin: 0;
+}
+.host-templates legend {
+  margin-bottom: 10px;
+}
+.host-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.host-options label {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border: 1px solid #dfdbed;
+  border-radius: 12px;
+  background: #fff;
+  color: #463f65;
+  font-size: clamp(13px, 3.6cqi, 15px);
+  gap: 5px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.host-options label[data-selected="true"] {
+  background: #f1edff;
+  border-color: #6646ee;
+  color: #4c2bcb;
+  font-weight: 700;
+}
+.host-options input,
+.host-consent input {
+  accent-color: #5b3df5;
+  flex: none;
+}
+.host-templates:disabled label {
+  cursor: default;
+}
+.host-plan,
+.host-note,
+.host-consent {
+  background: #f5f3ff;
+  border-radius: 13px;
+  padding: 12px 14px;
+  font-size: 14px;
+  color: #504968;
+}
+.host-plan {
+  display: grid;
+  gap: 5px;
+}
+.host-plan strong {
+  color: #472abf;
+  font-size: 15px;
+}
+.host-plan summary,
+.host-note a {
+  font-weight: 600;
+  cursor: pointer;
+  color: #4f33cf;
+}
+.host-note a {
+  margin-inline: 3px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.host-consent {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  background: #fff3da;
+  color: #744b0a;
+}
+.host-editor .ap-hint {
+  color: #5b5775;
+}
+.host-proposal {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  font-size: 14px;
+  white-space: pre-line;
+  background: white;
+}
+.host-choices {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.host-editor .ap-pair {
+  grid-template-columns: minmax(0, 1fr);
+}
+.host-editor :is(input, textarea, select, .ap-ai-row) {
+  min-width: 0;
+  max-width: 100%;
+}
+.host-editor :is(.ap-input, .ap-textarea)::placeholder {
+  color: #777389;
+}
+.host-editor .host-preview {
+  position: static;
+  scroll-margin-top: 72px;
+  text-align: center;
+  gap: 12px;
+}
+.host-editor .ap-poster {
+  width: min(100%, clamp(192px, calc((100svh - 300px) * 9 / 16), 300px));
+}
+.host-editor .host-save {
+  bottom: 0;
+  align-items: center;
+  justify-content: end;
+  padding: 10px 12px max(10px, env(safe-area-inset-bottom));
+  background: #fff;
+  border-radius: 18px;
+  box-shadow: 0 -12px 30px -20px rgb(74 49 150 / 32%);
+}
+.host-editor .host-save p {
+  flex: 1 1 100%;
+}
+.host-editor .host-save .ev-primary {
+  max-width: 250px;
+}
+.host-editor .ev-primary:not(:disabled) {
+  background: linear-gradient(100deg, #5b3df5, #8738c2);
+}
+.host-editor :is(button, summary, a, input):focus-visible {
+  outline: 3px solid #5b3df5;
+  outline-offset: 3px;
+}
+@container host (width < 320px) {
+  .host-editor .host-steps {
+    flex-wrap: wrap;
+  }
+  .host-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container host (width > 510px) {
+  .host-editor .ap-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .host-editor .host-save p {
+    flex: 1;
+  }
+}
+@container host (width >= 800px) {
+  .host-editor .host-layout {
+    grid-template-columns: minmax(0, 1fr) clamp(250px, 31cqi, 310px);
+    align-items: start;
+  }
+  .host-editor .host-preview {
+    position: sticky;
+    top: 16px;
+  }
+  .host-editor .host-save a {
+    display: none;
+  }
+}
+@media (max-height: 640px) {
+  .host-editor .host-preview {
+    position: static;
+  }
+  .host-editor .host-save a {
+    display: inline-flex;
+  }
+}

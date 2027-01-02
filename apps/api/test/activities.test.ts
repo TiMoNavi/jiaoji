@@ -46,9 +46,7 @@ describe("活动功能模块：日程和签到", { timeout: 30_000 }, () => {
 
   async function user(name: string) {
     const id = randomUUID();
-    await db
-      .insert(users)
-      .values({ id, displayName: name, handle: `u${id.slice(0, 8)}`, ageBand: "adult" });
+    await db.insert(users).values({ id, displayName: name, handle: `u${id.slice(0, 8)}` });
     return id;
   }
 
@@ -358,12 +356,14 @@ describe("活动功能模块：日程和签到", { timeout: 30_000 }, () => {
     expect(JSON.stringify(after.items)).not.toContain(fei);
   });
 
-  it("关闭后成员不能再操作；注销删掉本人的记录", async () => {
+  it("关闭签到后不能取新码或用旧码扫码，注销时清理本人的记录", async () => {
     const { items } = await ok(call(host, "GET", base()));
-    const [first] = items;
-    await ok(call(host, "PATCH", `${base()}/${first.id}`, { version: first.version, open: false }));
-    const { token } = await ok(call(host, "GET", `${base()}/${first.id}/code`));
-    expect((await act(ming, first.id, "scan", { token })).status).toBe(409);
+    const checkin = items.find((item: { kind: string }) => item.kind === "checkin");
+    const path = `${base()}/${checkin.id}`;
+    const { token } = await ok(call(host, "GET", `${path}/code`));
+    await ok(call(host, "PATCH", path, { version: checkin.version, open: false }));
+    expect((await call(host, "GET", `${path}/code`)).status).toBe(409);
+    expect((await act(ming, checkin.id, "scan", { token })).status).toBe(409);
 
     await eraseActivityData(db, ming);
     await eraseEventContent(db, null, ming);

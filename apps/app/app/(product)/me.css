@@ -1,0 +1,252 @@
+/* 个人主页：封面 + 头像 + 数字，下面是 AffectUI 的标签和行式卡片。 */
+.tp-page.ev.ap:has(> .mp) {
+  padding: 0;
+}
+.tp-page.ev.ap > .mp {
+  display: grid;
+  gap: 16px;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 0 0 72px;
+}
+@media (min-width: 900px) {
+  .tp-page.ev.ap > .mp {
+    padding: 28px 28px 80px;
+    gap: 20px;
+  }
+}
+.mp-hero h1 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 24px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.mp-page h2 {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--strong, #111);
+}
+.mp-loading {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+}
+
+/* ===== 顶部 ===== */
+.mp-hero {
+  position: relative;
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow:
+    0 0 0 1px rgba(91, 61, 245, 0.07),
+    0 26px 54px -38px rgba(70, 40, 160, 0.6);
+  overflow: hidden;
+}
+@media (min-width: 900px) {
+  .mp-hero {
+    border-radius: 28px;
+  }
+}
+@media (max-width: 899px) {
+  .mp-hero {
+    border-radius: 0 0 26px 26px;
+  }
+}
+.mp-cover {
+  position: relative;
+  height: 128px;
+  overflow: hidden;
+  background: linear-gradient(115deg, #5b3df5 0%, #9b4dff 45%, #ff7ac6 100%);
+}
+@media (min-width: 900px) {
+  .mp-cover {
+    height: 164px;
+  }
+}
+.mp-orb {
+  position: absolute;
+  border-radius: 50%;
+}
+.mp-orb-1 {
+  width: 220px;
+  height: 220px;
+  right: -40px;
+  top: -90px;
+  background: radial-gradient(
+    circle at 35% 35%,
+    rgba(255, 255, 255, 0.55),
+    rgba(255, 255, 255, 0) 68%
+  );
+}
+.mp-orb-2 {
+  width: 160px;
+  height: 160px;
+  left: 22%;
+  bottom: -90px;
+  background: radial-gradient(circle, #d9f85f 0%, rgba(217, 248, 95, 0) 68%);
+  opacity: 0.85;
+}
+.mp-orb-3 {
+  width: 120px;
+  height: 120px;
+  left: -30px;
+  top: -40px;
+  background: radial-gradient(circle, rgba(61, 220, 255, 0.7), rgba(61, 220, 255, 0) 70%);
+}
+
+.mp-hero-body {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 18px;
+  padding: 0 20px 18px;
+  align-items: start;
+}
+@media (min-width: 900px) {
+  .mp-hero-body {
+    grid-template-columns: auto 1fr auto;
+    padding: 0 32px 22px;
+    gap: 0 24px;
+  }
+}
+.mp-avatar {
+  position: relative;
+  margin-top: -44px;
+  width: 96px;
+  height: 96px;
+  padding: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  background: #fff;
+  box-shadow:
+    0 0 0 4px #fff,
+    0 14px 28px -12px rgba(50, 30, 140, 0.6);
+}
+@media (min-width: 900px) {
+  .mp-avatar {
+    margin-top: -56px;
+    width: 116px;
+    height: 116px;
+  }
+}
+.mp-avatar-img {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  background: linear-gradient(135deg, #7b5cff, #c35cff 60%, #ff62bd);
+  color: #fff;
+  font-weight: 800;
+  font-size: 40px;
+}
+.mp-avatar-img em {
+  font-style: normal;
+}
+.mp-avatar-img .tp-photo {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+}
+.mp-avatar-badge {
+  position: absolute;
+  right: 2px;
+  bottom: 4px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-size: 13px;
+  color: #fff;
+  background: #5b3df5;
+  box-shadow: 0 0 0 3px #fff;
+}
+.mp-who {
+  min-width: 0;
+  padding-top: 12px;
+  display: grid;
+  gap: 4px;
+  align-content: start;
+}
+.mp-role {
+  font-size: 14px;
+  color: #3a3850;
+  overflow-wrap: anywhere;
+}
+.mp-handle {
+  font-size: 12.5px;
+  color: #625e75;
+}
+.mp-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.mp-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.mp-actions > * {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+@media (min-width: 900px) {
+  .mp-actions {
+    grid-column: auto;
+    margin-top: 0;
+    padding-bottom: 4px;
+    flex-wrap: nowrap;
+    align-self: end;
+  }
+  .mp-actions > * {
+    flex: none;
+  }
+}
+
+.mp-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-top: 1px solid rgba(30, 20, 80, 0.07);
+}
+.mp-stats > div {
+  display: grid;
+  gap: 2px;
+  padding: 14px 4px;
+  text-align: center;
+}
+.mp-stats > div + div {
+  border-left: 1px solid rgba(30, 20, 80, 0.06);
+}
+.mp-stats dd {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #1d1a3a;
+}
+.mp-stats dt {
+  font-size: 12px;
+  color: #625e75;
+}
+
+/* ===== 标签（AffectUI 的 Segmented Control，下划线样式）===== */
+.mp-tabs {
+  padding: 0 16px;
+  border-bottom: 1px solid rgba(30, 20, 80, 0.07);
+  margin: 0 16px;
+  padding: 0;
+}
+@media (min-width: 900px) {
+  .mp-tabs {
+    margin: 0;
+  }
+}

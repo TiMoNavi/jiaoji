@@ -1,0 +1,107 @@
+[
+  {
+    "source": "board",
+    "capability": "activity.projects",
+    "tool": "activity.projects",
+    "read": "published",
+    "audience": "member"
+  },
+  {
+    "source": "board",
+    "capability": "activity.mine",
+    "tool": "activity.mine",
+    "read": "own_progress",
+    "audience": "member"
+  },
+  {
+    "source": "board",
+    "capability": "people.activity",
+    "tool": "activity.person",
+    "read": "published",
+    "audience": "member"
+  },
+  {
+    "source": "checkin",
+    "capability": "activity.mine",
+    "tool": "activity.mine",
+    "read": "own_progress",
+    "audience": "member"
+  },
+  {
+    "source": "contest",
+    "capability": "activity.contest",
+    "tool": "activity.contest",
+    "read": "published",
+    "audience": "member"
+  },
+  {
+    "source": "contest",
+    "capability": "people.activity",
+    "tool": "activity.person",
+    "read": "published",
+    "audience": "member"
+  },
+  {
+    "source": "lottery",
+    "capability": "activity.games",
+    "tool": "activity.games",
+    "read": "public",
+    "audience": "member"
+  },
+  {
+    "source": "lottery",
+    "capability": "people.activity",
+    "tool": "activity.person",
+    "read": "published",
+    "audience": "member"
+  },
+  {
+    "source": "schedule",
+    "capability": "activity.schedule",
+    "tool": "activity.schedule",
+    "read": "public",
+    "audience": "member"
+  },
+  {
+    "source": "schedule",
+    "capability": "activity.mine",
+    "tool": "activity.mine",
+    "read": "own_progress",
+    "audience": "member"
+  },
+  {
+    "source": "tasks",
+    "capability": "activity.games",
+    "tool": "activity.games",
+    "read": "public",
+    "audience": "member"
+  },
+  {
+    "source": "tasks",
+    "capability": "activity.mine",
+    "tool": "activity.mine",
+    "read": "own_progress",
+    "audience": "member"
+  },
+  {
+    "source": "team",
+    "capability": "activity.teams",
+    "tool": "activity.teams",
+    "read": "published",
+    "audience": "member"
+  },
+  {
+    "source": "team",
+    "capability": "activity.mine",
+    "tool": "activity.mine",
+    "read": "own_progress",
+    "audience": "member"
+  },
+  {
+    "source": "team",
+    "capability": "people.activity",
+    "tool": "activity.person",
+    "read": "published",
+    "audience": "member"
+  }
+]

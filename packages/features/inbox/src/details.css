@@ -1,0 +1,249 @@
+.mail-card footer,
+.mail-channels,
+.mail-meeting {
+  border-top: 1px solid #efedf6;
+  padding-top: 16px;
+}
+.mail-decisions {
+  display: grid;
+  gap: 14px;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.mail-decisions small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mail-buttons {
+  gap: 10px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.mail-buttons button {
+  border-radius: 13px;
+  padding: 0 19px;
+  font-size: 14px;
+  font-weight: 550;
+}
+.mail-buttons .mail-quiet {
+  background: #f5f4f9;
+  color: #5c566c;
+}
+.mail-deferred {
+  scroll-margin-block: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #14715b;
+  min-height: 44px;
+  font-size: 14px;
+}
+.mail-buttons .mail-primary {
+  background: #6042ed;
+  color: white;
+  box-shadow: 0 4px 10px #5738e422;
+}
+.mail-buttons .mail-primary:hover:not(:disabled) {
+  background: #4e32d0;
+}
+.mail-channels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  color: #696078;
+  margin-top: 16px;
+  gap: 10px;
+}
+.mail-channels strong {
+  color: #14715b;
+  font-weight: 550;
+}
+.mail-channels > div {
+  gap: 12px;
+  flex-wrap: wrap;
+  background: #f7f7fb;
+  padding: 6px 14px;
+  border-radius: 12px;
+}
+.mail-channels b {
+  margin-right: auto;
+  color: #343044;
+  min-width: 0;
+  user-select: all;
+}
+.mail-meeting {
+  margin: 16px 0 -10px;
+  padding-top: 4px;
+}
+.mail-meeting button[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.mail-feedback {
+  padding-bottom: 12px;
+}
+.mail-feedback p {
+  margin: 0;
+  color: #696078;
+}
+.mail-feedback fieldset {
+  margin: 16px 0;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.mail-feedback legend {
+  font-weight: 600;
+  padding: 0;
+  margin-bottom: 8px;
+}
+.mail-options {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.mail-options label {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid #e7e5ef;
+  border-radius: 12px;
+  font-size: 14px;
+}
+.mail-options label:has(input:checked) {
+  border-color: #ac9bee;
+  color: #4f39bf;
+  background: #f6f3ff;
+}
+.mail-options input {
+  accent-color: #5639d4;
+  margin: 0;
+  flex: none;
+}
+.mail-feedback .mail-buttons {
+  justify-content: flex-start;
+  color: #14715b;
+}
+.mail-compose {
+  margin-top: 18px;
+}
+.mail-compose p:not(.mail-note, [role="alert"]) {
+  color: #6e647d;
+}
+.mail-editor {
+  display: grid;
+  gap: 8px;
+  margin-top: 18px;
+}
+.mail-editor textarea {
+  resize: vertical;
+  width: 100%;
+  min-height: 124px;
+  padding: 12px 14px;
+  background: #fbfaff;
+  border-radius: 12px;
+  border: 1px solid #e2ddf1;
+  font: inherit;
+  font-size: 16px;
+  color: inherit;
+}
+.mail-editor span {
+  text-align: right;
+  font-size: 13px;
+  color: #696078;
+}
+.mail-receipt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 18px;
+  font-size: 16px;
+}
+@media (max-width: 680px) {
+  .mail-buttons {
+    width: 100%;
+    gap: 8px;
+  }
+  .mail-buttons button {
+    padding: 0 10px;
+    flex: 1;
+  }
+  .mail-buttons .mail-primary {
+    flex: 2;
+  }
+  .mail-channels > div {
+    gap: 6px;
+    padding: 8px 10px;
+  }
+  .mail-decisions small {
+    align-items: flex-start;
+  }
+}
+@media (max-width: 360px) {
+  .mail-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mail-decisions .mail-buttons {
+    flex-direction: column;
+  }
+  .mail-decisions button {
+    width: 100%;
+  }
+}
+
+.mail-list .mail-note {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mail-page .jj-event-profile .jj-profile-buttons:has(.mail-decisions) {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.mail-page .jj-event-profile .mail-decisions {
+  width: 100%;
+  gap: 6px;
+}
+.mail-page .mail-decisions .mail-buttons {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+.mail-page .mail-decisions .mail-buttons button {
+  min-width: 4em;
+  white-space: nowrap;
+  min-height: 44px;
+  padding-inline: 8px;
+  width: auto;
+}
+.mail-page .mail-decisions .mail-buttons .mail-primary {
+  min-width: 5em;
+}
+@media (max-width: 500px) {
+  .mail-page .jj-event-profile .jj-profile-buttons:has(.mail-decisions) {
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .mail-page .jj-event-profile .mail-buttons {
+    gap: 6px;
+  }
+}
+
+/* 保留草稿和滚动位置。全局减少动态效果仍有非零时长，后代不能等过渡结束才隐藏。 */
+.mail-page .mail-list[data-checking],
+.mail-page .mail-list[data-checking]::before,
+.mail-page .mail-list[data-checking]::after,
+.mail-page .mail-list[data-checking] *,
+.mail-page .mail-list[data-checking] *::before,
+.mail-page .mail-list[data-checking] *::after,
+.mail-page .mail-list[data-checking] ~ .jj-event-profile,
+.mail-page .mail-list[data-checking] ~ .jj-event-profile::before,
+.mail-page .mail-list[data-checking] ~ .jj-event-profile::after,
+.mail-page .mail-list[data-checking] ~ .jj-event-profile *,
+.mail-page .mail-list[data-checking] ~ .jj-event-profile *::before,
+.mail-page .mail-list[data-checking] ~ .jj-event-profile *::after {
+  visibility: hidden !important;
+  transition-property: none !important;
+}

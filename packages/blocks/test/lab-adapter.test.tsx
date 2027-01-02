@@ -40,17 +40,16 @@ describe("实验台草稿 → ProfileData", () => {
     expect(out.counts["experience"]).toEqual({ received: 2, used: 1 });
     expect(out.counts["cover"]).toEqual({ received: 2, used: 1 });
   });
+});
 
+describe("实验台草稿的可见范围", () => {
   it("本人视图能渲染，未确认的标成草稿；访客视图看不到草稿", () => {
+    const out = labDraftToProfile(labState, { lens: "hackathon" });
     const own = renderToStaticMarkup(<ProfilePage profile={out.profile} />);
     expect(own).toContain("硕士研究生");
     expect(own).toContain("骑行");
     expect(own).toContain("草稿");
-    const visitor = filterProfile(
-      out.profile,
-      { kind: "anyone" },
-      { ownerAgeBand: "adult", sharedEvent: false },
-    );
+    const visitor = filterProfile(out.profile, { kind: "anyone" }, { sharedEvent: false });
     const pub = renderToStaticMarkup(<ProfilePage profile={visitor} />);
     expect(pub).not.toContain("骑行");
     expect(pub).toContain("硕士研究生");

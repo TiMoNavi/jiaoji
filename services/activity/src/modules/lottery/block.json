@@ -1,0 +1,84 @@
+{
+  "kind": "lottery",
+  "title": "抽奖",
+  "label": "抽奖",
+  "icon": "M5 11h14v9H5zM4 7h16v4H4zM12 7v13M12 7c-1-3-5-4-5.5-1.8C6.2 7 9 7 12 7c3 0 5.8 0 5.5-1.8C17 3 13 4 12 7",
+  "description": "设置奖品和抽取名额，可按签到和打卡进度筛选。",
+  "version": 1,
+  "order": 70,
+  "engine": "native",
+  "settings": [
+    {
+      "key": "opens_at",
+      "label": "开放时间",
+      "control": "time"
+    },
+    {
+      "key": "prizes",
+      "label": "奖品与名额",
+      "control": "items"
+    },
+    {
+      "key": "min_tasks",
+      "label": "至少打卡次数",
+      "control": "number"
+    }
+  ],
+  "actions": {
+    "draw": ["organizer"],
+    "void": ["organizer"]
+  },
+  "access": {
+    "member": "本人资格、奖项和当前获奖名单",
+    "organizer": "剩余候选人数、开奖与作废"
+  },
+  "provides": [],
+  "needs": {
+    "attendees": "attendees",
+    "completions": "completions"
+  },
+  "home": {
+    "detail": "查资格",
+    "blocked": "查资格",
+    "results": "看结果",
+    "resultButton": "看奖单",
+    "closedCompanion": {
+      "kind": "plaza",
+      "headline": "看看你能否参加抽奖"
+    },
+    "followLink": {
+      "slot": "completions",
+      "label": "查看抽奖资格"
+    }
+  },
+  "pages": ["member", "settings"],
+  "notifications": [],
+  "recommendation": [],
+  "columns": ["奖项", "姓名"],
+  "retention": {
+    "period": "event",
+    "erasure": "remove"
+  },
+  "ai": [
+    {
+      "capability": "activity.games",
+      "tool": "activity.games",
+      "label": "打卡和抽奖",
+      "description": "任务怎么完成、有什么奖、谁中了奖",
+      "read": "public",
+      "audience": "member",
+      "order": 60,
+      "defaultEnabled": true
+    },
+    {
+      "capability": "people.activity",
+      "tool": "activity.person",
+      "label": "某人的活动轨迹",
+      "description": "某个人在本场公开的队伍、项目、名次和奖项",
+      "read": "published",
+      "audience": "member",
+      "order": 80,
+      "defaultEnabled": true
+    }
+  ]
+}

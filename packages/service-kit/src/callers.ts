@@ -1,42 +1,128 @@
-/**
- * 谁能调用谁（13 第 4、5.2 节）。这一张表同时用于运行时拒绝和架构测试：
- * 服务代码里多出一条依赖而没登记，测试会失败；没登记的调用方在运行时被拒绝。
- */
-export const SERVICE_CALLS = {
-  /** core：个人主页等页面拼装 */
-  api: [
-    "activity",
-    "agent",
-    "contact",
-    "event",
-    "identity",
-    "material",
-    "profile",
-    "roster",
-    "signup",
-  ],
-  activity: ["event", "file", "identity", "signup"],
-  agent: ["assistant", "identity", "tools"],
-  assistant: ["identity", "signup", "tools"],
-  contact: ["identity", "signup"],
-  event: ["agent", "identity", "signup"],
-  file: ["identity"],
-  identity: ["signup"],
-  match: ["activity", "event", "identity", "profile", "signup"],
-  material: ["identity"],
-  onboarding: ["identity"],
-  profile: ["agent", "contact", "event", "identity", "material", "signup"],
-  roster: ["event", "identity", "onboarding", "signup"],
-  share: ["event", "identity", "signup"],
-  signup: ["event", "identity", "profile"],
-} as const satisfies Record<string, readonly string[]>;
+/** 每个凭据对应一个进程。目标按模块区分，未列出的业务方法一律不放行。 */
+import { SERVICE_HOSTS, type ServiceHost, type ServiceModule } from "@jiaoji/schema/service-groups";
+export type ServiceName = ServiceModule | "api";
+type Outgoing = Partial<Record<ServiceModule, readonly string[]>>;
+const identity = ["authenticate", "cards", "isDeleting"] as const;
 
-export type ServiceName = keyof typeof SERVICE_CALLS;
+const rights: Record<ServiceHost | "api", Outgoing> = {
+  identity: {},
+  file: { identity },
+  event: {
+    identity: [...identity, "digest", "verified"],
+    onboarding: ["onboarding", "saveOnboarding"],
+    file: [
+      "reserve",
+      "upload",
+      "inspect",
+      "complete",
+      "cancel",
+      "list",
+      "link",
+      "remove",
+      "removeScope",
+    ],
+  },
+  contact: {
+    identity,
+    event: ["gates"],
+    signup: ["roster", "memberships"],
+    notify: ["deliveryCandidate", "settleDelivery"],
+  },
+  profile: {
+    identity: [...identity, "byHandle", "defaultMatchConsent", "matchConsented"],
+    file: ["savePhoto", "checkPhotos", "readPhoto"],
+    material: ["texts", "digest", "avatarImage"],
+    event: ["context"],
+    signup: ["currentEvent", "standing", "activeMembers", "sharedEvent"],
+    contact: ["connected"],
+  },
+  match: {
+    identity,
+    event: ["gates", "context", "retentionDue"],
+    signup: ["roster", "membership", "standing", "matchEvent", "memberships", "counts"],
+    activity: ["publicationTargets", "cards", "teamContext", "pool", "projects", "attendance"],
+    roster: ["cleanup"],
+    profile: ["matchEvidence", "matchPage", "publishedAt", "publishedUserIds"],
+    contact: ["pendingIntroductions", "incomingSource", "meetingSource"],
+  },
+  agent: {
+    identity,
+    event: ["gates", "retentionDue", "chatAccess", "createChatDraft", "chat"],
+    signup: ["matchEvent", "currentEvent", "standing"],
+    activity: ["enabledKinds", "creationSource", "automationAccess"],
+    material: ["avatarImage"],
+    profile: ["interviewSelection", "storySources", "publishedUserIds", "ownDraftExcerpt"],
+    match: ["sessionVisible", "applicationFacts", "skillChart"],
+  },
+  api: {
+    identity: [
+      "authenticate",
+      "cards",
+      "byHandle",
+      "account",
+      "rename",
+      "avatar",
+      "saveAvatar",
+      "removeAvatar",
+    ],
+    agent: ["find"],
+    material: ["avatarImage"],
+    event: ["memberHome"],
+    activity: ["home", "report"],
+    signup: [
+      "membership",
+      "sharedEvent",
+      "standing",
+      "report",
+      "roster",
+      "join",
+      "members",
+      "people",
+    ],
+    notify: ["summary", "targets", "page", "open"],
+    roster: ["summary", "reconciliation"],
+    assistant: ["matchEnabled"],
+    profile: ["home", "publishedSummary", "publishedAt", "publishedUserIds", "unpublish"],
+    match: ["feedbackSummary", "recommendationSource"],
+    contact: [
+      "pending",
+      "introductions",
+      "list",
+      "add",
+      "update",
+      "remove",
+      "visibleTo",
+      "contactSection",
+      "confirmRead",
+      "contactImage",
+      "qrSettings",
+      "setQrAudience",
+      "qrStatus",
+      "saveQr",
+      "removeQr",
+      "submitIntroduction",
+      "notificationTarget",
+      "availableIntroductions",
+    ],
+  },
+};
 
-/** 能调这个服务的调用方。"tools" 指它提供给 AI 的工具接口，和它自己的业务接口分开算 */
+const clients = ["api", ...SERVICE_HOSTS] as const;
+const methods: Partial<Record<ServiceName, Outgoing>> = rights;
+export const SERVICE_CALLS: Record<string, readonly string[]> = Object.fromEntries(
+  clients.map((client) => [
+    client,
+    [...Object.keys(rights[client]), ...(client === "agent" ? ["tools"] : [])].sort(),
+  ]),
+);
+
+const toolProviders: ServiceName[] = ["material", "profile", "event", "activity", "match"];
 export function allowedCallers(callee: ServiceName, kind: "api" | "tools"): ServiceName[] {
-  const target = kind === "api" ? callee : "tools";
-  return (Object.keys(SERVICE_CALLS) as ServiceName[]).filter((caller) =>
-    (SERVICE_CALLS[caller] as readonly string[]).includes(target),
-  );
+  if (kind === "tools") return toolProviders.includes(callee) ? ["agent"] : [];
+  if (callee === "api") return [];
+  return clients.filter((client) => rights[client][callee]?.length);
+}
+
+export function permitted(self: ServiceName, name: ServiceName, method?: string) {
+  return self !== "api" && !!method && methods[name]?.[self]?.includes(method) === true;
 }

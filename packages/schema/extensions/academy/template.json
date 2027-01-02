@@ -1,0 +1,194 @@
+{
+  "id": "academy",
+  "kind": "custom",
+  "order": 20,
+  "creation": {
+    "group": "class",
+    "label": "课程培训",
+    "hint": "工作坊、班级活动",
+    "example": "陶艺入门工作坊",
+    "order": 50,
+    "mark": "cap",
+    "colors": ["#e8a317", "#e2553d"]
+  },
+  "name": "学院活动",
+  "hint": "核对班级名单和入场凭证，再安排报到和课后反馈。",
+  "display": {
+    "title": "学院",
+    "boards": "日程、签到",
+    "prepare": "添加日程。仅限名单时，请先导入名单，建议用学号和核验码。",
+    "visibility": "只有管理者能查看成员列表和发帖。相册关闭。"
+  },
+  "setup": {
+    "join": "roster",
+    "visibility": "organizer",
+    "posting": "organizer",
+    "album": false,
+    "roster": "admit",
+    "needs_visibility": "members",
+    "method": "student_code"
+  },
+  "initial": [
+    {
+      "kind": "schedule"
+    },
+    {
+      "kind": "checkin"
+    }
+  ],
+  "lens": "pro",
+  "matchGoals": ["认识同学", "相互学习"],
+  "facets": [],
+  "phases": [
+    {
+      "id": "pre",
+      "label": "报名",
+      "goal": "认识同学",
+      "period": "before",
+      "layout": "welcome",
+      "guide": {
+        "headline": "做一份新生画像",
+        "steps": [
+          {
+            "label": "核对报到信息",
+            "target": "registration"
+          },
+          {
+            "label": "介绍一件自己做过的事",
+            "target": "profile"
+          },
+          {
+            "label": "发布画像后认识同学",
+            "target": "recommend"
+          }
+        ],
+        "button": {
+          "label": "去做画像",
+          "target": "profile"
+        },
+        "focus": ["schedule"],
+        "via": "discover"
+      }
+    },
+    {
+      "id": "checkin",
+      "label": "报到",
+      "goal": "找到同组同学",
+      "period": "live",
+      "layout": "welcome",
+      "guide": {
+        "headline": "到校签到，领好材料",
+        "steps": [
+          {
+            "label": "核对上课地点",
+            "target": "schedule"
+          },
+          {
+            "label": "到现场签到",
+            "target": "checkin"
+          },
+          {
+            "label": "查看材料领取说明",
+            "target": "materials"
+          }
+        ],
+        "button": {
+          "label": "去签到",
+          "target": "checkin"
+        },
+        "focus": ["checkin"],
+        "via": "discover"
+      }
+    },
+    {
+      "id": "during",
+      "label": "体验",
+      "goal": "交流作品与方法",
+      "period": "live",
+      "layout": "workshop",
+      "guide": {
+        "headline": "跟着老师完成课堂练习",
+        "steps": [
+          {
+            "label": "查看所需材料",
+            "target": "materials"
+          },
+          {
+            "label": "按课堂安排完成练习",
+            "target": "schedule"
+          },
+          {
+            "label": "看看如何展示成果",
+            "target": "schedule"
+          }
+        ],
+        "button": {
+          "label": "看课堂安排",
+          "target": "schedule"
+        },
+        "focus": ["schedule"],
+        "via": "talk"
+      }
+    },
+    {
+      "id": "wrap",
+      "label": "收尾",
+      "goal": "分享学习心得",
+      "period": "live",
+      "layout": "showcase",
+      "guide": {
+        "headline": "看展示，核对到场记录",
+        "steps": [
+          {
+            "label": "查看课堂展示安排",
+            "target": "schedule"
+          },
+          {
+            "label": "核对本人的签到记录",
+            "target": "checkin"
+          },
+          {
+            "label": "有遗漏请找老师核实",
+            "target": "checkin"
+          }
+        ],
+        "button": {
+          "label": "查签到记录",
+          "target": "checkin"
+        },
+        "focus": ["checkin"],
+        "via": "discover"
+      }
+    },
+    {
+      "id": "after",
+      "label": "回顾",
+      "goal": "继续交流",
+      "period": "after",
+      "layout": "review",
+      "guide": {
+        "headline": "给老师留个反馈",
+        "steps": [
+          {
+            "label": "回看课程",
+            "target": "schedule"
+          },
+          {
+            "label": "说说喜欢的部分",
+            "target": "feedback"
+          },
+          {
+            "label": "提交本次反馈",
+            "target": "feedback"
+          }
+        ],
+        "button": {
+          "label": "填写反馈",
+          "target": "feedback"
+        },
+        "focus": ["schedule"],
+        "via": "discover"
+      }
+    }
+  ]
+}

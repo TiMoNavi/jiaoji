@@ -1,0 +1,19 @@
+.org-report-downloads {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 218px), 1fr));
+  align-items: end;
+  gap: 14px;
+}
+
+.org-report-download {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.org-report-venue {
+  overflow-wrap: anywhere;
+  margin-block: 0 6px;
+}

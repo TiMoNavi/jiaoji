@@ -32,16 +32,7 @@ export type TextRevealProps = {
   className?: string;
 };
 
-export function TextReveal({
-  text,
-  by = "word",
-  stagger = 40,
-  delay = 0,
-  duration = 700,
-  as: Tag = "p",
-  once = true,
-  className,
-}: TextRevealProps) {
+function useRevealTarget(once: boolean) {
   const ref = useRef<HTMLElement>(null);
   const { paused } = useMotionPreference();
   const [shown, setShown] = useState(false);
@@ -70,10 +61,13 @@ export function TextReveal({
     io.observe(target);
     return () => io.disconnect();
   }, [once, paused]);
+  return { ref, shown, paused };
+}
 
+function revealPieces(text: string, by: NonNullable<TextRevealProps["by"]>) {
   // Words and the whitespace between them; whitespace stays plain text so lines wrap normally
   let i = 0;
-  const parts = text.split(/(\s+)/).map((part, k) => {
+  return text.split(/(\s+)/).map((part, k) => {
     if (part === "") return null;
     if (/^\s+$/.test(part)) return part;
     if (by === "word") {
@@ -94,7 +88,20 @@ export function TextReveal({
       </span>
     );
   });
+}
 
+export function TextReveal({
+  text,
+  by = "word",
+  stagger = 40,
+  delay = 0,
+  duration = 700,
+  as: Tag = "p",
+  once = true,
+  className,
+}: TextRevealProps) {
+  const { ref, shown, paused } = useRevealTarget(once);
+  const parts = revealPieces(text, by);
   return (
     <Tag
       ref={ref as never}
