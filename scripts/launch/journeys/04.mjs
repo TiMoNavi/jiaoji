@@ -203,6 +203,7 @@ async function closePublicPage(c) {
   await button(page, "查看说明书").waitFor();
   assert.equal(await button(page, "复制主页链接").count(), 0);
   assert.equal(await button(page, "保存长图").count(), 0);
+  assert.equal(await button(page, "分享长图").count(), 0);
   await shot(
     c,
     owner,
