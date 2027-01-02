@@ -175,7 +175,10 @@ export async function checkGuest(c) {
   await page.getByRole("link", { name: "登录后申请认识" }).waitFor();
   const paper = page.locator(".paper-public");
   await checkPaper(paper, true, owner);
-  await paper.locator(".paper-toolbar strong").filter({ hasText: c.names[owner] }).waitFor();
+  await paper
+    .locator(".profile-document strong[title]")
+    .filter({ hasText: c.names[owner] })
+    .waitFor();
   const path = journal(c).sharePath.slice(3);
   const { profile, viewer } = await c.read(visitor, "/api/profiles/" + path + "/page");
   assert(viewer === "anyone" && profile.meta.view === viewer, "这个窗口不是匿名访客");
