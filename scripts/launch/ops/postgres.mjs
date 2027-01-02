@@ -129,6 +129,18 @@ async function verifyReferences(tx, tables, keys) {
     "material.link_snapshots": tx`SELECT markdown_key AS key FROM material.link_snapshots
         WHERE markdown_key IS NOT NULL`,
   };
+  const core = [
+    "identity.users",
+    "signup.event_members",
+    "activity.activities",
+    "profile.publications",
+    ...Object.keys(checks),
+  ];
+  const present = new Set(tables.map((table) => table.name));
+  requireThat(
+    core.every((name) => present.has(name)),
+    "业务库缺表，请核对库名、迁移与备份账号权限。",
+  );
   const required = new Set();
   for (const { name } of tables) {
     if (!checks[name]) continue;

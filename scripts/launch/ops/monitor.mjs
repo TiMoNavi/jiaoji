@@ -54,7 +54,9 @@ async function serviceIssues(home) {
 }
 
 async function backupIssues(home) {
-  const state = await readState(home, "backup.json").catch(() => null);
+  const latest = await readState(home, "backup.json").catch(() => null);
+  const skipped = await readState(home, "backup-skipped.json").catch(() => null);
+  const state = skipped?.at > (latest?.at ?? 0) ? skipped : latest;
   const seconds = integer(process.env.OPS_MAX_BACKUP_SECONDS ?? 90_000);
   const age = Date.now() - state?.at;
   const limit = (state?.state === "running" ? 1800 : seconds) * 1000;

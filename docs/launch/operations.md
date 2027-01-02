@@ -32,7 +32,7 @@ docker compose -f infra/compose.yaml --env-file $env:OPS_COMPOSE_ENV --profile a
 docker compose -f infra/compose.yaml --env-file $env:OPS_COMPOSE_ENV --profile app run --detach --no-deps --publish 127.0.0.1:14201:4200 api
 ```
 
-5. 网关换版演练用第 2 节的固定入口 `14200`。前端要在构建前写好 `API_ORIGIN`，并用同样的设置启动。公开站和登录应用分开构建，生产启动命令会同时启动它们。`SITE_ORIGIN` 和 `AUTH_PUBLIC_ORIGIN` 应对准用户实际访问的固定地址。正式身份服务需要 HTTPS，未准备好时只在隔离的本机联调流程验证业务，正式登录单独记为待核验。
+5. 两版各有网页和网关。用第 2 节的固定网页入口 `14200`。前端要在构建前写好 `API_ORIGIN`，并用同样的设置启动。公开站和登录应用分开构建，生产启动命令会同时启动它们。`SITE_ORIGIN` 和 `AUTH_PUBLIC_ORIGIN` 应对准用户实际访问的固定地址。正式身份服务需要 HTTPS，未准备好时只在隔离的本机联调流程验证业务，正式登录单独记为待核验。
 
 ```powershell
 $env:NODE_ENV = 'production'
@@ -41,13 +41,15 @@ $env:APP_HOST = '127.0.0.1'
 $env:APP_PORT = '14301'
 $env:SITE_PORT = '14401'
 $env:SITE_SERVICE_ORIGIN = 'http://127.0.0.1:14401'
-$env:API_ORIGIN = 'http://127.0.0.1:14200'
+$env:SITE_ORIGIN = 'http://127.0.0.1:14200'
+$env:AUTH_PUBLIC_ORIGIN = $env:SITE_ORIGIN
+$env:API_ORIGIN = 'http://127.0.0.1:4200'
 pnpm.cmd --filter @jiaoji/site build
 pnpm.cmd --filter @jiaoji/web build
 pnpm.cmd --filter @jiaoji/web start
 ```
 
-**同时换前端与网关时**，在两个目录各做一次第 5 步。A 的 `API_ORIGIN` 直连 4200，B 直连 14201。B 的应用端口用 14302，公开站端口用 14402，`SITE_SERVICE_ORIGIN` 一起改。第 2 节固定入口仍用 14200，改为发布 14301 和 14302。此时 `/api/health` 经各自前端转给配对的网关。访问者只打开固定入口。前端代理和预览条件见[应用配置](../../apps/app/next.config.ts)和[启动脚本](../../apps/app/scripts/zones.mjs)。
+**两版同时保留**，在两个目录各做一次第 5 步。A 的 `API_ORIGIN` 直连 4200，B 直连 14201。B 的应用端口用 14302，公开站端口用 14402，`SITE_SERVICE_ORIGIN` 一起改。第 2 节固定入口仍用 14200，发布 14301 和 14302。此时 `/api/health` 经各自前端转给配对的网关。访问者只打开固定入口。前端代理和预览条件见[应用配置](../../apps/app/next.config.ts)和[启动脚本](../../apps/app/scripts/zones.mjs)。
 
 业务服务若也变更，先在隔离环境按依赖顺序验证升级。改表要先做兼容旧版的变更，新旧两版都能读写才切入口。旧版仍在保留期内，不删旧列、旧表和旧文件。仅切入口不会替换业务容器、撤销迁移、恢复被误删的记录或切换登录配置。
 
@@ -56,12 +58,12 @@ pnpm.cmd --filter @jiaoji/web start
 打开一个终端常驻运行 `node scripts/launch/ops/main.mjs serve 14200`。只监听 `127.0.0.1`。启动前在该终端设置 `OPS_HEALTH_PATH=/api/health`，默认路径为 `/`。下列命令在另一个终端执行。把 A、B 换成各版本真实的短提交号，保留两个不同的端口。
 
 ```powershell
-node scripts/launch/ops/main.mjs publish A 4200
+node scripts/launch/ops/main.mjs publish A 14301
 node scripts/launch/ops/main.mjs status
 ```
 
 - 在 A 从固定入口打开一场虚构活动，记下活动和已报名人数。按第 3 节做一次完整备份，确认第 5 节的检查结果。
-- 发布 B 只需 `node scripts/launch/ops/main.mjs publish B 14201`。先直连候选版，再通过固定入口核对成功状态和 `X-Jiaoji-Release`。候选不可用时保留原入口。切换后的复查失败会恢复原配置。运行中每隔 5 秒检查一次，连续三次失败会尝试切回经验证可用的上一版，不重放写请求。
+- 发布 B 只需 `node scripts/launch/ops/main.mjs publish B 14302`。先直连候选版，再通过固定入口核对成功状态和 `X-Jiaoji-Release`。候选不可用时保留原入口。切换后的复查失败会恢复原配置。运行中每隔 5 秒检查一次，连续三次失败会尝试切回经验证可用的上一版，不重放写请求。
 - 在 B 再看刚才的同一场活动，做一件易核实的事，例如用虚构参加者报名。到主办方名单核对新记录。
 - **退回**只需下列第一条命令。再用第二条查看当前版本、端口和健康情况。通过原地址确认 A 仍能读到 B 新增的报名、原有图片和名单。记录版本、人数变化和读取结果。只看版本标签不足以证明数据保住了。
 
@@ -106,7 +108,7 @@ node --env-file=infra/.env scripts/launch/ops/main.mjs restore $backupId
 - 核对 `verified=true`，并对照两次的 `tables`、`rows`、`sequences`、`files`、`bytes`、`references`。再用隔离的读取进程指向新库、新桶，抽看一张图和一份已检查的附件，沿用原授权和加密配置。不要把文件本身放进报告。
 - 私有桶与数据库不能共用一个事务。工具在导出前后分别读取全桶，文件发生变化会拒绝这一轮。写入频繁时应安排安静时段。数据库恢复在单个事务内完成，只向新空桶写文件。若恢复中断，保留现场，换新的空库和空桶再试，不在已有内容上重跑。
 - 备份目录含私有明文数据，只存本机受限目录，不进 Git、不上传。演练仅涵盖单个 PostgreSQL 业务库和私有桶当前对象。没有备份密钥、数据库实例角色、Logto 库、LibreChat 使用的 MongoDB、Redis 队列或存储服务的桶权限。正式使用还要另定密钥保管、独立副本、保留期和上述服务的恢复办法。
-- 同一目录的备份与恢复互斥。异常退出后，先确认进程及子进程已结束，核对 `archive.lock` 或 `switch.lock` 里的进程号，再把遗留锁另名保存。不要删除备份、库或卷。
+- 同一目录的备份与恢复互斥。拿不到锁的备份会发提醒，在下一次完整备份前请核对失败时间。异常退出后，先确认进程及子进程已结束，核对 `archive.lock` 或 `switch.lock` 里的进程号，再把遗留锁另名保存。不要删除备份、库或卷。
 
 ## 4. 四类提醒怎样收
 

@@ -57,21 +57,25 @@ async function capture(home, id) {
 }
 
 export async function backup(home) {
-  return exclusive(home, "archive", async () => {
-    try {
+  let acquired = false;
+  try {
+    await exclusive(home, "archive", async () => {
+      acquired = true;
       await capture(home, randomUUID());
-    } catch (error) {
-      console.error("本次备份未完成，保留上次完整备份。");
-      const failure = { state: "failed", at: Date.now(), sent: false };
-      try {
-        await notify(home, "backup");
-        failure.sent = true;
-      } finally {
-        await writeState(home, "backup.json", failure);
-      }
-      throw error;
+    });
+  } catch (error) {
+    console.error("本次备份未完成，保留上次完整备份。");
+    const failure = { state: "failed", at: Date.now(), sent: false };
+    // 未拿到锁的这次尝试不能覆盖正在运行的备份。
+    const name = acquired ? "backup.json" : "backup-skipped.json";
+    await writeState(home, name, failure);
+    await notify(home, "backup");
+    const current = await readState(home, name);
+    if (current?.at === failure.at && current.state === "failed") {
+      await writeState(home, name, { ...failure, sent: true });
     }
-  });
+    throw error;
+  }
 }
 
 async function checkArchive(folder, id) {
