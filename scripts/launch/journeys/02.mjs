@@ -86,7 +86,7 @@ async function relocation(c) {
     exact(page.locator(".mh-details"), newAddress),
   );
   await click(page.locator(".mh-subpage"), "活动主页");
-  const stage = page.locator('.mh-phases [aria-current="step"]').filter({ hasText: "签到" });
+  const stage = page.locator('.mh-guide [aria-current="step"]').filter({ hasText: "签到" });
   await shot(c, "maker", "02-home", "回到活动主页，当前步骤是签到", stage);
   const state = await c.read("maker", eventPath(c) + "/home");
   assert.equal(state.profile.state, "empty", "首次到场时不应已有画像");

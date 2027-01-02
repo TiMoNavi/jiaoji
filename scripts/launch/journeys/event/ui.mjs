@@ -145,7 +145,7 @@ export async function phase(c, id, name) {
   if (id === "checkin") return;
   const role = id === "judging" ? "judge" : "maker";
   const member = await home(c, role);
-  const stage = member.locator('.mh-phases [aria-current="step"]').filter({ hasText: name });
+  const stage = member.locator('.mh-guide [aria-current="step"]').filter({ hasText: name });
   await shot(c, role, "06-phase-" + id, c.names[role] + "看到活动已进入“" + name + "”", stage);
 }
 
