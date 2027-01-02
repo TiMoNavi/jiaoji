@@ -7,6 +7,7 @@ import {
   processRequest,
   titledCard,
 } from "./event/team.mjs";
+import { advance, followGuide, prepareTimeline } from "./event/timeline.mjs";
 import {
   button,
   click,
@@ -16,7 +17,6 @@ import {
   field,
   home,
   part,
-  phase,
   projectName,
   shot,
   teamName,
@@ -59,7 +59,7 @@ async function checkEntry(c, area, own) {
 }
 
 async function submit(c) {
-  const area = await visit(c, "maker", "board");
+  const area = await followGuide(c, "maker", "competing", "board");
   const existing = titledCard(area, projectName);
   await existing.or(button(area, "提交作品")).waitFor();
   if (!(await existing.isVisible())) await writeEntry(c, area);
@@ -159,7 +159,7 @@ async function scan(c) {
 }
 
 async function score(c) {
-  const area = await visit(c, "judge", "contest");
+  const area = await followGuide(c, "judge", "judging", "contest");
   const card = titledCard(area, projectName);
   const form = card.locator(".ac-score");
   const saved = button(form, "修改评分");
@@ -191,7 +191,8 @@ async function vote(c, role) {
 }
 
 export async function project(c) {
-  await part(c, "competing", () => phase(c, "competing", "比赛进行"));
+  await part(c, "timeline", prepareTimeline);
+  await part(c, "competing", () => advance(c, "competing"));
   await part(c, "create-team", createTeam);
   await part(c, "apply-team", () => applyToTeam(c, "partner"));
   await part(c, "accept-team", () => processRequest(c, "partner"));
@@ -202,7 +203,7 @@ export async function project(c) {
   await part(c, "poster", poster);
   await part(c, "scan", scan);
   await part(c, "visitor-request", () => processRequest(c, "visitor"));
-  await part(c, "judging", () => phase(c, "judging", "评选"));
+  await part(c, "judging", () => advance(c, "judging"));
   await part(c, "score", score);
   for (const role of ["visitor", "later"]) await part(c, "vote-" + role, () => vote(c, role));
 }
