@@ -14,7 +14,7 @@
 | 6 | 02 | arrive | maker 收到批准和地点变更、进活动、签到、日程。未发布画像 |
 | 7 | 08 | accessErrors | maker 未发布点推荐，断网再连 |
 | 8 | 03 | compose | maker 真访谈，partner 手填，later 和 visitor 需要时手填。发布并允许他人发现 |
-| 9 | 04 | share | maker 复制链接和长图，外部 guest 另一浏览器查看，再撤回公开分享，保留活动内画像 |
+| 9 | 04 | share | partner 陈屿把手写的分工改成同场可见，开放访客链接、复制链接、保存长图。guest 在另一个未登录窗口核对，撤回后旧链接失效，陈屿保留活动内画像和推荐 |
 | 10 | 05 | meet | partner 和 maker 通过滑卡和对话看人，双方同意互见。另一个人先放着。关推荐后再次核对 |
 | 11 | 06 | project | maker 建队、partner 加入，写“转角路标”作品、图片与海报，visitor 扫码看作品、申请，judge 打分、观众投票。02 的组队与此步共用 |
 | 12 | 02 | onsite | 打卡和抽奖，与 host 配合操作 |
@@ -44,7 +44,8 @@ node scripts/launch/run.mjs publish
 
 各角色在网页上登录。多步可以分开排队，同一活动的阶段只往前走，结束后不能回到比赛中。
 
-- 第 8 步可拆成 `writePeers`（三位同伴手填）、`interview`（林禾交资料、对话、中断与继续）、`portrait`（选图）、`publishMaker`（确认发布）。先手填同伴也可以。第 9 步可拆成 `exportProfile`、`checkGuest`、`withdrawShare`。
+- 第 8 步可拆成 `writePeers`（三位同伴手填）、`interview`（林禾交资料、对话、中断与继续）、`portrait`（选图）、`publishMaker`（确认发布）。先手填同伴也可以。
+- 第 9 步在 `writePeers` 完成后就能执行 `node scripts/launch/run.mjs share`，不用等林禾访谈或再次手填。也可顺序执行 `exportProfile`（陈屿调整分工权限、核对两版、允许访客访问、复制链接并下载长图）、`checkGuest`（访客可见介绍，看不到分工和邮箱）、`withdrawShare`（本人关闭访客访问，复核旧链接的画像请求返回 404 和场内推荐授权）。中断后在原目录续跑 `share`。
 - 第 10 步顺序是 `swipe`、`askPeople`、`applyFriend`、`becomeFriends`、`applyLater`、`leavePending`、`stopDiscovery`。第 11 和 12 步只需前面已入场，可以穿插。做第 13 步前完成本场所有互动和选样。第 16 和 17 步使用独立活动。
 - 访谈、选图审核、对话找人或申请理由可能调用模型。只有负责人获得本轮确认、核对发给模型的数据并设好费用上限后，才在单次进程内传入 `LAUNCH_PAID=confirmed`。这个开关本身不计费也不限制开支。不能把密钥放进脚本参数、走查目录或浏览器。遇到模型没有回答，记录原话与耗时，保留原草稿并按页面提示手填。
 - 第 18 步只暂停本轮独立 LibreChat，保留网页和业务服务，禁止对外模型调用。经确认后为该次进程同时传入 `LAUNCH_SILENCE_READY=1` 和上述授权标志。看到错误后点击“直接填表”，随后恢复本轮依赖并核对健康状态。

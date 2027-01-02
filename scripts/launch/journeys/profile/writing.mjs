@@ -57,11 +57,14 @@ export async function manual(c, role, page) {
   throw new Error("手填没有进入核对页");
 }
 
-async function editRow(page, fact) {
-  const row = page
+function factRow(page, fact) {
+  return page
     .locator(".iv-facts li")
     .filter({ has: page.locator("p").and(page.getByText(fact.text, { exact: true })) });
-  await button(row, "修改与权限").click();
+}
+
+async function editRow(page, fact) {
+  await button(factRow(page, fact), "修改与权限").click();
   return dialog(page, "修改画像内容");
 }
 
@@ -71,6 +74,37 @@ async function saveChanges(editor, audience) {
   await editor.getByRole("checkbox", { name: /写入推荐理由/ }).check();
   await button(editor, /^(确认并保存修改|保存范围)$/).click();
   await editor.waitFor({ state: "hidden" });
+}
+
+export function partnerPart(profile) {
+  const { part } = profiles.partner;
+  const rows = profile.facts.filter(
+    (fact) => fact.block === "projects" && fact.text === part && fact.data.description === part,
+  );
+  assert.equal(rows.length, 1, "陈屿手填的分工应恰好有一条");
+  const [row] = rows;
+  assert.equal(row.status, "confirmed");
+  assert(
+    row.aiUse.includes("match_rank") && row.aiUse.includes("match_cite"),
+    "分工未保留推荐用途",
+  );
+  return row;
+}
+
+export async function restrictPartnerPart(c, page) {
+  const { profile } = await draft(c, "partner");
+  const part = partnerPart(profile);
+  const row = factRow(page, part);
+  if (part.audience === "public") {
+    await row.getByText("已确认 · 公开", { exact: true }).waitFor();
+    const editor = await editRow(page, part);
+    assert.equal(await editor.getByLabel("详细说明").inputValue(), profiles.partner.part);
+    await saveChanges(editor, "event");
+  }
+  const saved = partnerPart((await draft(c, "partner")).profile);
+  assert(saved.id === part.id && saved.audience === "event", "分工没有保存为同场成员可见");
+  await row.getByText("已确认 · 同场成员", { exact: true }).waitFor();
+  await shot(c, "partner", "04-part", "陈屿把自己写的项目分工改为仅同场成员可见。", row);
 }
 
 export async function headline(c, role, page) {
