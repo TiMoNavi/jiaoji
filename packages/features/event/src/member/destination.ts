@@ -12,11 +12,12 @@ function posterDestination(home: MemberHome, key: Panel, params: URLSearchParams
   const target = uniqueId(params, "target");
   const kind = ActivityKind.safeParse(key).data;
   const entry = activity && slotFor(home, key, activity);
+  const policy = moduleFor(key);
   const valid =
     params.getAll("poster").length === 1 &&
     params.get("poster") === "1" &&
     !["notice", "notice_event", "notice_version"].some((key) => params.has(key)) &&
-    moduleFor(key)?.poster;
+    policy?.poster;
   if (
     !valid ||
     !target ||
@@ -28,7 +29,8 @@ function posterDestination(home: MemberHome, key: Panel, params: URLSearchParams
     entry.status !== entry.activity.status ||
     !visibleSlot(entry) ||
     entry.status === "upcoming" ||
-    entry.status === "blocked"
+    (entry.status === "blocked" &&
+      (!policy.viewPosterWhenBlocked || !entry.activity.actions.includes("view")))
   )
     return { status: "expired" as const };
   return { status: "activity" as const, kind, id: activity, exit: false };

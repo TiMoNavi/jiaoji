@@ -36,6 +36,7 @@ export interface MemberEntry {
   exitAfterClosure?: boolean;
   recommendation?: readonly [string, string];
   poster?: boolean;
+  viewPosterWhenBlocked?: boolean;
 }
 
 const registry: Partial<Record<string, MemberEntry>> = entrances;
