@@ -10,6 +10,11 @@ export async function askPeople(c) {
   await askForMaker(c);
 }
 
+// 首问没找到时，可单独核对已见过的名字。两次结果分开保存，不自动再问。
+export async function askSeenMember(c) {
+  await askForMaker(c, true);
+}
+
 export async function applyFriend(c) {
   await request(c, "partner");
 }

@@ -109,29 +109,38 @@ export async function swipeToMaker(c) {
   await mark(c, "swiped");
 }
 
-async function ask(c) {
+async function ask(c, byName) {
   const page = await enter(c, "partner");
   await page.locator(".mh-find").filter({ hasText: "活动助手" }).click();
   const planet = page.locator('.find-planet[data-ready="true"]');
-  const text =
-    "我会做手机地图，想找一位做过无障碍步行导航和街头访谈、能用 Figma 画转角提示原型的搭档。本场有谁合适？";
+  const text = byName
+    ? "我刚才滑卡看到了林禾，想和她聊聊桥西坡道的语音路标。能帮我找到她的个人说明书吗？"
+    : "我会做手机地图，想找一位做过无障碍步行导航和街头访谈、能用 Figma 画转角提示原型的搭档。本场有谁合适？";
   await planet.getByLabel("输入框", { exact: true }).fill(text);
-  await shot(c, "partner", "05-question", "陈屿在活动助手里写下想找的搭档。");
+  await shot(
+    c,
+    "partner",
+    byName ? "05-named-question" : "05-question",
+    byName ? "陈屿另开对话，按刚才滑卡看到的名字找林禾。" : "陈屿在活动助手里写下想找的搭档。",
+  );
   return turn(c, {
     role: "partner",
-    id: askId,
+    id: byName ? "05-named" : askId,
     text,
     submit: button(planet, "发送"),
     caption: "陈屿看到活动助手对找搭档问题的回答。",
   });
 }
 
-export async function askForMaker(c) {
-  if (journal(c).assistantResult) return;
+export async function askForMaker(c, byName = false) {
+  const key = byName ? "assistantLookup" : "assistantResult";
+  const id = byName ? "05-named" : askId;
+  if (journal(c)[key]) return;
   assert(c.ai === true, "向活动助手提问须由主代理控费运行");
-  assert(!journal(c).calls[askId], "已发出过找人问题，须先核对本次原话，不能自动重问");
-  const { failed, answer } = await ask(c);
-  if (failed) return mark(c, "assistantResult", "failed");
+  if (byName) assert(journal(c).swiped && journal(c).assistantResult === "missing");
+  assert(!journal(c).calls[id], "已发出过找人问题，须先核对本次原话，不能自动重问");
+  const { failed, answer } = await ask(c, byName);
+  if (failed) return mark(c, key, "failed");
   const page = await c.page("partner");
   const card = page
     .locator(".tp-chat:visible .pp-open-profile")
@@ -140,19 +149,15 @@ export async function askForMaker(c) {
   if (!(await card.count())) {
     await c.issue({
       ...answer,
-      note: "陈屿能刷到林禾，但助手这一轮没有给出她的可打开卡片。接着用滑卡写申请。",
+      note: byName
+        ? "陈屿报出林禾的名字后仍未得到她的可打开卡片。"
+        : "陈屿能刷到林禾，但助手按需求找人没有给出她的可打开卡片。",
     });
-    return mark(c, "assistantResult", "missing");
+    return mark(c, key, "missing");
   }
-  await shot(c, "partner", "05-assistant-card", "助手给陈屿列出林禾的卡片。", card);
-  await inspectMaker(
-    c,
-    "partner",
-    card,
-    "05-assistant-detail",
-    "陈屿从助手的人选打开林禾的完整画像。",
-  );
-  await mark(c, "assistantResult", "found");
+  await shot(c, "partner", id + "-card", "助手给陈屿列出林禾的卡片。", card);
+  await inspectMaker(c, "partner", card, id + "-detail", "陈屿从助手的人选打开林禾的完整画像。");
+  await mark(c, key, "found");
 }
 
 // 名单开放时，再用同一位读者在星球上核对整组名字，不发送新问题。
