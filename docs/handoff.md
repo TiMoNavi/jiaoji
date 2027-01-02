@@ -8,6 +8,8 @@
 
 2027-01-02，按 [#58 最新批复](https://github.com/TiMoNavi/jiaoji/pull/58#issuecomment-8295071433) 从 `codex/visual` 开出 `codex/launch` 并合入 `origin/main`。交付范围见[停点 5 清单](reviews/stop-v.md)。只做四页样式对照，实际网页走查仍保留现有样式。正在用的方案和个人说明书不随选样更换，未部署。
 
+- [手机和电脑对照](https://github.com/TiMoNavi/jiaoji/blob/52974ea42d5250ec883e0f5b038bdbf7a0a1ba57/README.md)包括主页、组队、比赛和收件箱。推荐潮蓝与小黄鸟。等产品方选样和确认停点 5，不扩到其他页面。
+- [八条实走结果](launch/README.md)列出两边的结果、修复和遗留。名单两份各 7 条，均已实际下载。按需求找人没有命中，按姓名复核才成功。照片仍待审核，访谈耗时较长。见[逐轮原话](launch/ai-issues.md)。
 - [八条网页走查怎样跑](../scripts/launch/README.md)说明了用真实服务和本机模拟登录的边界。付费环节仅由负责人取得当轮确认后执行。
 - [本机演练结果](launch/rehearsal.md)涵盖两个版本的启动和退回、自动备份、恢复到空环境、故障提醒和单次 300 人签到。另见[操作步骤](launch/operations.md)、[预算和真机清单](launch/preparation.md)及[决定记录](design/10-decisions.md)。
 
