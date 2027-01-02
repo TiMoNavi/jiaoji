@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { enter, journal, review } from "./profile/common.mjs";
-import { interview, portrait } from "./profile/interview.mjs";
+import { interview, portrait, reopenInterview } from "./profile/interview.mjs";
 import { alreadyPublished, publishDraft } from "./profile/publication.mjs";
 import { completeDraft, headline, manual } from "./profile/writing.mjs";
 
 // 访谈和选图分别可能触发付费，在本机由主代理单独调度。其他步骤不点起草按钮。
-export { interview, portrait };
+export { interview, portrait, reopenInterview };
 
 export async function publishMaker(c) {
   if (journal(c).makerPublished) return;

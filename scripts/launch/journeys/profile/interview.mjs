@@ -56,11 +56,18 @@ async function sourceStep(c, page) {
   return submit;
 }
 
-async function openInterview(c, page) {
-  const submit = await sourceStep(c, page);
+async function reusedSource(page) {
+  await page.locator(".mh-profile").click();
+  const submit = button(stage(page, "welcome"), "让小云来访谈");
+  await submit.waitFor();
+  return submit;
+}
+
+async function openInterview(c, page, suffix) {
+  const submit = suffix ? await reusedSource(page) : await sourceStep(c, page);
   const result = await turn(c, {
     role: maker,
-    id: "03-opening",
+    id: "03-opening" + suffix,
     submit,
     caption: "小云开始访谈，林禾看到第一问。",
   });
@@ -99,7 +106,8 @@ async function sidebar(c, page, id, answer) {
       note: "聊完这两次经历，打开草稿仍然没看到新增内容，接着手填。",
     });
   if (compact) {
-    await button(page, "Close 我的画像").click();
+    const close = page.locator(".ui-as-panel:not([inert]) .ui-as-panel__head > button");
+    await close.and(button(page, "Close 我的画像")).click();
     await panel.waitFor({ state: "hidden" });
   }
   return rows.length;
@@ -135,11 +143,33 @@ export async function interview(c) {
     await mark(c, "interview", "interrupted");
     throw new Error("已开始过访谈，保留现有草稿，检查对话截图后从 portrait、publishMaker 继续");
   }
+  await conduct(c, "");
+}
+
+// 浏览器意外关闭后，本机对话已不在。只允许主代理在确认旧回执后单独重开一次。
+export async function reopenInterview(c) {
+  const { calls, interview, resumeId } = journal(c);
+  assert(c.ai === true && !interview && !calls["03-next"] && !calls["03-opening-retry"]);
+  assert(calls["03-opening"] === "done" && calls["03-work"] === "done");
+  assert(resumeId);
+  await conduct(c, "-retry");
+}
+
+async function conduct(c, suffix) {
   const page = await enter(c, maker);
-  if ((await openInterview(c, page)).failed) return manualInstead(c, page);
-  const reply = await speak(c, "03-work", introduction, "林禾讲清楚自己负责的访谈和原型。");
+  if (suffix) {
+    const saved = await firstStep(c);
+    assert.deepEqual(saved.material_ids, [journal(c).resumeId], "原先确认的访谈材料已变更");
+  }
+  if ((await openInterview(c, page, suffix)).failed) return manualInstead(c, page);
+  const reply = await speak(
+    c,
+    "03-work" + suffix,
+    introduction,
+    "林禾讲清楚自己负责的访谈和原型。",
+  );
   if (reply.failed) return manualInstead(c, page);
-  const seen = await sidebar(c, page, "03-first-draft");
+  const seen = await sidebar(c, page, "03-first-draft" + suffix);
   await leaveAndReturn(c, page);
   const next = await speak(c, "03-next", continuation, "林禾接着补充试走结果和能帮忙的事。");
   if (next.failed) return manualInstead(c, page);
